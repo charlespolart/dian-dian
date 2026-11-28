@@ -229,11 +229,16 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   500 aux connexions et aux renouvellements (`session_id` devenu
   obligatoire) : les apps le prennent pour une coupure réseau et
   réessaient. Enchaîner les deux sans attendre.
-- Vérifier sur le VPS ce que `req.ip` vaut pour un client IPv6 derrière
-  Caddy et docker-proxy : si tous les clients IPv6 y paraissent sous
-  l'adresse de la passerelle Docker, ils partagent une seule limite de
-  création de comptes invisibles (30 par heure), et il faut activer l'IPv6
-  de Docker ou faire passer l'adresse par Caddy autrement.
+- IPv6 : le VPS n'en a pas (vu par Charles dans Vultr le 2026-11-28 :
+  « a subnet has not yet been assigned »), donc pas d'AAAA et tous les
+  clients arrivent en IPv4, sous leur vraie adresse. Avant d'activer un
+  jour l'IPv6 du serveur, vérifier ce que le backend voit pour un client
+  IPv6 (une connexion refusée exprès en `curl -6`, puis l'adresse écrite
+  au journal) : derrière Caddy en réseau Docker ponté, sans l'IPv6 de
+  Docker, tous les clients IPv6 paraîtraient sous l'adresse de la
+  passerelle et partageraient chaque limite par adresse (création de
+  comptes invisibles, connexion, mot de passe oublié). Corriger alors par
+  `network_mode: host` pour Caddy, ou l'IPv6 de Docker.
 
 ## Ce que Charles fait de son côté (hors code)
 
