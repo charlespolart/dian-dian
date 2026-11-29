@@ -189,6 +189,17 @@ La liste à faire à la fin :
   (l'autre dit « supprimé depuis un autre appareil »), un tracker ouvert
   supprimé sur l'autre. Ces essais créent des comptes invisibles en
   production : les supprimer ensuite par « Supprimer mes données ».
+- chantier 9, lot 2 : un vrai e-mail de code reçu dans chaque langue de
+  l'app (et l'e-mail de suppression, et celui d'un changement d'adresse) ;
+  « Continuer avec un e-mail » sur une adresse neuve puis sur un compte
+  d'aujourd'hui (l'avis du mot de passe une seule fois) ; « Mot de passe
+  oublié » de bout en bout ; Apple relié par code sur un iPhone, avec une
+  adresse qui a déjà un compte ; un code reçu sur une adresse relais
+  d'Apple (après l'enregistrement ci-dessous) ; changer d'adresse, puis
+  ouvrir le lien d'annulation depuis la boîte mail (la page, puis son
+  bouton) ; l'app 1.4.0 contre le nouveau serveur : inscription refusée
+  avec son message, connexion, « mot de passe oublié », Apple sur une
+  adresse qui a un compte.
 
 ## Vérifier
 
@@ -225,6 +236,10 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
 
 ## Au déploiement de la release (chantier 9)
 
+- Les e-mails partent en production d'eux-mêmes (`EMAIL_SEND` vaut
+  `NODE_ENV=production`) ; ne jamais poser `OAUTH_TEST_TOKENS` sur le VPS
+  (le serveur refuserait de toute façon ses jetons en production).
+
 - Entre `drizzle-kit migrate` et le redémarrage, l'ancien backend répond
   500 aux connexions et aux renouvellements (`session_id` devenu
   obligatoire) : les apps le prennent pour une coupure réseau et
@@ -241,6 +256,16 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   `network_mode: host` pour Caddy, ou l'IPv6 de Docker.
 
 ## Ce que Charles fait de son côté (hors code)
+
+- Chantier 9, lot 2 : enregistrer chez Apple le domaine d'envoi des
+  e-mails (« Sign in with Apple for Email Communication » : le domaine
+  `diandian.overridedev.com` et l'adresse `contact@diandian.overridedev.com`,
+  avec SPF et DKIM chez Resend) ; sans cela, les codes et les e-mails vers
+  une adresse relais d'Apple n'arrivent pas.
+- Le compte de revue des stores garde son mot de passe : les relecteurs
+  passent par « Continuer avec un e-mail » puis « Utiliser mon mot de
+  passe » (pas de code fixe sur le serveur). Le dire dans les notes de
+  revue d'App Store Connect et de la Play Console.
 
 - Programmer les nouveaux prix dans App Store Connect au plus tard le 28 ou
   le 29 novembre ; Google Play à la main le 1er décembre, pays par pays.

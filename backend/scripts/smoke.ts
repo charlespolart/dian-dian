@@ -1184,6 +1184,12 @@ async function main() {
       'only the key\'s fingerprint is kept': { en: 'we keep only its fingerprint, never the key itself', fr: 'nous ne gardons que son empreinte, jamais la clé elle-même', 'zh-CN': '我们只保存它的指纹，从不保存密钥本身', 'zh-TW': '我們只儲存它的指紋，從不儲存金鑰本身' },
       'the date of the app\'s last contact': { en: 'the date the app last contacted it', fr: "la date du dernier contact de l'app", 'zh-CN': '应用最后一次联系该账户的日期', 'zh-TW': 'App 最後一次聯繫該帳戶的日期' },
       'the deletion in the app of an account without an address': { en: '"Delete my data"', fr: '« Supprimer mes données »', 'zh-CN': '“删除我的数据”', 'zh-TW': '「刪除我的資料」' },
+      // Chantier 9, lot 2: the e-mail by code.
+      'an address is proved by a code': { en: 'proved by a 6-digit code sent to it', fr: 'prouvée par un code à 6 chiffres qui lui est envoyé', 'zh-CN': '通过发送到该邮箱的 6 位验证码证明', 'zh-TW': '透過寄到該電子郵件的 6 位數驗證碼證明' },
+      'the password is optional': { en: 'a password is optional', fr: 'le mot de passe est facultatif', 'zh-CN': '密码是可选的', 'zh-TW': '密碼是選填的' },
+      'failed sign-ins are counted per address': { en: 'failed sign-ins per address', fr: 'les connexions échouées par adresse', 'zh-CN': '每个邮箱的登录失败次数', 'zh-TW': '每個電子郵件的登入失敗次數' },
+      'an address change can be undone 7 days': { en: 'a link that can undo it for 7 days', fr: 'un lien qui permet de l\'annuler pendant 7 jours', 'zh-CN': '7 天内可撤销该更改的链接', 'zh-TW': '7 天內可撤銷該變更的連結' },
+      'codes are kept 24 hours': { en: 'kept 24 hours after the last one sent', fr: 'gardés 24 heures après le dernier envoi', 'zh-CN': '在最后一次发送后保留 24 小时', 'zh-TW': '在最後一次寄送後保留 24 小時' },
       'a closed session is remembered with its reason for a password change and for the other devices too': { en: 'when its password is changed or its other devices are logged out', fr: 'quand son mot de passe change ou que ses autres appareils sont déconnectés', 'zh-CN': '密码更改或其他设备被退出时', 'zh-TW': '密碼變更或其他裝置被登出時' },
       'a deleted account\'s identifier is remembered 24 months': { en: 'the identifier of a deleted account (nothing else) is kept 24 months', fr: "l'identifiant d'un compte supprimé (rien d'autre) est gardé 24 mois", 'zh-CN': '已删除账户的标识符（仅此而已）保留 24 个月', 'zh-TW': '已刪除帳戶的識別碼（僅此而已）保留 24 個月' },
     };
@@ -1198,7 +1204,10 @@ async function main() {
     for (const lang of ['en', 'fr', 'zh-CN', 'zh-TW']) {
       for (const path of ['/privacy', '/delete-account']) {
         const page = await (await site(`${path}?lang=${lang}`)).text();
-        assert.ok(!/next updated|prochaine mise à jour|下一次更新|7 days|7 jours| 7 天/.test(page), `${path} in ${lang} no longer gives the old durations (logs until an update, backups 7 days)`);
+        // The backups' line, where "7 days" was the old duration (an address
+        // change's undo link does last 7 days, elsewhere in the page).
+        const backups = page.split(/<li>|<p>/).filter((part) => /Backups|Sauvegardes|备份|備份/.test(part)).join(' ');
+        assert.ok(!/next updated|prochaine mise à jour|下一次更新/.test(page) && !/7 days|7 jours| 7 天/.test(backups), `${path} in ${lang} no longer gives the old durations (logs until an update, backups 7 days)`);
       }
     }
     assert.ok(!(await (await site('/privacy?lang=zh-TW')).text()).includes('使用者分析'), 'zh-TW: profiling is not called "user analysis", which the usage statistics would contradict');
