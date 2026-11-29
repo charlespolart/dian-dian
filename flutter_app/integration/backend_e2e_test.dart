@@ -5,15 +5,19 @@
 // Not under test/ on purpose — `flutter test` must stay hermetic. Run with:
 //   cd flutter_app && flutter test integration/backend_e2e_test.dart
 //
-// Registers a throwaway account, drives two phones (two copies) through real
-// HTTP, and deletes the account at the end.
+// Creates a throwaway invisible account the way the app does (« Continuer
+// sans compte », chantier 9; no account is created by address and password
+// since lot 2), drives two phones (two copies) through real HTTP, and
+// deletes the account at the end.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:dian_dian/data/connectivity.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
@@ -23,8 +27,33 @@ import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/snapshot_store.dart';
 import 'package:dian_dian/services/sync_service.dart';
+import 'package:dian_dian/services/key_store.dart';
 import 'package:dian_dian/services/token_store.dart';
 import 'package:dian_dian/services/ws_service.dart';
+
+/// The phone's key store, in memory: one invisible account.
+class MemoryKeys implements KeyStore {
+  final keys = <String, String>{};
+  final created = <String>{};
+  @override
+  Future<String?> invisibleKey(String userId) async => keys[userId];
+  @override
+  Future<void> setInvisibleKey(String userId, String key) async => keys[userId] = key;
+  @override
+  Future<void> forgetAccount(String userId) async {
+    keys.remove(userId);
+    created.remove(userId);
+  }
+
+  @override
+  Future<bool> invisibleCreated(String userId) async => created.contains(userId);
+  @override
+  Future<void> markInvisibleCreated(String userId) async => created.add(userId);
+  @override
+  Future<bool> deletionAsked(String userId) async => false;
+  @override
+  Future<void> markDeletionAsked(String userId) async {}
+}
 
 class MemoryTokens implements TokenStore {
   String? refresh;
@@ -92,13 +121,15 @@ void main() {
   // Plain test() without the widgets binding: real sockets are allowed.
   setUpAll(sqfliteFfiInit);
 
-  test('real backend: register → write on the phone → sent → a second phone sees it → and back', () async {
+  test('real backend: an account → write on the phone → sent → a second phone sees it → and back', () async {
     final dir = Directory.systemTemp.createTempSync('dian_e2e_');
-    final tokens = MemoryTokens();
-    final api = ApiService.custom(client: http.Client(), tokens: tokens);
-    final email = 'e2e-${DateTime.now().millisecondsSinceEpoch}@example.com';
-    final session = await api.register(email, 'e2e-password-123');
-    final userId = session['userId'] as String;
+    final userId = const Uuid().v4();
+    final random = Random.secure();
+    final keys = MemoryKeys()..keys[userId] = base64Url.encode(List<int>.generate(32, (_) => random.nextInt(256))).replaceAll('=', '');
+    final tokens = MemoryTokens()..userId = userId;
+    final api = ApiService.custom(client: _FromItsOwnNetwork(), tokens: tokens, keys: keys);
+    final created = await api.tryRestoreSession(); // born at the first network, under the phone's id
+    expect(created.outcome, RefreshOutcome.ok);
     expect(tokens.userId, userId);
     final year = DateTime.now().year;
 
@@ -159,4 +190,16 @@ void main() {
     expect(del.statusCode, 200);
     dir.deleteSync(recursive: true);
   }, timeout: const Timeout(Duration(seconds: 60)));
+}
+
+/// Each run from an address of its own: the server caps invisible accounts
+/// per network, and reruns of this test from one machine must not meet it.
+class _FromItsOwnNetwork extends http.BaseClient {
+  final _inner = http.Client();
+  final _net = '10.${Random().nextInt(250)}.${Random().nextInt(250)}.${Random().nextInt(250)}';
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    request.headers['X-Forwarded-For'] = _net;
+    return _inner.send(request);
+  }
 }

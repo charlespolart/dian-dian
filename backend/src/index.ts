@@ -8,7 +8,8 @@ import path from 'path';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { sql, lt } from 'drizzle-orm';
-import { refreshTokens, passwordResetTokens } from './db/schema.js';
+import { refreshTokens } from './db/schema.js';
+import { purgeEmailCodes } from './lib/emailCodes.js';
 import { env } from './lib/env.js';
 import { db } from './db/index.js';
 import { RETENTION_PURGE_EVERY_MS, runRetentionPurge } from './lib/retention.js';
@@ -92,12 +93,15 @@ const authLimiter = rateLimit({
   max: 30,
   message: { error: 'Too many attempts, try again in 15 minutes' },
 });
-// Stricter budget for the email-sending path — forgot-password is rare per
-// user, so a low cap barely touches legit traffic but stops inbox spam.
-const forgotLimiter = rateLimit({
+// E-mail codes, per network (chantier 9, lot 2): one budget for
+// /email/code and /forgot-password together, counted before any account is
+// looked up, so that a refusal never says whether an address has one. Per
+// address, lib/emailCodes.ts caps the sends.
+const codeLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 min
-  max: 5,
-  message: { error: 'Too many attempts, try again in 15 minutes' },
+  max: 20,
+  keyGenerator: (req) => addressKey(req.ip),
+  message: { error: 'Too many codes requested', code: 'too_many_codes', retryAfter: 900 },
 });
 
 // Product events are cheap but unbounded by design: cap them per IP.
@@ -131,7 +135,9 @@ app.use('/api/auth/invisible', invisibleLimiter);
 app.use('/api/auth/key', keyLimiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
-app.use('/api/auth/forgot-password', forgotLimiter);
+app.use('/api/auth/email/code', codeLimiter);
+app.use('/api/auth/forgot-password', codeLimiter);
+app.use('/api/auth/email/verify', authLimiter);
 app.use('/api/auth/oauth', authLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/pages', pagesRoutes);
@@ -156,7 +162,7 @@ async function purgeExpiredTokens() {
   try {
     await db.delete(refreshTokens).where(lt(refreshTokens.expiresAt, now));
     await purgeEmptySessions(); // a session whose tokens are all gone renews nothing
-    await db.delete(passwordResetTokens).where(lt(passwordResetTokens.expiresAt, now));
+    await purgeEmailCodes(now);
   } catch (err) {
     console.error('Token purge failed:', err);
   }

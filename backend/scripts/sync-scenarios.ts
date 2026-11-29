@@ -15,10 +15,9 @@
  */
 import 'dotenv/config';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 const BASE = process.env.SMOKE_BASE ?? 'http://localhost:3001';
-const password = 'scenario-password-123';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
@@ -35,17 +34,28 @@ async function http(method: string, path: string, token: string | null, body?: u
   return { status: res.status, json };
 }
 
-async function register(email: string): Promise<string> {
-  const r = await http('POST', '/api/auth/register', null, { email, password });
-  assert.equal(r.status, 201, `register: ${JSON.stringify(r.json)}`);
-  return r.json.accessToken as string;
+/**
+ * The account the phones share: an invisible one (chantier 9; since lot 2
+ * no account is created by address and password). Its first phone creates
+ * it, the others open it with its key: each its own session.
+ */
+interface Account { id: string; key: string }
+const newAccount = (): Account => ({ id: randomUUID(), key: randomBytes(32).toString('base64url') });
+const someNet = () => `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+
+async function openWith(path: string, account: Account, expected: number): Promise<string> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': someNet() },
+    body: JSON.stringify(account),
+  });
+  const json = await res.json() as Json;
+  assert.equal(res.status, expected, `${path}: ${JSON.stringify(json)}`);
+  return json.accessToken as string;
 }
 
-async function login(email: string): Promise<string> {
-  const r = await http('POST', '/api/auth/login', null, { email, password });
-  assert.equal(r.status, 200, `login: ${JSON.stringify(r.json)}`);
-  return r.json.accessToken as string;
-}
+const register = (account: Account) => openWith('/api/auth/invisible', account, 201);
+const login = (account: Account) => openWith('/api/auth/key', account, 200);
 
 const two = (n: number) => String(n).padStart(2, '0');
 const cellKey = (pageId: string, y: number, m: number, d: number) => `${pageId}:${y}-${two(m)}-${two(d)}`;
@@ -438,10 +448,10 @@ async function main() {
   const health = await http('GET', '/api/health', null);
   assert.equal(health.status, 200, 'the server runs');
 
-  const email = `scenarios-${Date.now()}@example.com`;
-  const a = new Phone('A', await register(email));
-  const b = new Phone('B', await login(email));
-  const old = await login(email); // app 1.4.0, today's routes
+  const account = newAccount();
+  const a = new Phone('A', await register(account));
+  const b = new Phone('B', await login(account));
+  const old = await login(account); // app 1.4.0, today's routes
   await converge(a, b);
   const results: string[] = [];
   const ok = (name: string) => { results.push(name); console.log(`  ✓ ${name}`); };
@@ -719,9 +729,9 @@ async function main() {
 
   // H23: two trackers created offline on two phones go over the free limit: both kept.
   {
-    const email2 = `scenarios-free-${Date.now()}@example.com`;
-    const c = new Phone('C', await register(email2));
-    const d = new Phone('D', await login(email2));
+    const second = newAccount();
+    const c = new Phone('C', await register(second));
+    const d = new Phone('D', await login(second));
     await newTracker(c, 'Un');
     await newTracker(c, 'Deux');
     await converge(c, d);

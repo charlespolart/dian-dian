@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import * as argon2 from 'argon2';
 import { db } from '../db/index.js';
-import { users, refreshTokens, passwordResetTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts } from '../db/schema.js';
+import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts } from '../db/schema.js';
 import { accountKind } from '../lib/accountKind.js';
 import { sqlState } from '../lib/pgError.js';
 import { newSession, touchLastSeen, type EndReason } from '../lib/sessions.js';
@@ -12,7 +12,12 @@ import { and } from 'drizzle-orm';
 import { signAccessToken, generateRefreshToken, hashToken } from '../lib/jwt.js';
 import { validate } from '../middleware/validate.js';
 import { requireAuth } from '../middleware/auth.js';
-import { sendPasswordResetEmail, sendAccountDeletedEmail } from '../lib/email.js';
+import { sendCodeEmail, sendAccountDeletedEmail } from '../lib/email.js';
+import { normalizeEmail, findUserByEmail } from '../lib/emailAddress.js';
+import { issueEmailCode, verifyEmailCode, recordCodeUse, type CodeRefusal } from '../lib/emailCodes.js';
+import { registerClosedText, resolveLang } from '../lib/emailTexts.js';
+import { passwordProblems, passwordRuleSentence } from '../lib/passwordRules.js';
+import { askedLang } from './legal.js';
 import { verifyAppleIdentityToken, verifyGoogleIdToken } from '../lib/oauth.js';
 import { env } from '../lib/env.js';
 import { hasActiveSubscription } from '../lib/premium.js';
@@ -77,16 +82,20 @@ async function newRefreshToken(userId: string, sessionId: string, tx: Tx | typeo
   return { token, id: row.id };
 }
 
+/**
+ * A new session of [userId] and its first token, inside [tx]: the hourly
+ * purge of sessions without a token never sees one between the two (lot 1
+ * review, minor 11), and a session opened by a code commits with the code.
+ */
+async function openSession(tx: Tx, userId: string): Promise<{ sessionId: string; accessToken: string; refreshToken: string }> {
+  const sessionId = await newSession(userId, tx);
+  const { token } = await newRefreshToken(userId, sessionId, tx);
+  return { sessionId, accessToken: await signAccessToken(userId, sessionId), refreshToken: token };
+}
+
 /** Opens a session: access + refresh tokens, the cookie, and the response body. */
 async function issueSession(res: Response, user: ProfileUser) {
-  // The session and its first token in one step: the hourly purge of
-  // sessions without a token never sees one between the two (review, minor 11).
-  const { sessionId, refreshToken } = await db.transaction(async (tx) => {
-    const id = await newSession(user.id, tx);
-    const { token } = await newRefreshToken(user.id, id, tx);
-    return { sessionId: id, refreshToken: token };
-  });
-  const accessToken = await signAccessToken(user.id, sessionId);
+  const { accessToken, refreshToken } = await db.transaction((tx) => openSession(tx, user.id));
   setRefreshCookie(res, refreshToken);
   return { accessToken, refreshToken, ...(await profileOf(user)) };
 }
@@ -176,32 +185,105 @@ router.post('/key', validate(keySchema), async (req, res) => {
   }
 });
 
-const registerSchema = z.object({
-  email: z.string().email('Invalid email').max(255),
-  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
+const loginSchema = z.object({
+  email: z.string().trim().email('Invalid email').max(255),
+  password: z.string().min(1).max(128),
 });
 
-const loginSchema = registerSchema;
+// Creating an account by address and password is closed, for every version
+// (chantier 9, lot 2; Charles, 2026-11-26: « il ne faut jamais pouvoir créer
+// un compte sans que l'adresse mail soit vérifiée »). App 1.4.0 shows the
+// text as it is: before any check of the body.
+router.post('/register', (req, res) => {
+  res.status(403).json({ error: registerClosedText(askedLang(req) ?? 'en'), code: 'update_required' });
+});
 
-// Register
-router.post('/register', validate(registerSchema), async (req, res) => {
+// --- The e-mail by code (chantier 9, lot 2, cases 70 to 73) -----------------
+const emailSchema = z.object({ email: z.string().trim().email('Invalid email').max(255) });
+
+// A code to an address: the same answer whether it has an account or not.
+router.post('/email/code', validate(emailSchema), async (req, res) => {
   try {
-    const { email, password } = req.body;
-
-    const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-    if (existing.length > 0) {
-      res.status(409).json({ error: 'An account already exists with this email' });
+    const address = normalizeEmail(req.body.email);
+    const issued = await issueEmailCode(address);
+    if (!issued.ok) {
+      res.status(429).json({ error: 'Too many codes requested', code: 'too_many_codes', retryAfter: issued.retryAfter });
       return;
     }
-
-    const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
-
-    const [user] = await db.insert(users).values({ email, passwordHash }).returning();
-    // No default page since 1.2.0: the app's first-tracker flow creates it.
-
-    res.status(201).json(await issueSession(res, user));
+    try {
+      await sendCodeEmail(address, issued.code, askedLang(req) ?? 'en');
+    } catch (err) {
+      // A button that did nothing says so (principle 2) — the same for any address.
+      console.error('Code e-mail failed:', err);
+      res.status(503).json({ error: 'The code could not be sent', code: 'send_failed' });
+      return;
+    }
+    res.json({ ok: true });
   } catch (err) {
-    console.error('Register error:', err);
+    console.error('E-mail code error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+const codeRefusalText: Record<CodeRefusal, string> = {
+  wrong_code: 'Wrong code',
+  code_spent: 'Too many attempts, request a new code',
+  expired: 'This code has expired, request a new one',
+};
+
+// The code opens the address's account, or creates it (case 70). The same
+// request again (same code, same number), its answer lost, gets the same
+// account and the same first answer (case 22).
+router.post('/email/verify', validate(emailSchema.extend({
+  code: z.string().regex(/^\d{6}$/),
+  requestId: z.string().uuid(),
+})), async (req, res) => {
+  try {
+    const address = normalizeEmail(req.body.email);
+    const outcome = await db.transaction(async (tx) => {
+      const checked = await verifyEmailCode(tx, address, req.body.code, req.body.requestId);
+      if (!checked.ok) return { refused: checked.code };
+      if (checked.replay) {
+        // The session of the lost answer never served: it goes.
+        if (checked.sessionId) await tx.delete(sessions).where(eq(sessions.id, checked.sessionId));
+        const [user] = await tx.select().from(users).where(eq(users.id, checked.userId)).limit(1);
+        if (!user) return { refused: 'expired' as const };
+        const opened = await openSession(tx, user.id);
+        await recordCodeUse(tx, address, { sessionId: opened.sessionId });
+        return { user, opened, created: checked.created, passwordNotice: checked.passwordNotice };
+      }
+      let user = await findUserByEmail(tx, address);
+      let created = false;
+      let passwordNotice = false;
+      if (!user) {
+        // A twin request may have created it meanwhile: then it is that one.
+        [user] = await tx.insert(users).values({ email: address, emailVerified: true }).onConflictDoNothing().returning();
+        created = user !== undefined;
+        user ??= await findUserByEmail(tx, address);
+      } else if (!user.emailVerified) {
+        // An account of today proved for the first time: if it has a
+        // password, the app says so, once (case 70).
+        passwordNotice = user.passwordHash !== null;
+        await tx.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
+      }
+      const opened = await openSession(tx, user!.id);
+      await recordCodeUse(tx, address, { userId: user!.id, sessionId: opened.sessionId, created, passwordNotice });
+      return { user: user!, opened, created, passwordNotice };
+    });
+    if ('refused' in outcome) {
+      res.status(400).json({ error: codeRefusalText[outcome.refused as CodeRefusal], code: outcome.refused });
+      return;
+    }
+    setRefreshCookie(res, outcome.opened.refreshToken);
+    res.status(outcome.created ? 201 : 200).json({
+      accessToken: outcome.opened.accessToken,
+      refreshToken: outcome.opened.refreshToken,
+      ...(await profileOf(outcome.user)),
+      created: outcome.created,
+      passwordNotice: outcome.passwordNotice,
+    });
+  } catch (err) {
+    console.error('E-mail verify error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -211,7 +293,7 @@ router.post('/login', validate(loginSchema), async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+    const user = await findUserByEmail(db, email);
     if (!user || !user.passwordHash) {
       // OAuth-only users have no password — generic message keeps providers private.
       // Log IP only (no email → no PII in logs) so a brute-force is visible live.
@@ -279,7 +361,7 @@ router.post('/oauth', validate(oauthSchema), async (req, res) => {
 
     // 2) Email matches an existing user? Link the provider to that user.
     if (claims.email) {
-      const [existing] = await db.select().from(users).where(eq(users.email, claims.email)).limit(1);
+      const existing = await findUserByEmail(db, claims.email);
       if (existing) {
         await db.insert(oauthAccounts).values({ provider, subject: claims.subject, userId: existing.id });
         res.json(await issueSession(res, existing));
@@ -295,7 +377,7 @@ router.post('/oauth', validate(oauthSchema), async (req, res) => {
     }
 
     const [created] = await db.insert(users).values({
-      email: claims.email,
+      email: normalizeEmail(claims.email),
       passwordHash: null,
       emailVerified: claims.emailVerified === true,
     }).returning();
@@ -308,34 +390,19 @@ router.post('/oauth', validate(oauthSchema), async (req, res) => {
   }
 });
 
-function generateOtpCode(): string {
-  // 6-digit numeric code, zero-padded.
-  return crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
-}
-
-// Forgot password — issues a 6-digit OTP delivered by email.
-router.post('/forgot-password', validate(z.object({ email: z.string().email() })), async (req, res) => {
+// « Mot de passe oublié » of app 1.4.0, on the e-mail codes (chantier 9,
+// lot 2): a code only to an address that has an account, as before, sent
+// without waiting, so that the answer and its time are the same for any.
+router.post('/forgot-password', validate(emailSchema), async (req, res) => {
   try {
-    const { email } = req.body;
-    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-
-    // Always return success to prevent email enumeration.
-    if (!user) {
-      res.json({ ok: true });
-      return;
+    const address = normalizeEmail(req.body.email);
+    const user = await findUserByEmail(db, address);
+    if (user) {
+      const lang = askedLang(req) ?? 'en';
+      issueEmailCode(address)
+        .then((issued) => (issued.ok ? sendCodeEmail(address, issued.code, lang) : undefined))
+        .catch((err) => console.error('Forgot password e-mail failed:', err));
     }
-
-    // One active code per user — overwrite any previous one.
-    await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
-
-    const code = generateOtpCode();
-    await db.insert(passwordResetTokens).values({
-      userId: user.id,
-      tokenHash: hashToken(code),
-      expiresAt: new Date(Date.now() + 10 * 60 * 1000), // 10 min
-    });
-
-    await sendPasswordResetEmail(email, code);
     res.json({ ok: true });
   } catch (err) {
     console.error('Forgot password error:', err);
@@ -343,51 +410,34 @@ router.post('/forgot-password', validate(z.object({ email: z.string().email() })
   }
 });
 
-// Reset password — consumes the OTP. Caps wrong guesses at 5 to block brute-force.
-router.post('/reset-password', validate(z.object({
-  email: z.string().email(),
+// Its reset: the code, then a password under the new rule (case 78 applies
+// it to any password set), in sentences app 1.4.0 shows as they are. Every
+// session of the account ends (case 51).
+router.post('/reset-password', validate(emailSchema.extend({
   code: z.string().regex(/^\d{6}$/),
-  password: z.string().min(8).max(128),
+  password: z.string().min(1).max(512),
 })), async (req, res) => {
   try {
-    const { email, code, password } = req.body;
-    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-    if (!user) {
-      res.status(400).json({ error: 'Invalid or expired code' });
+    const address = normalizeEmail(req.body.email);
+    const { code, password } = req.body;
+    if (passwordProblems(password).length > 0) {
+      res.status(400).json({ error: passwordRuleSentence, code: 'weak_password', missing: passwordProblems(password) });
       return;
     }
-
-    const [stored] = await db.select().from(passwordResetTokens)
-      .where(eq(passwordResetTokens.userId, user.id)).limit(1);
-    if (!stored || stored.expiresAt < new Date()) {
-      res.status(400).json({ error: 'Invalid or expired code' });
-      return;
-    }
-
-    if (stored.attempts >= 5) {
-      await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
-      res.status(400).json({ error: 'Too many attempts, request a new code' });
-      return;
-    }
-
-    if (stored.tokenHash !== hashToken(code)) {
-      await db.update(passwordResetTokens)
-        .set({ attempts: stored.attempts + 1 })
-        .where(eq(passwordResetTokens.userId, user.id));
-      res.status(400).json({ error: 'Invalid or expired code' });
-      return;
-    }
-
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
-    // A changed password closes every session of the account, in the same
-    // step: whoever had the old one is out (case 51).
-    const closing = await db.transaction(async (tx) => {
-      await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
-      await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
-      return closeSessions(tx, user.id, { reason: 'password_changed' });
+    const outcome = await db.transaction(async (tx) => {
+      const checked = await verifyEmailCode(tx, address, code);
+      if (!checked.ok) return { refused: checked.code };
+      const user = await findUserByEmail(tx, address);
+      if (!user) return { refused: 'expired' as const };
+      await tx.update(users).set({ passwordHash, emailVerified: true }).where(eq(users.id, user.id));
+      return { closing: await closeSessions(tx, user.id, { reason: 'password_changed' }) };
     });
-    closing.afterCommit();
-
+    if ('refused' in outcome) {
+      res.status(400).json({ error: outcome.refused === 'code_spent' ? 'Too many attempts, request a new code' : 'Invalid or expired code', code: outcome.refused });
+      return;
+    }
+    outcome.closing.afterCommit();
     res.json({ ok: true });
   } catch (err) {
     console.error('Reset password error:', err);
@@ -398,7 +448,7 @@ router.post('/reset-password', validate(z.object({
 // Delete account
 router.delete('/account', requireAuth, async (req, res) => {
   try {
-    const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, req.userId!)).limit(1);
+    const [user] = await db.select({ email: users.email, language: users.language }).from(users).where(eq(users.id, req.userId!)).limit(1);
 
     // Cascade delete handles pages, cells, legends, tokens. Its sessions are
     // remembered as ended by a deletion: another phone of the account learns
@@ -416,7 +466,7 @@ router.delete('/account', requireAuth, async (req, res) => {
     res.clearCookie('refreshToken', { path: '/api/auth' });
 
     if (user?.email) {
-      sendAccountDeletedEmail(user.email).catch(err => console.error('Email send error:', err));
+      sendAccountDeletedEmail(user.email, resolveLang(askedLang(req), user.language)).catch(err => console.error('Email send error:', err));
     }
 
     res.json({ ok: true });

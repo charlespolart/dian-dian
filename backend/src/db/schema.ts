@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { pgTable, uuid, text, smallint, integer, bigint, boolean, timestamp, date, doublePrecision, jsonb, primaryKey, index, uniqueIndex } from 'drizzle-orm/pg-core';
 
 /**
@@ -41,7 +42,11 @@ export const users = pgTable('users', {
   // accounts count from it (chantier 9, cases 61 and 62).
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).defaultNow().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+}, (t) => [
+  // Addresses compare without case (chantier 9, lot 2); no uniqueness here:
+  // accounts of today could differ only by case.
+  index('users_email_lower_idx').on(sql`lower(${t.email})`),
+]);
 
 // The key of an invisible account (chantier 9): a 32-byte secret made by
 // the phone, which reopens the account's session. Only its SHA-256 is kept;
@@ -76,26 +81,31 @@ export const oauthAccounts = pgTable('oauth_accounts', {
   index('oauth_accounts_user_id_idx').on(t.userId),
 ]);
 
-// Stores a hashed 6-digit OTP code for password reset (not a link token).
-// `attempts` caps brute-force guessing — code is invalidated after 5 wrong tries.
-export const passwordResetTokens = pgTable('password_reset_tokens', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  tokenHash: text('token_hash').notNull(),
+// One e-mail code per address (chantier 9, lot 2: sign-in, account creation,
+// « mot de passe oublié »). The code is kept as an HMAC (lib/codeDigest.ts),
+// 10 minutes, 5 tries. After use, the request that used it and what it
+// opened, so that the same request, its answer lost, gets the same answer
+// (case 22). The send counters live here: 5 a quarter of an hour, 10 a day.
+// The row goes 24 hours after its last send.
+export const emailCodes = pgTable('email_codes', {
+  address: text('address').primaryKey(), // normalized (lib/emailAddress.ts)
+  codeDigest: text('code_digest').notNull(),
   attempts: integer('attempts').notNull().default(0),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  sentAt: timestamp('sent_at', { withTimezone: true }).defaultNow().notNull(),
+  windowStart: timestamp('window_start', { withTimezone: true }).defaultNow().notNull(),
+  windowSends: integer('window_sends').notNull().default(0),
+  dayStart: timestamp('day_start', { withTimezone: true }).defaultNow().notNull(),
+  daySends: integer('day_sends').notNull().default(0),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  requestId: uuid('request_id'),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+  sessionId: uuid('session_id'),
+  created: boolean('created'),
+  passwordNotice: boolean('password_notice'),
 }, (t) => [
-  index('password_reset_tokens_user_id_idx').on(t.userId),
+  index('email_codes_sent_at_idx').on(t.sentAt),
 ]);
-
-export const emailVerificationTokens = pgTable('email_verification_tokens', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  tokenHash: text('token_hash').notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
 
 // A session: one phone signed in to an account, from its sign-in to its
 // sign-out (chantier 9). Its refresh tokens follow one another under it;

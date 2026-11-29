@@ -21,6 +21,9 @@ export const env = {
   PORT: parseInt(process.env.PORT || '3000', 10),
   CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:8081',
   APP_URL: process.env.APP_URL || 'http://localhost:8081',
+  // E-mails leave only in production (chantier 9, lot 2): elsewhere they are
+  // written to the log, so that the test suites never mail anyone.
+  EMAIL_SEND: envFlag(process.env.EMAIL_SEND, process.env.NODE_ENV === 'production'),
   // Bundle ids accepted as Apple identity-token `aud`. Must include each iOS
   // app id that uses Sign in with Apple (e.g. app.mydiandian).
   APPLE_BUNDLE_IDS: commaList('APPLE_BUNDLE_IDS'),

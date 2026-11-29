@@ -37,8 +37,7 @@ const webhookSecret = local ? process.env.REVENUECAT_WEBHOOK_SECRET : undefined;
 // The version this checkout would run; only compared against the server when
 // the server IS this checkout (local dev, CI) — not when SMOKE_BASE points at prod.
 const localVersion = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
-const email = `smoke-${Date.now()}@example.com`;
-const password = 'smoke-password-123';
+const password = 'Smoke-password-123';
 let access = '';
 let refresh = '';
 
@@ -60,6 +59,58 @@ async function call(method: string, path: string, body?: unknown, auth = true): 
   return { status: res.status, json };
 }
 
+/** A network address of its own, so that per-address limits never meet between runs. */
+const someNet = () => `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+
+/** A POST without a session, from [from] (a fresh address by default). */
+async function postJson(path: string, body: unknown, headers: Record<string, string> = {}, from = someNet()): Promise<{ status: number; json: Json }> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': from, ...headers },
+    body: JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json: Json = null;
+  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
+  return { status: res.status, json };
+}
+
+/**
+ * An invisible account, made as the app makes it (chantier 9). Since lot 2
+ * no account is created by address and password: the suite's accounts are
+ * invisible unless the address is the point.
+ */
+async function newInvisible(): Promise<{ id: string; key: string; json: Json }> {
+  const id = randomUUID();
+  const key = randomBytes(32).toString('base64url');
+  const r = await postJson('/api/auth/invisible', { id, key });
+  assert.equal(r.status, 201, `invisible: ${JSON.stringify(r.json)}`);
+  return { id, key, json: r.json };
+}
+
+/** Local only: writes the code the server would have e-mailed to [address]. */
+async function knownCode(address: string, code: string): Promise<void> {
+  const { codeDigest } = await import('../src/lib/codeDigest.js');
+  await sql!`insert into email_codes (address, code_digest, attempts, expires_at)
+    values (${address}, ${codeDigest(address, code)}, 0, now() + interval '10 minutes')
+    on conflict (address) do update set code_digest = excluded.code_digest, attempts = 0, expires_at = excluded.expires_at,
+      used_at = null, request_id = null, user_id = null, session_id = null, created = null, password_notice = null`;
+}
+
+/** Local only: signs in to [address] by code (the account is created when it has none). */
+async function codeSignIn(address: string): Promise<Json> {
+  await knownCode(address, '123456');
+  const r = await postJson('/api/auth/email/verify', { email: address, code: '123456', requestId: randomUUID() });
+  assert.ok(r.status === 200 || r.status === 201, `verify: ${JSON.stringify(r.json)}`);
+  return r.json;
+}
+
+/** Local only: gives [address]'s account a password, as an account of today has. */
+async function givePassword(address: string, pwd: string): Promise<void> {
+  const argon2 = (await import('argon2')).default;
+  await sql!`update users set password_hash = ${await argon2.hash(pwd, { type: argon2.argon2id })} where email = ${address}`;
+}
+
 /** Posts one RevenueCat event to the webhook; `authorization: null` sends none. */
 async function webhook(event: Record<string, unknown>, authorization: string | null = webhookSecret ?? null): Promise<number> {
   const res = await fetch(`${BASE}/api/purchase/webhook`, {
@@ -78,12 +129,12 @@ async function main() {
   assert.equal(typeof r.json.version, 'string', 'health reports a version');
   if (!process.env.SMOKE_BASE) assert.equal(r.json.version, localVersion, 'health version matches package.json');
 
-  // --- register -----------------------------------------------------------
-  r = await call('POST', '/api/auth/register', { email, password }, false);
-  assert.equal(r.status, 201, `register: ${JSON.stringify(r.json)}`);
+  // --- the suite's account: an invisible one (chantier 9) -------------------
+  const main = await newInvisible();
+  r = { status: 201, json: main.json };
   access = r.json.accessToken; refresh = r.json.refreshToken;
   const userId: string = r.json.userId;
-  assert.ok(userId, 'register returns userId');
+  assert.equal(userId, main.id, 'the account is created under the id the phone chose');
   if (sql) {
     // The database read below must be the one the server writes to.
     const [registered] = await sql`select 1 from users where id = ${userId}`;
@@ -97,7 +148,7 @@ async function main() {
   assert.equal(r.json.userId, userId, 'refresh returns userId');
   assert.equal(typeof r.json.premium, 'boolean', 'refresh returns premium');
   assert.equal(typeof r.json.vip, 'boolean', 'refresh returns vip');
-  assert.equal(r.json.email, email, 'refresh returns email');
+  assert.equal(r.json.email, null, 'refresh returns the address: none for an invisible account');
   access = r.json.accessToken; refresh = r.json.refreshToken;
 
   // --- a session lasts (chantier 10): 18 months, renewed at each use; a ---
@@ -143,7 +194,7 @@ async function main() {
 
     // Logging out closes the whole session: a token left before it (its
     // successor never served) no longer renews anything.
-    const other = await call('POST', '/api/auth/login', { email, password }, false);
+    const other = await postJson('/api/auth/key', { id: main.id, key: main.key });
     const before = other.json.refreshToken as string;
     const after = await call('POST', '/api/auth/refresh', { refreshToken: before }, false);
     const out = await fetch(`${BASE}/api/auth/logout`, {
@@ -558,10 +609,10 @@ async function main() {
 
   // --- closing sessions, and saying why (chantier 9, lot 1, task 2) --------
   {
-    const mail = `smoke-sessions-${Date.now()}@example.com`;
-    const a = (await call('POST', '/api/auth/register', { email: mail, password }, false)).json;
-    const b = (await call('POST', '/api/auth/login', { email: mail, password }, false)).json;
-    const c = (await call('POST', '/api/auth/login', { email: mail, password }, false)).json;
+    const made = await newInvisible();
+    const a = made.json;
+    const b = (await postJson('/api/auth/key', { id: made.id, key: made.key })).json;
+    const c = (await postJson('/api/auth/key', { id: made.id, key: made.key })).json;
     const as = (token: string, method: string, path: string, body?: unknown) => fetch(`${BASE}${path}`, {
       method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -603,19 +654,116 @@ async function main() {
     assert.deepEqual(late, { event: 'session:ended', data: { code: 'session_revoked' } });
     assert.equal((await as(c.accessToken, 'GET', '/api/auth/me')).status, 401);
 
+    assert.equal((await as(a.accessToken, 'DELETE', '/api/auth/account')).status, 200);
+
     if (sql) {
-      // A password changed by « mot de passe oublié » closes every session (case 51).
-      const [{ id }] = await sql`select id from users where email = ${mail}`;
-      await sql`insert into password_reset_tokens (user_id, token_hash, expires_at) values (${id}, ${createHash('sha256').update('123456').digest('hex')}, ${new Date(Date.now() + 600_000)})`;
-      const reset = await call('POST', '/api/auth/reset-password', { email: mail, code: '123456', password }, false);
+      // A password changed by « mot de passe oublié » (app 1.4.0) closes every session (case 51).
+      const mail = `smoke-sessions-${Date.now()}@example.com`;
+      const first = await codeSignIn(mail);
+      await givePassword(mail, password);
+      const second = (await call('POST', '/api/auth/login', { email: mail, password }, false)).json;
+      await knownCode(mail, '123456');
+      const reset = await call('POST', '/api/auth/reset-password', { email: mail, code: '123456', password: 'Nouveau-mot-2' }, false);
       assert.equal(reset.status, 200, `reset: ${JSON.stringify(reset.json)}`);
-      const meA = await as(a.accessToken, 'GET', '/api/auth/me');
-      assert.equal((await meA.json()).code, 'password_changed', 'every session ends, saying the password changed');
-      const renewA = await call('POST', '/api/auth/refresh', { refreshToken: a.refreshToken }, false);
-      assert.equal(renewA.json.code, 'password_changed');
+      const meFirst = await as(first.accessToken, 'GET', '/api/auth/me');
+      assert.equal((await meFirst.json()).code, 'password_changed', 'every session ends, saying the password changed');
+      const renewSecond = await call('POST', '/api/auth/refresh', { refreshToken: second.refreshToken }, false);
+      assert.equal(renewSecond.json.code, 'password_changed');
+      const again = (await call('POST', '/api/auth/login', { email: mail, password: 'Nouveau-mot-2' }, false)).json;
+      assert.equal((await as(again.accessToken, 'DELETE', '/api/auth/account')).status, 200);
     }
-    const again = (await call('POST', '/api/auth/login', { email: mail, password }, false)).json;
-    assert.equal((await as(again.accessToken, 'DELETE', '/api/auth/account')).status, 200);
+  }
+
+  // --- the e-mail by code (chantier 9, lot 2, task 1) ------------------------
+  if (sql) {
+    const as = (token: string, method: string, path: string) => fetch(`${BASE}${path}`, { method, headers: { Authorization: `Bearer ${token}` } });
+    const ask = (mail: string, from = someNet()) => postJson('/api/auth/email/code', { email: mail }, {}, from);
+    const verify = (mail: string, code: string, requestId = randomUUID(), from = someNet()) => postJson('/api/auth/email/verify', { email: mail, code, requestId }, {}, from);
+    const stamp = Date.now();
+    const fresh = `smoke-code-${stamp}@example.com`;
+
+    // Before the code, nothing says whether an address has an account.
+    const unknownAsk = await ask(fresh);
+    assert.equal(unknownAsk.status, 200, `code: ${JSON.stringify(unknownAsk.json)}`);
+    assert.deepEqual(unknownAsk.json, { ok: true });
+    const [held] = await sql`select attempts from email_codes where address = ${fresh}`;
+    assert.ok(held, 'the code is kept for the address, normalized');
+
+    // A wrong code, then the right one typed with capitals: the account is created, its address in lower case (case 70).
+    await knownCode(fresh, '123456');
+    assert.equal((await verify(fresh, '000000')).json.code, 'wrong_code');
+    const requestId = randomUUID();
+    const made = await verify(`  Smoke-Code-${stamp}@Example.com `, '123456', requestId);
+    assert.equal(made.status, 201, `verify: ${JSON.stringify(made.json)}`);
+    assert.deepEqual([made.json.created, made.json.passwordNotice, made.json.kind, made.json.methods, made.json.email], [true, false, 'attached', ['email'], fresh]);
+    // The same request again, its answer lost (case 22): the same account, the same first answer; with another number, the code is used.
+    const replay = await verify(fresh, '123456', requestId);
+    assert.equal(replay.status, 201);
+    assert.deepEqual([replay.json.userId, replay.json.created], [made.json.userId, true]);
+    const [{ sessions }] = await sql`select count(*)::int as sessions from sessions where user_id = ${made.json.userId}`;
+    assert.equal(sessions, 1, 'the session of the lost answer goes');
+    assert.equal((await verify(fresh, '123456')).json.code, 'expired');
+    assert.deepEqual((await ask(fresh)).json, unknownAsk.json, 'an address with an account gets the same answer');
+
+    // Five tries, even at once; then even the right code is spent (case 73).
+    await knownCode(fresh, '222222');
+    const wrongs = await Promise.all(Array.from({ length: 10 }, () => verify(fresh, '999999')));
+    assert.ok(wrongs.every((w) => w.json.code === 'wrong_code' || w.json.code === 'code_spent'), JSON.stringify(wrongs.map((w) => w.json)));
+    const [{ attempts }] = await sql`select attempts from email_codes where address = ${fresh}`;
+    assert.equal(attempts, 5, 'never more than five tries counted');
+    assert.equal((await verify(fresh, '222222')).json.code, 'code_spent');
+    await knownCode(fresh, '333333');
+    await sql`update email_codes set expires_at = now() - interval '1 minute' where address = ${fresh}`;
+    assert.equal((await verify(fresh, '333333')).json.code, 'expired', 'after 10 minutes');
+
+    // An account of today: its address never proved, a password. The first code says so, once (case 70); the password still works (case 78).
+    const old = `smoke-old-${stamp}@example.com`;
+    const argon2 = (await import('argon2')).default;
+    const [oldUser] = await sql`insert into users (email, password_hash) values (${old}, ${await argon2.hash('old-password', { type: argon2.argon2id })}) returning id`;
+    const firstCode = await codeSignIn(old);
+    assert.deepEqual([firstCode.userId, firstCode.created, firstCode.passwordNotice], [oldUser.id, false, true]);
+    assert.equal((await codeSignIn(old)).passwordNotice, false, 'only the first time');
+    const byPassword = await postJson('/api/auth/login', { email: old.toUpperCase(), password: 'old-password' });
+    assert.equal(byPassword.status, 200, 'the password of today still opens it, in any case');
+
+    // An account made with Apple: its address opens it by code too (case 23).
+    const apple = `smoke-apple-${stamp}@example.com`;
+    const [appleUser] = await sql`insert into users (email, email_verified) values (${apple}, true) returning id`;
+    await sql`insert into oauth_accounts (provider, subject, user_id) values ('apple', ${`smoke-${stamp}`}, ${appleUser.id})`;
+    const appleIn = await codeSignIn(apple);
+    assert.deepEqual([appleIn.userId, appleIn.created, appleIn.methods], [appleUser.id, false, ['email', 'apple']]);
+
+    // No account by address and password any more, whatever the version.
+    const fr = await postJson('/api/auth/register', { email: `smoke-reg-${stamp}@example.com`, password: 'whatever-123' }, { 'Accept-Language': 'fr-FR,fr;q=0.9' });
+    assert.deepEqual([fr.status, fr.json.code, fr.json.error], [403, 'update_required', 'Mettez l\'app à jour pour créer un compte par e-mail.']);
+    const en = await postJson('/api/auth/register', { nothing: true });
+    assert.deepEqual([en.status, en.json.error], [403, 'Update the app to create an account by email.'], 'refused before any check of the body');
+
+    // « Mot de passe oublié » of app 1.4.0 goes on, on the same codes.
+    assert.deepEqual((await postJson('/api/auth/forgot-password', { email: old })).json, { ok: true });
+    assert.deepEqual((await postJson('/api/auth/forgot-password', { email: `nobody-${stamp}@example.com` })).json, { ok: true });
+    await knownCode(old, '444444');
+    assert.equal((await postJson('/api/auth/reset-password', { email: old, code: '000000', password: 'Nouveau-mot-2' })).json.error, 'Invalid or expired code');
+    const weak = await postJson('/api/auth/reset-password', { email: old, code: '444444', password: 'abcdefgh' });
+    assert.equal(weak.status, 400);
+    assert.match(weak.json.error, /at least 8 characters/, 'the new rule, in a sentence app 1.4.0 shows as it is');
+    await knownCode(old, '444444');
+    assert.equal((await postJson('/api/auth/reset-password', { email: old, code: '444444', password: 'Nouveau-mot-2' })).status, 200);
+    assert.equal((await postJson('/api/auth/login', { email: old, password: 'Nouveau-mot-2' })).status, 200);
+
+    // Codes per address: 5 a quarter of an hour, 10 a day (case 72).
+    const busy = `smoke-busy-${stamp}@example.com`;
+    for (let i = 0; i < 5; i++) assert.equal((await ask(busy)).status, 200);
+    const sixth = await ask(busy);
+    assert.deepEqual([sixth.status, sixth.json.code], [429, 'too_many_codes']);
+    assert.ok(sixth.json.retryAfter > 0 && sixth.json.retryAfter <= 900, `retryAfter ${sixth.json.retryAfter}`);
+    await sql`update email_codes set window_start = now() - interval '16 minutes', day_sends = 10 where address = ${busy}`;
+    const daily = await ask(busy);
+    assert.equal(daily.status, 429, 'ten a day');
+    assert.ok(daily.json.retryAfter > 900, 'longer than the quarter of an hour');
+
+    for (const account of [made.json, appleIn]) await as(account.accessToken, 'DELETE', '/api/auth/account');
+    await sql`delete from users where id = ${oldUser.id}`;
   }
 
   // --- every change tells the account's other phones: `sync` (I1) ---------
@@ -1274,8 +1422,7 @@ async function main() {
     assert.equal(await premium(), true, 'a pause does not end premium: the expiration does');
 
     // The purchase is restored on a second account: it follows.
-    const second = await call('POST', '/api/auth/register', { email: `smoke-second-${Date.now()}@example.com`, password }, false);
-    assert.equal(second.status, 201, `second account: ${JSON.stringify(second.json)}`);
+    const second = { status: 201, json: (await newInvisible()).json };
     const secondId: string = second.json.userId;
     const secondToken: string = second.json.accessToken;
     assert.equal(await webhook({

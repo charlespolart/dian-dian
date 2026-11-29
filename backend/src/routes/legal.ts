@@ -3,14 +3,11 @@ import { OPT_OUT_COOKIE, objection } from '../audience/index.js';
 
 const router = Router();
 
-type Lang = 'en' | 'fr' | 'zh-CN' | 'zh-TW';
+export type Lang = 'en' | 'fr' | 'zh-CN' | 'zh-TW';
 const SUPPORTED: Lang[] = ['en', 'fr', 'zh-CN', 'zh-TW'];
 
-export function detectLang(req: Request): Lang {
-  // Only a plain string: `?lang[toString]=x` gives an object that cannot be converted to text.
-  const q = typeof req.query.lang === 'string' ? req.query.lang : '';
-  if (SUPPORTED.includes(q as Lang)) return q as Lang;
-  const accept = req.headers['accept-language'] || '';
+/** The first language of an `Accept-Language` the site has, or null. */
+function langOfAccept(accept: string): Lang | null {
   for (const part of accept.split(',')) {
     const tag = part.split(';')[0].trim();
     if (tag.startsWith('zh-Hans') || tag === 'zh-CN') return 'zh-CN';
@@ -18,7 +15,23 @@ export function detectLang(req: Request): Lang {
     if (tag.startsWith('fr')) return 'fr';
     if (tag.startsWith('en')) return 'en';
   }
-  return 'en';
+  return null;
+}
+
+/**
+ * The language a request asks for by its `Accept-Language`, or null when it
+ * asks none the site has (app 1.4.0 sends none): e-mails then fall back on
+ * the account's (chantier 9, lot 2).
+ */
+export function askedLang(req: Request): Lang | null {
+  return langOfAccept(req.headers['accept-language'] || '');
+}
+
+export function detectLang(req: Request): Lang {
+  // Only a plain string: `?lang[toString]=x` gives an object that cannot be converted to text.
+  const q = typeof req.query.lang === 'string' ? req.query.lang : '';
+  if (SUPPORTED.includes(q as Lang)) return q as Lang;
+  return askedLang(req) ?? 'en';
 }
 
 const ui = {

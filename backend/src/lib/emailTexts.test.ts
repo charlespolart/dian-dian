@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { accountDeletedEmail, codeEmail, registerClosedText, resolveLang } from './emailTexts.js';
+
+test('the code e-mail exists in the four languages, with the code in its subject and its body', () => {
+  for (const lang of ['en', 'fr', 'zh-CN', 'zh-TW'] as const) {
+    const mail = codeEmail(lang, '042137');
+    assert.ok(mail.subject.includes('042137'), lang);
+    assert.ok(mail.html.includes('042137'), lang);
+    assert.ok(mail.html.includes('10'), `${lang}: says it lasts 10 minutes`);
+  }
+  assert.notEqual(codeEmail('fr', '1').subject, codeEmail('en', '1').subject);
+});
+
+test('the code e-mail says nothing of an account: one text whether the address has one or not', () => {
+  for (const lang of ['en', 'fr', 'zh-CN', 'zh-TW'] as const) {
+    assert.ok(!/account|compte|账|帳/.test(codeEmail(lang, '123456').html), lang);
+  }
+});
+
+test('the deletion e-mail exists in the four languages', () => {
+  const subjects = new Set((['en', 'fr', 'zh-CN', 'zh-TW'] as const).map((lang) => accountDeletedEmail(lang).subject));
+  assert.equal(subjects.size, 4);
+});
+
+test('the refusal of /register, in the language asked, else English (app 1.4.0 sends none)', () => {
+  assert.equal(registerClosedText('fr'), 'Mettez l\'app à jour pour créer un compte par e-mail.');
+  assert.equal(registerClosedText('en'), 'Update the app to create an account by email.');
+});
+
+test('a language: the one asked, else the account\'s, else English', () => {
+  assert.equal(resolveLang(null, null), 'en');
+  assert.equal(resolveLang(null, 'zh-TW'), 'zh-TW');
+  assert.equal(resolveLang('fr', 'zh-TW'), 'fr');
+  assert.equal(resolveLang(null, 'xx'), 'en', 'a language the server does not have');
+});
