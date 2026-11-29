@@ -18,3 +18,9 @@ test('kinds are Unicode classes: Chinese characters count as "other", length in 
 test('at most 128 characters', () => {
   assert.deepEqual(passwordProblems(`Aa1!${'x'.repeat(125)}`), ['length']);
 });
+
+test('a common password is refused, whatever its capitals (CNIL 2022-100, §37)', () => {
+  assert.deepEqual(passwordProblems('Password1'), ['common']);
+  assert.deepEqual(passwordProblems('1Qaz2wsx'), ['common'], 'three kinds, still common');
+  assert.deepEqual(passwordProblems('Tigre-du-Bengale-7'), []);
+});

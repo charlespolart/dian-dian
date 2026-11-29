@@ -599,10 +599,11 @@ async function main() {
     const nat = `10.252.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
     const keyed = { id: randomUUID(), key: randomBytes(32).toString('base64url') };
     const keyedToken = (await post('/api/auth/invisible', keyed, nat)).json.accessToken as string;
+    // (one address per try: the limit per address, lot 2, is not the subject here)
     for (let i = 0; i < 30; i++) {
-      assert.equal((await post('/api/auth/login', { email: 'nobody@example.com', password: 'wrong-password' }, nat)).status, 401);
+      assert.equal((await post('/api/auth/login', { email: `nobody-${i}-${Date.now()}@example.com`, password: 'wrong-password' }, nat)).status, 401);
     }
-    assert.equal((await post('/api/auth/login', { email: 'nobody@example.com', password: 'wrong-password' }, nat)).status, 429, 'the sign-in budget is spent');
+    assert.equal((await post('/api/auth/login', { email: `nobody-x-${Date.now()}@example.com`, password: 'wrong-password' }, nat)).status, 429, 'the sign-in budget is spent');
     assert.equal((await post('/api/auth/key', keyed, nat)).status, 200, 'the key still opens');
     await as(keyedToken, 'DELETE', '/api/auth/account');
   }
@@ -764,6 +765,77 @@ async function main() {
 
     for (const account of [made.json, appleIn]) await as(account.accessToken, 'DELETE', '/api/auth/account');
     await sql`delete from users where id = ${oldUser.id}`;
+  }
+
+  // --- the password, an option (chantier 9, lot 2, task 2) -------------------
+  if (sql) {
+    const stamp = Date.now();
+    const as = (token: string, method: string, path: string, body?: unknown) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': someNet() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => null) as Json }));
+    const login = (mail: string, pwd: string) => postJson('/api/auth/login', { email: mail, password: pwd });
+
+    // Five wrong passwords on an account, then a wait — from any network, the right password included (case 76).
+    const mail = `smoke-pwd-${stamp}@example.com`;
+    const first = await codeSignIn(mail);
+    await givePassword(mail, password);
+    for (let i = 0; i < 5; i++) assert.equal((await login(mail, 'wrong-Password-1')).status, 401);
+    const sixth = await login(mail, password);
+    assert.deepEqual([sixth.status, sixth.json.code], [429, 'too_many_attempts']);
+    assert.ok(sixth.json.retryAfter > 0 && sixth.json.retryAfter <= 60, `retryAfter ${sixth.json.retryAfter}`);
+    await sql`update login_failures set last_failed_at = last_failed_at - interval '61 seconds' where address = ${mail}`;
+    assert.equal((await login(mail, password)).status, 200, 'a minute later');
+    assert.equal((await login(mail, 'wrong-Password-1')).status, 401, 'a success started the count again');
+    // An address without an account answers the same: nothing to learn from the limit.
+    const nobody = `smoke-nobody-${stamp}@example.com`;
+    for (let i = 0; i < 5; i++) assert.equal((await login(nobody, 'wrong-Password-1')).status, 401);
+    assert.equal((await login(nobody, 'wrong-Password-1')).status, 429);
+    // Tries made at once are reserved one by one.
+    const crowd = `smoke-crowd-${stamp}@example.com`;
+    await codeSignIn(crowd);
+    await givePassword(crowd, password);
+    const all = await Promise.all(Array.from({ length: 10 }, () => login(crowd, 'wrong-Password-1')));
+    assert.equal(all.filter((r) => r.status === 401).length, 5, JSON.stringify(all.map((r) => r.status)));
+
+    // Set by a session opened by a code: no new code; another session is left alone (adding closes nothing).
+    const fresh = `smoke-pwd2-${stamp}@example.com`;
+    const byCode = await codeSignIn(fresh);
+    const other = await codeSignIn(fresh);
+    const weak = await as(byCode.accessToken, 'POST', '/api/auth/password', { password: 'abcdefgh' });
+    assert.deepEqual([weak.status, weak.json.code, weak.json.missing], [400, 'weak_password', ['kinds']]);
+    assert.deepEqual((await as(byCode.accessToken, 'POST', '/api/auth/password', { password: 'Password1' })).json.missing, ['common']);
+    const set = await as(byCode.accessToken, 'POST', '/api/auth/password', { password: 'Tigre-du-Bengale-7' });
+    assert.equal(set.status, 200, JSON.stringify(set.json));
+    assert.deepEqual(set.json.methods, ['email', 'password']);
+    assert.equal((await as(other.accessToken, 'GET', '/api/auth/me')).status, 200, 'adding a password closes nothing');
+    assert.equal((await as(byCode.accessToken, 'POST', '/api/auth/password', { password: 'Tigre-du-Bengale-7' })).status, 200, 'the same again: nothing to do');
+    // A session opened by the password must prove the address first (case 75).
+    const byPassword = (await login(fresh, 'Tigre-du-Bengale-7')).json;
+    const refused = await as(byPassword.accessToken, 'POST', '/api/auth/password', { password: 'Lion-des-Neiges-8' });
+    assert.deepEqual([refused.status, refused.json.code], [403, 'proof_needed']);
+    assert.equal((await as(byPassword.accessToken, 'POST', '/api/auth/proof', { password: 'Tigre-du-Bengale-7' })).status, 200, 'a password proof…');
+    assert.equal((await as(byPassword.accessToken, 'POST', '/api/auth/password', { password: 'Lion-des-Neiges-8' })).json.code, 'proof_needed', '…does not do for a password');
+    await knownCode(fresh, '555555');
+    assert.equal((await as(byPassword.accessToken, 'POST', '/api/auth/proof', { code: '555555' })).status, 200);
+    const changed = await as(byPassword.accessToken, 'POST', '/api/auth/password', { password: 'Lion-des-Neiges-8' });
+    assert.equal(changed.status, 200, JSON.stringify(changed.json));
+    assert.equal((await as(other.accessToken, 'GET', '/api/auth/me')).json.code, 'password_changed', 'changing it closes the others (case 51)');
+    assert.equal((await as(byPassword.accessToken, 'GET', '/api/auth/me')).status, 200, 'not the one that changed it');
+    // « Ce n'est pas moi qui l'ai créé »: removed, the others closed.
+    const removed = await as(byPassword.accessToken, 'POST', '/api/auth/password', { password: null });
+    assert.deepEqual(removed.json.methods, ['email']);
+    assert.equal((await as(byCode.accessToken, 'GET', '/api/auth/me')).json.code, 'password_changed');
+    assert.equal((await login(fresh, 'Lion-des-Neiges-8')).status, 401);
+    // A wrong password proof counts like a sign-in.
+    const wrongProof = await as(byPassword.accessToken, 'POST', '/api/auth/proof', { password: 'nope' });
+    assert.equal(wrongProof.json.code, 'wrong_password');
+    // An account without an address has no password to set.
+    const invisible = await newInvisible();
+    assert.equal((await as(invisible.json.accessToken, 'POST', '/api/auth/password', { password: 'Tigre-du-Bengale-7' })).json.code, 'no_address');
+
+    for (const token of [first.accessToken, byPassword.accessToken, invisible.json.accessToken]) await as(token, 'DELETE', '/api/auth/account');
+    await sql`delete from users where email = ${crowd}`;
   }
 
   // --- every change tells the account's other phones: `sync` (I1) ---------

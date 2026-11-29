@@ -17,6 +17,7 @@ import { normalizeEmail, findUserByEmail } from '../lib/emailAddress.js';
 import { issueEmailCode, verifyEmailCode, recordCodeUse, type CodeRefusal } from '../lib/emailCodes.js';
 import { registerClosedText, resolveLang } from '../lib/emailTexts.js';
 import { passwordProblems, passwordRuleSentence } from '../lib/passwordRules.js';
+import { clearLoginFailures, passwordMatches, reserveLoginTry, tooManyTriesText } from '../lib/loginLimit.js';
 import { askedLang } from './legal.js';
 import { verifyAppleIdentityToken, verifyGoogleIdToken } from '../lib/oauth.js';
 import { env } from '../lib/env.js';
@@ -87,15 +88,20 @@ async function newRefreshToken(userId: string, sessionId: string, tx: Tx | typeo
  * purge of sessions without a token never sees one between the two (lot 1
  * review, minor 11), and a session opened by a code commits with the code.
  */
-async function openSession(tx: Tx, userId: string): Promise<{ sessionId: string; accessToken: string; refreshToken: string }> {
+async function openSession(tx: Tx, userId: string, provedBy?: ProofKind): Promise<{ sessionId: string; accessToken: string; refreshToken: string }> {
   const sessionId = await newSession(userId, tx);
+  if (provedBy) await tx.update(sessions).set({ provedAt: new Date(), provedBy }).where(eq(sessions.id, sessionId));
   const { token } = await newRefreshToken(userId, sessionId, tx);
   return { sessionId, accessToken: await signAccessToken(userId, sessionId), refreshToken: token };
 }
 
+/** How a session proved the account's address (chantier 9, lot 2). */
+type ProofKind = 'code' | 'password' | 'provider';
+const PROOF_MS = 10 * 60 * 1000;
+
 /** Opens a session: access + refresh tokens, the cookie, and the response body. */
-async function issueSession(res: Response, user: ProfileUser) {
-  const { accessToken, refreshToken } = await db.transaction((tx) => openSession(tx, user.id));
+async function issueSession(res: Response, user: ProfileUser, provedBy?: ProofKind) {
+  const { accessToken, refreshToken } = await db.transaction((tx) => openSession(tx, user.id, provedBy));
   setRefreshCookie(res, refreshToken);
   return { accessToken, refreshToken, ...(await profileOf(user)) };
 }
@@ -248,7 +254,7 @@ router.post('/email/verify', validate(emailSchema.extend({
         if (checked.sessionId) await tx.delete(sessions).where(eq(sessions.id, checked.sessionId));
         const [user] = await tx.select().from(users).where(eq(users.id, checked.userId)).limit(1);
         if (!user) return { refused: 'expired' as const };
-        const opened = await openSession(tx, user.id);
+        const opened = await openSession(tx, user.id, 'code');
         await recordCodeUse(tx, address, { sessionId: opened.sessionId });
         return { user, opened, created: checked.created, passwordNotice: checked.passwordNotice };
       }
@@ -266,8 +272,9 @@ router.post('/email/verify', validate(emailSchema.extend({
         passwordNotice = user.passwordHash !== null;
         await tx.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
       }
-      const opened = await openSession(tx, user!.id);
+      const opened = await openSession(tx, user!.id, 'code');
       await recordCodeUse(tx, address, { userId: user!.id, sessionId: opened.sessionId, created, passwordNotice });
+      await clearLoginFailures(tx, address); // a code proves the address: the password count starts again
       return { user: user!, opened, created, passwordNotice };
     });
     if ('refused' in outcome) {
@@ -288,30 +295,110 @@ router.post('/email/verify', validate(emailSchema.extend({
   }
 });
 
-// Login
+// Login by password, under the limit per address (case 76): the same
+// answers, in the same time, whether the address has an account or not.
 router.post('/login', validate(loginSchema), async (req, res) => {
   try {
-    const { email, password } = req.body;
-
-    const user = await findUserByEmail(db, email);
-    if (!user || !user.passwordHash) {
-      // OAuth-only users have no password — generic message keeps providers private.
+    const address = normalizeEmail(req.body.email);
+    const reserved = await reserveLoginTry(address);
+    if (!reserved.ok) {
+      res.status(429).json({ error: tooManyTriesText(reserved.retryAfter), code: 'too_many_attempts', retryAfter: reserved.retryAfter });
+      return;
+    }
+    const user = await findUserByEmail(db, address);
+    if (!user || !(await passwordMatches(user.passwordHash, req.body.password))) {
       // Log IP only (no email → no PII in logs) so a brute-force is visible live.
       console.warn('auth: failed login', { ip: req.ip });
-      res.status(401).json({ error: 'Invalid email or password' });
+      res.status(401).json({ error: 'Invalid email or password', code: 'wrong_password' });
       return;
     }
-
-    const valid = await argon2.verify(user.passwordHash, password);
-    if (!valid) {
-      console.warn('auth: failed login', { ip: req.ip });
-      res.status(401).json({ error: 'Invalid email or password' });
-      return;
-    }
-
-    res.json(await issueSession(res, user));
+    await clearLoginFailures(db, address);
+    res.json(await issueSession(res, user, 'password'));
   } catch (err) {
     console.error('Login error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// --- The password, an option (chantier 9, lot 2, cases 74 and 75) -----------
+// A proof of the account's address for this session: a code sent to it, or
+// the password. Setting a password asks for a recent one by code.
+router.post('/proof', requireAuth, validate(z.object({
+  code: z.string().regex(/^\d{6}$/).optional(),
+  password: z.string().min(1).max(512).optional(),
+}).refine((body) => (body.code === undefined) !== (body.password === undefined), 'One proof at a time')), async (req, res) => {
+  try {
+    if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
+    const [user] = await db.select().from(users).where(eq(users.id, req.userId!)).limit(1);
+    if (!user) { res.status(404).json({ error: 'User not found' }); return; }
+    if (!user.email) { res.status(403).json({ error: 'This account has no address', code: 'no_address' }); return; }
+    const address = normalizeEmail(user.email);
+    let provedBy: ProofKind;
+    if (req.body.code !== undefined) {
+      const refused = await db.transaction(async (tx) => {
+        const checked = await verifyEmailCode(tx, address, req.body.code);
+        if (!checked.ok) return checked.code;
+        await clearLoginFailures(tx, address);
+        return null;
+      });
+      if (refused) { res.status(400).json({ error: codeRefusalText[refused], code: refused }); return; }
+      provedBy = 'code';
+    } else {
+      const reserved = await reserveLoginTry(address);
+      if (!reserved.ok) {
+        res.status(429).json({ error: tooManyTriesText(reserved.retryAfter), code: 'too_many_attempts', retryAfter: reserved.retryAfter });
+        return;
+      }
+      if (!(await passwordMatches(user.passwordHash, req.body.password))) {
+        res.status(401).json({ error: 'Wrong password', code: 'wrong_password' });
+        return;
+      }
+      await clearLoginFailures(db, address);
+      provedBy = 'password';
+    }
+    await db.update(sessions).set({ provedAt: new Date(), provedBy }).where(eq(sessions.id, req.sessionId));
+    res.json({ proved: provedBy });
+  } catch (err) {
+    console.error('Proof error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Add, change or remove the password (case 75), after a recent proof by
+// code; « Ce n'est pas moi qui l'ai créé » (case 70) removes it. Changing or
+// removing it closes the account's other sessions (case 51); adding one
+// closes nothing. The state already reached answers 200 (a lost answer).
+router.post('/password', requireAuth, validate(z.object({ password: z.string().max(512).nullable() })), async (req, res) => {
+  try {
+    if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
+    const [user] = await db.select().from(users).where(eq(users.id, req.userId!)).limit(1);
+    if (!user) { res.status(404).json({ error: 'User not found' }); return; }
+    if (!user.email) { res.status(403).json({ error: 'This account has no address', code: 'no_address' }); return; }
+    const [session] = await db.select({ provedAt: sessions.provedAt, provedBy: sessions.provedBy }).from(sessions)
+      .where(eq(sessions.id, req.sessionId)).limit(1);
+    if (session?.provedBy !== 'code' || !session.provedAt || Date.now() - session.provedAt.getTime() > PROOF_MS) {
+      res.status(403).json({ error: 'Prove the address with a code first', code: 'proof_needed' });
+      return;
+    }
+    const password: string | null = req.body.password;
+    if (password !== null && passwordProblems(password).length > 0) {
+      res.status(400).json({ error: passwordRuleSentence, code: 'weak_password', missing: passwordProblems(password) });
+      return;
+    }
+    const already = password === null ? user.passwordHash === null : await passwordMatches(user.passwordHash, password);
+    if (already) { res.json(await profileOf(user)); return; }
+    const passwordHash = password === null ? null : await argon2.hash(password, { type: argon2.argon2id });
+    const address = normalizeEmail(user.email);
+    const { updated, closing } = await db.transaction(async (tx) => {
+      const [row] = await tx.update(users).set({ passwordHash, passwordChangedAt: new Date() }).where(eq(users.id, user.id)).returning();
+      await clearLoginFailures(tx, address);
+      const ended = user.passwordHash === null ? null : await closeSessions(tx, user.id, { except: req.sessionId, reason: 'password_changed' });
+      return { updated: row, closing: ended };
+    });
+    closing?.afterCommit();
+    res.json(await profileOf(updated));
+  } catch (err) {
+    console.error('Password error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -430,7 +517,8 @@ router.post('/reset-password', validate(emailSchema.extend({
       if (!checked.ok) return { refused: checked.code };
       const user = await findUserByEmail(tx, address);
       if (!user) return { refused: 'expired' as const };
-      await tx.update(users).set({ passwordHash, emailVerified: true }).where(eq(users.id, user.id));
+      await tx.update(users).set({ passwordHash, passwordChangedAt: new Date(), emailVerified: true }).where(eq(users.id, user.id));
+      await clearLoginFailures(tx, address);
       return { closing: await closeSessions(tx, user.id, { reason: 'password_changed' }) };
     });
     if ('refused' in outcome) {

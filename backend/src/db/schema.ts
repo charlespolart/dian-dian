@@ -41,6 +41,9 @@ export const users = pgTable('users', {
   // key, sync read; at most hourly): the automatic erasures of invisible
   // accounts count from it (chantier 9, cases 61 and 62).
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).defaultNow().notNull(),
+  // When the password was last set, changed or removed (chantier 9, lot 2):
+  // undoing an address change removes a password set since (case 77).
+  passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   // Addresses compare without case (chantier 9, lot 2); no uniqueness here:
@@ -107,6 +110,16 @@ export const emailCodes = pgTable('email_codes', {
   index('email_codes_sent_at_idx').on(t.sentAt),
 ]);
 
+// Failed sign-ins by password, per address — whether it has an account or
+// not, so that the limit tells nothing (chantier 9, lot 2, case 76; CNIL
+// 2022-100, §43): after 5, a wait that doubles from one minute to two
+// hours. A success, or 24 hours without a failure, starts it again.
+export const loginFailures = pgTable('login_failures', {
+  address: text('address').primaryKey(), // normalized
+  failures: integer('failures').notNull().default(0),
+  lastFailedAt: timestamp('last_failed_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
 // A session: one phone signed in to an account, from its sign-in to its
 // sign-out (chantier 9). Its refresh tokens follow one another under it;
 // its access tokens name it (`sid`), and every request checks it still
@@ -115,6 +128,11 @@ export const sessions = pgTable('sessions', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  // The last time this session proved the account's address (chantier 9,
+  // lot 2): a code, the password, or Apple or Google. Setting a password, or
+  // changing the address, asks for a recent one (10 minutes).
+  provedAt: timestamp('proved_at', { withTimezone: true }),
+  provedBy: text('proved_by'), // 'code' | 'password' | 'provider'
 }, (t) => [
   index('sessions_user_id_idx').on(t.userId),
 ]);

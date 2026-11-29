@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 import { sql, lt } from 'drizzle-orm';
 import { refreshTokens } from './db/schema.js';
 import { purgeEmailCodes } from './lib/emailCodes.js';
+import { purgeLoginFailures } from './lib/loginLimit.js';
 import { env } from './lib/env.js';
 import { db } from './db/index.js';
 import { RETENTION_PURGE_EVERY_MS, runRetentionPurge } from './lib/retention.js';
@@ -138,6 +139,8 @@ app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/email/code', codeLimiter);
 app.use('/api/auth/forgot-password', codeLimiter);
 app.use('/api/auth/email/verify', authLimiter);
+app.use('/api/auth/proof', authLimiter);
+app.use('/api/auth/password', authLimiter);
 app.use('/api/auth/oauth', authLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/pages', pagesRoutes);
@@ -163,6 +166,7 @@ async function purgeExpiredTokens() {
     await db.delete(refreshTokens).where(lt(refreshTokens.expiresAt, now));
     await purgeEmptySessions(); // a session whose tokens are all gone renews nothing
     await purgeEmailCodes(now);
+    await purgeLoginFailures(now);
   } catch (err) {
     console.error('Token purge failed:', err);
   }
