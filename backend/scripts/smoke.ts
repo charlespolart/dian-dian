@@ -838,6 +838,57 @@ async function main() {
     await sql`delete from users where email = ${crowd}`;
   }
 
+  // --- Apple and Google, linked only after the code (chantier 9, lot 2, task 3)
+  // Their tokens cannot be made here: the server accepts test tokens when it
+  // runs with OAUTH_TEST_TOKENS on, outside production, and so must this suite.
+  if (sql && envFlag(process.env.OAUTH_TEST_TOKENS, false)) {
+    const stamp = Date.now();
+    const token = (provider: string, subject: string, mail: string, verified = true) => `test:${provider}:${subject}:${mail}:${verified}`;
+    const oauth = (body: unknown, headers: Record<string, string> = {}) => postJson('/api/auth/oauth', body, headers);
+    const as = (accessToken: string) => fetch(`${BASE}/api/auth/account`, { method: 'DELETE', headers: { Authorization: `Bearer ${accessToken}` } });
+
+    // A new identity: an account, then the same identity opens it.
+    const newMail = `smoke-apple-new-${stamp}@example.com`;
+    const born = await oauth({ provider: 'apple', identityToken: token('apple', `new-${stamp}`, newMail) });
+    assert.equal(born.status, 201, JSON.stringify(born.json));
+    assert.deepEqual([born.json.email, born.json.methods], [newMail, ['email', 'apple']]);
+    assert.equal((await oauth({ provider: 'apple', identityToken: token('apple', `new-${stamp}`, newMail) })).json.userId, born.json.userId);
+
+    // An address the provider does not say verified is never kept.
+    const unverified = await oauth({ provider: 'google', identityToken: token('google', `unv-${stamp}`, `smoke-unv-${stamp}@example.com`, false) });
+    assert.equal(unverified.status, 201);
+    assert.deepEqual([unverified.json.email, unverified.json.kind, unverified.json.methods], [null, 'attached', ['google']]);
+
+    // An address that has an account (of today: a password, never proved): never linked without the code (case 24).
+    const taken = `smoke-taken-${stamp}@example.com`;
+    const argon2 = (await import('argon2')).default;
+    const [owner] = await sql`insert into users (email, password_hash) values (${taken}, ${await argon2.hash('old-password', { type: argon2.argon2id })}) returning id`;
+    const appleToken = token('apple', `link-${stamp}`, taken);
+    const old = await oauth({ provider: 'apple', identityToken: appleToken }, { 'Accept-Language': 'fr' });
+    assert.deepEqual([old.status, old.json.code, old.json.maskedEmail], [409, 'email_taken', 's•••@example.com']);
+    assert.equal(old.json.error, 'Cette adresse a déjà un compte. Mettez l\'app à jour pour y relier Apple.', 'app 1.4.0 shows it as it is');
+    assert.equal((await sql`select 1 from email_codes where address = ${taken}`).length, 0, 'without `link`, no e-mail');
+    const asked = await oauth({ provider: 'apple', identityToken: appleToken, link: true });
+    assert.deepEqual([asked.status, asked.json.code, asked.json.codeSent], [409, 'email_taken', true]);
+    await knownCode(taken, '666666');
+    const wrong = await postJson('/api/auth/oauth/link', { provider: 'apple', identityToken: appleToken, code: '000000' });
+    assert.equal(wrong.json.code, 'wrong_code');
+    assert.equal((await sql`select 1 from oauth_accounts where user_id = ${owner.id}`).length, 0, 'nothing linked');
+    const linked = await postJson('/api/auth/oauth/link', { provider: 'apple', identityToken: appleToken, code: '666666' });
+    assert.equal(linked.status, 200, JSON.stringify(linked.json));
+    assert.deepEqual([linked.json.userId, linked.json.passwordNotice], [owner.id, true], 'the first proof of an address of today says it has a password (case 70)');
+    assert.deepEqual(linked.json.methods, ['email', 'password', 'apple']);
+    const again = await postJson('/api/auth/oauth/link', { provider: 'apple', identityToken: appleToken, code: '666666' });
+    assert.deepEqual([again.status, again.json.userId], [200, owner.id], 'the same request again: already linked, a sign-in');
+    assert.equal((await oauth({ provider: 'apple', identityToken: appleToken })).json.userId, owner.id, 'from now on, Apple opens it');
+
+    // An unverified address that has an account: the code proves it all the same (case 24).
+    const unvTaken = await oauth({ provider: 'google', identityToken: token('google', `unv2-${stamp}`, taken, false), link: true });
+    assert.deepEqual([unvTaken.status, unvTaken.json.code], [409, 'email_taken']);
+
+    for (const account of [born.json, unverified.json, linked.json]) await as(account.accessToken);
+  }
+
   // --- every change tells the account's other phones: `sync` (I1) ---------
   {
     const socket = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws`);

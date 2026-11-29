@@ -52,6 +52,9 @@ jobs:
       # smoke suite checks a country with it. If DB-IP cannot be reached the
       # check fails: run the job again.
       AUDIENCE_DOWNLOADS: 'on'
+      # Test tokens in place of Apple's and Google's, for the smoke suite's
+      # sign-in checks (chantier 9, lot 2); the server refuses them in production.
+      OAUTH_TEST_TOKENS: 'on'
       PORT: 3001
       NODE_ENV: test
     defaults:

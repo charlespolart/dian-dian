@@ -10,6 +10,8 @@ export interface OAuthClaims {
   subject: string;
   email?: string;
   emailVerified?: boolean;
+  /** When the provider issued the token (seconds): a recent one proves the person now (case 77). */
+  issuedAt?: number;
 }
 
 /**
@@ -30,6 +32,7 @@ export async function verifyAppleIdentityToken(
     subject: payload.sub,
     email: typeof payload.email === 'string' ? payload.email : undefined,
     emailVerified: payload.email_verified === true || payload.email_verified === 'true',
+    issuedAt: payload.iat,
   };
 }
 
@@ -52,5 +55,6 @@ export async function verifyGoogleIdToken(
     subject: payload.sub,
     email: typeof payload.email === 'string' ? payload.email : undefined,
     emailVerified: payload.email_verified === true,
+    issuedAt: payload.iat,
   };
 }

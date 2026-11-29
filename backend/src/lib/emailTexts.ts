@@ -67,6 +67,18 @@ const registerClosed = {
   'zh-TW': '請更新 App 後再透過電子郵件建立帳戶。',
 } as const;
 
+const providerTaken = {
+  en: 'This address already has an account. Update the app to link {provider} to it.',
+  fr: 'Cette adresse a déjà un compte. Mettez l\'app à jour pour y relier {provider}.',
+  'zh-CN': '此邮箱已有账户。请更新应用后再关联 {provider}。',
+  'zh-TW': '此電子郵件已有帳戶。請更新 App 後再連結 {provider}。',
+} as const;
+
+/** Apple or Google on an address that has an account, for an app that cannot link it (1.4.0). */
+export function providerTakenText(lang: MailLang, provider: 'apple' | 'google'): string {
+  return providerTaken[lang].replace('{provider}', provider === 'apple' ? 'Apple' : 'Google');
+}
+
 /** What `/register` answers every version since lot 2 (shown as it is by app 1.4.0). */
 export function registerClosedText(lang: MailLang): string {
   return registerClosed[lang];

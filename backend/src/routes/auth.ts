@@ -15,11 +15,12 @@ import { requireAuth } from '../middleware/auth.js';
 import { sendCodeEmail, sendAccountDeletedEmail } from '../lib/email.js';
 import { normalizeEmail, findUserByEmail } from '../lib/emailAddress.js';
 import { issueEmailCode, verifyEmailCode, recordCodeUse, type CodeRefusal } from '../lib/emailCodes.js';
-import { registerClosedText, resolveLang } from '../lib/emailTexts.js';
+import { providerTakenText, registerClosedText, resolveLang } from '../lib/emailTexts.js';
 import { passwordProblems, passwordRuleSentence } from '../lib/passwordRules.js';
 import { clearLoginFailures, passwordMatches, reserveLoginTry, tooManyTriesText } from '../lib/loginLimit.js';
 import { askedLang } from './legal.js';
-import { verifyAppleIdentityToken, verifyGoogleIdToken } from '../lib/oauth.js';
+import { verifyIdentity, ProviderTokenExpired, type Provider } from '../lib/identity.js';
+import { maskEmail } from '../lib/maskEmail.js';
 import { env } from '../lib/env.js';
 import { hasActiveSubscription } from '../lib/premium.js';
 import { nextRev } from '../lib/revs.js';
@@ -403,76 +404,127 @@ router.post('/password', requireAuth, validate(z.object({ password: z.string().m
   }
 });
 
-// OAuth sign-in (Apple / Google) — verifies the provider's identity token,
-// then either signs in an existing linked user, links the provider to a user
-// matched by email, or creates a fresh user.
+// --- Apple and Google (chantier 9, lot 2, cases 2, 3, 23 and 24) ------------
 const oauthSchema = z.object({
   provider: z.enum(['apple', 'google']),
   identityToken: z.string().min(10),
+  // The app of lot 2 can link by code: the server then sends it (case 24).
+  link: z.boolean().optional(),
 });
 
-router.post('/oauth', validate(oauthSchema), async (req, res) => {
-  try {
-    const { provider, identityToken } = req.body as { provider: 'apple' | 'google'; identityToken: string };
+/** The account an identity is linked to, if any. */
+async function linkedUser(executor: Tx | typeof db, provider: Provider, subject: string) {
+  const [linked] = await executor.select({ userId: oauthAccounts.userId }).from(oauthAccounts)
+    .where(and(eq(oauthAccounts.provider, provider), eq(oauthAccounts.subject, subject))).limit(1);
+  if (!linked) return undefined;
+  const [user] = await executor.select().from(users).where(eq(users.id, linked.userId)).limit(1);
+  return user;
+}
 
-    let claims;
-    try {
-      if (provider === 'apple') {
-        if (env.APPLE_BUNDLE_IDS.length === 0) throw new Error('APPLE_BUNDLE_IDS not configured');
-        claims = await verifyAppleIdentityToken(identityToken, env.APPLE_BUNDLE_IDS);
-      } else {
-        if (env.GOOGLE_CLIENT_IDS.length === 0) throw new Error('GOOGLE_CLIENT_IDS not configured');
-        claims = await verifyGoogleIdToken(identityToken, env.GOOGLE_CLIENT_IDS);
-      }
-    } catch (err) {
+/** Verifies the provider's token; answers and returns null when it does not hold. */
+async function claimsOf(res: Response, provider: Provider, identityToken: string) {
+  try {
+    return await verifyIdentity(provider, identityToken);
+  } catch (err) {
+    if (err instanceof ProviderTokenExpired) {
+      res.status(401).json({ error: 'The provider token has expired', code: 'provider_token_expired' });
+    } else {
       console.error(`${provider} token verification failed:`, err);
       res.status(401).json({ error: 'Invalid identity token' });
-      return;
     }
+    return null;
+  }
+}
 
-    // 1) Already linked? Sign that user in.
-    const [linked] = await db.select({ userId: oauthAccounts.userId })
-      .from(oauthAccounts)
-      .where(and(eq(oauthAccounts.provider, provider), eq(oauthAccounts.subject, claims.subject)))
-      .limit(1);
+// An identity already linked opens its account. A new one creates an
+// account — keeping the provider's address only when it says it verified it
+// — unless the address has an account already: then it is never linked
+// without the code sent to that address (case 24, rules « Identité »).
+router.post('/oauth', validate(oauthSchema), async (req, res) => {
+  try {
+    const { provider, identityToken, link } = req.body as z.infer<typeof oauthSchema>;
+    const claims = await claimsOf(res, provider, identityToken);
+    if (!claims) return;
 
-    if (linked) {
-      const [user] = await db.select().from(users).where(eq(users.id, linked.userId)).limit(1);
-      if (!user) {
-        res.status(500).json({ error: 'Account inconsistency' });
+    const known = await linkedUser(db, provider, claims.subject);
+    if (known) { res.json(await issueSession(res, known, 'provider')); return; }
+
+    const address = claims.email ? normalizeEmail(claims.email) : null;
+    const owner = address ? await findUserByEmail(db, address) : undefined;
+    if (address && owner) {
+      const maskedEmail = maskEmail(address);
+      if (!link) {
+        // App 1.4.0: it shows the text as it is, and cannot take a code.
+        res.status(409).json({ error: providerTakenText(askedLang(req) ?? 'en', provider), code: 'email_taken', maskedEmail });
         return;
       }
-      res.json(await issueSession(res, user));
-      return;
-    }
-
-    // 2) Email matches an existing user? Link the provider to that user.
-    if (claims.email) {
-      const existing = await findUserByEmail(db, claims.email);
-      if (existing) {
-        await db.insert(oauthAccounts).values({ provider, subject: claims.subject, userId: existing.id });
-        res.json(await issueSession(res, existing));
-        return;
+      const issued = await issueEmailCode(address);
+      if (issued.ok) {
+        await sendCodeEmail(address, issued.code, askedLang(req) ?? 'en');
+        res.status(409).json({ error: 'This address already has an account', code: 'email_taken', maskedEmail, codeSent: true });
+      } else {
+        res.status(409).json({ error: 'This address already has an account', code: 'email_taken', maskedEmail, codeSent: false, retryAfter: issued.retryAfter });
       }
-    }
-
-    // 3) Brand-new account — create user (no password) + link. No default page
-    //    since 1.2.0: the app's first-tracker flow creates it.
-    if (!claims.email) {
-      res.status(400).json({ error: 'Provider did not return an email' });
       return;
     }
 
-    const [created] = await db.insert(users).values({
-      email: normalizeEmail(claims.email),
-      passwordHash: null,
-      emailVerified: claims.emailVerified === true,
-    }).returning();
-    await db.insert(oauthAccounts).values({ provider, subject: claims.subject, userId: created.id });
-
-    res.status(201).json(await issueSession(res, created));
+    // A new account: the address only if the provider verified it.
+    const keep = address !== null && claims.emailVerified === true;
+    const created = await db.transaction(async (tx) => {
+      const [user] = await tx.insert(users).values({ email: keep ? address : null, passwordHash: null, emailVerified: keep }).returning();
+      const [row] = await tx.insert(oauthAccounts).values({ provider, subject: claims.subject, userId: user.id }).onConflictDoNothing().returning();
+      return row ? user : null;
+    });
+    if (!created) {
+      // A twin request linked it meanwhile: that account.
+      const twin = await linkedUser(db, provider, claims.subject);
+      if (twin) { res.json(await issueSession(res, twin, 'provider')); return; }
+      res.status(500).json({ error: 'Server error' });
+      return;
+    }
+    res.status(201).json(await issueSession(res, created, 'provider'));
   } catch (err) {
     console.error('OAuth error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Links Apple or Google to the account of its address, with the code sent
+// to that address (case 24): the token is checked again, the code is the
+// one of the token's address only. Already linked to this account (the same
+// request again, its answer lost): a sign-in.
+router.post('/oauth/link', validate(z.object({
+  provider: z.enum(['apple', 'google']),
+  identityToken: z.string().min(10),
+  code: z.string().regex(/^\d{6}$/),
+})), async (req, res) => {
+  try {
+    const { provider, identityToken, code } = req.body as { provider: Provider; identityToken: string; code: string };
+    const claims = await claimsOf(res, provider, identityToken);
+    if (!claims) return;
+    if (!claims.email) { res.status(400).json({ error: 'The provider gave no address', code: 'no_address' }); return; }
+    const address = normalizeEmail(claims.email);
+    const outcome = await db.transaction(async (tx) => {
+      const owner = await findUserByEmail(tx, address);
+      if (!owner) return { refused: 'expired' as const };
+      const known = await linkedUser(tx, provider, claims.subject);
+      if (known && known.id !== owner.id) return { taken: true as const };
+      if (known) return { user: known, passwordNotice: false };
+      const checked = await verifyEmailCode(tx, address, code);
+      if (!checked.ok) return { refused: checked.code };
+      const [row] = await tx.insert(oauthAccounts).values({ provider, subject: claims.subject, userId: owner.id }).onConflictDoNothing().returning();
+      if (!row) return { taken: true as const };
+      // The code proves the address: an account of today learns it has a password (case 70), once.
+      const passwordNotice = !owner.emailVerified && owner.passwordHash !== null;
+      const [user] = await tx.update(users).set({ emailVerified: true }).where(eq(users.id, owner.id)).returning();
+      await clearLoginFailures(tx, address);
+      return { user, passwordNotice };
+    });
+    if ('refused' in outcome) { res.status(400).json({ error: codeRefusalText[outcome.refused as CodeRefusal], code: outcome.refused }); return; }
+    if ('taken' in outcome) { res.status(409).json({ error: 'This identity belongs to another account', code: 'identity_taken' }); return; }
+    res.json({ ...(await issueSession(res, outcome.user, 'code')), passwordNotice: outcome.passwordNotice });
+  } catch (err) {
+    console.error('OAuth link error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

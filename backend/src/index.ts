@@ -17,6 +17,7 @@ import { RETENTION_PURGE_EVERY_MS, runRetentionPurge } from './lib/retention.js'
 import { setupWebSocket } from './lib/ws.js';
 import { purgeEmptySessions } from './lib/sessions.js';
 import { addressKey } from './lib/addressKey.js';
+import { testTokensAllowed } from './lib/identityGuard.js';
 import authRoutes from './routes/auth.js';
 import pagesRoutes from './routes/pages.js';
 import cellsRoutes from './routes/cells.js';
@@ -35,6 +36,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // next to src/ in dev). ops/scripts/deploy-prod.sh waits for /api/health to
 // report the version it just installed.
 const VERSION = (JSON.parse(readFileSync(path.join(__dirname, '../package.json'), 'utf8')) as { version: string }).version;
+
+if (testTokensAllowed(env.OAUTH_TEST_TOKENS, process.env.NODE_ENV)) {
+  console.warn('OAUTH_TEST_TOKENS is on: test tokens stand for Apple and Google (refused in production)');
+}
 
 const app = express();
 const server = createServer(app);
@@ -141,7 +146,7 @@ app.use('/api/auth/forgot-password', codeLimiter);
 app.use('/api/auth/email/verify', authLimiter);
 app.use('/api/auth/proof', authLimiter);
 app.use('/api/auth/password', authLimiter);
-app.use('/api/auth/oauth', authLimiter);
+app.use('/api/auth/oauth', authLimiter); // /oauth/link included
 app.use('/api/auth', authRoutes);
 app.use('/api/pages', pagesRoutes);
 app.use('/api/cells', cellsRoutes);

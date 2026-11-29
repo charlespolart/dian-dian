@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountDeletedEmail, codeEmail, registerClosedText, resolveLang } from './emailTexts.js';
+import { accountDeletedEmail, codeEmail, providerTakenText, registerClosedText, resolveLang } from './emailTexts.js';
 
 test('the code e-mail exists in the four languages, with the code in its subject and its body', () => {
   for (const lang of ['en', 'fr', 'zh-CN', 'zh-TW'] as const) {
@@ -33,4 +33,9 @@ test('a language: the one asked, else the account\'s, else English', () => {
   assert.equal(resolveLang(null, 'zh-TW'), 'zh-TW');
   assert.equal(resolveLang('fr', 'zh-TW'), 'fr');
   assert.equal(resolveLang(null, 'xx'), 'en', 'a language the server does not have');
+});
+
+test('Apple or Google on an address that has an account, for app 1.4.0 (shown as it is)', () => {
+  assert.equal(providerTakenText('fr', 'apple'), 'Cette adresse a déjà un compte. Mettez l\'app à jour pour y relier Apple.');
+  assert.equal(providerTakenText('en', 'google'), 'This address already has an account. Update the app to link Google to it.');
 });
