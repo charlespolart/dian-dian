@@ -132,6 +132,27 @@ class AuthProvider extends ChangeNotifier {
   /// Opens the app on the session a code opened.
   Future<void> enter(CodeSignIn signIn) => _applySession(signIn.profile);
 
+  /// Links Apple or Google to the account of its address, with the code sent
+  /// there (case 24): the app opens at [enter], once told what it found.
+  Future<CodeSignIn> linkProvider({required String provider, required String identityToken, required String code}) async =>
+      CodeSignIn(await _api.linkProvider(provider: provider, identityToken: identityToken, code: code));
+
+  /// Proofs of the account for this session (cases 75 and 77).
+  Future<void> proveWithCode(String code) => _api.proveWithCode(code);
+  Future<void> proveWithPassword(String password) => _api.proveWithPassword(password);
+  Future<void> proveWithProvider(String provider, String identityToken) => _api.proveWithProvider(provider, identityToken);
+
+  /// Changes the account's address (case 77), after a proof of the account.
+  Future<void> changeEmail(String newEmail, String newCode) async {
+    _applyProfile(await _api.changeEmail(newEmail, newCode));
+    notifyListeners();
+  }
+
+  /// Which proof changing the address asks first, as the server says it:
+  /// `code`, `password`, `provider`, or null (an invisible account).
+  String? get addressProof => _addressProof;
+  String? _addressProof;
+
   /// Adds, changes or removes ([password] null) the password (case 75).
   Future<void> setPassword(String? password) async {
     final profile = await _api.setPassword(password);
@@ -287,6 +308,7 @@ class AuthProvider extends ChangeNotifier {
       _email = data['email'] as String?;
       unawaited(_email == null ? _storage.deleteEmail() : _storage.setEmail(_email!));
     }
+    if (data.containsKey('addressProof')) _addressProof = data['addressProof'] as String?;
     if (data['kind'] is String) {
       _kind = data['kind'] as String;
       _methods = List<String>.unmodifiable((data['methods'] as List? ?? const []).whereType<String>());

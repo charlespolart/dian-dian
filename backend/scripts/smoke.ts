@@ -916,6 +916,7 @@ async function main() {
     const oldMail = `smoke-change-old-${stamp}@example.com`;
     const newMail = `smoke-change-new-${stamp}@example.com`;
     const owner = await codeSignIn(oldMail);
+    assert.equal(owner.addressProof, 'code', 'the profile says which proof an address change asks (the app shows that step)');
     await givePassword(oldMail, password);
     const byPassword = (await postJson('/api/auth/login', { email: oldMail, password })).json;
     const refused = await change(byPassword.accessToken, newMail);
@@ -984,6 +985,7 @@ async function main() {
     const argon2 = (await import('argon2')).default;
     await sql`insert into users (email, password_hash) values (${unproved}, ${await argon2.hash('old-password', { type: argon2.argon2id })})`;
     const legacy = (await postJson('/api/auth/login', { email: unproved, password: 'old-password' })).json;
+    assert.equal(legacy.addressProof, 'password');
     const moved = await change(legacy.accessToken, `smoke-change-moved-${stamp}@example.com`);
     assert.equal(moved.status, 200, JSON.stringify(moved.json));
     assert.equal((await sql`select 1 from email_changes where user_id = ${legacy.userId}`).length, 0, 'nothing sent to an address never proved');
@@ -991,6 +993,7 @@ async function main() {
     // An Apple relay address: Apple is the proof, and the entry adds an address.
     const relayUser = await postJson('/api/auth/oauth', { provider: 'apple', identityToken: `test:apple:relay-${stamp}:x${stamp}@privaterelay.appleid.com:true` });
     assert.equal(relayUser.status, 201);
+    assert.equal(relayUser.json.addressProof, 'provider');
     // Signed in by Apple just now: a fresh proof. Eleven minutes later, it no longer holds.
     await sql`update sessions set proved_at = now() - interval '11 minutes' where user_id = ${relayUser.json.userId}`;
     assert.equal((await change(relayUser.json.accessToken, `smoke-change-real-${stamp}@example.com`)).json.code, 'proof_needed');
@@ -1001,6 +1004,7 @@ async function main() {
     // An invisible account attaches first (lot 3).
     const invisible = await newInvisible();
     assert.equal((await change(invisible.json.accessToken, `smoke-change-inv-${stamp}@example.com`)).json.code, 'attach_first');
+    assert.equal(invisible.json.addressProof, null);
 
     for (const t of [again.accessToken, other.accessToken, legacy.accessToken, relayUser.json.accessToken, invisible.json.accessToken]) await as(t, 'DELETE', '/api/auth/account');
     await sql`delete from users where email = ${oldMail}`;

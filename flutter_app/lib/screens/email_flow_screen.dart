@@ -8,11 +8,12 @@ import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
-import '../widgets/app_dialog.dart';
 import '../widgets/language_dropdown.dart';
 import '../widgets/message_dialog.dart';
 import '../widgets/password_field.dart';
+import '../widgets/password_notice_dialog.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/refusal_text.dart';
 
 /// « Continuer avec un e-mail » (chantier 9, lot 2, cases 70 to 76): one
 /// path for creating an account and signing in. The address, then the code
@@ -108,34 +109,7 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
     }
   }
 
-  String _refusal(ApiException e) {
-    final lang = _lang;
-    final retryAfter = (e.data['retryAfter'] as num?)?.toInt() ?? 0;
-    switch (e.code) {
-      case 'wrong_code':
-        return lang.t('email.wrongCode');
-      case 'code_spent':
-        return lang.t('email.codeSpent');
-      case 'expired':
-        return lang.t('email.expired');
-      case 'held_address':
-        return lang.t('email.held');
-      case 'too_many_codes':
-        return lang.t(retryAfter <= 15 * 60 ? 'email.tooManyCodes' : 'email.tooManyCodesLater');
-      case 'send_failed':
-        return lang.t('email.sendFailed');
-      case 'wrong_password':
-        return lang.t('email.wrongPassword');
-      case 'too_many_attempts':
-        final minutes = (retryAfter / 60).ceil();
-        return minutes <= 1 ? lang.t('email.tooManyTries') : lang.t('email.tooManyTriesN').replaceAll('{n}', '$minutes');
-      case 'weak_password':
-        final missing = (e.data['missing'] as List? ?? const []).whereType<String>();
-        return missing.map((m) => lang.t('password.missing.$m')).join('\n');
-      default:
-        return e.statusCode == 401 ? lang.t('email.wrongPassword') : lang.t('email.network');
-    }
-  }
+  String _refusal(ApiException e) => refusalText(_lang, e);
 
   bool _validAddress() {
     if (RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_address)) return true;
@@ -183,7 +157,7 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
       await MessageDialog.show(context, message: lang.t('email.created').replaceAll('{email}', _address));
     }
     if (signIn.passwordNotice && mounted) {
-      final notMine = await showAppDialog<bool>(context: context, builder: (_) => _PasswordNotice(lang: lang));
+      final notMine = await PasswordNoticeDialog.show(context);
       if (notMine == true) await _run(() => _auth.setPassword(null));
     }
     if (!mounted) return;
@@ -382,45 +356,6 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
     return PressScale(
       onTap: _busy ? null : onTap,
       child: Text(label, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 13, color: AppColors.accent)),
-    );
-  }
-}
-
-/// « Ce compte a aussi un mot de passe… » (case 70): « OK », and a discreet
-/// « Ce n'est pas moi qui l'ai créé » (true), which removes that password.
-class _PasswordNotice extends StatelessWidget {
-  final LanguageProvider lang;
-  const _PasswordNotice({required this.lang});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppDialog(
-      footer: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PressScale(
-            onTap: () => Navigator.of(context).pop(false),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.btnAdd,
-                border: Border.all(color: AppColors.btnAddBorder),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(lang.t('common.ok'), style: AppFonts.pixel(fontSize: 12, color: AppColors.btnAddText)),
-            ),
-          ),
-          const SizedBox(height: 12),
-          PressScale(
-            onTap: () => Navigator.of(context).pop(true),
-            child: Text(lang.t('email.notMine'), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-        child: Text(lang.t('email.notice'), textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
-      ),
     );
   }
 }

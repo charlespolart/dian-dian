@@ -8,7 +8,11 @@ import '../providers/language_provider.dart';
 import '../providers/pages_provider.dart';
 import '../providers/premium_provider.dart';
 import '../theme/app_theme.dart';
+import '../services/api_service.dart';
 import 'app_dialog.dart';
+import 'code_dialog.dart';
+import 'oauth_buttons.dart';
+import 'refusal_text.dart';
 import 'confirm_dialog.dart';
 import 'connection_needed_dialog.dart';
 import 'message_dialog.dart';
@@ -24,7 +28,10 @@ class AccountSection extends StatelessWidget {
   /// « Se déconnecter »: the settings' own flow (the queue leaves first, H10).
   final Future<void> Function() onLogout;
 
-  const AccountSection({super.key, required this.onLogout});
+  /// Apple's and Google's windows, for proving an account that has only them.
+  final IdentityWindows windows;
+
+  const AccountSection({super.key, required this.onLogout, this.windows = const IdentityWindows()});
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +52,25 @@ class AccountSection extends StatelessWidget {
         _tile(label: lang.t('account.restore'), onTap: () => _restore(context)),
         const SizedBox(height: 12),
         if (!invisible) ...[
+          // The password and the address (chantier 9, lot 2, cases 75 and 77).
+          if (email != null && auth.addressProof != 'provider') ...[
+            _button(
+              label: lang.t(auth.methods.contains('password') ? 'account.password.change' : 'account.password.add'),
+              onTap: () => _password(context, remove: false),
+            ),
+            const SizedBox(height: 12),
+            if (auth.methods.contains('password')) ...[
+              _button(label: lang.t('account.password.remove'), onTap: () => _password(context, remove: true)),
+              const SizedBox(height: 12),
+            ],
+          ],
+          if (auth.addressProof != null) ...[
+            _button(
+              label: lang.t(email != null && auth.addressProof != 'provider' ? 'account.address.change' : 'account.address.add'),
+              onTap: () => _changeAddress(context),
+            ),
+            const SizedBox(height: 12),
+          ],
           _button(label: lang.t('account.logout'), onTap: onLogout),
           const SizedBox(height: 12),
           _button(label: lang.t('account.closeOthers'), onTap: () => _closeOthers(context)),
@@ -99,6 +125,117 @@ class AccountSection extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// A code to the account's address, as the proof (cases 75 and 77).
+  Future<bool> _proveByCode(BuildContext context, String email) async {
+    final lang = context.read<LanguageProvider>();
+    final auth = context.read<AuthProvider>();
+    try {
+      await auth.requestCode(email);
+    } on ApiException catch (e) {
+      if (context.mounted) await MessageDialog.show(context, message: refusalText(lang, e));
+      return false;
+    } catch (_) {
+      if (context.mounted) await MessageDialog.show(context, message: lang.t('email.network'));
+      return false;
+    }
+    if (!context.mounted) return false;
+    return AskDialog.show(
+      context,
+      kind: AskKind.code,
+      message: lang.t('email.sent').replaceAll('{email}', email),
+      submit: auth.proveWithCode,
+      resend: () => auth.requestCode(email),
+    );
+  }
+
+  /// « Ajouter / Changer / Retirer le mot de passe » (case 75): a code to the
+  /// address first, then the new password, which says what it lacks.
+  Future<void> _password(BuildContext context, {required bool remove}) async {
+    if (await ConnectionNeededDialog.blockIfOffline(context)) return;
+    if (!context.mounted) return;
+    final lang = context.read<LanguageProvider>();
+    final auth = context.read<AuthProvider>();
+    final email = auth.email;
+    if (email == null || !await _proveByCode(context, email) || !context.mounted) return;
+    if (remove) {
+      try {
+        await auth.setPassword(null);
+        if (context.mounted) await MessageDialog.show(context, message: lang.t('account.password.removed'));
+      } on ApiException catch (e) {
+        if (context.mounted) await MessageDialog.show(context, message: refusalText(lang, e));
+      }
+      return;
+    }
+    final saved = await AskDialog.show(
+      context,
+      kind: AskKind.newPassword,
+      message: lang.t('email.newPassword.title'),
+      label: lang.t('email.newPassword.field'),
+      submitLabel: lang.t('email.newPassword.save'),
+      submit: auth.setPassword,
+    );
+    if (saved && context.mounted) await MessageDialog.show(context, message: lang.t('account.password.saved'));
+  }
+
+  /// « Changer d'adresse » / « Ajouter une adresse » (case 77): the proof the
+  /// server asks for this account, then the new address and its code.
+  Future<void> _changeAddress(BuildContext context) async {
+    if (await ConnectionNeededDialog.blockIfOffline(context)) return;
+    if (!context.mounted) return;
+    final lang = context.read<LanguageProvider>();
+    final auth = context.read<AuthProvider>();
+    final bool proved;
+    switch (auth.addressProof) {
+      case 'code':
+        proved = auth.email != null && await _proveByCode(context, auth.email!);
+      case 'password':
+        proved = await AskDialog.show(context, kind: AskKind.password, message: lang.t('account.proof.password'), submit: auth.proveWithPassword);
+      case 'provider':
+        proved = await _proveByProvider(context);
+      default:
+        proved = false;
+    }
+    if (!proved || !context.mounted) return;
+    String? newAddress;
+    final asked = await AskDialog.show(
+      context,
+      kind: AskKind.address,
+      message: lang.t('account.address.prompt'),
+      submit: (address) async {
+        await auth.requestCode(address);
+        newAddress = address;
+      },
+    );
+    if (!asked || newAddress == null || !context.mounted) return;
+    final changed = await AskDialog.show(
+      context,
+      kind: AskKind.code,
+      message: lang.t('email.sent').replaceAll('{email}', newAddress!),
+      submit: (code) => auth.changeEmail(newAddress!, code),
+      resend: () => auth.requestCode(newAddress!),
+    );
+    if (changed && context.mounted) await MessageDialog.show(context, message: lang.t('account.address.changed'));
+  }
+
+  /// A new sign-in by the account's Apple or Google, as the proof.
+  Future<bool> _proveByProvider(BuildContext context) async {
+    final lang = context.read<LanguageProvider>();
+    final auth = context.read<AuthProvider>();
+    final provider = auth.methods.contains('apple') && OAuthButtons.appleAvailable ? 'apple' : 'google';
+    try {
+      final token = provider == 'apple' ? await windows.apple() : await windows.google();
+      if (token == null) return false; // closed by the person
+      await auth.proveWithProvider(provider, token);
+      return true;
+    } on ApiException catch (e) {
+      if (context.mounted) await MessageDialog.show(context, message: refusalText(lang, e));
+      return false;
+    } catch (_) {
+      if (context.mounted) await MessageDialog.show(context, message: lang.t('email.network'));
+      return false;
+    }
   }
 
   Future<void> _restore(BuildContext context) async {

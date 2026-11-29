@@ -530,15 +530,37 @@ class ApiService {
     required String provider,
     required String identityToken,
   }) async {
+    // `link`: this app can link an identity to the account of its address
+    // by a code; on such an address the server answers 409 `email_taken`,
+    // the code already sent (case 24).
     final data = await _authPost(
       '/api/auth/oauth',
-      {'provider': provider, 'identityToken': identityToken},
+      {'provider': provider, 'identityToken': identityToken, 'link': true},
       ok: const {200, 201},
     );
     await _storeSession(data);
     _lastProfile = data;
     return data;
   }
+
+  /// Links Apple or Google to the account of its address with the code sent
+  /// there (case 24); keeps the session. The data says `passwordNotice`.
+  Future<Map<String, dynamic>> linkProvider({required String provider, required String identityToken, required String code}) async {
+    final data = await _authPost('/api/auth/oauth/link', {'provider': provider, 'identityToken': identityToken, 'code': code});
+    await _sessionOpened(data);
+    return data;
+  }
+
+  /// Proves the account for this session by its password, or by a new
+  /// sign-in with Apple or Google (case 77).
+  Future<void> proveWithPassword(String password) => _signedPost('/api/auth/proof', {'password': password});
+  Future<void> proveWithProvider(String provider, String identityToken) =>
+      _signedPost('/api/auth/proof', {'provider': provider, 'identityToken': identityToken});
+
+  /// Gives the account [newEmail], proved by [newCode], after a proof of the
+  /// account (case 77). Returns the profile.
+  Future<Map<String, dynamic>> changeEmail(String newEmail, String newCode) =>
+      _signedPost('/api/auth/email/change', {'newEmail': newEmail, 'newCode': newCode});
 
   // ---------------------------------------------------------------------------
   // Helpers

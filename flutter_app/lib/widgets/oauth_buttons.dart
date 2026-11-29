@@ -7,6 +7,11 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
+import '../services/api_service.dart';
+import 'code_dialog.dart';
+import 'message_dialog.dart';
+import 'password_notice_dialog.dart';
+import 'refusal_text.dart';
 import '../theme/app_theme.dart';
 import 'press_scale.dart';
 
@@ -119,10 +124,20 @@ class _OAuthButtonsState extends State<OAuthButtons> {
     if (await (widget.blocked?.call() ?? Future.value(false))) return;
     if (!mounted) return;
     setState(() => _busy = true);
+    // The address has an account: linked by its code, once the buttons are
+    // no longer busy (the box waits on the person, not the server).
+    ({String token, ApiException taken})? toLink;
     try {
       final identityToken = await window();
       if (identityToken == null || !mounted) return; // closed by the person (case 4)
-      await context.read<AuthProvider>().oauthSignIn(provider: provider, identityToken: identityToken);
+      try {
+        await context.read<AuthProvider>().oauthSignIn(provider: provider, identityToken: identityToken);
+      } on ApiException catch (e) {
+        if (e.code != 'email_taken') rethrow;
+        toLink = (token: identityToken, taken: e);
+      }
+    } on ApiException catch (e) {
+      if (mounted) widget.onError?.call(refusalText(context.read<LanguageProvider>(), e));
     } on SignInWithAppleAuthorizationException catch (e) {
       widget.onError?.call(e.message);
     } on GoogleSignInException catch (e) {
@@ -132,6 +147,31 @@ class _OAuthButtonsState extends State<OAuthButtons> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (toLink != null && mounted) await _linkByCode(provider, toLink.token, toLink.taken);
+  }
+
+  /// The address already has an account: the code just sent there links
+  /// this identity to it (case 24); « Annuler » creates nothing.
+  Future<void> _linkByCode(String provider, String identityToken, ApiException taken) async {
+    final lang = context.read<LanguageProvider>();
+    final auth = context.read<AuthProvider>();
+    if (taken.data['codeSent'] == false) {
+      await MessageDialog.show(context, message: refusalText(lang, ApiException(429, '', code: 'too_many_codes', data: taken.data)));
+      return;
+    }
+    CodeSignIn? signIn;
+    final linked = await AskDialog.show(
+      context,
+      kind: AskKind.code,
+      message: lang
+          .t('link.message')
+          .replaceAll('{provider}', provider == 'apple' ? 'Apple' : 'Google')
+          .replaceAll('{masked}', taken.data['maskedEmail'] as String? ?? ''),
+      submit: (code) async => signIn = await auth.linkProvider(provider: provider, identityToken: identityToken, code: code),
+    );
+    if (!linked || signIn == null || !mounted) return;
+    if (signIn!.passwordNotice && await PasswordNoticeDialog.show(context)) await auth.setPassword(null);
+    await auth.enter(signIn!);
   }
 
   @override

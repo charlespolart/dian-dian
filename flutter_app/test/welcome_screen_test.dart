@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -51,11 +52,11 @@ void main() {
   late AuthProvider auth;
   late int emails;
 
-  Future<void> pump(WidgetTester tester, {IdentityWindows windows = const IdentityWindows()}) async {
+  Future<void> pump(WidgetTester tester, {IdentityWindows windows = const IdentityWindows(), http.Client? client}) async {
     emails = 0;
     final storage = FakeStorage();
     auth = AuthProvider.custom(
-      api: ApiService.custom(client: MockClient((req) async => throw http.ClientException('no network')), tokens: storage, keys: storage),
+      api: ApiService.custom(client: client ?? MockClient((req) async => throw http.ClientException('no network')), tokens: storage, keys: storage),
       ws: FakeWs(),
       storage: storage,
     );
@@ -180,4 +181,46 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets('Apple on an address that has an account: the code sent there links it; « Annuler » creates nothing (case 24)', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      final sent = <String>[];
+      final client = MockClient((req) async {
+        sent.add(req.url.path);
+        return switch (req.url.path) {
+          '/api/auth/oauth' => http.Response(jsonEncode({'code': 'email_taken', 'maskedEmail': 'm•••@exemple.fr', 'codeSent': true}), 409,
+              headers: {'content-type': 'application/json; charset=utf-8'}),
+          '/api/auth/oauth/link' => http.Response(jsonEncode({'accessToken': 'a1', 'refreshToken': 'r1', 'userId': 'u1', 'email': 'moi@exemple.fr', 'kind': 'attached', 'methods': ['email', 'apple'], 'passwordNotice': false}), 200),
+          _ => http.Response('{}', 401),
+        };
+      });
+      await pump(tester, windows: TokenWindows(), client: client);
+      await tester.tap(find.byKey(const ValueKey('welcome.apple')));
+      await tester.pumpAndSettle();
+      expect(find.text('Cette adresse a déjà un compte. Pour y relier Apple, saisissez le code que nous venons d\'envoyer à m•••@exemple.fr.'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(sent.where((p) => p == '/api/auth/oauth/link'), isEmpty);
+      expect(auth.isAuthenticated, isFalse);
+
+      await tester.tap(find.byKey(const ValueKey('welcome.apple')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('code.field')), '123456');
+      await tester.tap(find.text('Continuer'));
+      await tester.pumpAndSettle();
+      expect(sent.last, '/api/auth/oauth/link');
+      expect(auth.isAuthenticated, isTrue);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+}
+
+/// Apple's and Google's windows, giving a token.
+class TokenWindows implements IdentityWindows {
+  @override
+  Future<String?> apple() async => 'apple-token';
+  @override
+  Future<String?> google() async => 'google-token';
 }

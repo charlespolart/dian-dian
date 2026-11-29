@@ -33,7 +33,7 @@ import { notifySync } from '../lib/ws.js';
 const router = Router();
 
 type ProfileUser = {
-  id: string; email: string | null; passwordHash: string | null; vip: boolean; theme: string;
+  id: string; email: string | null; passwordHash: string | null; emailVerified: boolean; vip: boolean; theme: string;
   language: string | null; cursorId: string; cursorEnabled: boolean;
 };
 
@@ -49,6 +49,9 @@ async function profileOf(user: ProfileUser) {
     userId: user.id,
     email: user.email,
     ...accountKind(user, providers),
+    // Which proof changing the address asks first (case 77): the app shows
+    // that step; null for an invisible account (it attaches first, lot 3).
+    addressProof: proofsFor(user, providers)[0] ?? null,
     vip: user.vip,
     premium: await hasActiveSubscription(user.id),
     theme: user.theme,

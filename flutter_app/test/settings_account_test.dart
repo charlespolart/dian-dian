@@ -36,7 +36,13 @@ void main() {
   /// The account section of the settings, for an [invisible] or an attached
   /// account, with two trackers and three days coloured. [delete]: how the
   /// server answers the deletion.
-  Future<void> pump(WidgetTester tester, {required bool invisible, bool created = true, http.Response Function()? delete}) async {
+  Future<void> pump(WidgetTester tester, {
+    required bool invisible,
+    bool created = true,
+    http.Response Function()? delete,
+    List<String> methods = const ['email', 'password'],
+    http.Response Function(http.Request)? other,
+  }) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
@@ -52,7 +58,8 @@ void main() {
     }
     final profile = jsonEncode({
       'accessToken': 'a1', 'refreshToken': 'r2', 'userId': 'u1',
-      'email': invisible ? null : 'a@b.fr', 'kind': invisible ? 'invisible' : 'attached', 'methods': invisible ? [] : ['email', 'password'],
+      'email': invisible ? null : 'a@b.fr', 'kind': invisible ? 'invisible' : 'attached', 'methods': invisible ? [] : methods,
+      'addressProof': invisible ? null : 'code',
     });
     auth = AuthProvider.custom(
       api: ApiService.custom(
@@ -62,7 +69,7 @@ void main() {
             '/api/auth/refresh' || '/api/auth/key' => http.Response(profile, 200),
             '/api/auth/account' => delete?.call() ?? http.Response('{"ok":true}', 200),
             '/api/auth/sessions/close-others' => http.Response('{"closed":2}', 200),
-            _ => http.Response('{}', 404),
+            _ => other?.call(req) ?? http.Response('{}', 404),
           };
         }),
         tokens: storage,
@@ -200,5 +207,63 @@ void main() {
     expect(sent.where((r) => r.url.path == '/api/auth/sessions/close-others'), hasLength(1));
     expect(find.text('Vos autres appareils ont été déconnectés.'), findsOneWidget);
     expect(auth.isAuthenticated, isTrue);
+  });
+
+  http.Response account({String email = 'a@b.fr', List<String> methods = const ['email', 'password']}) =>
+      http.Response(jsonEncode({'userId': 'u1', 'email': email, 'kind': 'attached', 'methods': methods, 'addressProof': 'code'}), 200);
+
+  testWidgets('« Ajouter un mot de passe »: a code to the address first, then the password (case 75)', (tester) async {
+    await pump(tester, invisible: false, methods: const ['email'], other: (req) => switch (req.url.path) {
+          '/api/auth/email/code' => http.Response('{"ok":true}', 200),
+          '/api/auth/proof' => http.Response('{"proved":"code"}', 200),
+          '/api/auth/password' => account(),
+          _ => http.Response('{}', 404),
+        });
+    expect(find.text('Retirer le mot de passe'), findsNothing);
+    await tester.tap(find.text('Ajouter un mot de passe'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nous avons envoyé un code à 6 chiffres à a@b.fr.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('code.field')), '123456');
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('password.field')), 'Tigre-du-Bengale-7');
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(sent.map((r) => r.url.path), containsAllInOrder(['/api/auth/email/code', '/api/auth/proof', '/api/auth/password']));
+    expect(find.text('Mot de passe enregistré.'), findsOneWidget);
+  });
+
+  testWidgets('« Changer d\'adresse »: the proof, the new address and its code, « Adresse changée. » (case 77)', (tester) async {
+    var taken = false;
+    await pump(tester, invisible: false, other: (req) => switch (req.url.path) {
+          '/api/auth/email/code' => http.Response('{"ok":true}', 200),
+          '/api/auth/proof' => http.Response('{"proved":"code"}', 200),
+          '/api/auth/email/change' => taken ? http.Response('{"code":"email_taken"}', 409) : account(email: 'nouveau@b.fr'),
+          _ => http.Response('{}', 404),
+        });
+    Future<void> changeTo(String address) async {
+      await tester.tap(find.text('Changer d\'adresse'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('code.field')), '111111');
+      await tester.tap(find.text('Continuer'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('prompt.field')), address);
+      await tester.tap(find.text('Continuer'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('code.field')), '222222');
+      await tester.tap(find.text('Continuer'));
+      await tester.pumpAndSettle();
+    }
+    taken = true;
+    await changeTo('pris@b.fr');
+    expect(find.text('Cette adresse est déjà utilisée par un autre compte.'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    taken = false;
+    await changeTo('nouveau@b.fr');
+    expect(find.text('Adresse changée.'), findsOneWidget);
+    final change = sent.lastWhere((r) => r.url.path == '/api/auth/email/change');
+    expect(jsonDecode(change.body), {'newEmail': 'nouveau@b.fr', 'newCode': '222222'});
+    expect(auth.email, 'nouveau@b.fr');
   });
 }
