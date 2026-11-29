@@ -2,7 +2,9 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import * as argon2 from 'argon2';
 import { db } from '../db/index.js';
-import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts } from '../db/schema.js';
+import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges } from '../db/schema.js';
+import { isHeldAddress, isRelayAddress, proofsFor, type ProofKind } from '../lib/addressChange.js';
+import { siteOrigin } from '../lib/siteOrigin.js';
 import { accountKind } from '../lib/accountKind.js';
 import { sqlState } from '../lib/pgError.js';
 import { newSession, touchLastSeen, type EndReason } from '../lib/sessions.js';
@@ -12,7 +14,7 @@ import { and } from 'drizzle-orm';
 import { signAccessToken, generateRefreshToken, hashToken } from '../lib/jwt.js';
 import { validate } from '../middleware/validate.js';
 import { requireAuth } from '../middleware/auth.js';
-import { sendCodeEmail, sendAccountDeletedEmail } from '../lib/email.js';
+import { sendCodeEmail, sendAccountDeletedEmail, sendEmailChangedEmail } from '../lib/email.js';
 import { normalizeEmail, findUserByEmail } from '../lib/emailAddress.js';
 import { issueEmailCode, verifyEmailCode, recordCodeUse, type CodeRefusal } from '../lib/emailCodes.js';
 import { providerTakenText, registerClosedText, resolveLang } from '../lib/emailTexts.js';
@@ -96,8 +98,6 @@ async function openSession(tx: Tx, userId: string, provedBy?: ProofKind): Promis
   return { sessionId, accessToken: await signAccessToken(userId, sessionId), refreshToken: token };
 }
 
-/** How a session proved the account's address (chantier 9, lot 2). */
-type ProofKind = 'code' | 'password' | 'provider';
 const PROOF_MS = 10 * 60 * 1000;
 
 /** Opens a session: access + refresh tokens, the cookie, and the response body. */
@@ -259,6 +259,9 @@ router.post('/email/verify', validate(emailSchema.extend({
         await recordCodeUse(tx, address, { sessionId: opened.sessionId });
         return { user, opened, created: checked.created, passwordNotice: checked.passwordNotice };
       }
+      // The old address of an account that changed it: held while the change
+      // can be undone, so that its owner's undo link keeps working.
+      if (await isHeldAddress(tx, address)) return { held: true as const };
       let user = await findUserByEmail(tx, address);
       let created = false;
       let passwordNotice = false;
@@ -280,6 +283,10 @@ router.post('/email/verify', validate(emailSchema.extend({
     });
     if ('refused' in outcome) {
       res.status(400).json({ error: codeRefusalText[outcome.refused as CodeRefusal], code: outcome.refused });
+      return;
+    }
+    if ('held' in outcome) {
+      res.status(409).json({ error: 'This address was just replaced on an account; the link sent to it can undo that', code: 'held_address' });
       return;
     }
     setRefreshCookie(res, outcome.opened.refreshToken);
@@ -324,17 +331,36 @@ router.post('/login', validate(loginSchema), async (req, res) => {
 // --- The password, an option (chantier 9, lot 2, cases 74 and 75) -----------
 // A proof of the account's address for this session: a code sent to it, or
 // the password. Setting a password asks for a recent one by code.
+// A proof of the account for this session: a code sent to its address, its
+// password, or a new sign-in by a linked Apple or Google (case 77).
 router.post('/proof', requireAuth, validate(z.object({
   code: z.string().regex(/^\d{6}$/).optional(),
   password: z.string().min(1).max(512).optional(),
-}).refine((body) => (body.code === undefined) !== (body.password === undefined), 'One proof at a time')), async (req, res) => {
+  provider: z.enum(['apple', 'google']).optional(),
+  identityToken: z.string().min(10).optional(),
+}).refine((body) => [body.code, body.password, body.identityToken].filter((x) => x !== undefined).length === 1
+  && (body.identityToken === undefined) === (body.provider === undefined), 'One proof at a time')), async (req, res) => {
   try {
     if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
     const [user] = await db.select().from(users).where(eq(users.id, req.userId!)).limit(1);
     if (!user) { res.status(404).json({ error: 'User not found' }); return; }
+    let provedBy: ProofKind;
+    if (req.body.identityToken !== undefined) {
+      const claims = await claimsOf(res, req.body.provider, req.body.identityToken);
+      if (!claims) return;
+      const linked = await linkedUser(db, req.body.provider, claims.subject);
+      if (!linked || linked.id !== user.id) { res.status(403).json({ error: 'This identity is not this account\'s', code: 'not_this_account' }); return; }
+      // A sign-in of now: a token issued more than 10 minutes ago proves nothing new.
+      if (!claims.issuedAt || Date.now() / 1000 - claims.issuedAt > PROOF_MS / 1000) {
+        res.status(401).json({ error: 'The provider token has expired', code: 'provider_token_expired' });
+        return;
+      }
+      await db.update(sessions).set({ provedAt: new Date(), provedBy: 'provider' }).where(eq(sessions.id, req.sessionId));
+      res.json({ proved: 'provider' });
+      return;
+    }
     if (!user.email) { res.status(403).json({ error: 'This account has no address', code: 'no_address' }); return; }
     const address = normalizeEmail(user.email);
-    let provedBy: ProofKind;
     if (req.body.code !== undefined) {
       const refused = await db.transaction(async (tx) => {
         const checked = await verifyEmailCode(tx, address, req.body.code);
@@ -469,7 +495,7 @@ router.post('/oauth', validate(oauthSchema), async (req, res) => {
     }
 
     // A new account: the address only if the provider verified it.
-    const keep = address !== null && claims.emailVerified === true;
+    const keep = address !== null && claims.emailVerified === true && !(await isHeldAddress(db, address));
     const created = await db.transaction(async (tx) => {
       const [user] = await tx.insert(users).values({ email: keep ? address : null, passwordHash: null, emailVerified: keep }).returning();
       const [row] = await tx.insert(oauthAccounts).values({ provider, subject: claims.subject, userId: user.id }).onConflictDoNothing().returning();
@@ -525,6 +551,63 @@ router.post('/oauth/link', validate(z.object({
     res.json({ ...(await issueSession(res, outcome.user, 'code')), passwordNotice: outcome.passwordNotice });
   } catch (err) {
     console.error('OAuth link error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// --- Changing the address (chantier 9, lot 2, case 77) -----------------------
+const CHANGE_UNDO_MS = 7 * 24 * 60 * 60 * 1000;
+
+// The proof of the account first (/proof: a code to its proved address, its
+// password if the address was never proved, or Apple or Google), then the
+// new address and its code. A new address that has an account is refused
+// after its code (lot 3 offers to join them). The old, proved address gets
+// a link that undoes the change for 7 days, and is held meanwhile.
+router.post('/email/change', requireAuth, validate(z.object({
+  newEmail: z.string().trim().email('Invalid email').max(255),
+  newCode: z.string().regex(/^\d{6}$/),
+})), async (req, res) => {
+  try {
+    if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
+    const [user] = await db.select().from(users).where(eq(users.id, req.userId!)).limit(1);
+    if (!user) { res.status(404).json({ error: 'User not found' }); return; }
+    const providers = (await db.select({ provider: oauthAccounts.provider }).from(oauthAccounts)
+      .where(eq(oauthAccounts.userId, user.id))).map((row) => row.provider);
+    const accepted = proofsFor(user, providers);
+    if (accepted.length === 0) { res.status(403).json({ error: 'Attach an identity first', code: 'attach_first' }); return; }
+    const newAddress = normalizeEmail(req.body.newEmail);
+    if (user.email && normalizeEmail(user.email) === newAddress) { res.json(await profileOf(user)); return; }
+    const [session] = await db.select({ provedAt: sessions.provedAt, provedBy: sessions.provedBy }).from(sessions)
+      .where(eq(sessions.id, req.sessionId)).limit(1);
+    const proved = session?.provedAt && Date.now() - session.provedAt.getTime() <= PROOF_MS && accepted.includes(session.provedBy as ProofKind);
+    if (!proved) { res.status(403).json({ error: 'Prove the account first', code: 'proof_needed', accepted }); return; }
+
+    const outcome = await db.transaction(async (tx) => {
+      const checked = await verifyEmailCode(tx, newAddress, req.body.newCode);
+      if (!checked.ok) return { refused: checked.code };
+      const holder = await findUserByEmail(tx, newAddress);
+      if ((holder && holder.id !== user.id) || await isHeldAddress(tx, newAddress)) return { taken: true as const };
+      const [updated] = await tx.update(users).set({ email: newAddress, emailVerified: true }).where(eq(users.id, user.id)).returning();
+      // A proof was of the old address: none holds for the new one.
+      await tx.update(sessions).set({ provedAt: null, provedBy: null }).where(eq(sessions.userId, user.id));
+      const old = user.email && user.emailVerified && !isRelayAddress(user.email) ? normalizeEmail(user.email) : null;
+      if (!old) return { updated, mail: null };
+      const token = crypto.randomBytes(32).toString('base64url');
+      await tx.insert(emailChanges).values({
+        userId: user.id, oldEmail: old, newEmail: newAddress, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + CHANGE_UNDO_MS),
+      });
+      return { updated, mail: { to: old, token } };
+    });
+    if ('refused' in outcome) { res.status(400).json({ error: codeRefusalText[outcome.refused as CodeRefusal], code: outcome.refused, which: 'new' }); return; }
+    if ('taken' in outcome) { res.status(409).json({ error: 'This address is used by another account', code: 'email_taken' }); return; }
+    if (outcome.mail) {
+      const lang = resolveLang(askedLang(req), user.language);
+      const link = `${siteOrigin()}/account/email-undo?token=${outcome.mail.token}&lang=${lang}`;
+      sendEmailChangedEmail(outcome.mail.to, maskEmail(newAddress), link, lang).catch((err) => console.error('Address change e-mail failed:', err));
+    }
+    res.json(await profileOf(outcome.updated));
+  } catch (err) {
+    console.error('E-mail change error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

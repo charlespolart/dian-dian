@@ -60,6 +60,65 @@ export function accountDeletedEmail(lang: MailLang): { subject: string; html: st
   return { subject: deleted.subject[lang], html: layout(`<p>${escape(deleted.body[lang])}</p>`) };
 }
 
+const changed = {
+  subject: {
+    en: 'The address of your Dian Dian account was replaced',
+    fr: 'L\'adresse de votre compte Dian Dian a été remplacée',
+    'zh-CN': '你的点点账户邮箱已被更换',
+    'zh-TW': '你的點點帳戶電子郵件已被更換',
+  },
+  body: {
+    en: 'The address of your account was replaced by {masked}. If it was not you, undo this change.',
+    fr: 'L\'adresse de votre compte a été remplacée par {masked}. Si ce n\'est pas vous, annulez ce changement.',
+    'zh-CN': '你的账户邮箱已被更换为 {masked}。如果不是你本人操作，请撤销此更改。',
+    'zh-TW': '你的帳戶電子郵件已被更換為 {masked}。如果不是你本人操作，請撤銷此變更。',
+  },
+  button: { en: 'Undo this change', fr: 'Annuler ce changement', 'zh-CN': '撤销此更改', 'zh-TW': '撤銷此變更' },
+  validity: {
+    en: 'This link works for 7 days.',
+    fr: 'Ce lien vaut 7 jours.',
+    'zh-CN': '此链接 7 天内有效。',
+    'zh-TW': '此連結 7 天內有效。',
+  },
+} as const;
+
+/** To the old, proved address of an account whose address was replaced (case 77). */
+export function emailChangedEmail(lang: MailLang, masked: string, link: string): { subject: string; html: string } {
+  return {
+    subject: changed.subject[lang],
+    html: layout(`<p>${escape(changed.body[lang].replace('{masked}', masked))}</p>
+        <p style="text-align:center;margin:24px 0;">
+          <a href="${escape(link)}" style="display:inline-block;padding:12px 24px;background:#d8e8c8;border-radius:8px;color:#708060;text-decoration:none;font-weight:bold;">${escape(changed.button[lang])}</a>
+        </p>
+        <p style="color:#999;font-size:13px;">${escape(changed.validity[lang])}</p>`),
+  };
+}
+
+/** The undo page's texts (case 77), in the four languages. */
+export const undoPage = {
+  title: { en: 'Undo an address change', fr: 'Annuler un changement d\'adresse', 'zh-CN': '撤销邮箱更改', 'zh-TW': '撤銷電子郵件變更' },
+  ask: {
+    en: 'The address of your account was replaced by {masked}. If it was not you, undo this change: your old address comes back, and every device signed in to this account is signed out.',
+    fr: 'L\'adresse de votre compte a été remplacée par {masked}. Si ce n\'est pas vous, annulez ce changement : votre ancienne adresse sera rétablie, et tous les appareils connectés à ce compte seront déconnectés.',
+    'zh-CN': '你的账户邮箱已被更换为 {masked}。如果不是你本人操作，请撤销此更改：旧邮箱将被恢复，登录此账户的所有设备都会被退出。',
+    'zh-TW': '你的帳戶電子郵件已被更換為 {masked}。如果不是你本人操作，請撤銷此變更：舊電子郵件將被恢復，登入此帳戶的所有裝置都會被登出。',
+  },
+  button: changed.button,
+  done: {
+    en: 'Your old address is back. Every device was signed out: sign in again with a code sent to this address.',
+    fr: 'Votre ancienne adresse est rétablie. Tous les appareils ont été déconnectés : reconnectez-vous avec un code envoyé à cette adresse.',
+    'zh-CN': '你的旧邮箱已恢复。所有设备都已退出登录：请用发送到此邮箱的验证码重新登录。',
+    'zh-TW': '你的舊電子郵件已恢復。所有裝置都已登出：請用寄到此電子郵件的驗證碼重新登入。',
+  },
+  invalid: { en: 'This link no longer works.', fr: 'Ce lien ne vaut plus.', 'zh-CN': '此链接已失效。', 'zh-TW': '此連結已失效。' },
+  taken: {
+    en: 'Your old address was taken meanwhile: this link can no longer bring it back. Write to us at contact@diandian.overridedev.com.',
+    fr: 'Votre ancienne adresse a été reprise entre-temps : ce lien ne peut plus la rétablir. Écrivez-nous à contact@diandian.overridedev.com.',
+    'zh-CN': '你的旧邮箱已被他人使用：此链接无法再恢复它。请写信至 contact@diandian.overridedev.com。',
+    'zh-TW': '你的舊電子郵件已被他人使用：此連結無法再恢復它。請寫信至 contact@diandian.overridedev.com。',
+  },
+} as const;
+
 const registerClosed = {
   en: 'Update the app to create an account by email.',
   fr: 'Mettez l\'app à jour pour créer un compte par e-mail.',

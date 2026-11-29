@@ -889,6 +889,123 @@ async function main() {
     for (const account of [born.json, unverified.json, linked.json]) await as(account.accessToken);
   }
 
+  // --- changing the address (chantier 9, lot 2, task 4, case 77) -------------
+  if (sql && envFlag(process.env.OAUTH_TEST_TOKENS, false)) {
+    const stamp = Date.now();
+    const as = (token: string, method: string, path: string, body?: unknown) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': someNet() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => null) as Json }));
+    const change = async (token: string, newEmail: string, code = '777777') => {
+      await knownCode(newEmail, code);
+      return as(token, 'POST', '/api/auth/email/change', { newEmail, newCode: code });
+    };
+    /** The undo link of the account's last change, made known to the suite (only its hash is kept). */
+    const undoToken = async (userId: string) => {
+      const token = randomBytes(32).toString('base64url');
+      await sql`update email_changes set token_hash = ${createHash('sha256').update(token).digest('hex')}
+        where id = (select id from email_changes where user_id = ${userId} order by created_at desc limit 1)`;
+      return token;
+    };
+    const undoPage = (token: string) => fetch(`${BASE}/account/email-undo?token=${token}&lang=fr`).then(async (res) => ({ status: res.status, text: await res.text() }));
+    const undo = (token: string) => fetch(`${BASE}/account/email-undo?lang=fr`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: `token=${token}`,
+    }).then(async (res) => ({ status: res.status, text: await res.text() }));
+
+    // A proved address: a code to it is the proof; a session opened by the password is not enough.
+    const oldMail = `smoke-change-old-${stamp}@example.com`;
+    const newMail = `smoke-change-new-${stamp}@example.com`;
+    const owner = await codeSignIn(oldMail);
+    await givePassword(oldMail, password);
+    const byPassword = (await postJson('/api/auth/login', { email: oldMail, password })).json;
+    const refused = await change(byPassword.accessToken, newMail);
+    assert.deepEqual([refused.status, refused.json.code], [403, 'proof_needed']);
+    const changed = await change(owner.accessToken, newMail);
+    assert.equal(changed.status, 200, JSON.stringify(changed.json));
+    assert.equal(changed.json.email, newMail, '« Adresse changée. »');
+    assert.equal((await change(owner.accessToken, newMail)).status, 200, 'the same again (its answer lost): done already');
+    const [link] = await sql`select old_email, new_email from email_changes where user_id = ${owner.userId}`;
+    assert.deepEqual([link.old_email, link.new_email], [oldMail, newMail], 'the old, proved address gets its undo link');
+
+    // The old address is held: a code to it opens nothing, and says why.
+    await knownCode(oldMail, '123456');
+    const held = await postJson('/api/auth/email/verify', { email: oldMail, code: '123456', requestId: randomUUID() });
+    assert.deepEqual([held.status, held.json.code], [409, 'held_address']);
+
+    // Whoever took the account adds a password and Apple, then the owner undoes: all of it goes.
+    await knownCode(newMail, '888888');
+    assert.equal((await as(owner.accessToken, 'POST', '/api/auth/proof', { code: '888888' })).status, 200);
+    assert.equal((await as(owner.accessToken, 'POST', '/api/auth/password', { password: 'Voleur-de-compte-9' })).status, 200);
+    const appleToken = `test:apple:thief-${stamp}:${newMail}:true`;
+    await postJson('/api/auth/oauth', { provider: 'apple', identityToken: appleToken, link: true });
+    await knownCode(newMail, '999999');
+    assert.equal((await postJson('/api/auth/oauth/link', { provider: 'apple', identityToken: appleToken, code: '999999' })).status, 200);
+    const token = await undoToken(owner.userId);
+    const page = await undoPage(token);
+    assert.equal(page.status, 200);
+    assert.ok(page.text.includes('Annuler ce changement'), 'the page shows; only its button acts');
+    assert.equal((await sql`select email from users where id = ${owner.userId}`)[0].email, newMail, 'opening the link changes nothing');
+    const undone = await undo(token);
+    assert.equal(undone.status, 200, undone.text.slice(0, 200));
+    const [back] = await sql`select email, password_hash from users where id = ${owner.userId}`;
+    assert.equal(back.email, oldMail, 'the old address is back');
+    assert.equal(back.password_hash, null, 'the password set since goes');
+    assert.equal((await sql`select 1 from oauth_accounts where user_id = ${owner.userId}`).length, 0, 'Apple linked since goes');
+    assert.equal((await as(owner.accessToken, 'GET', '/api/auth/me')).json.code, 'session_revoked', 'every session is closed');
+    assert.ok((await undo(token)).text.includes('ne vaut plus'), 'a link serves once');
+
+    // An undo link no longer serves after 7 days, nor when its old address was taken meanwhile.
+    const again = await codeSignIn(oldMail);
+    const third = `smoke-change-third-${stamp}@example.com`;
+    assert.equal((await change(again.accessToken, third)).status, 200);
+    const late = await undoToken(again.userId);
+    await sql`update email_changes set expires_at = now() - interval '1 minute' where user_id = ${again.userId}`;
+    assert.ok((await undo(late)).text.includes('ne vaut plus'));
+    const fourth = `smoke-change-fourth-${stamp}@example.com`;
+    await knownCode(third, '777777');
+    assert.equal((await as(again.accessToken, 'POST', '/api/auth/proof', { code: '777777' })).status, 200);
+    assert.equal((await change(again.accessToken, fourth)).status, 200);
+    const taken = await undoToken(again.userId);
+    const [squatter] = await sql`insert into users (email) values (${third}) returning id`;
+    const support = await undo(taken);
+    assert.ok(support.text.includes('contact@diandian.overridedev.com'), 'write to support');
+    assert.equal((await sql`select email from users where id = ${again.userId}`)[0].email, fourth, 'nothing restored');
+    await sql`delete from users where id = ${squatter.id}`;
+
+    // A new address that has an account: refused after its code (lot 3 will offer to join them).
+    const other = await codeSignIn(`smoke-change-other-${stamp}@example.com`);
+    await knownCode(fourth, '555555');
+    assert.equal((await as(again.accessToken, 'POST', '/api/auth/proof', { code: '555555' })).status, 200);
+    const busy = await change(again.accessToken, `smoke-change-other-${stamp}@example.com`);
+    assert.deepEqual([busy.status, busy.json.code], [409, 'email_taken']);
+
+    // An address never proved (an account of today): the password is the proof, and no undo e-mail goes to it.
+    const unproved = `smoke-change-unproved-${stamp}@example.com`;
+    const argon2 = (await import('argon2')).default;
+    await sql`insert into users (email, password_hash) values (${unproved}, ${await argon2.hash('old-password', { type: argon2.argon2id })})`;
+    const legacy = (await postJson('/api/auth/login', { email: unproved, password: 'old-password' })).json;
+    const moved = await change(legacy.accessToken, `smoke-change-moved-${stamp}@example.com`);
+    assert.equal(moved.status, 200, JSON.stringify(moved.json));
+    assert.equal((await sql`select 1 from email_changes where user_id = ${legacy.userId}`).length, 0, 'nothing sent to an address never proved');
+
+    // An Apple relay address: Apple is the proof, and the entry adds an address.
+    const relayUser = await postJson('/api/auth/oauth', { provider: 'apple', identityToken: `test:apple:relay-${stamp}:x${stamp}@privaterelay.appleid.com:true` });
+    assert.equal(relayUser.status, 201);
+    // Signed in by Apple just now: a fresh proof. Eleven minutes later, it no longer holds.
+    await sql`update sessions set proved_at = now() - interval '11 minutes' where user_id = ${relayUser.json.userId}`;
+    assert.equal((await change(relayUser.json.accessToken, `smoke-change-real-${stamp}@example.com`)).json.code, 'proof_needed');
+    assert.equal((await as(relayUser.json.accessToken, 'POST', '/api/auth/proof', { provider: 'apple', identityToken: `test:apple:someone-else-${stamp}:a@b.fr:true` })).status, 403, 'an identity of another account proves nothing');
+    assert.equal((await as(relayUser.json.accessToken, 'POST', '/api/auth/proof', { provider: 'apple', identityToken: `test:apple:relay-${stamp}:x${stamp}@privaterelay.appleid.com:true` })).status, 200);
+    assert.equal((await change(relayUser.json.accessToken, `smoke-change-real-${stamp}@example.com`)).status, 200);
+
+    // An invisible account attaches first (lot 3).
+    const invisible = await newInvisible();
+    assert.equal((await change(invisible.json.accessToken, `smoke-change-inv-${stamp}@example.com`)).json.code, 'attach_first');
+
+    for (const t of [again.accessToken, other.accessToken, legacy.accessToken, relayUser.json.accessToken, invisible.json.accessToken]) await as(t, 'DELETE', '/api/auth/account');
+    await sql`delete from users where email = ${oldMail}`;
+  }
+
   // --- every change tells the account's other phones: `sync` (I1) ---------
   {
     const socket = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws`);

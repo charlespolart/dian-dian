@@ -225,6 +225,13 @@
       "when": 1795954839649,
       "tag": "0031_password_option",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795955271247,
+      "tag": "0032_email_changes",
+      "breakpoints": true
     }
   ]
 }

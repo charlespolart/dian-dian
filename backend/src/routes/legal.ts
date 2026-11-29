@@ -74,7 +74,7 @@ export function notFoundPage(lang: Lang): string {
     <p><a href="/">${notFound.home[lang]}</a></p>`, lang);
 }
 
-function layout(title: string, content: string, lang: Lang): string {
+export function layout(title: string, content: string, lang: Lang): string {
   return `<!DOCTYPE html>
 <html lang="${lang}">
 <head>
@@ -521,7 +521,7 @@ const optOut = {
 const OPT_OUT_MAX_AGE_MS = 395 * 24 * 60 * 60 * 1000;
 const optOutCookie = (req: Request) => ({ httpOnly: true, sameSite: 'lax' as const, secure: req.secure, path: '/' });
 
-function fromThisSite(req: Request): boolean {
+export function fromThisSite(req: Request): boolean {
   const fetchSite = req.get('sec-fetch-site');
   if (fetchSite !== undefined) return fetchSite === 'same-origin';
   const origin = req.get('origin');

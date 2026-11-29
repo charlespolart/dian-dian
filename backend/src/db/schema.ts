@@ -110,6 +110,25 @@ export const emailCodes = pgTable('email_codes', {
   index('email_codes_sent_at_idx').on(t.sentAt),
 ]);
 
+// An address changed (chantier 9, lot 2, case 77): the old, proved address
+// received a link that undoes it for 7 days — the old address back, the
+// identities and the password added since removed, every session closed.
+// Only the link's hash is kept. While a row waits, its old address is held:
+// no one else gets it. The row goes at its expiry.
+export const emailChanges = pgTable('email_changes', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  oldEmail: text('old_email').notNull(),
+  newEmail: text('new_email').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('email_changes_user_id_idx').on(t.userId),
+  index('email_changes_old_email_idx').on(t.oldEmail),
+]);
+
 // Failed sign-ins by password, per address — whether it has an account or
 // not, so that the limit tells nothing (chantier 9, lot 2, case 76; CNIL
 // 2022-100, §43): after 5, a wait that doubles from one minute to two

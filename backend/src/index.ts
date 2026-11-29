@@ -8,7 +8,7 @@ import path from 'path';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { sql, lt } from 'drizzle-orm';
-import { refreshTokens } from './db/schema.js';
+import { refreshTokens, emailChanges } from './db/schema.js';
 import { purgeEmailCodes } from './lib/emailCodes.js';
 import { purgeLoginFailures } from './lib/loginLimit.js';
 import { env } from './lib/env.js';
@@ -23,6 +23,7 @@ import pagesRoutes from './routes/pages.js';
 import cellsRoutes from './routes/cells.js';
 import legendsRoutes from './routes/legends.js';
 import legalRoutes, { detectLang, notFoundPage } from './routes/legal.js';
+import emailUndoRoutes from './routes/emailUndo.js';
 import landingRoutes from './routes/landing.js';
 import purchaseRoutes from './routes/purchase.js';
 import bootstrapRoutes from './routes/bootstrap.js';
@@ -172,6 +173,7 @@ async function purgeExpiredTokens() {
     await purgeEmptySessions(); // a session whose tokens are all gone renews nothing
     await purgeEmailCodes(now);
     await purgeLoginFailures(now);
+    await db.delete(emailChanges).where(lt(emailChanges.expiresAt, now)); // undo links over: their old addresses free again
   } catch (err) {
     console.error('Token purge failed:', err);
   }
@@ -234,6 +236,7 @@ setupWebSocket(server);
 // Landing (root) + legal pages, served before the static assets and the
 // SPA catch-all so their routes take priority.
 app.use(landingRoutes);
+app.use(emailUndoRoutes);
 app.use(legalRoutes);
 
 // Static assets for the landing + legal pages (screenshots, icons).
