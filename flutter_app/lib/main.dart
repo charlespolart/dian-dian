@@ -17,10 +17,8 @@ import 'providers/legends_provider.dart';
 import 'providers/pages_provider.dart';
 import 'providers/premium_provider.dart';
 import 'providers/theme_provider.dart';
-import 'screens/login_screen.dart';
+import 'screens/email_flow_screen.dart';
 import 'screens/welcome_screen.dart';
-import 'screens/register_screen.dart';
-import 'screens/forgot_password_screen.dart';
 import 'screens/page_list_screen.dart';
 import 'screens/first_tracker_screen.dart';
 import 'screens/tracker_screen.dart';
@@ -144,9 +142,7 @@ class AppShell extends StatefulWidget {
 
 enum AppScreen {
   welcome,
-  login,
-  register,
-  forgotPassword,
+  email,
   firstTracker,
   pageList,
   tracker,
@@ -154,12 +150,12 @@ enum AppScreen {
 }
 
 /// Where the system back (Android button or edge gesture) goes from
-/// [screen]. `null`: a root, nowhere left to go, the app may close.
+/// [screen]. `null`: a root, nowhere left to go, the app may close — or the
+/// e-mail flow, which takes the back itself (its steps, then the welcome
+/// screen) and holds the route meanwhile.
 AppScreen? systemBackTarget(AppScreen screen) => switch (screen) {
   AppScreen.tracker || AppScreen.settings => AppScreen.pageList,
-  AppScreen.register || AppScreen.forgotPassword => AppScreen.login,
-  AppScreen.login => AppScreen.welcome,
-  AppScreen.welcome || AppScreen.pageList || AppScreen.firstTracker => null,
+  AppScreen.welcome || AppScreen.email || AppScreen.pageList || AppScreen.firstTracker => null,
 };
 
 /// How the stage goes from [from] to [to]: the tracker morphs out of and
@@ -499,9 +495,7 @@ class _AppShellState extends State<AppShell> {
     }
     if (!auth.isAuthenticated &&
         _screen != AppScreen.welcome &&
-        _screen != AppScreen.login &&
-        _screen != AppScreen.register &&
-        _screen != AppScreen.forgotPassword) {
+        _screen != AppScreen.email) {
       setState(() {
         _transition = StageTransition.fade;
         _morphPageId = null;
@@ -659,27 +653,15 @@ class _AppShellState extends State<AppShell> {
 
   Widget _buildAuthScreen() {
     switch (_screen) {
-      case AppScreen.register:
-        return RegisterScreen(
-          key: const ValueKey('register'),
-          onSwitchToLogin: () => _navigate(AppScreen.login),
-        );
-      case AppScreen.forgotPassword:
-        return ForgotPasswordScreen(
-          key: const ValueKey('forgot'),
-          onBack: () => _navigate(AppScreen.login),
-        );
-      case AppScreen.login:
-        return LoginScreen(
-          key: const ValueKey('login'),
+      case AppScreen.email:
+        return EmailFlowScreen(
+          key: const ValueKey('email'),
           onBack: () => _navigate(AppScreen.welcome),
-          onSwitchToRegister: () => _navigate(AppScreen.register),
-          onForgotPassword: () => _navigate(AppScreen.forgotPassword),
         );
       default:
         return WelcomeScreen(
           key: const ValueKey('welcome'),
-          onEmail: () => _navigate(AppScreen.login),
+          onEmail: () => _navigate(AppScreen.email),
         );
     }
   }

@@ -1,10 +1,11 @@
 // The real app on a simulator or a phone (native SQLite, network watcher,
 // secure storage) against a RUNNING local backend on :3001 — offline sync,
-// chantier 10. Run (backend up, simulator booted):
-//   cd flutter_app && flutter test integration_test/offline_sync_app_test.dart -d <device id>
-// Registers a throwaway account, signs in through the screens, makes the
-// first tracker with today's day, then reads the server: both arrived
-// through the sync, with the app's own ids.
+// chantier 10. Run (backend up, simulator booted, an account seeded):
+//   cd backend && npx tsx scripts/seed-device-account.ts   # prints the --dart-define arguments
+//   cd flutter_app && flutter test integration_test/offline_sync_app_test.dart -d <device id> <those arguments>
+// Signs in by password through the screens (« Continue with email », « Use
+// my password »), makes the first tracker with today's day, then reads the
+// server: both arrived through the sync, with the app's own ids.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -38,16 +39,21 @@ void main() {
 
   testWidgets('sign in, first tracker with today\'s day: on the phone at once, on the server through the sync', (tester) async {
     final base = ApiService.baseUrl;
-    final email = 'device-${DateTime.now().millisecondsSinceEpoch}@example.com';
-    const password = 'device-password-123';
-    final reg = await http.post(Uri.parse('$base/api/auth/register'),
+    // An account seeded in the local database (no route creates one by
+    // address and password since chantier 9, lot 2): see the header.
+    const email = String.fromEnvironment('DEVICE_EMAIL');
+    const password = String.fromEnvironment('DEVICE_PASSWORD');
+    expect(email, isNotEmpty, reason: 'run with the --dart-define printed by backend/scripts/seed-device-account.ts');
+    final signIn = await http.post(Uri.parse('$base/api/auth/login'),
         headers: {'Content-Type': 'application/json'}, body: jsonEncode({'email': email, 'password': password}));
-    expect(reg.statusCode, 201, reason: reg.body);
-    final token = jsonDecode(reg.body)['accessToken'] as String;
+    expect(signIn.statusCode, 200, reason: signIn.body);
+    final token = jsonDecode(signIn.body)['accessToken'] as String;
 
     app.main();
     await waitFor(tester, find.text('Continue with email'));
     await tester.tap(find.text('Continue with email'));
+    await waitFor(tester, find.text('Use my password'));
+    await tester.tap(find.text('Use my password'));
     await waitFor(tester, find.byType(TextField));
     await tester.enterText(find.byType(TextField).at(0), email);
     await tester.enterText(find.byType(TextField).at(1), password);

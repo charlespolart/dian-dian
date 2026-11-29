@@ -420,6 +420,51 @@ void main() {
       }
     });
   });
+
+  group('the e-mail by code (chantier 9, lot 2)', () {
+    tearDown(() => ApiService.acceptLanguage = null);
+
+    test('every request says the app\'s language, so that e-mails come in it', () async {
+      ApiService.acceptLanguage = 'fr';
+      final seen = <String?>[];
+      final api = ApiService.custom(
+        client: MockClient((req) async {
+          seen.add(req.headers['Accept-Language']);
+          return http.Response('{"ok":true}', 200);
+        }),
+        tokens: FakeTokens(),
+      );
+      await api.requestEmailCode('moi@exemple.fr');
+      await api.apiFetch('/api/pages');
+      expect(seen, ['fr', 'fr']);
+    });
+
+    test('a refusal carries its code and its fields; the app never shows the server\'s text', () async {
+      final api = ApiService.custom(
+        client: MockClient((req) async => http.Response('{"error":"Too many codes requested","code":"too_many_codes","retryAfter":900}', 429)),
+        tokens: FakeTokens(),
+      );
+      await expectLater(
+        api.requestEmailCode('moi@exemple.fr'),
+        throwsA(isA<ApiException>().having((e) => e.code, 'code', 'too_many_codes').having((e) => e.data['retryAfter'], 'retryAfter', 900)),
+      );
+    });
+
+    test('a code that opens an account stores its session and says what it found', () async {
+      final tokens = FakeTokens();
+      final api = ApiService.custom(
+        client: MockClient((req) async {
+          expect(jsonDecode(req.body), {'email': 'moi@exemple.fr', 'code': '123456', 'requestId': 'r-1'});
+          return http.Response(jsonEncode({'accessToken': 'a1', 'refreshToken': 'r1', 'userId': 'u1', 'created': true, 'passwordNotice': false}), 201);
+        }),
+        tokens: tokens,
+      );
+      final data = await api.verifyEmailCode(email: 'moi@exemple.fr', code: '123456', requestId: 'r-1');
+      expect([data['created'], data['passwordNotice']], [true, false]);
+      expect([tokens.refresh, tokens.userId, api.accessToken], ['r1', 'u1', 'a1']);
+    });
+  });
+
 }
 
 class FakeKeys implements KeyStore {

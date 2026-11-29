@@ -13,13 +13,8 @@ void main() {
       expect(systemBackTarget(AppScreen.settings), AppScreen.pageList);
     });
 
-    test('register and forgot-password go back to login', () {
-      expect(systemBackTarget(AppScreen.register), AppScreen.login);
-      expect(systemBackTarget(AppScreen.forgotPassword), AppScreen.login);
-    });
-
-    test('the e-mail screen goes back to the welcome screen (chantier 9)', () {
-      expect(systemBackTarget(AppScreen.login), AppScreen.welcome);
+    test('the e-mail flow takes the back itself: its steps, then the welcome screen (chantier 9, lot 2; email_flow_test)', () {
+      expect(systemBackTarget(AppScreen.email), isNull);
     });
 
     test('roots have nowhere to go: the app may close', () {
@@ -37,7 +32,7 @@ void main() {
       expect(transitionFor(AppScreen.tracker, AppScreen.settings), StageTransition.slideIn);
       expect(transitionFor(AppScreen.settings, AppScreen.pageList), StageTransition.slideOut);
       expect(transitionFor(AppScreen.firstTracker, AppScreen.tracker), StageTransition.fade);
-      expect(transitionFor(AppScreen.login, AppScreen.register), StageTransition.fade);
+      expect(transitionFor(AppScreen.welcome, AppScreen.email), StageTransition.fade);
     });
 
     test('only the open morph arms the tracker\'s reveal', () {

@@ -104,6 +104,13 @@ class ApiService {
 
   static const _timeout = Duration(seconds: 20);
 
+  /// The app's language, sent with every request (`Accept-Language`): the
+  /// e-mails the server sends come in it (chantier 9, lot 2). Set by
+  /// [LanguageProvider].
+  static String? acceptLanguage;
+
+  static Map<String, String> get _languageHeader => {'Accept-Language': ?acceptLanguage};
+
   String? _accessToken;
   Map<String, dynamic>? _lastProfile;
   Future<RefreshOutcome>? _refreshInFlight;
@@ -237,6 +244,7 @@ class ApiService {
 
     final mergedHeaders = <String, String>{
       'Content-Type': 'application/json',
+      ..._languageHeader,
       if (_accessToken != null) 'Authorization': 'Bearer $_accessToken',
       ...?headers,
     };
@@ -435,31 +443,53 @@ class ApiService {
     final response = await _client
         .post(
           Uri.parse('$baseUrl$path'),
-          headers: {'Content-Type': 'application/json'},
+          headers: {'Content-Type': 'application/json', ..._languageHeader},
           body: jsonEncode(body),
         )
         .timeout(_timeout);
-    if (!ok.contains(response.statusCode)) {
-      throw ApiException(response.statusCode, _errorMessage(response));
-    }
+    if (!ok.contains(response.statusCode)) throw ApiException.of(response);
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  // ---------------------------------------------------------------------------
+  // The e-mail by code (chantier 9, lot 2)
+  // ---------------------------------------------------------------------------
+
+  /// Sends a code to [email]: the same answer whether it has an account or not.
+  Future<void> requestEmailCode(String email) => _authPost('/api/auth/email/code', {'email': email});
+
+  /// Opens the account of [email] with its [code], or creates it; keeps the
+  /// session. [requestId] is the same for every retry of one code screen
+  /// (a lost answer gets the same answer, case 22). The data says whether
+  /// the account was `created` and whether to say it has a password too
+  /// (`passwordNotice`, case 70).
+  Future<Map<String, dynamic>> verifyEmailCode({required String email, required String code, required String requestId}) async {
+    final data = await _authPost(
+      '/api/auth/email/verify',
+      {'email': email, 'code': code, 'requestId': requestId},
+      ok: const {200, 201},
+    );
+    await _sessionOpened(data);
+    return data;
+  }
+
+  /// Proves the account's address for this session with a code sent to it.
+  Future<void> proveWithCode(String code) => _signedPost('/api/auth/proof', {'code': code});
+
+  /// Adds, changes or removes ([password] null) the password, after a
+  /// recent proof by code (case 75). Returns the profile.
+  Future<Map<String, dynamic>> setPassword(String? password) => _signedPost('/api/auth/password', {'password': password});
+
+  /// A request of the session whose refusal is the caller's to say.
+  Future<Map<String, dynamic>> _signedPost(String path, Map<String, dynamic> body) async {
+    final response = await apiFetch(path, method: 'POST', body: body);
+    if (response.statusCode != 200) throw ApiException.of(response);
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
   /// Returns the session payload (`accessToken`, `refreshToken`, `userId`, profile).
   Future<Map<String, dynamic>> login(String email, String password) async {
     final data = await _authPost('/api/auth/login', {'email': email, 'password': password});
-    await _storeSession(data);
-    _lastProfile = data;
-    return data;
-  }
-
-  /// Returns the session payload (`accessToken`, `refreshToken`, `userId`, profile).
-  Future<Map<String, dynamic>> register(String email, String password) async {
-    final data = await _authPost(
-      '/api/auth/register',
-      {'email': email, 'password': password},
-      ok: const {200, 201},
-    );
     await _storeSession(data);
     _lastProfile = data;
     return data;
@@ -496,10 +526,6 @@ class ApiService {
     return RestoreResult(outcome, outcome == RefreshOutcome.ok ? _lastProfile : null, end: ended);
   }
 
-  Future<void> forgotPassword(String email) async {
-    await _authPost('/api/auth/forgot-password', {'email': email});
-  }
-
   Future<Map<String, dynamic>> oauthSignIn({
     required String provider,
     required String identityToken,
@@ -512,14 +538,6 @@ class ApiService {
     await _storeSession(data);
     _lastProfile = data;
     return data;
-  }
-
-  Future<void> resetPassword({
-    required String email,
-    required String code,
-    required String password,
-  }) async {
-    await _authPost('/api/auth/reset-password', {'email': email, 'code': code, 'password': password});
   }
 
   // ---------------------------------------------------------------------------
@@ -540,7 +558,23 @@ class ApiException implements Exception {
   final int statusCode;
   final String message;
 
-  const ApiException(this.statusCode, this.message);
+  /// The refusal's code (`wrong_code`, `too_many_codes`, …) and its fields
+  /// (`retryAfter`, `missing`, `maskedEmail`, …): the app says it in its
+  /// own words, never with the server's text.
+  final String? code;
+  final Map<String, dynamic> data;
+
+  const ApiException(this.statusCode, this.message, {this.code, this.data = const {}});
+
+  factory ApiException.of(http.Response response) {
+    Map<String, dynamic> data = const {};
+    try {
+      final body = jsonDecode(response.body);
+      if (body is Map<String, dynamic>) data = body;
+    } catch (_) {}
+    final message = (data['message'] ?? data['error'] ?? response.body).toString();
+    return ApiException(response.statusCode, message, code: data['code'] as String?, data: data);
+  }
 
   @override
   String toString() => 'ApiException($statusCode): $message';

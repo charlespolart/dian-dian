@@ -119,9 +119,26 @@ class AuthProvider extends ChangeNotifier {
     await _applySession(data);
   }
 
-  Future<void> register(String email, String password) async {
-    final data = await _api.register(email, password);
-    await _applySession(data);
+  // --- The e-mail by code (chantier 9, lot 2) -------------------------------
+
+  /// Sends a code to [email] (the same answer whether it has an account).
+  Future<void> requestCode(String email) => _api.requestEmailCode(email);
+
+  /// Checks [code]: the session is kept, but the app opens only at [enter],
+  /// once what the code found was told (case 70).
+  Future<CodeSignIn> verifyCode({required String email, required String code, required String requestId}) async =>
+      CodeSignIn(await _api.verifyEmailCode(email: email, code: code, requestId: requestId));
+
+  /// Opens the app on the session a code opened.
+  Future<void> enter(CodeSignIn signIn) => _applySession(signIn.profile);
+
+  /// Adds, changes or removes ([password] null) the password (case 75).
+  Future<void> setPassword(String? password) async {
+    final profile = await _api.setPassword(password);
+    if (_isAuthenticated) {
+      _applyProfile(profile);
+      notifyListeners();
+    }
   }
 
   /// « Continuer sans compte » (chantier 9, case 5): the phone chooses the
@@ -330,4 +347,13 @@ class AuthProvider extends ChangeNotifier {
     _ws.disconnect();
     super.dispose();
   }
+}
+
+/// What a code found (chantier 9, lot 2): the account's profile, whether it
+/// was just created, and whether to say it also has a password (case 70).
+class CodeSignIn {
+  final Map<String, dynamic> profile;
+  const CodeSignIn(this.profile);
+  bool get created => profile['created'] == true;
+  bool get passwordNotice => profile['passwordNotice'] == true;
 }
