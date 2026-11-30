@@ -283,6 +283,10 @@ class PagesProvider extends ChangeNotifier {
     }
   }
 
+  /// Does at once a deletion still in its 8 seconds (before the phone
+  /// changes account, lot 3: what it deleted is not carried over).
+  void commitPendingDelete() => _commitPendingDelete();
+
   void _commitPendingDelete() {
     _deleteTimer?.cancel();
     _deleteTimer = null;

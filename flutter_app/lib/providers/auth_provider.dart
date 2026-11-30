@@ -176,6 +176,92 @@ class AuthProvider extends ChangeNotifier {
   /// « Ce n'est pas moi qui l'ai créé » (case 70), by the proof.
   Future<void> disownIdentity(String token) => _api.disownIdentity(token);
 
+  /// « Ce compte existe déjà »: what each side holds, what joining does.
+  Future<Map<String, dynamic>> joinPreview(String token) => _api.joinPreview(token);
+
+  /// Of the accounts whose copies are on this phone, those absorbed into
+  /// this one (their queues go to it, H25); null when the server cannot say
+  /// now — then no copy is judged, nor erased.
+  Future<List<String>?> absorbedAmong(Iterable<String> ids) async {
+    try {
+      return await _api.absorbedAmong(ids);
+    } catch (e) {
+      debugPrint('AuthProvider: absorbed accounts unknown: ${e.runtimeType}');
+      return null;
+    }
+  }
+
+  static const _joinPendingKey = 'join_pending';
+
+  /// « Continuer » (case 18): this phone's invisible account joins the
+  /// account the proof leads to, and the phone lands there — its key gone.
+  /// The request is remembered on the phone until its answer: a launch that
+  /// finds the session ended by it asks again, by the key (case 22). A
+  /// network failure throws (« Connexion impossible, réessayez »): ask again
+  /// with the same [requestId].
+  Future<JoinLanding> join(String token, {required String requestId}) async {
+    final from = _userId;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_joinPendingKey, jsonEncode({'userId': from, 'requestId': requestId}));
+    // The live channel of this session hears it end: closed first.
+    _ws.disconnect();
+    final Map<String, dynamic> data;
+    try {
+      data = await _api.join(token: token, requestId: requestId);
+    } catch (e) {
+      // Refused: nothing was done. Not answered: it may have been, asked again later.
+      if (e is ApiException) await prefs.remove(_joinPendingKey);
+      if (_isAuthenticated) _ws.ensureConnected();
+      rethrow;
+    }
+    await _landJoined(from, data);
+    return _joinLanding!;
+  }
+
+  /// What the phone says once it has landed on the account it joined
+  /// (« 2 trackers ajoutés à votre compte. », then the choice of the open
+  /// trackers when over the free limit, case 19). Taken once.
+  JoinLanding? takeJoinLanding() {
+    final landing = _joinLanding;
+    _joinLanding = null;
+    return landing;
+  }
+
+  JoinLanding? _joinLanding;
+
+  Future<void> _landJoined(String? from, Map<String, dynamic> data) async {
+    (await SharedPreferences.getInstance()).remove(_joinPendingKey);
+    // The key goes once the server has answered: an identity opens it now.
+    if (from != null) await _storage.forgetAccount(from);
+    _joinLanding = JoinLanding(added: (data['added'] as num?)?.toInt() ?? 0);
+    await _applySession(data);
+  }
+
+  /// A join asked from this phone whose answer never came (the app closed):
+  /// asked again by the key. True when the phone landed on the account.
+  Future<bool> _resumeJoin(String? userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_joinPendingKey);
+    if (raw == null || userId == null) return false;
+    final pending = (jsonDecode(raw) as Map).cast<String, dynamic>();
+    if (pending['userId'] != userId) {
+      // Landed already, before the app closed: the absorbed account's key is spent.
+      await prefs.remove(_joinPendingKey);
+      if (pending['userId'] is String) await _storage.forgetAccount(pending['userId'] as String);
+      return false;
+    }
+    try {
+      await _landJoined(userId, await _api.rejoin(userId: userId, requestId: pending['requestId'] as String));
+      return true;
+    } on ApiException {
+      await prefs.remove(_joinPendingKey); // too late to replay: the session says how it ended
+      return false;
+    } catch (e) {
+      debugPrint('AuthProvider: join not resumed yet: ${e.runtimeType}');
+      return false;
+    }
+  }
+
   /// Which proof changing the address asks first, as the server says it:
   /// `code`, `password`, `provider`, or null (an invisible account).
   String? get addressProof => _addressProof;
@@ -276,6 +362,9 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       final result = await _api.tryRestoreSession();
+      // This phone's own join, whose answer never came: it lands there now.
+      if (result.outcome == RefreshOutcome.joined && await _resumeJoin(storedUserId)) return;
+      if (result.outcome == RefreshOutcome.ok) unawaited(_resumeJoin(result.profile?['userId'] as String?));
       switch (result.outcome) {
         case RefreshOutcome.ok:
           // The profile rides along with the refresh — no /me round-trip.
@@ -420,4 +509,11 @@ class IdentityProof {
   String get token => data['token'] as String;
   bool get exists => data['exists'] == true;
   bool get passwordNotice => data['passwordNotice'] == true;
+}
+
+/// What a join leaves to say once the phone has landed (lot 3).
+class JoinLanding {
+  /// Trackers of this phone added to the account (case 18).
+  final int added;
+  const JoinLanding({required this.added});
 }

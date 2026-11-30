@@ -29,6 +29,8 @@ import 'theme/app_theme.dart';
 import 'widgets/session_dialogs.dart';
 import 'widgets/sync_banner.dart';
 import 'widgets/sync_outcomes_dialog.dart';
+import 'widgets/keep_trackers_dialog.dart';
+import 'widgets/message_dialog.dart';
 import 'widgets/connection_needed_dialog.dart';
 import 'widgets/custom_cursor.dart';
 import 'widgets/back_swipe.dart';
@@ -191,6 +193,11 @@ class _AppShellState extends State<AppShell> {
   // One session start per authentication: show the copy + first sync + land
   // on the right screen. Reset on logout.
   bool _sessionStarted = false;
+  // The account whose copy the started session shows: joining an account
+  // changes it under a session still started (chantier 9, lot 3).
+  String? _sessionUserId;
+  // Copies of accounts absorbed into this one, still waiting to send (H25).
+  final List<String> _lateQueues = [];
   // Session restored from storage but not yet confirmed by the network.
   // When it flips back to confirmed, the store is revalidated.
   bool _wasOffline = false;
@@ -203,7 +210,9 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     // Kept for dispose(), where looking providers up is no longer allowed.
     _auth = context.read<AuthProvider>()..addListener(_onAuthChange);
-    _sync = context.read<SyncService>()..onWriteRefused = _onWriteRefused;
+    _sync = context.read<SyncService>()
+      ..onWriteRefused = _onWriteRefused
+      ..onNotice = _onNotice;
     _sync.engine.addListener(_onEngine);
     _lifecycle = AppLifecycleListener(onResume: _maybeShowOutcomes);
   }
@@ -239,6 +248,43 @@ class _AppShellState extends State<AppShell> {
 
   bool _connectionDialogOpen = false;
   bool _checkingOtherCopies = false;
+
+  /// Once the session has landed (lot 3): what an absorbed account's copy
+  /// still waited to send goes to this one (H25), with what was not kept
+  /// told; then what this phone's join leaves to say — « 2 trackers ajoutés
+  /// à votre compte. » (case 18) — and the choice of the open trackers when
+  /// the free account is over the limit, even if one was made (case 19).
+  Future<void> _afterLanding(AuthProvider auth) async {
+    final sync = context.read<SyncService>();
+    await sync.firstSync;
+    for (final id in List.of(_lateQueues)) {
+      if (!mounted || !auth.isAuthenticated) return;
+      final told = await sync.sendAbsorbed(id);
+      if (told == null) continue; // not now: the copy stays for the next session
+      _lateQueues.remove(id);
+      if (told.isNotEmpty && mounted) await SyncOutcomesDialog.show(context, told);
+    }
+    final landing = auth.takeJoinLanding();
+    if (landing == null || !mounted) return;
+    if (landing.added > 0) await MessageDialog.show(context, message: _count('exists.joined', landing.added));
+    if (!mounted) return;
+    if (!context.read<PremiumProvider>().isPremium && context.read<PagesProvider>().pages.length > PremiumProvider.maxFreeTrackers) {
+      await KeepTrackersDialog.show(context, maxTrackers: PremiumProvider.maxFreeTrackers);
+    }
+  }
+
+  /// What happened from another device, said once (lot 3): « 2 trackers ont
+  /// été ajoutés à votre compte depuis un autre appareil. »
+  void _onNotice(Map<String, dynamic> notice) {
+    final n = (notice['count'] as num?)?.toInt() ?? 0;
+    if (notice['kind'] != 'trackers_added' || n <= 0 || !mounted) return;
+    MessageDialog.show(context, message: _count('exists.elsewhere', n));
+  }
+
+  String _count(String key, int n) {
+    final lang = context.read<LanguageProvider>();
+    return n == 1 ? lang.t('$key.one') : lang.t('$key.other').replaceAll('{n}', '$n');
+  }
 
   /// A change refused before the phone has the full copy (H15): one box at a
   /// time, however many taps.
@@ -435,15 +481,39 @@ class _AppShellState extends State<AppShell> {
       }
     }
 
+    // The phone joined an account (lot 3): the copy of the account it left
+    // closes — kept, for what it may still have queued — and the account
+    // joined starts below, from a full read.
+    if (auth.isAuthenticated && _sessionStarted && auth.userId != null && auth.userId != _sessionUserId && !_checkingOtherCopies) {
+      _checkingOtherCopies = true;
+      try {
+        _sessionStarted = false;
+        _sessionUserId = null;
+        context.read<PagesProvider>().cancelPendingDelete();
+        _clearLastTracker();
+        await context.read<SyncService>().clear(keepCopy: true);
+      } finally {
+        _checkingOtherCopies = false;
+      }
+      if (!mounted) return;
+    }
+
     if (auth.isAuthenticated && auth.userId != null && !_sessionStarted && !_checkingOtherCopies) {
       // H25: a session the server closed left its copy and queue on the
-      // phone for that account. Another account takes over only once told
-      // that those changes will be lost; giving up signs it out again.
+      // phone for that account. The copy of an account absorbed into this
+      // one sends its queue here once landed (lot 3); another account takes
+      // over only once told that those changes will be lost; giving up
+      // signs it out again.
       _checkingOtherCopies = true;
       try {
         final sync = context.read<SyncService>();
-        final others = await sync.copiesOfOtherAccounts(auth.userId!);
-        final waiting = others.values.fold(0, (sum, n) => sum + n);
+        var others = await sync.copiesOfOtherAccounts(auth.userId!);
+        final absorbed = others.isEmpty ? const <String>[] : await auth.absorbedAmong(others.keys);
+        // The server cannot say now (offline): every copy stays as it is,
+        // judged at the next session — none is lost on a guess.
+        if (absorbed == null) others = const {};
+        final strangers = {for (final e in others.entries) if (!(absorbed ?? const []).contains(e.key)) e.key: e.value};
+        final waiting = strangers.values.fold(0, (sum, n) => sum + n);
         if (waiting > 0) {
           if (!mounted) return;
           if (!await SessionDialogs.confirmOtherAccount(context, pending: waiting)) {
@@ -451,14 +521,21 @@ class _AppShellState extends State<AppShell> {
             return;
           }
         }
-        if (others.isNotEmpty) await sync.forgetCopies(others.keys);
+        if (strangers.isNotEmpty) await sync.forgetCopies(strangers.keys);
+        final mine = absorbed ?? const <String>[];
+        await sync.forgetCopies([for (final id in mine) if ((others[id] ?? 0) == 0) id]);
+        _lateQueues
+          ..clear()
+          ..addAll([for (final id in mine) if ((others[id] ?? 0) > 0) id]);
       } finally {
         _checkingOtherCopies = false;
       }
       if (!mounted || !auth.isAuthenticated || _sessionStarted) return;
       _sessionStarted = true;
+      _sessionUserId = auth.userId;
       _wasOffline = auth.isOffline;
       await _startSession(auth);
+      if (mounted) unawaited(_afterLanding(auth));
     }
     if (!mounted) return;
 
@@ -471,10 +548,14 @@ class _AppShellState extends State<AppShell> {
       context.read<SyncService>().revalidate();
     }
 
-    if (!auth.isAuthenticated && _sessionStarted) {
+    // Whether this end closes a session that had started here: its copy is
+    // then cleared by that session's own path, never erased alongside it.
+    final closesStarted = !auth.isAuthenticated && _sessionStarted;
+    if (closesStarted) {
       // Every authenticated → unauthenticated transition forgets the store and
       // the disk snapshot: the next user must never see this one's data.
       _sessionStarted = false;
+      _sessionUserId = null;
       context.read<PagesProvider>().cancelPendingDelete();
       // A session the server closed keeps its copy for the reconnection to
       // that account (offline sync, H25); a logout or a deleted account does
@@ -490,7 +571,7 @@ class _AppShellState extends State<AppShell> {
     }
     // An account deleted elsewhere while its session had not started here
     // yet (a launch, the other-account check): its copy goes all the same.
-    if (!auth.isAuthenticated && !_sessionStarted && auth.sessionEnded?.keepsCopy == false && auth.endedUserId != null) {
+    if (!auth.isAuthenticated && !closesStarted && !_sessionStarted && auth.sessionEnded?.keepsCopy == false && auth.endedUserId != null) {
       unawaited(context.read<SyncService>().forgetCopies([auth.endedUserId!]));
     }
     if (!auth.isAuthenticated &&

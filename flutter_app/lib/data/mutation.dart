@@ -142,6 +142,10 @@ class SyncDelta {
   final bool premium;
   final bool vip;
 
+  /// What happened from another device since the last read (lot 3):
+  /// `{kind, count}`, e.g. `trackers_added`.
+  final List<Map<String, dynamic>> notices;
+
   const SyncDelta({
     required this.rev,
     required this.full,
@@ -155,6 +159,7 @@ class SyncDelta {
     required this.settings,
     required this.premium,
     required this.vip,
+    this.notices = const [],
   });
 
   factory SyncDelta.fromJson(Map<String, dynamic> json) {
@@ -180,6 +185,7 @@ class SyncDelta {
       settings: byKey('settings'),
       premium: json['premium'] == true,
       vip: json['vip'] == true,
+      notices: rows('notices'),
     );
   }
 }

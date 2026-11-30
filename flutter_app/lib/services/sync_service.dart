@@ -3,14 +3,17 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 import '../data/change_sink.dart';
 import '../data/connectivity.dart';
 import '../data/local_store.dart';
+import '../data/mutation.dart';
 import '../data/network_gate.dart';
 import '../data/sync_engine.dart';
 import '../providers/cells_provider.dart';
 import '../providers/legends_provider.dart';
+import '../models/year_cells.dart';
 import '../providers/pages_provider.dart';
 import 'api_service.dart';
 import 'snapshot_store.dart';
@@ -137,6 +140,7 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     _store = store;
     if (newAccount) await store.startEmpty();
     final syncEngine = SyncEngine(store: store, api: _api, network: _network ?? DeviceNetwork());
+    syncEngine.onNotice = (notice) => onNotice?.call(notice);
     await syncEngine.restore();
     engine.value = syncEngine;
     _copyChanged = syncEngine.onCopyChanged.listen((_) => _reload());
@@ -226,6 +230,96 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     }
     await _snapshots.delete();
     return pending;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Changing account (chantier 9, lot 3)
+  // ---------------------------------------------------------------------------
+
+  /// What happened from another device (`{kind, count}`), to say once.
+  void Function(Map<String, dynamic> notice)? onNotice;
+
+  /// Before the phone changes account (« Ce compte existe déjà »): a
+  /// deletion still in its 8 seconds is done now, and everything queued
+  /// leaves — the server never judges the phone on an incomplete copy. True
+  /// when nothing is left waiting.
+  Future<bool> readyForAccountChange() async {
+    _pages.commitPendingDelete();
+    await Future.wait(_recording.toList());
+    final syncEngine = engine.value;
+    if (syncEngine == null || _store == null) return false;
+    return syncEngine.flush();
+  }
+
+  /// Sends what the copy of [absorbedId] — an account absorbed into this
+  /// session's (joined, or merged, lot 3) — still waited to send, under this
+  /// session, then erases that copy (H25). A tracker it writes into that the
+  /// account does not have (not kept by the join: it looked empty, or
+  /// identical) is brought back first, whole, from the copy. Returns what
+  /// the server did not keep, to tell; null when it cannot be done now (no
+  /// full copy of this account yet, no network): the copy stays for later.
+  Future<List<SyncOutcome>?> sendAbsorbed(String absorbedId) async {
+    final store = _store;
+    if (store == null || !_hasFullCopy) return null;
+    final own = {for (final p in (await store.load()).pages) p.id};
+    final late = await LocalStore.open(absorbedId, factory: _databaseFactory, dir: _databaseDir);
+    final sender = SyncEngine(store: late, api: _api, network: _network ?? DeviceNetwork());
+    try {
+      await sender.restore();
+      final told = sender.takeOutcomes();
+      final copy = await late.load();
+      final queued = await late.pending(limit: 1 << 30);
+      final missing = {
+        for (final m in queued)
+          if (m.pageId != null && !own.contains(m.pageId) && copy.pages.any((p) => p.id == m.pageId)) m.pageId!,
+      };
+      final brought = <String>{};
+      if (missing.isNotEmpty) {
+        final mutations = <Map<String, dynamic>>[];
+        final creations = <String, String>{}; // mutation id → tracker
+        for (final page in copy.pages.where((p) => missing.contains(p.id))) {
+          final id = const Uuid().v4();
+          creations[id] = page.id;
+          final legends = [...?copy.legends[page.id]]..sort((a, b) => a.position.compareTo(b.position));
+          mutations.add({'id': id, 'kind': 'page.create', 'waited': true, 'base': null, 'data': {
+            'id': page.id,
+            'title': page.title,
+            'palette': ?page.palette,
+            'legends': [for (final l in legends) {'id': l.id, 'color': l.color, 'label': l.label}],
+          }});
+          for (final year in (copy.cells[page.id] ?? const <int, YearCells>{}).values) {
+            for (final c in year.values) {
+              mutations.add({'id': const Uuid().v4(), 'kind': 'cell.set', 'waited': true, 'base': 0, 'data': {
+                'pageId': page.id, 'year': c.year, 'month': c.month, 'day': c.day, 'color': c.color, 'comment': c.comment,
+              }});
+            }
+          }
+        }
+        for (var i = 0; i < mutations.length; i += SyncEngine.batchSize) {
+          final batch = mutations.sublist(i, i + SyncEngine.batchSize > mutations.length ? mutations.length : i + SyncEngine.batchSize);
+          final res = await _api.apiFetch('/api/sync/mutations', method: 'POST', body: {'mutations': batch});
+          if (res.statusCode != 200) throw StateError('HTTP ${res.statusCode}');
+          for (final r in (jsonDecode(res.body)['results'] as List).cast<Map<String, dynamic>>()) {
+            final page = creations[r['id']];
+            if (page != null && r['status'] == 'applied') brought.add(page);
+          }
+        }
+        // Brought back whole: what was queued in them already went with it.
+        // A tracker refused (deleted since, H20) keeps its queue, told below.
+        await late.dropQueuedIn(brought);
+      }
+      told.addAll(await sender.sendOnly());
+      sender.dispose();
+      await late.close();
+      await LocalStore.deleteFor(absorbedId, factory: _databaseFactory, dir: _databaseDir);
+      unawaited(revalidate());
+      return told;
+    } catch (e) {
+      debugPrint('SyncService: late queue of an absorbed account not sent: ${e.runtimeType}');
+      sender.dispose();
+      await late.close();
+      return null;
+    }
   }
 
   /// The copies other accounts left on this phone (closed sessions, H25),

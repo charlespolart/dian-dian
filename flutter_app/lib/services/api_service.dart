@@ -445,6 +445,8 @@ class ApiService {
   /// Once per session, however many requests learn it at the same time
   /// (review, minor 5); returns how it ended, null when it already had.
   Future<SessionEnd?> _endSession(SessionEnd end, {bool notify = true}) async {
+    // This phone joining an account ends its own session: the join itself, no news.
+    if (_joining && end == SessionEnd.joined) return null;
     if (_ended) return null;
     _ended = true;
     _accessToken = null;
@@ -652,6 +654,62 @@ class ApiService {
 
   /// « Ce n'est pas moi qui l'ai créé » (case 70) on the account a proof leads to.
   Future<void> disownIdentity(String token) => _signedPost('/api/auth/identity/disown', {'token': token});
+
+  /// « Ce compte existe déjà » (cases 15, 16, 77): what each side holds and
+  /// what joining will do. Changes nothing.
+  Future<Map<String, dynamic>> joinPreview(String token) => _signedPost('/api/auth/join/preview', {'token': token});
+
+  /// Of [ids] (the copies other accounts left on this phone), those absorbed
+  /// into this session's account (H25): their queues go to it.
+  Future<List<String>> absorbedAmong(Iterable<String> ids) async {
+    final data = await _signedPost('/api/auth/absorbed', {'ids': ids.toList()});
+    return [for (final id in (data['ids'] as List? ?? const [])) id as String];
+  }
+
+  bool _joining = false;
+
+  /// « Continuer » (case 18): this phone's invisible account joins the
+  /// account [token] proves; the phone gets a session there, stored, and
+  /// the answer says how many trackers were added. The join ends this
+  /// phone's own session (`joined`), which is no news while it runs. Asked
+  /// again with the same [requestId] after an answer lost (case 22), its
+  /// session is gone: it proves itself by the account's id and key.
+  Future<Map<String, dynamic>> join({required String token, required String requestId}) async {
+    final userId = await _tokens.getUserId();
+    final key = userId == null ? null : await _keys.invisibleKey(userId);
+    if (userId == null || key == null) throw StateError('No invisible account on this phone');
+    _joining = true;
+    try {
+      var response = await apiFetch('/api/auth/join', method: 'POST', body: {'token': token, 'requestId': requestId, 'key': key});
+      if (response.statusCode == 401) response = await _joinByKey(userId, key, requestId);
+      return await _joined(response);
+    } finally {
+      _joining = false;
+    }
+  }
+
+  /// The same join after a launch (its answer never came): by the key alone.
+  Future<Map<String, dynamic>> rejoin({required String userId, required String requestId}) async {
+    final key = await _keys.invisibleKey(userId);
+    if (key == null) throw StateError('No key for this account');
+    return _joined(await _joinByKey(userId, key, requestId));
+  }
+
+  Future<http.Response> _joinByKey(String userId, String key, String requestId) => _client
+      .post(
+        Uri.parse('$baseUrl/api/auth/join'),
+        headers: {'Content-Type': 'application/json', ..._languageHeader},
+        body: jsonEncode({'id': userId, 'requestId': requestId, 'key': key}),
+      )
+      .timeout(_timeout);
+
+  Future<Map<String, dynamic>> _joined(http.Response response) async {
+    if (response.statusCode != 200) throw ApiException.of(response);
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    await _storeSession(data);
+    _lastProfile = data;
+    return data;
+  }
 
   // ---------------------------------------------------------------------------
   // Helpers

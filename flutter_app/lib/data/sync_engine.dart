@@ -115,6 +115,34 @@ class SyncEngine extends ChangeNotifier implements SyncStatus {
     return told;
   }
 
+  /// What happened from another device (lot 3), as the server says it at
+  /// an incremental read: `{kind, count}`.
+  void Function(Map<String, dynamic> notice)? onNotice;
+
+  /// Sends the queue, with no read of the server before or after: the copy
+  /// of an account absorbed into the one this session is on, sent under it
+  /// (lot 3, H25). The answers settle in that copy; what the server did not
+  /// keep is returned, to tell. Throws when the server cannot be reached or
+  /// refuses the session: nothing is lost, the copy stays.
+  Future<List<SyncOutcome>> sendOnly() async {
+    final outcomes = <SyncOutcome>[];
+    while (true) {
+      final batch = _independent(await _store.pending(limit: batchSize));
+      if (batch.isEmpty) break;
+      await _store.markSent(batch.map((m) => m.id));
+      final res = await _api.apiFetch('/api/sync/mutations', method: 'POST', body: {
+        'mutations': [for (final m in batch) m.toJson()],
+      });
+      if (res.statusCode == 401) throw const _SessionRefused();
+      if (res.statusCode != 200) throw _Unreachable(res.statusCode);
+      final results = [
+        for (final r in (jsonDecode(res.body)['results'] as List)) MutationResult.fromJson((r as Map).cast<String, dynamic>()),
+      ];
+      outcomes.addAll(await _store.settle(results));
+    }
+    return outcomes;
+  }
+
   /// A gesture was written: count it and start a cycle.
   Future<void> kick() {
     if (_disposed) return Future.value();
@@ -231,7 +259,11 @@ class SyncEngine extends ChangeNotifier implements SyncStatus {
     final res = await _api.apiFetch('/api/sync?since=$since');
     if (res.statusCode == 401) throw const _SessionRefused();
     if (res.statusCode != 200) throw _Unreachable(res.statusCode);
-    final news = await _store.applyServer(SyncDelta.fromJson((jsonDecode(res.body) as Map).cast<String, dynamic>()));
+    final delta = SyncDelta.fromJson((jsonDecode(res.body) as Map).cast<String, dynamic>());
+    final news = await _store.applyServer(delta);
+    for (final notice in delta.notices) {
+      onNotice?.call(notice);
+    }
     // The screens reload only when the read brought something (review, minor 4).
     if (news && !_copyChanged.isClosed) _copyChanged.add(null);
   }

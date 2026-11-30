@@ -149,6 +149,74 @@ void main() {
     expect(await afterSignOut.start(userId: 'u1', year: 2026), isFalse, reason: 'nothing left on the phone');
   });
 
+  // --- chantier 9, lot 3: joining an account -----------------------------------
+
+  test('before « Ce compte existe déjà »: a deletion in its 8 seconds and the queue leave first; offline, not ready', () async {
+    server..addPage('a')..addPage('b');
+    final sync = await started();
+    cells.setContext(pageId: 'a', year: 2026);
+    server.offline = true;
+    await cells.setCell(1, 1, '#AAAAAA');
+    pages.softDeletePage(pages.pages.firstWhere((p) => p.id == 'b'));
+    expect(await sync.readyForAccountChange(), isFalse, reason: 'what waits cannot leave: « Connexion impossible, réessayez »');
+    server.offline = false;
+    expect(await sync.readyForAccountChange(), isTrue);
+    expect(server.sentKinds, containsAll(['cell.set', 'page.delete']));
+  });
+
+  test('an absorbed account\'s late queue goes under the account that stays; a tracker it did not keep comes back first (H25, lot 3)', () async {
+    // The absorbed account's phone: two trackers, a day queued in each, offline.
+    server..addPage('kept', title: 'Gardé')..addPage('gone', title: 'Parti')..addCell('gone', 2026, 1, 1, '#AAAAAA');
+    final absorbed = await started(userId: 'b');
+    server.offline = true;
+    cells.setContext(pageId: 'kept', year: 2026);
+    await cells.setCell(2, 2, '#BBBBBB');
+    cells.setContext(pageId: 'gone', year: 2026);
+    await cells.setCell(3, 3, '#BBBBBB');
+    await settle(absorbed);
+    await absorbed.clear(keepCopy: true); // its session ended: `joined`
+    // The join kept one tracker, not the other (it looked empty, or identical).
+    server.offline = false;
+    server.pages.remove('gone');
+    server.cells.remove('gone');
+    final staying = await started(userId: 'a');
+    server.batches.clear();
+    server.sentMutations.clear();
+
+    final outcomes = await staying.sendAbsorbed('b');
+    expect(outcomes, isEmpty);
+    expect(server.batches.first, ['page.create', 'cell.set', 'cell.set'], reason: 'the tracker not kept, with every day of the copy');
+    expect(server.sentMutations.first['data'], {'id': 'gone', 'title': 'Parti', 'legends': []});
+    expect(server.sentMutations.where((m) => m['kind'] == 'cell.set').every((m) => m['waited'] == true), isTrue);
+    expect(server.batches.last, ['cell.set'], reason: 'then the rest of the queue: the day of the kept tracker');
+    expect(server.pages.keys, containsAll(['kept', 'gone']));
+    expect(await staying.copiesOfOtherAccounts('a'), isEmpty, reason: 'the copy goes once sent');
+  });
+
+  test('a late queue waits for the full copy of the account that stays: nothing sent before', () async {
+    server.addPage('kept');
+    final absorbed = await started(userId: 'b');
+    server.offline = true;
+    cells.setContext(pageId: 'kept', year: 2026);
+    await cells.setCell(2, 2, '#BBBBBB');
+    await settle(absorbed);
+    await absorbed.clear(keepCopy: true);
+    final staying = build();
+    await staying.start(userId: 'a', year: 2026); // offline: no copy yet
+    expect(await staying.sendAbsorbed('b'), isNull);
+    expect(await staying.copiesOfOtherAccounts('a'), {'b': 1}, reason: 'kept for later');
+  });
+
+  test('what happened from another device is told once, at an incremental read (lot 3)', () async {
+    server.addPage('a');
+    final sync = await started();
+    final told = <Map<String, dynamic>>[];
+    sync.onNotice = told.add;
+    server.notices.add({'kind': 'trackers_added', 'count': 2});
+    await sync.revalidate();
+    expect(told, [{'kind': 'trackers_added', 'count': 2}]);
+  });
+
   test('signing out while a sync is on its way waits for it before closing the copy', () async {
     server.addPage('a');
     final sync = await started();

@@ -1,0 +1,197 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:dian_dian/providers/auth_provider.dart';
+import 'package:dian_dian/providers/language_provider.dart';
+import 'package:dian_dian/screens/account_exists_screen.dart';
+import 'package:dian_dian/services/api_service.dart';
+
+import 'auth_fakes.dart';
+import 'helpers.dart';
+import 'sync_fakes.dart';
+
+/// « Ce compte existe déjà » (chantier 9, lot 3, cases 15 to 22).
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  const key = 'k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k';
+  const proof = IdentityProof({'token': 'proof-token-0123456789abcdef', 'exists': true, 'passwordNotice': false});
+
+  late List<http.Request> sent;
+  late AuthProvider auth;
+  late bool ready;
+  late int readies;
+  late Map<String, dynamic> summary;
+  late http.Response Function(http.Request) join;
+
+  Map<String, dynamic> preview({
+    int phoneTrackers = 2, int phonePoints = 14, bool premium = true, int accountTrackers = 3, int accountPoints = 210,
+    int added = 2, int identical = 0, int sameName = 0, bool emptyNotKept = false, bool overFree = false, bool settingsDiffer = false,
+  }) => {
+        'phone': {'trackers': phoneTrackers, 'points': phonePoints, 'premium': premium},
+        'account': {'trackers': accountTrackers, 'points': accountPoints},
+        'added': added, 'identical': identical, 'sameName': sameName, 'emptyNotKept': emptyNotKept,
+        'overFree': overFree, 'settingsDiffer': settingsDiffer, 'merge': false,
+      };
+
+  Future<void> pump(WidgetTester tester) async {
+    phone(tester);
+    ignoreOverflowUnderTestFont(tester);
+    sent = [];
+    ready = true;
+    readies = 0;
+    summary = preview();
+    join = (_) => http.Response(jsonEncode({'accessToken': 'aA', 'refreshToken': 'rA', 'userId': 'A', 'email': 'moi@exemple.fr', 'kind': 'attached', 'methods': ['email'], 'added': 2}), 200);
+    final storage = FakeStorage()
+      ..values['user'] = 'B'
+      ..values['refresh'] = 'rB'
+      ..values['key:B'] = key
+      ..values['created:B'] = 'yes';
+    auth = AuthProvider.custom(
+      api: ApiService.custom(
+        client: MockClient((req) async {
+          sent.add(req);
+          return switch (req.url.path) {
+            '/api/auth/refresh' => http.Response(jsonEncode({'accessToken': 'aB', 'refreshToken': 'rB2', 'userId': 'B', 'email': null, 'kind': 'invisible', 'methods': []}), 200),
+            '/api/auth/join/preview' => http.Response(jsonEncode(summary), 200),
+            '/api/auth/join' => join(req),
+            _ => http.Response('{}', 404),
+          };
+        }),
+        tokens: storage,
+        keys: storage,
+      ),
+      ws: FakeWs(),
+      storage: storage,
+    );
+    final lang = LanguageProvider();
+    await lang.setLang(Language.fr);
+    await tester.pumpWidget(MultiProvider(
+      providers: [ChangeNotifierProvider.value(value: lang), ChangeNotifierProvider.value(value: auth)],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => AccountExistsScreen(proof: proof, ready: () async {
+                  readies++;
+                  return ready;
+                }),
+              )),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    sent.clear();
+  }
+
+  Future<void> open(WidgetTester tester) async {
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+  }
+
+  List<String> paths() => sent.map((r) => r.url.path).toList();
+
+  testWidgets('what is on each side and what will happen, after the queue left (the spec\'s screen)', (tester) async {
+    await pump(tester);
+    await open(tester);
+    expect(readies, 1, reason: 'the queue leaves before the server judges');
+    expect(find.text('Ce compte existe déjà'), findsOneWidget);
+    expect(find.text('Sur ce téléphone'), findsOneWidget);
+    expect(find.text('2 trackers · 14 points · Premium'), findsOneWidget);
+    expect(find.text('Dans votre compte'), findsOneWidget);
+    expect(find.text('3 trackers · 210 points'), findsOneWidget);
+    expect(find.text("Les 2 trackers de ce téléphone seront ajoutés à votre compte. Rien n'est effacé."), findsOneWidget);
+    expect(find.text('Votre Premium suit dans votre compte.'), findsOneWidget);
+    expect(find.text('Continuer'), findsOneWidget);
+    expect(find.text('Annuler'), findsOneWidget);
+    expect(paths(), ['/api/auth/join/preview']);
+  });
+
+  testWidgets('the lines that depend on the situation', (tester) async {
+    await pump(tester);
+    summary = preview(phoneTrackers: 4, premium: false, added: 3, identical: 1, sameName: 1, overFree: true, settingsDiffer: true);
+    await open(tester);
+    expect(find.text('4 trackers · 14 points'), findsOneWidget);
+    expect(find.text("3 trackers de ce téléphone seront ajoutés à votre compte. Rien n'est effacé."), findsOneWidget);
+    expect(find.text("1 tracker, identique à un tracker de votre compte, n'est pas ajouté en double."), findsOneWidget);
+    expect(find.text("1 tracker porte le nom d'un tracker de votre compte\u00A0: vous aurez les deux."), findsOneWidget);
+    expect(find.text('Votre compte gratuit garde 3 trackers ouverts\u00A0: vous choisirez lesquels.'), findsOneWidget);
+    expect(find.text("Le thème et la langue de votre compte s'appliqueront."), findsOneWidget);
+    expect(find.text('Votre Premium suit dans votre compte.'), findsNothing);
+  });
+
+  testWidgets('a phone without a single point: nothing is added, and the screen says it', (tester) async {
+    await pump(tester);
+    summary = preview(phoneTrackers: 1, phonePoints: 0, premium: false, added: 0, emptyNotKept: true);
+    await open(tester);
+    expect(find.text('Le tracker commencé sur ce téléphone, encore vide, ne sera pas gardé.'), findsOneWidget);
+    expect(find.textContaining('seront ajoutés'), findsNothing);
+  });
+
+  testWidgets('what waits cannot leave: « Connexion impossible, réessayez », nothing asked of the account', (tester) async {
+    await pump(tester);
+    ready = false;
+    await open(tester);
+    expect(find.text('Connexion impossible, réessayez'), findsOneWidget);
+    expect(paths(), isEmpty);
+    ready = true;
+    await tester.tap(find.text('Réessayer'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 trackers · 14 points · Premium'), findsOneWidget);
+  });
+
+  testWidgets('« Continuer »: the queue again, then the join; back to the app, on the account joined', (tester) async {
+    await pump(tester);
+    await open(tester);
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    expect(readies, 2, reason: 'again just before the join');
+    expect(paths().last, '/api/auth/join');
+    expect(find.text('open'), findsOneWidget, reason: 'the screens close');
+    expect(auth.userId, 'A');
+  });
+
+  testWidgets('the answer lost: « Connexion impossible, réessayez », and the same request again (case 22)', (tester) async {
+    await pump(tester);
+    var lost = true;
+    final ok = join;
+    join = (req) {
+      if (lost) {
+        lost = false;
+        throw http.ClientException('connection reset');
+      }
+      return ok(req);
+    };
+    await open(tester);
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connexion impossible, réessayez'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    final joins = sent.where((r) => r.url.path == '/api/auth/join').map((r) => jsonDecode(r.body)['requestId']).toSet();
+    expect(joins, hasLength(1), reason: 'one request number for both');
+    expect(auth.userId, 'A');
+  });
+
+  testWidgets('« Annuler »: nothing changed anywhere (case 21)', (tester) async {
+    await pump(tester);
+    await open(tester);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(find.text('open'), findsOneWidget);
+    expect(paths(), ['/api/auth/join/preview']);
+    expect(auth.userId, 'B');
+  });
+}

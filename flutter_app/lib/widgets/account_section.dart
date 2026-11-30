@@ -16,6 +16,7 @@ import 'refusal_text.dart';
 import 'confirm_dialog.dart';
 import 'connection_needed_dialog.dart';
 import 'message_dialog.dart';
+import '../screens/account_exists_screen.dart';
 import '../screens/identity_flow.dart';
 import 'press_scale.dart';
 
@@ -36,9 +37,10 @@ class AccountSection extends StatelessWidget {
   /// « Ce compte existe déjà » (cases 15 and 16).
   final Future<void> Function(BuildContext context, IdentityProof proof) onIdentityExists;
 
-  const AccountSection({super.key, required this.onLogout, this.windows = const IdentityWindows(), this.onIdentityExists = _noScreen});
+  const AccountSection({super.key, required this.onLogout, this.windows = const IdentityWindows(), this.onIdentityExists = _accountExists});
 
-  static Future<void> _noScreen(BuildContext context, IdentityProof proof) async {}
+  static Future<void> _accountExists(BuildContext context, IdentityProof proof) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AccountExistsScreen(proof: proof)));
 
   @override
   Widget build(BuildContext context) {

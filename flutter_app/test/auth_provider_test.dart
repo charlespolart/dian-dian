@@ -195,6 +195,85 @@ void main() {
     expect(auth.sessionEnded, SessionEnd.revoked);
   });
 
+  // --- chantier 9, lot 3: joining an account ---------------------------------
+
+  group('joining an account (case 18)', () {
+    const key = 'k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k';
+    final joinedSession = jsonEncode({'accessToken': 'aA', 'refreshToken': 'rA', 'userId': 'A', 'email': 'moi@exemple.fr', 'kind': 'attached', 'methods': ['email'], 'added': 2});
+    FakeStorage invisible() => FakeStorage()
+      ..values['user'] = 'B'
+      ..values['refresh'] = 'rB'
+      ..values['key:B'] = key
+      ..values['created:B'] = 'yes';
+    http.Response sessionB() => http.Response(jsonEncode({'accessToken': 'aB', 'refreshToken': 'rB2', 'userId': 'B', 'email': null, 'kind': 'invisible', 'methods': []}), 200);
+
+    test('the phone lands on the account it joined; its own session ending `joined` meanwhile is no news; the key goes', () async {
+      final storage = invisible();
+      final joins = <http.Request>[];
+      final auth = build((req) async {
+        switch (req.url.path) {
+          case '/api/auth/refresh':
+            return sessionB();
+          case '/api/auth/join':
+            joins.add(req);
+            // A sync of the old account, refused meanwhile: the join itself.
+            await api.apiFetch('/api/sync?since=0');
+            return http.Response(joinedSession, 200);
+          default:
+            return http.Response('{"error":"Session ended","code":"joined"}', 401);
+        }
+      }, storage);
+      await settle();
+      final result = await auth.join('proof-token-0123456789abcdef', requestId: 'req-1');
+      expect(result.added, 2);
+      expect(jsonDecode(joins.single.body), {'token': 'proof-token-0123456789abcdef', 'requestId': 'req-1', 'key': key});
+      expect(joins.single.headers['Authorization'], 'Bearer aB');
+      expect([auth.isAuthenticated, auth.userId, auth.kind, auth.sessionEnded], [true, 'A', 'attached', null]);
+      expect([storage.values['user'], storage.values['refresh'], storage.values['key:B']], ['A', 'rA', null]);
+      expect(auth.takeJoinLanding()?.added, 2, reason: 'said once the account it joined has landed');
+      expect(auth.takeJoinLanding(), isNull);
+    });
+
+    test('its answer lost: asked again, its session gone, it proves itself by the key, with the same number (case 22)', () async {
+      final storage = invisible();
+      final joins = <http.Request>[];
+      var lost = true;
+      final auth = build((req) async {
+        if (req.url.path == '/api/auth/refresh') return sessionB();
+        if (req.url.path != '/api/auth/join') return http.Response('{}', 404);
+        joins.add(req);
+        if (lost) {
+          lost = false;
+          throw http.ClientException('connection reset'); // done on the server, the answer lost
+        }
+        return req.headers['Authorization'] != null
+            ? http.Response('{"error":"Session ended","code":"joined"}', 401)
+            : http.Response(joinedSession, 200);
+      }, storage);
+      await settle();
+      await expectLater(auth.join('proof-token-0123456789abcdef', requestId: 'req-1'), throwsA(isA<http.ClientException>()));
+      expect(auth.userId, 'B', reason: 'nothing changed on the phone yet');
+      final result = await auth.join('proof-token-0123456789abcdef', requestId: 'req-1');
+      expect(result.added, 2);
+      expect(jsonDecode(joins.last.body), {'id': 'B', 'requestId': 'req-1', 'key': key});
+      expect(joins.last.headers['Authorization'], isNull);
+      expect(auth.userId, 'A');
+    });
+
+    test('the app closed before the answer came: the next launch asks again by the key and lands on the account joined', () async {
+      final storage = invisible();
+      SharedPreferences.setMockInitialValues({'join_pending': jsonEncode({'userId': 'B', 'requestId': 'req-1'})});
+      final auth = build((req) async => switch (req.url.path) {
+            '/api/auth/join' => http.Response(joinedSession, 200),
+            _ => http.Response('{"error":"x","code":"joined"}', 401),
+          }, storage);
+      await settle();
+      expect([auth.isAuthenticated, auth.userId, auth.sessionEnded], [true, 'A', null]);
+      expect(storage.values['key:B'], isNull);
+      expect((await SharedPreferences.getInstance()).getString('join_pending'), isNull);
+    });
+  });
+
   test('a deletion (elsewhere or here) ends with the copy forgotten; every other end keeps it for the reconnection', () {
     expect(SessionEnd.values.where((e) => !e.keepsCopy), [SessionEnd.accountDeleted, SessionEnd.deletedHere]);
   });

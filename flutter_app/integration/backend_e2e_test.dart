@@ -190,6 +190,76 @@ void main() {
     expect(del.statusCode, 200);
     dir.deleteSync(recursive: true);
   }, timeout: const Timeout(Duration(seconds: 60)));
+
+  // Chantier 9, lot 3. Needs the server's test tokens (OAUTH_TEST_TOKENS=on):
+  // Apple stands for itself with `test:apple:<subject>:<email>:<verified>`.
+  test('real backend: an invisible account joins an account; its other phone hears it once', () async {
+    final dir = Directory.systemTemp.createTempSync('dian_e2e_join_');
+    final year = DateTime.now().year;
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final appleToken = 'test:apple:e2e-$stamp:e2e-$stamp@example.com:true';
+
+    // The account, on a phone of its own, with a tracker.
+    final accountTokens = MemoryTokens();
+    final accountApi = ApiService.custom(client: _FromItsOwnNetwork(), tokens: accountTokens, keys: MemoryKeys());
+    final signedIn = await accountApi.oauthSignIn(provider: 'apple', identityToken: appleToken);
+    final accountId = signedIn['userId'] as String;
+    final other = Phone(accountApi, (Directory('${dir.path}/other')..createSync()).path);
+    await other.sync.start(userId: accountId, year: year);
+    await other.sync.firstSync;
+    final sport = await other.pages.createPage('Sport');
+    other.cells.setContext(pageId: sport!.id, year: year);
+    await other.cells.setCell(1, 1, '#FF0000');
+    await other.settle();
+    final told = <Map<String, dynamic>>[];
+    other.sync.onNotice = told.add;
+
+    // The phone without account, with a tracker of its own.
+    final invisibleId = const Uuid().v4();
+    final random = Random.secure();
+    final keys = MemoryKeys()..keys[invisibleId] = base64Url.encode(List<int>.generate(32, (_) => random.nextInt(256))).replaceAll('=', '');
+    final tokens = MemoryTokens()..userId = invisibleId;
+    final api = ApiService.custom(client: _FromItsOwnNetwork(), tokens: tokens, keys: keys);
+    expect((await api.tryRestoreSession()).outcome, RefreshOutcome.ok);
+    final phone = Phone(api, (Directory('${dir.path}/phone')..createSync()).path);
+    await phone.sync.start(userId: invisibleId, year: year);
+    await phone.sync.firstSync;
+    final reading = await phone.pages.createPage('Lecture');
+    phone.cells.setContext(pageId: reading!.id, year: year);
+    await phone.cells.setCell(2, 2, '#00FF00', comment: 'roman');
+
+    // « J'ai déjà un compte » with Apple: the account exists.
+    final proof = await api.proveIdentity(provider: 'apple', identityToken: appleToken, requestId: const Uuid().v4());
+    expect(proof['exists'], isTrue);
+    expect(await phone.sync.readyForAccountChange(), isTrue, reason: 'the queue left first');
+    final preview = await api.joinPreview(proof['token'] as String);
+    expect([preview['added'], (preview['phone'] as Map)['points'], (preview['account'] as Map)['trackers']], [1, 1, 1]);
+
+    // « Continuer »: the phone lands on the account, from a full read.
+    final joined = await api.join(token: proof['token'] as String, requestId: const Uuid().v4());
+    expect([joined['userId'], joined['added'], tokens.userId], [accountId, 1, accountId]);
+    expect(await api.absorbedAmong([invisibleId]), [invisibleId]);
+    await phone.sync.clear(keepCopy: true);
+    expect(await phone.sync.copiesOfOtherAccounts(accountId), {invisibleId: 0}, reason: 'nothing left to send');
+    await phone.sync.forgetCopies([invisibleId]);
+    await phone.sync.start(userId: accountId, year: year);
+    await phone.sync.firstSync;
+    expect(phone.pages.pages.map((p) => p.title).toSet(), {'Sport', 'Lecture'});
+    expect(phone.cells.cellsFor(reading.id, year)!.get(2, 2)!.comment, 'roman');
+
+    // The account's other phone: the tracker, its day, and the notice once.
+    await other.settle();
+    expect(other.pages.pages.map((p) => p.title).toSet(), {'Sport', 'Lecture'});
+    expect(other.cells.cellsFor(reading.id, year)!.get(2, 2)!.color, '#00FF00');
+    expect(told, [{'kind': 'trackers_added', 'count': 1}]);
+    await other.settle();
+    expect(told, hasLength(1), reason: 'said once');
+
+    await phone.sync.clear();
+    await other.sync.clear();
+    expect((await accountApi.apiFetch('/api/auth/account', method: 'DELETE')).statusCode, 200);
+    dir.deleteSync(recursive: true);
+  }, timeout: const Timeout(Duration(seconds: 60)));
 }
 
 /// Each run from an address of its own: the server caps invisible accounts

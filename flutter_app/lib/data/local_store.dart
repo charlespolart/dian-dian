@@ -476,6 +476,15 @@ class LocalStore {
 
   Future<int> pendingCount() async => Sqflite.firstIntValue(await _db.rawQuery('SELECT COUNT(*) FROM queue')) ?? 0;
 
+  /// Takes out of the queue what it holds for the trackers [pageIds]: they
+  /// were sent whole another way (an absorbed account's tracker brought
+  /// back, lot 3).
+  Future<void> dropQueuedIn(Iterable<String> pageIds) async {
+    final ids = pageIds.toList();
+    if (ids.isEmpty) return;
+    await _db.delete('queue', where: 'page_id IN (${List.filled(ids.length, '?').join(', ')})', whereArgs: ids);
+  }
+
   Future<void> markSent(Iterable<String> ids) async {
     final batch = _db.batch();
     for (final id in ids) {

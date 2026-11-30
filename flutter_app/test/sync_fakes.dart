@@ -26,6 +26,10 @@ class FakeSyncServer {
   /// pageId → [year, month, day, color, comment, rev, editRev, updatedAtMs].
   final cells = <String, List<List<dynamic>>>{};
   final settings = <String, Map<String, dynamic>>{};
+  /// What happened from another device, said at the next incremental read (lot 3).
+  final notices = <Map<String, dynamic>>[];
+  /// The full answers to `/api/sync/mutations`, in order.
+  final sentMutations = <Map<String, dynamic>>[];
 
   void addPage(String id, {String title = 'T', int position = 0}) {
     rev++;
@@ -66,6 +70,7 @@ class FakeSyncServer {
     if (req.url.path == '/api/sync/mutations') {
       final mutations = (jsonDecode(req.body)['mutations'] as List).cast<Map<String, dynamic>>();
       batches.add([for (final m in mutations) m['kind'] as String]);
+      sentMutations.addAll(mutations);
       waitedKinds.addAll([for (final m in mutations) if (m['waited'] == true) m['kind'] as String]);
       final results = <Map<String, dynamic>>[];
       for (final m in mutations) {
@@ -87,6 +92,7 @@ class FakeSyncServer {
         'settings': settings,
         'premium': premium,
         'vip': false,
+        'notices': req.url.queryParameters['since'] == '0' ? [] : notices,
       }), 200);
     }
     return http.Response('{}', 404);

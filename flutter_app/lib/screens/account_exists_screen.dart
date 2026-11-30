@@ -1,0 +1,204 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
+
+import '../providers/auth_provider.dart';
+import '../providers/language_provider.dart';
+import '../services/api_service.dart';
+import '../services/sync_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/message_dialog.dart';
+import '../widgets/press_scale.dart';
+import '../widgets/refusal_text.dart';
+
+/// « Ce compte existe déjà » (chantier 9, lot 3, cases 15 to 22): shown
+/// before any join, even of an empty phone — never a silent switch. The
+/// phone's queue leaves first: the server never judges it on an incomplete
+/// copy, and « Connexion impossible, réessayez » when it cannot. Then what
+/// each side holds and what will happen; « Continuer » joins and lands on the
+/// account, « Annuler » changes nothing anywhere.
+class AccountExistsScreen extends StatefulWidget {
+  final IdentityProof proof;
+
+  /// Sends what the phone still has queued; true when nothing is left
+  /// (by default, [SyncService.readyForAccountChange]).
+  final Future<bool> Function()? ready;
+
+  const AccountExistsScreen({super.key, required this.proof, this.ready});
+
+  @override
+  State<AccountExistsScreen> createState() => _AccountExistsScreenState();
+}
+
+enum _State { preparing, unreachable, shown }
+
+class _AccountExistsScreenState extends State<AccountExistsScreen> {
+  _State _state = _State.preparing;
+  Map<String, dynamic>? _summary;
+  bool _busy = false;
+
+  /// One number for every try of « Continuer »: a lost answer gets the same one (case 22).
+  final String _requestId = const Uuid().v4();
+
+  LanguageProvider get _lang => context.read<LanguageProvider>();
+  AuthProvider get _auth => context.read<AuthProvider>();
+
+  Future<bool> _ready() => (widget.ready ?? context.read<SyncService>().readyForAccountChange)();
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  Future<void> _prepare() async {
+    setState(() => _state = _State.preparing);
+    try {
+      if (!await _ready()) throw const ApiUnreachable();
+      final summary = await _auth.joinPreview(widget.proof.token);
+      if (!mounted) return;
+      setState(() {
+        _summary = summary;
+        _state = _State.shown;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      await MessageDialog.show(context, message: refusalText(_lang, e));
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) setState(() => _state = _State.unreachable);
+    }
+  }
+
+  Future<void> _continue() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    String? problem;
+    var closes = false;
+    try {
+      // What was written meanwhile leaves too, before the join.
+      if (!await _ready()) throw const ApiUnreachable();
+      await _auth.join(widget.proof.token, requestId: _requestId);
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      return;
+    } on ApiException catch (e) {
+      problem = refusalText(_lang, e);
+      closes = true; // refused: nothing was done, and the proof no longer serves
+    } catch (_) {
+      problem = _lang.t('email.network');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+    await MessageDialog.show(context, message: problem);
+    if (closes && mounted) Navigator.of(context).pop();
+  }
+
+  String _count(String key, int n) => n == 1 ? _lang.t('$key.one') : _lang.t('$key.other').replaceAll('{n}', '$n');
+
+  /// « 2 trackers · 14 points · Premium »
+  String _side(Map<String, dynamic> side) => [
+        _count('exists.trackers', (side['trackers'] as num).toInt()),
+        _count('exists.points', (side['points'] as num).toInt()),
+        if (side['premium'] == true) 'Premium',
+      ].join(' · ');
+
+  List<String> _sentences(Map<String, dynamic> s) {
+    final phone = (s['phone'] as Map).cast<String, dynamic>();
+    final added = (s['added'] as num).toInt();
+    final all = added == (phone['trackers'] as num).toInt();
+    return [
+      if (added > 0) _count(all ? 'exists.added.all' : 'exists.added.some', added),
+      if (s['emptyNotKept'] == true) _count('exists.empty', (phone['trackers'] as num).toInt()),
+      if ((s['identical'] as num) > 0) _count('exists.identical', (s['identical'] as num).toInt()),
+      if ((s['sameName'] as num) > 0) _count('exists.sameName', (s['sameName'] as num).toInt()),
+      if (phone['premium'] == true) _lang.t('exists.premiumFollows'),
+      if (s['overFree'] == true) _lang.t('exists.overFree'),
+      if (s['settingsDiffer'] == true) _lang.t('exists.settings'),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.watch<LanguageProvider>();
+    final summary = _summary;
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        backgroundColor: AppColors.bg,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: switch (_state) {
+              _State.preparing => Center(child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.accent)),
+              _State.unreachable => Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(lang.t('email.network'), textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 14, color: AppColors.text)),
+                    const SizedBox(height: 24),
+                    _button(lang.t('exists.retry'), _prepare, primary: true),
+                    const SizedBox(height: 12),
+                    _button(lang.t('common.cancel'), () => Navigator.of(context).pop()),
+                  ],
+                ),
+              _State.shown => ListView(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  children: [
+                    Text(lang.t('exists.title'), textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 18, color: AppColors.text)),
+                    const SizedBox(height: 28),
+                    _line(lang.t('exists.phone'), _side((summary!['phone'] as Map).cast<String, dynamic>())),
+                    const SizedBox(height: 14),
+                    _line(lang.t('exists.account'), _side((summary['account'] as Map).cast<String, dynamic>())),
+                    const SizedBox(height: 28),
+                    for (final sentence in _sentences(summary)) ...[
+                      Text(sentence, style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+                      const SizedBox(height: 10),
+                    ],
+                    const SizedBox(height: 24),
+                    Opacity(
+                      opacity: _busy ? 0.4 : 1,
+                      child: IgnorePointer(
+                        ignoring: _busy,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _button(lang.t('email.continue'), _continue, primary: true),
+                            const SizedBox(height: 12),
+                            _button(lang.t('common.cancel'), () => Navigator.of(context).pop()),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _line(String label, String value) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+          const SizedBox(height: 4),
+          Text(value, style: AppFonts.pixel(fontSize: 13, color: AppColors.text)),
+        ],
+      );
+
+  Widget _button(String label, VoidCallback onTap, {bool primary = false}) => PressScale(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+          decoration: BoxDecoration(
+            color: primary ? AppColors.btnAdd : AppColors.inputBg,
+            border: Border.all(color: primary ? AppColors.btnAddBorder : AppColors.inputBorder),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Center(
+            child: Text(label, textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 13, color: primary ? AppColors.btnAddText : AppColors.text)),
+          ),
+        ),
+      );
+}

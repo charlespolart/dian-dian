@@ -376,6 +376,7 @@ class _PageListScreenState extends State<PageListScreen> {
                     ),
                     // Settings button
                     PressScale(
+                      key: const ValueKey('pageList.settings'),
                       behavior: HitTestBehavior.opaque,
                       onTap: widget.onOpenSettings,
                       child: Padding(
