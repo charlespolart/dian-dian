@@ -1,0 +1,90 @@
+/// What the app says or proposes on its own once a session has landed
+/// (chantier 9, lot 3), apart from the shell so that its order can be
+/// tested: the shell (`lib/main.dart`) gives it the screen's state and
+/// calls [JoinLandingSayer.maybeSay] and [InvitationProposer.maybePropose]
+/// at landing and at each sync or screen change.
+library;
+
+/// What a join of this phone leaves to say (cases 18, 19): « N trackers
+/// ajoutés à votre compte. », then the choice of the open trackers when
+/// this addition went over the free limit. Waits until the account joined
+/// has been read in full here; said once.
+class JoinLandingSayer {
+  final bool Function() fullCopy;
+  final bool Function() pending;
+
+  /// Takes what is left to say: how many trackers were added.
+  final int Function() take;
+  final Future<void> Function(int added) sayAdded;
+  final bool Function() overFreeLimit;
+  final Future<void> Function() chooseOpenTrackers;
+
+  JoinLandingSayer({
+    required this.fullCopy,
+    required this.pending,
+    required this.take,
+    required this.sayAdded,
+    required this.overFreeLimit,
+    required this.chooseOpenTrackers,
+  });
+
+  bool _saying = false;
+
+  Future<void> maybeSay() async {
+    if (_saying || !pending() || !fullCopy()) return;
+    _saying = true;
+    try {
+      final added = take();
+      if (added <= 0) return; // nothing added: nothing to say, nothing to choose
+      await sayAdded(added);
+      if (overFreeLimit()) await chooseOpenTrackers();
+    } finally {
+      _saying = false;
+    }
+  }
+}
+
+/// The invitation to create an account (case 11): never over another
+/// screen, and claimed from the server only when it can show — the server
+/// remembers it once, whatever the device. Claimed while a screen opened
+/// meanwhile, it shows as soon as the screen is free again, in the same
+/// opening (review of lot 3).
+class InvitationProposer {
+  /// The list or a tracker, with nothing open above.
+  final bool Function() mayShowNow;
+
+  /// The threshold passed and not shown yet (3 or 7), or null.
+  final int? Function() threshold;
+
+  /// True when the server gives this threshold to this phone.
+  final Future<bool> Function(int threshold) claim;
+  final Future<void> Function() show;
+
+  InvitationProposer({required this.mayShowNow, required this.threshold, required this.claim, required this.show});
+
+  bool _busy = false;
+  bool _claimed = false;
+  bool _done = false;
+
+  Future<void> maybePropose() async {
+    if (_busy || _done || !mayShowNow()) return;
+    _busy = true;
+    try {
+      if (!_claimed) {
+        final t = threshold();
+        if (t == null) return;
+        if (!await claim(t)) {
+          // Shown already elsewhere, or no network: a later opening.
+          _done = true;
+          return;
+        }
+        _claimed = true;
+      }
+      if (!mayShowNow()) return; // a screen opened meanwhile: next time the screen is free
+      _done = true;
+      await show();
+    } finally {
+      _busy = false;
+    }
+  }
+}

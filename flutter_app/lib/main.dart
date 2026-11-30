@@ -31,6 +31,7 @@ import 'widgets/sync_banner.dart';
 import 'widgets/sync_outcomes_dialog.dart';
 import 'widgets/keep_trackers_dialog.dart';
 import 'data/invitation.dart';
+import 'data/proposals.dart';
 import 'screens/identity_flow.dart';
 import 'services/events_service.dart';
 import 'widgets/account_section.dart';
@@ -231,10 +232,18 @@ class _AppShellState extends State<AppShell> {
   /// A new session's engine: its end of sync may have things to tell.
   void _onEngine() {
     _engine?.removeListener(_maybeShowOutcomes);
-    _engine?.removeListener(_maybeLand);
+    _engine?.removeListener(_afterSync);
     _engine = context.read<SyncService>().engine.value
       ?..addListener(_maybeShowOutcomes)
-      ..addListener(_maybeLand);
+      ..addListener(_afterSync);
+  }
+
+  /// At each sync, and back on the list or a tracker: the join's landing,
+  /// then the invitation, when due.
+  void _afterSync() {
+    if (!mounted) return;
+    unawaited(_landingSayer.maybeSay());
+    unawaited(_maybeInvite(context.read<AuthProvider>()));
   }
 
   /// What a sync did not keep, told once, as soon as it is over (H17). Not
@@ -271,35 +280,27 @@ class _AppShellState extends State<AppShell> {
       _lateQueues.remove(id);
       if (told.isNotEmpty && mounted) await SyncOutcomesDialog.show(context, told);
     }
-    if (!auth.hasJoinLanding) {
-      if (mounted) await _maybeInvite(auth);
+    if (!mounted) return;
+    if (auth.hasJoinLanding) {
+      await _landingSayer.maybeSay();
       return;
     }
-    await _maybeLand();
+    await _maybeInvite(auth);
   }
 
-  /// What a join of this phone leaves to say (cases 18, 19), once the
-  /// account joined has been read in full here — until then it waits, and
-  /// each sync tries again (review of lot 3, M3): « N trackers ajoutés à
-  /// votre compte. », then the choice of the open trackers when this
-  /// addition went over the free limit.
-  Future<void> _maybeLand() async {
-    final auth = context.read<AuthProvider>();
-    if (_landingOpen || !mounted || !auth.hasJoinLanding || context.read<SyncService>().activated == null) return;
-    final landing = auth.takeJoinLanding()!;
-    _landingOpen = true;
-    try {
-      if (landing.added > 0) await MessageDialog.show(context, message: _count('exists.joined', landing.added));
-      if (!mounted) return;
-      if (landing.added > 0 && !context.read<PremiumProvider>().isPremium && context.read<PagesProvider>().pages.length > PremiumProvider.maxFreeTrackers) {
-        await KeepTrackersDialog.show(context, maxTrackers: PremiumProvider.maxFreeTrackers);
-      }
-    } finally {
-      _landingOpen = false;
-    }
-  }
-
-  bool _landingOpen = false;
+  /// What a join of this phone leaves to say (cases 18, 19; lib/data/proposals.dart):
+  /// once the account joined has been read in full here, each sync trying again.
+  late final JoinLandingSayer _landingSayer = JoinLandingSayer(
+    fullCopy: () => mounted && context.read<SyncService>().activated != null,
+    pending: () => mounted && context.read<AuthProvider>().hasJoinLanding,
+    take: () => context.read<AuthProvider>().takeJoinLanding()!.added,
+    sayAdded: (n) => MessageDialog.show(context, message: _count('exists.joined', n)),
+    overFreeLimit: () =>
+        mounted && !context.read<PremiumProvider>().isPremium && context.read<PagesProvider>().pages.length > PremiumProvider.maxFreeTrackers,
+    chooseOpenTrackers: () async {
+      if (mounted) await KeepTrackersDialog.show(context, maxTrackers: PremiumProvider.maxFreeTrackers);
+    },
+  );
 
   /// What happened from another device, said once (lot 3): « 2 trackers ont
   /// été ajoutés à votre compte depuis un autre appareil. »
@@ -470,30 +471,48 @@ class _AppShellState extends State<AppShell> {
   /// the device; offline, at a later opening), and never with another
   /// proposal in the same opening.
   Future<void> _maybeInvite(AuthProvider auth) async {
-    if (await (_whatsNew ?? Future.value(false)) || _proposedThisOpening || !mounted) return;
-    if (auth.kind != 'invisible' || context.read<SyncService>().activated == null) return;
-    bool mayShow() => invitationMayShow(
-          somethingAbove: Navigator.of(context).canPop(),
-          onMainScreen: _screen == AppScreen.pageList || _screen == AppScreen.tracker,
-        );
-    // Claimed only when it can show now: otherwise a later opening.
-    if (!mayShow()) return;
-    final threshold = invitationThreshold(coloredDays: context.read<CellsProvider>().coloredDays, shown: auth.invitationsShown);
-    if (threshold == null || !await auth.claimInvitation(threshold) || !mounted || _proposedThisOpening || !mayShow()) return;
-    _proposedThisOpening = true;
-    final events = EventsService();
-    unawaited(events.track('invitation.shown'));
-    var later = false;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => IdentityFlowScreen(
-        door: IdentityDoor.create,
-        intro: context.read<LanguageProvider>().t('invite.message'),
-        onLater: () => later = true,
-        onExists: AccountSection.openAccountExists,
-      ),
-    ));
-    unawaited(events.track(later ? 'invitation.later' : auth.kind == 'attached' ? 'invitation.accepted' : 'invitation.closed'));
+    if (await (_whatsNew ?? Future.value(false)) || !mounted) return;
+    await _invitation.maybePropose();
   }
+
+  /// The invitation's order (lib/data/proposals.dart): never over another
+  /// screen nor with another proposal of this opening, claimed only when it
+  /// can show, and shown as soon as the screen is free again if a screen
+  /// opened during the claim.
+  late final InvitationProposer _invitation = InvitationProposer(
+    mayShowNow: () {
+      if (!mounted || (_proposedThisOpening && !_invitationShowing)) return false;
+      final auth = context.read<AuthProvider>();
+      if (!auth.isAuthenticated || auth.kind != 'invisible' || context.read<SyncService>().activated == null) return false;
+      return invitationMayShow(
+        somethingAbove: Navigator.of(context).canPop(),
+        onMainScreen: _screen == AppScreen.pageList || _screen == AppScreen.tracker,
+      );
+    },
+    threshold: () => invitationThreshold(coloredDays: context.read<CellsProvider>().coloredDays, shown: context.read<AuthProvider>().invitationsShown),
+    claim: (t) async {
+      final claimed = await context.read<AuthProvider>().claimInvitation(t);
+      // The claimed invitation is this opening's proposal.
+      if (claimed) _proposedThisOpening = _invitationShowing = true;
+      return claimed;
+    },
+    show: () async {
+      final auth = context.read<AuthProvider>();
+      final events = EventsService();
+      unawaited(events.track('invitation.shown'));
+      var later = false;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => IdentityFlowScreen(
+          door: IdentityDoor.create,
+          intro: context.read<LanguageProvider>().t('invite.message'),
+          onLater: () => later = true,
+          onExists: AccountSection.openAccountExists,
+        ),
+      ));
+      unawaited(events.track(later ? 'invitation.later' : auth.kind == 'attached' ? 'invitation.accepted' : 'invitation.closed'));
+    },
+  );
+  bool _invitationShowing = false;
 
   Future<void> _saveLastTracker(String pageId, int year) async {
     final prefs = await SharedPreferences.getInstance();
@@ -690,6 +709,10 @@ class _AppShellState extends State<AppShell> {
       _clearLastTracker();
       _activePageId = null;
     }
+    // Back where the invitation may show (one claimed while the settings were open).
+    if (screen == AppScreen.pageList || screen == AppScreen.tracker) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _afterSync());
+    }
   }
 
   @override
@@ -697,7 +720,7 @@ class _AppShellState extends State<AppShell> {
     _auth.removeListener(_onAuthChange);
     _sync.engine.removeListener(_onEngine);
     _engine?.removeListener(_maybeShowOutcomes);
-    _engine?.removeListener(_maybeLand);
+    _engine?.removeListener(_afterSync);
     _lifecycle.dispose();
     super.dispose();
   }

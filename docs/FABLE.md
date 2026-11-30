@@ -217,7 +217,9 @@ La liste à faire à la fin :
   (« remplacé ») puis vers un compte avec des points (« Réunir »).
   Sur simulateur : `cd backend && npx tsx scripts/seed-join-account.ts`
   puis `flutter test integration_test/join_app_test.dart -d <id>` avec
-  ses arguments.
+  ses arguments ; l'invitation : `flutter test
+  integration_test/invitation_app_test.dart -d <id>` (trousseau du
+  simulateur vidé, app désinstallée).
 
 ## Vérifier
 
