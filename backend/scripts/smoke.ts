@@ -1124,6 +1124,91 @@ async function main() {
     await sql`delete from users where email in (${timed}, ${today}, ${typing}, ${`Twin-${stamp}@Example.com`}, ${`twin-${stamp}@example.com`})`;
   }
 
+  // --- proving an identity, and attaching it (chantier 9, lot 3, task 1) ------
+  if (sql && envFlag(process.env.OAUTH_TEST_TOKENS, false)) {
+    const stamp = Date.now();
+    const argon2 = (await import('argon2')).default;
+    const as = (token: string, method: string, path: string, body?: unknown) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': someNet() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => null) as Json }));
+    const proveCode = async (token: string, mail: string, code = '123456', requestId = randomUUID()) => {
+      await knownCode(mail, code);
+      return as(token, 'POST', '/api/auth/identity/prove', { email: mail, code, requestId });
+    };
+
+    // « Créer mon compte » with an address that has none: the invisible account becomes attached (case 14).
+    const plain = await newInvisible();
+    const fresh = `smoke-attach-${stamp}@example.com`;
+    const proved = await proveCode(plain.json.accessToken, fresh);
+    assert.equal(proved.status, 200, JSON.stringify(proved.json));
+    assert.deepEqual([proved.json.exists, typeof proved.json.token], [false, 'string']);
+    const attached = await as(plain.json.accessToken, 'POST', '/api/auth/attach', { token: proved.json.token });
+    assert.equal(attached.status, 200, JSON.stringify(attached.json));
+    assert.deepEqual([attached.json.userId, attached.json.kind, attached.json.email, attached.json.methods], [plain.id, 'attached', fresh, ['email']]);
+    assert.equal((await as(plain.json.accessToken, 'POST', '/api/auth/attach', { token: proved.json.token })).status, 200, 'the same again: a success');
+    assert.equal((await sql`select 1 from account_keys where user_id = ${plain.id}`).length, 0, 'its key goes');
+    const keyAfter = await postJson('/api/auth/key', { id: plain.id, key: plain.key });
+    assert.deepEqual([keyAfter.status, keyAfter.json.code], [401, 'identity_added'], 'its key says why it no longer opens it');
+    const stolen = await newInvisible();
+    assert.notEqual((await as(stolen.json.accessToken, 'POST', '/api/auth/attach', { token: proved.json.token })).status, 200, 'a proof serves its own account only');
+
+    // An address that has an account: nothing opened there, and attaching it is refused (cases 15, 16).
+    const owner = await codeSignIn(`smoke-owner-${stamp}@example.com`);
+    const [{ before }] = await sql`select count(*)::int as before from sessions where user_id = ${owner.userId}`;
+    const asker = await newInvisible();
+    const exists = await proveCode(asker.json.accessToken, `smoke-owner-${stamp}@example.com`);
+    assert.deepEqual([exists.status, exists.json.exists], [200, true]);
+    const [{ after }] = await sql`select count(*)::int as after from sessions where user_id = ${owner.userId}`;
+    assert.equal(after, before, 'no session on the existing account');
+    assert.equal((await as(asker.json.accessToken, 'POST', '/api/auth/attach', { token: exists.json.token })).json.code, 'account_exists');
+
+    // The same proof again, its answer lost: a new token for the same answer.
+    const requestId = randomUUID();
+    const once = await proveCode(asker.json.accessToken, `smoke-again-${stamp}@example.com`, '222222', requestId);
+    const twice = await as(asker.json.accessToken, 'POST', '/api/auth/identity/prove', { email: `smoke-again-${stamp}@example.com`, code: '222222', requestId });
+    assert.equal(twice.status, 200, JSON.stringify(twice.json));
+    assert.equal(twice.json.exists, once.json.exists);
+    assert.notEqual(twice.json.token, once.json.token);
+
+    // Apple, new: attached with its verified address; Apple on an address that has an account: the code first (case 24).
+    const appleUser = await newInvisible();
+    const appleMail = `smoke-attach-apple-${stamp}@example.com`;
+    const appleProof = await as(appleUser.json.accessToken, 'POST', '/api/auth/identity/prove', { provider: 'apple', identityToken: `test:apple:attach-${stamp}:${appleMail}:true`, requestId: randomUUID() });
+    assert.equal(appleProof.json.exists, false);
+    const appleAttached = await as(appleUser.json.accessToken, 'POST', '/api/auth/attach', { token: appleProof.json.token });
+    assert.deepEqual(appleAttached.json.methods, ['email', 'apple']);
+    const taken = await as(asker.json.accessToken, 'POST', '/api/auth/identity/prove', { provider: 'apple', identityToken: `test:apple:other-${stamp}:smoke-owner-${stamp}@example.com:true`, requestId: randomUUID() });
+    assert.deepEqual([taken.status, taken.json.code, taken.json.codeSent], [409, 'email_taken', true]);
+    await knownCode(`smoke-owner-${stamp}@example.com`, '333333');
+    const withCode = await as(asker.json.accessToken, 'POST', '/api/auth/identity/prove', { provider: 'apple', identityToken: `test:apple:other-${stamp}:smoke-owner-${stamp}@example.com:true`, code: '333333', requestId: randomUUID() });
+    assert.equal(withCode.json.exists, true);
+    assert.equal((await sql`select 1 from oauth_accounts where subject = ${`other-${stamp}`}`).length, 0, 'not linked before the join');
+
+    // Only an invisible account proves an identity for itself.
+    assert.equal((await proveCode(owner.accessToken, `smoke-x-${stamp}@example.com`)).json.code, 'not_invisible');
+
+    // « Ce n'est pas moi qui l'ai créé », without a session on that account (case 70).
+    const legacy = `smoke-legacy-${stamp}@example.com`;
+    const [legacyUser] = await sql`insert into users (email, password_hash) values (${legacy}, ${await argon2.hash('old-password', { type: argon2.argon2id })}) returning id`;
+    const legacySession = (await postJson('/api/auth/login', { email: legacy, password: 'old-password' })).json;
+    const notice = await proveCode(asker.json.accessToken, legacy);
+    assert.deepEqual([notice.json.exists, notice.json.passwordNotice], [true, true]);
+    assert.equal((await as(asker.json.accessToken, 'POST', '/api/auth/identity/disown', { token: notice.json.token })).status, 200);
+    assert.equal((await sql`select password_hash from users where id = ${legacyUser.id}`)[0].password_hash, null);
+    assert.equal((await as(legacySession.accessToken, 'GET', '/api/auth/me')).json.code, 'password_changed');
+
+    // An account not yet created on the server (its creation refused for the limit, case 6): proved by its id and key.
+    const pending = { id: randomUUID(), key: randomBytes(32).toString('base64url') };
+    await knownCode(`smoke-pending-${stamp}@example.com`, '444444');
+    const pendingProof = await postJson('/api/auth/identity/prove', { ...pending, email: `smoke-pending-${stamp}@example.com`, code: '444444', requestId: randomUUID() });
+    assert.equal(pendingProof.status, 200, JSON.stringify(pendingProof.json));
+    assert.equal((await sql`select 1 from users where id = ${pending.id}`).length, 1, 'created with the proof');
+
+    for (const t of [plain.json.accessToken, owner.accessToken, asker.json.accessToken, appleUser.json.accessToken, stolen.json.accessToken]) await as(t, 'DELETE', '/api/auth/account');
+    await sql`delete from users where id in (${legacyUser.id}, ${pending.id})`;
+  }
+
   // --- every change tells the account's other phones: `sync` (I1) ---------
   {
     const socket = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws`);

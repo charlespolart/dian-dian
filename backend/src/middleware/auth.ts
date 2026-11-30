@@ -53,3 +53,13 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   req.sessionId = claims.sessionId;
   next();
 }
+
+/**
+ * requireAuth when the request carries a token; otherwise it goes on
+ * unsigned (a route that also accepts an invisible account's id and key,
+ * chantier 9, lot 3).
+ */
+export async function optionalAuth(req: Request, res: Response, next: NextFunction) {
+  if (!req.headers.authorization) { next(); return; }
+  await requireAuth(req, res, next);
+}

@@ -239,6 +239,13 @@
       "when": 1795997865209,
       "tag": "0033_previous_code",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795999689107,
+      "tag": "0034_identity_proofs",
+      "breakpoints": true
     }
   ]
 }

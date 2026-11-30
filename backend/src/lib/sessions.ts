@@ -8,7 +8,9 @@ import type { Tx } from './revs.js';
  * ends the session without trying to renew it for the first three; `invalid`
  * (expired, signed out, never known) goes through a renewal first.
  */
-export type EndReason = 'account_deleted' | 'password_changed' | 'session_revoked' | 'invalid';
+// identity_added: the invisible account received an identity from another
+// device; joined / merged: the account was absorbed by another (lot 3).
+export type EndReason = 'account_deleted' | 'password_changed' | 'session_revoked' | 'identity_added' | 'joined' | 'merged' | 'invalid';
 
 /** Whether a session still exists, or why it does not. One indexed read, no cache. */
 export async function sessionStatus(sessionId: string): Promise<'alive' | EndReason> {

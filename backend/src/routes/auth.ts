@@ -2,7 +2,8 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import * as argon2 from 'argon2';
 import { db } from '../db/index.js';
-import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges } from '../db/schema.js';
+import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs } from '../db/schema.js';
+import type { OAuthClaims } from '../lib/oauth.js';
 import { isNull } from 'drizzle-orm';
 import { isHeldAddress, isRelayAddress, proofsFor, type ProofKind } from '../lib/addressChange.js';
 import { siteOrigin } from '../lib/siteOrigin.js';
@@ -14,7 +15,7 @@ import type { Tx } from '../lib/revs.js';
 import { and } from 'drizzle-orm';
 import { signAccessToken, generateRefreshToken, hashToken } from '../lib/jwt.js';
 import { validate } from '../middleware/validate.js';
-import { requireAuth } from '../middleware/auth.js';
+import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { sendCodeEmail, sendAccountDeletedEmail, sendEmailChangedEmail } from '../lib/email.js';
 import { normalizeEmail, findUserByEmail } from '../lib/emailAddress.js';
 import { issueEmailCode, verifyEmailCode, recordCodeUse, type CodeRefusal } from '../lib/emailCodes.js';
@@ -135,10 +136,15 @@ function sameKey(stored: string, key: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-/** Whether the account is remembered as deleted. */
-async function wasDeleted(userId: string): Promise<boolean> {
-  const [gone] = await db.select({ userId: deletedAccounts.userId }).from(deletedAccounts).where(eq(deletedAccounts.userId, userId)).limit(1);
-  return !!gone;
+/**
+ * Why the account is gone, if it is: `account_deleted` (asked for), or
+ * `joined` / `merged` (absorbed by another account, lot 3 — never
+ * `account_deleted`, which makes the phone erase its copy).
+ */
+async function goneReason(userId: string): Promise<'account_deleted' | 'joined' | 'merged' | null> {
+  const [gone] = await db.select({ reason: deletedAccounts.reason }).from(deletedAccounts).where(eq(deletedAccounts.userId, userId)).limit(1);
+  if (!gone) return null;
+  return gone.reason === 'joined' || gone.reason === 'merged' ? gone.reason : 'account_deleted';
 }
 
 // Create an invisible account, or answer again a creation whose answer was
@@ -146,7 +152,8 @@ async function wasDeleted(userId: string): Promise<boolean> {
 router.post('/invisible', validate(keySchema), async (req, res) => {
   try {
     const { id, key } = req.body as z.infer<typeof keySchema>;
-    if (await wasDeleted(id)) { refuse(res, 'account_deleted'); return; }
+    const gone = await goneReason(id);
+    if (gone) { refuse(res, gone); return; }
     const [existing] = await db.select().from(users).where(eq(users.id, id)).limit(1);
     if (existing) {
       const [held] = await db.select({ keyHash: accountKeys.keyHash }).from(accountKeys).where(eq(accountKeys.userId, id)).limit(1);
@@ -181,13 +188,21 @@ router.post('/invisible', validate(keySchema), async (req, res) => {
 router.post('/key', validate(keySchema), async (req, res) => {
   try {
     const { id, key } = req.body as z.infer<typeof keySchema>;
-    if (await wasDeleted(id)) { refuse(res, 'account_deleted'); return; }
+    const gone = await goneReason(id);
+    if (gone) { refuse(res, gone); return; }
     const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
     // Never known here (a database restored to before it): the phone keeps
     // its copy and stays in; bringing the account back is a later lot.
     if (!user) { res.status(401).json({ error: 'Unknown account', code: 'unknown' }); return; }
     const [held] = await db.select({ keyHash: accountKeys.keyHash }).from(accountKeys).where(eq(accountKeys.userId, id)).limit(1);
-    if (!held || !sameKey(held.keyHash, key)) { refuse(res, 'invalid'); return; }
+    if (!held) {
+      // Its key went when it received an identity (lot 3): the phone learns
+      // why, keeps its copy, and signs in with that identity.
+      const providers = (await db.select({ provider: oauthAccounts.provider }).from(oauthAccounts).where(eq(oauthAccounts.userId, id))).map((r) => r.provider);
+      refuse(res, accountKind(user, providers).kind === 'attached' ? 'identity_added' : 'invalid');
+      return;
+    }
+    if (!sameKey(held.keyHash, key)) { refuse(res, 'invalid'); return; }
     await touchLastSeen(id);
     res.json(await issueSession(res, user));
   } catch (err) {
@@ -656,6 +671,255 @@ router.post('/email/change', requireAuth, validate(z.object({
     res.json(await profileOf(outcome.updated));
   } catch (err) {
     console.error('E-mail change error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// --- Proving an identity from an invisible account (chantier 9, lot 3) -------
+const IDENTITY_PROOF_MS = 15 * 60 * 1000;
+const PROOF_REPLAY_MS = 10 * 60 * 1000;
+
+const proveSchema = z.object({
+  email: z.string().trim().email('Invalid email').max(255).optional(),
+  code: z.string().regex(/^\d{6}$/).optional(),
+  provider: z.enum(['apple', 'google']).optional(),
+  identityToken: z.string().min(10).optional(),
+  requestId: z.string().uuid(),
+  // An account not created yet (its creation refused for the limit, case 6).
+  id: z.string().uuid().optional(),
+  key: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
+}).refine((b) => (b.email !== undefined) !== (b.provider !== undefined), 'An address or a provider')
+  .refine((b) => b.email === undefined || b.code !== undefined, 'An address comes with its code')
+  .refine((b) => (b.provider === undefined) === (b.identityToken === undefined), 'A provider comes with its token');
+
+/**
+ * « Créer mon compte » / « J'ai déjà un compte » (cases 14 to 17): an
+ * invisible account proves an identity — a code to an address, or Apple or
+ * Google (with the code of its address when that address has an account
+ * without it, case 24). The answer says whether the identity already leads
+ * to an account (`exists`) and gives a token for /attach or the join; no
+ * session is opened on that account, the invisible one is not touched.
+ * The only write there: a code proves the address (case 70's notice, once).
+ */
+router.post('/identity/prove', optionalAuth, validate(proveSchema), async (req, res) => {
+  try {
+    const body = req.body as z.infer<typeof proveSchema>;
+    let fromUserId: string;
+    let pendingKey: string | null = null;
+    if (req.userId) {
+      if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
+      fromUserId = req.userId;
+    } else if (body.id && body.key) {
+      fromUserId = body.id;
+      pendingKey = body.key;
+    } else {
+      res.status(401).json({ error: 'Missing token' });
+      return;
+    }
+    const sessionId = req.sessionId ?? null;
+
+    // The same request again, its answer lost: a new token for the same proof.
+    const [prior] = await db.select().from(identityProofs)
+      .where(and(eq(identityProofs.fromUserId, fromUserId), eq(identityProofs.requestId, body.requestId))).limit(1);
+    if (prior && !prior.usedAt && Date.now() - prior.createdAt.getTime() < PROOF_REPLAY_MS) {
+      const token = crypto.randomBytes(32).toString('base64url');
+      await db.update(identityProofs).set({ tokenHash: hashToken(token) }).where(eq(identityProofs.id, prior.id));
+      res.json({ token, exists: prior.targetUserId !== null, passwordNotice: prior.passwordNotice });
+      return;
+    }
+
+    // Who proves: an invisible account (an attached one cannot join another).
+    const gone = await goneReason(fromUserId);
+    if (gone) { refuse(res, gone); return; }
+    const [me] = await db.select().from(users).where(eq(users.id, fromUserId)).limit(1);
+    let keyHash: string | null = null;
+    if (me) {
+      const providers = (await db.select({ provider: oauthAccounts.provider }).from(oauthAccounts).where(eq(oauthAccounts.userId, me.id))).map((r) => r.provider);
+      if (accountKind(me, providers).kind !== 'invisible') { res.status(403).json({ error: 'This account already has an identity', code: 'not_invisible' }); return; }
+      const [held] = await db.select({ keyHash: accountKeys.keyHash }).from(accountKeys).where(eq(accountKeys.userId, me.id)).limit(1);
+      if (pendingKey !== null && (!held || !sameKey(held.keyHash, pendingKey))) { refuse(res, 'invalid'); return; }
+      keyHash = held?.keyHash ?? null;
+    } else if (pendingKey === null) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    // Apple or Google: who the provider says the person is.
+    let claims: OAuthClaims | null = null;
+    if (body.provider && body.identityToken) {
+      claims = await claimsOf(res, body.provider, body.identityToken);
+      if (!claims) return;
+    }
+
+    const outcome = await db.transaction(async (tx) => {
+      let kind: 'email' | 'apple' | 'google';
+      let address: string | null = null;
+      let subject: string | null = null;
+      let providerEmail: string | null = null;
+      let target: string | null = null;
+      let passwordNotice = false;
+      /** The code proves [proved]: the address of [owner], verified from now on. */
+      const proveAddress = async (proved: string, code: string, owner: { id: string; emailVerified: boolean; passwordHash: string | null } | undefined) => {
+        const checked = await verifyEmailCode(tx, proved, code);
+        if (!checked.ok) return checked.code;
+        if (owner && owner.id !== fromUserId) {
+          passwordNotice = !owner.emailVerified && owner.passwordHash !== null;
+          if (!owner.emailVerified) await tx.update(users).set({ emailVerified: true }).where(eq(users.id, owner.id));
+          target = owner.id;
+        }
+        await clearLoginFailures(tx, proved);
+        return null;
+      };
+      if (body.email !== undefined) {
+        kind = 'email';
+        address = normalizeEmail(body.email);
+        if (await isHeldAddress(tx, address)) return { held: true as const };
+        const refused = await proveAddress(address, body.code!, await findUserByEmail(tx, address));
+        if (refused) return { refused };
+      } else {
+        kind = body.provider!;
+        subject = claims!.subject;
+        const linked = await linkedUser(tx, body.provider!, subject);
+        if (linked) {
+          target = linked.id;
+        } else if (claims!.email) {
+          const providerAddress = normalizeEmail(claims!.email);
+          const owner = await findUserByEmail(tx, providerAddress);
+          if (owner && owner.id !== fromUserId) {
+            // Case 24: the code of that address, before the identity leads there.
+            if (!body.code) return { needCode: providerAddress };
+            address = providerAddress;
+            const refused = await proveAddress(providerAddress, body.code, owner);
+            if (refused) return { refused };
+          } else if (claims!.emailVerified && !(await isHeldAddress(tx, providerAddress))) {
+            providerEmail = providerAddress;
+          }
+        }
+      }
+      // An account not created yet is born now, the proof holding (case 6).
+      if (!me) {
+        const [born] = await tx.insert(users).values({ id: fromUserId, email: null }).onConflictDoNothing().returning();
+        if (!born) return { taken: true as const };
+        keyHash = hashToken(pendingKey!);
+        await tx.insert(accountKeys).values({ userId: fromUserId, keyHash });
+      }
+      // One live proof per account and session: the one before goes.
+      await tx.delete(identityProofs).where(and(eq(identityProofs.fromUserId, fromUserId), isNull(identityProofs.usedAt)));
+      const token = crypto.randomBytes(32).toString('base64url');
+      await tx.insert(identityProofs).values({
+        tokenHash: hashToken(token), fromUserId, sessionId, requestId: body.requestId, kind, address, subject, providerEmail,
+        targetUserId: target, passwordNotice, keyHash, expiresAt: new Date(Date.now() + IDENTITY_PROOF_MS),
+      });
+      return { token, exists: target !== null, passwordNotice };
+    });
+    if ('held' in outcome) { res.status(409).json({ error: 'This address was just replaced on an account', code: 'held_address' }); return; }
+    if ('taken' in outcome) { res.status(409).json({ error: 'This id is taken', code: 'taken' }); return; }
+    if ('refused' in outcome) { res.status(400).json({ error: codeRefusalText[outcome.refused as CodeRefusal], code: outcome.refused }); return; }
+    if ('needCode' in outcome && outcome.needCode) {
+      const address: string = outcome.needCode;
+      const issued = await issueEmailCode(address);
+      if (!issued.ok) {
+        res.status(409).json({ error: 'This address already has an account', code: 'email_taken', maskedEmail: maskEmail(address), codeSent: false, retryAfter: issued.retryAfter });
+        return;
+      }
+      try {
+        await sendCodeEmail(address, issued.code, askedLang(req) ?? 'en');
+      } catch (err) {
+        console.error('Identity code e-mail failed:', err);
+        res.status(503).json({ error: 'The code could not be sent', code: 'send_failed' });
+        return;
+      }
+      res.status(409).json({ error: 'This address already has an account', code: 'email_taken', maskedEmail: maskEmail(address), codeSent: true });
+      return;
+    }
+    res.json(outcome);
+  } catch (err) {
+    console.error('Identity proof error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+/** The proof a token stands for, held by [userId]'s invisible account, locked. */
+async function proofOf(tx: Tx, token: string, userId: string) {
+  const [proof] = await tx.select().from(identityProofs).where(eq(identityProofs.tokenHash, hashToken(token))).for('update').limit(1);
+  return proof && proof.fromUserId === userId ? proof : undefined;
+}
+
+// Attaches the proved identity to the invisible account (case 14): the
+// same id, its trackers where they are, its key gone, its other sessions
+// told (`identity_added`). The same request again: a success (rules « Identité »).
+router.post('/attach', requireAuth, validate(z.object({ token: z.string().min(20).max(100) })), async (req, res) => {
+  try {
+    if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
+    const me = req.userId!;
+    const outcome = await db.transaction(async (tx) => {
+      const proof = await proofOf(tx, req.body.token, me);
+      if (!proof) return { invalid: true as const };
+      if (proof.usedAt) return (proof.result as { attached?: boolean } | null)?.attached ? { again: true as const } : { invalid: true as const };
+      if (proof.expiresAt.getTime() < Date.now()) return { expired: true as const };
+      if (proof.targetUserId) return { exists: true as const };
+      let email: string | null = null;
+      if (proof.kind === 'email') {
+        const holder = await findUserByEmail(tx, proof.address!);
+        if (holder && holder.id !== me) return { exists: true as const };
+        if (await isHeldAddress(tx, proof.address!, me)) return { held: true as const };
+        email = proof.address;
+      } else {
+        const linked = await linkedUser(tx, proof.kind as Provider, proof.subject!);
+        if (linked && linked.id !== me) return { exists: true as const };
+        await tx.insert(oauthAccounts).values({ provider: proof.kind, subject: proof.subject!, userId: me }).onConflictDoNothing();
+        if (proof.providerEmail) {
+          const holder = await findUserByEmail(tx, proof.providerEmail);
+          if (!holder && !(await isHeldAddress(tx, proof.providerEmail))) email = proof.providerEmail;
+        }
+      }
+      if (email) {
+        const [set] = await tx.update(users).set({ email, emailVerified: true }).where(eq(users.id, me)).returning().catch((err) => {
+          if (sqlState(err) === '23505') return [];
+          throw err;
+        });
+        if (!set && proof.kind === 'email') throw new LostRace();
+      }
+      await tx.delete(accountKeys).where(eq(accountKeys.userId, me));
+      await tx.update(sessions).set({ provedAt: new Date(), provedBy: proof.kind === 'email' ? 'code' : 'provider' }).where(eq(sessions.id, req.sessionId!));
+      const closing = await closeSessions(tx, me, { except: req.sessionId, reason: 'identity_added' });
+      await tx.update(identityProofs).set({ usedAt: new Date(), result: { attached: true } }).where(eq(identityProofs.id, proof.id));
+      return { closing };
+    }).catch((err) => {
+      if (err instanceof LostRace) return { exists: true as const };
+      throw err;
+    });
+    if ('invalid' in outcome) { res.status(400).json({ error: 'Unknown or spent proof', code: 'invalid_proof' }); return; }
+    if ('expired' in outcome) { res.status(400).json({ error: 'This proof has expired', code: 'expired' }); return; }
+    if ('exists' in outcome) { res.status(409).json({ error: 'This identity has an account', code: 'account_exists' }); return; }
+    if ('held' in outcome) { res.status(409).json({ error: 'This address was just replaced on an account', code: 'held_address' }); return; }
+    if ('closing' in outcome) outcome.closing?.afterCommit();
+    const [user] = await db.select().from(users).where(eq(users.id, me)).limit(1);
+    res.json(await profileOf(user));
+  } catch (err) {
+    console.error('Attach error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// « Ce n'est pas moi qui l'ai créé » (case 70) from an invisible account,
+// which has no session on the account its proof leads to: that account's
+// password goes, its sessions end (password_changed). The proof stays good.
+router.post('/identity/disown', requireAuth, validate(z.object({ token: z.string().min(20).max(100) })), async (req, res) => {
+  try {
+    const outcome = await db.transaction(async (tx) => {
+      const proof = await proofOf(tx, req.body.token, req.userId!);
+      if (!proof || proof.usedAt || proof.expiresAt.getTime() < Date.now() || !proof.targetUserId) return null;
+      const [target] = await tx.update(users).set({ passwordHash: null, passwordChangedAt: new Date() })
+        .where(eq(users.id, proof.targetUserId)).returning();
+      if (target?.email) await clearLoginFailures(tx, normalizeEmail(target.email));
+      return closeSessions(tx, proof.targetUserId, { reason: 'password_changed' });
+    });
+    if (!outcome) { res.status(400).json({ error: 'Unknown or spent proof', code: 'invalid_proof' }); return; }
+    outcome.afterCommit();
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Disown error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

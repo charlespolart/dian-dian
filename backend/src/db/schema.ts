@@ -115,6 +115,34 @@ export const emailCodes = pgTable('email_codes', {
   index('email_codes_sent_at_idx').on(t.sentAt),
 ]);
 
+// A proof of an identity made from an invisible account (chantier 9, lot 3):
+// a code to an address, or Apple or Google. Its token (only the hash kept,
+// 15 minutes) attaches that identity, or joins the account it leads to
+// (`target_user_id`), once. Bound to the invisible account and its session;
+// kept an hour past its expiry for a replayed join (case 22), with the key's
+// hash and the result. No foreign key: the invisible account may be gone.
+export const identityProofs = pgTable('identity_proofs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  tokenHash: text('token_hash').notNull().unique(),
+  fromUserId: uuid('from_user_id').notNull(),
+  sessionId: uuid('session_id'),
+  requestId: uuid('request_id'),
+  kind: text('kind').notNull(), // 'email' | 'apple' | 'google'
+  address: text('address'),
+  subject: text('subject'),
+  providerEmail: text('provider_email'), // the provider's verified, free address, kept on attach
+  targetUserId: uuid('target_user_id'),
+  passwordNotice: boolean('password_notice').notNull().default(false),
+  keyHash: text('key_hash'),
+  result: jsonb('result'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('identity_proofs_expires_at_idx').on(t.expiresAt),
+  index('identity_proofs_from_request_idx').on(t.fromUserId, t.requestId),
+]);
+
 // An address changed (chantier 9, lot 2, case 77): the old, proved address
 // received a link that undoes it for 7 days — the old address back, the
 // identities and the password added since removed, every session closed.
