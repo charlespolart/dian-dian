@@ -26,6 +26,7 @@ import {
 import { closeSessions } from './closeSessions.js';
 import { hasActiveSubscription, isUnlimited, maxFreeTrackers } from './premium.js';
 import type { Tx } from './revs.js';
+import { holdPurchase } from './purchases.js';
 
 type Executor = Tx | typeof database;
 
@@ -180,7 +181,11 @@ export type JoinResult = {
  */
 export async function joinAccounts(
   tx: Tx,
-  { from, into, reason, originSessionId = null }: { from: string; into: string; reason: 'joined' | 'merged'; originSessionId?: string | null },
+  { from, into, reason, originSessionId = null, provingSessionId = null }: {
+    from: string; into: string; reason: 'joined' | 'merged'; originSessionId?: string | null;
+    /** The session that proved the identity (a join): the buyer of a purchase stays known only from it (case 44). */
+    provingSessionId?: string | null;
+  },
 ): Promise<JoinResult> {
   const locked = await lockAccounts(tx, [from, into]);
   const absorbed = locked.find((u) => u.id === from);
@@ -222,7 +227,16 @@ export async function joinAccounts(
     insert into ${syncMutations} (id, user_id, result, created_at)
     select id, ${into}, result, created_at from ${syncMutations} where user_id = ${from}
     on conflict do nothing`);
-  await tx.update(subscriptions).set({ userId: into }).where(eq(subscriptions.userId, from));
+  // Purchases follow through the one helper that sets a holder (lib/purchases.ts).
+  // Who bought one: the account that stays, for a join only when the
+  // identity was proved from the session that reported the purchase (case
+  // 44); for a merge (case 77) the absorbed account was attached already.
+  const bought = await tx.select({ id: subscriptions.id, originalTransactionId: subscriptions.originalTransactionId, rcId: subscriptions.rcId })
+    .from(subscriptions).where(eq(subscriptions.userId, from));
+  for (const row of bought) await holdPurchase(tx, row, into);
+  await tx.update(subscriptions)
+    .set({ boughtBy: reason === 'merged' ? into : sql`case when ${subscriptions.boughtSessionId} = ${provingSessionId}::uuid then ${into}::uuid else null end` })
+    .where(eq(subscriptions.boughtBy, from));
   await tx.update(subscriptionEvents).set({ userId: into }).where(eq(subscriptionEvents.userId, from));
   if (!staying.eventsOptOut) await tx.update(events).set({ userId: into }).where(eq(events.userId, from));
   // Linked here now: an address change undone takes back what came with it (case 77).

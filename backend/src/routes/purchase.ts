@@ -9,7 +9,7 @@ import { env } from '../lib/env.js';
 import { entitlingSubscription } from '../lib/premium.js';
 import { refusesTheRow } from '../lib/pgError.js';
 import { countAccount } from '../lib/accountCounts.js';
-import { announcePremium, holdPurchase, invisibleAmong, learnRcId, PremiumWatch, reconcile, relinkCarriers, type Announce } from '../lib/purchases.js';
+import { announcePremium, boughtElsewhere, holdPurchase, invisibleAmong, learnRcId, PremiumWatch, reconcile, relinkCarriers, takeBackPremium, type Announce } from '../lib/purchases.js';
 import { entitlementAction, parseRcEvent, rcEventAccountIds, subscriptionEventRow, type EntitlementAction, type RcEvent } from '../lib/rcEvent.js';
 import { eq, and, inArray, lt, sql } from 'drizzle-orm';
 
@@ -72,9 +72,42 @@ router.post('/verify', requireAuth, verifyLimiter, async (req, res) => {
       res.json({ checked: false });
       return;
     }
-    res.json({ checked: true, premium: result.premium, found: result.found, ended: result.ended, double: result.double });
+    // Case 35: a restore that finds nothing, on an attached account whose own
+    // purchase went elsewhere, says so — with « Reprendre mon Premium » (case 44).
+    const takeBack = path === 'restore' && result.found.length === 0 && !(await invisibleAmong(db, [userId])).has(userId)
+      ? await boughtElsewhere(userId)
+      : null;
+    res.json({ checked: true, premium: result.premium, found: result.found, ended: result.ended, double: result.double, takeBack });
   } catch (err) {
     console.error('Purchase verify error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/purchase/take-back-premium
+// « Reprendre mon Premium » (case 44): an account takes back a purchase it
+// bought itself (`bought_by`, lib/purchases.ts) from wherever a restore took
+// it, whatever the phone's platform. 403 `not_yours` for any other account.
+// `{ok: false, code: 'fallback', store}`: RevenueCat refused, did not answer,
+// or its holder has more — the app says to restore it from a device of that
+// store signed in to this account.
+// ---------------------------------------------------------------------------
+router.post('/take-back-premium', requireAuth, verifyLimiter, async (req, res) => {
+  const me = req.userId!;
+  try {
+    const [row] = await db.select({ latestTransactionId: subscriptions.latestTransactionId, originalTransactionId: subscriptions.originalTransactionId, store: subscriptions.store })
+      .from(subscriptions)
+      .where(and(eq(subscriptions.boughtBy, me), sql`${subscriptions.userId} <> ${me}`, eq(subscriptions.active, true)))
+      .orderBy(sql`${subscriptions.updatedAt} desc`).limit(1);
+    if (!row) {
+      res.status(403).json({ error: 'No purchase of this account is elsewhere', code: 'not_yours' });
+      return;
+    }
+    const taken = await takeBackPremium(me, row);
+    res.json(taken.ok ? taken : { ok: false, code: 'fallback', store: row.store });
+  } catch (err) {
+    console.error('Take back Premium error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

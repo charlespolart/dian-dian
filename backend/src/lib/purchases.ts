@@ -742,3 +742,63 @@ export async function learnRcId(original: string, latest: string | null, { dryRu
     return 'learnt';
   });
 }
+
+/**
+ * The account [userId] gets an identity (attached, case 14): it carries
+ * nothing for anyone any more — its trackers open only through it now
+ * (principle 7) — and a purchase it bought stays its own only when the
+ * identity was set from the session that reported the purchase (case 44:
+ * a phone opened by the key proves nothing about who paid).
+ */
+export async function onIdentity(tx: Tx, userId: string, sessionId: string | null): Promise<void> {
+  await tx.delete(purchaseCarriers).where(eq(purchaseCarriers.userId, userId));
+  await tx.update(subscriptions).set({ boughtBy: null })
+    .where(and(eq(subscriptions.boughtBy, userId), sql`${subscriptions.boughtSessionId} is distinct from ${sessionId}::uuid`));
+}
+
+/**
+ * After a join is committed: RevenueCat moves the absorbed account's
+ * purchases too (case 25). Whether they followed: false only when the
+ * absorbed account carried one and RevenueCat did not move it — the app
+ * then syncs its purchases under the account it arrives on. Until then the
+ * trace of the join keeps the purchase where it is (`merged_into`).
+ */
+export async function followPurchases(from: string, into: string, carried: boolean): Promise<boolean> {
+  const moved = await rc().transfer(from, into);
+  if (!moved.ok) console.warn(`RevenueCat transfer after a join failed (${moved.reason})`);
+  return moved.ok || !carried;
+}
+
+/**
+ * « Reprendre mon Premium » (case 44): RevenueCat moves the purchase of
+ * [row] back to [me] from whoever holds it, then [me] is reconciled (no
+ * offer: this proves nothing to the store). Without the app ids (the key may
+ * not read them) a transfer moves everything its holder has: it is asked
+ * only when the holder holds nothing else, or the holder would lose its own.
+ * `ok: false`: RevenueCat refused, did not answer, or the holder has more —
+ * the app says how to take it back by a restore.
+ */
+export async function takeBackPremium(me: string, row: { latestTransactionId: string | null; originalTransactionId: string }): Promise<{ ok: true; premium: boolean } | { ok: false }> {
+  const api = rc();
+  const signal = AbortSignal.timeout(10_000);
+  const found = await api.lookup([row.latestTransactionId, row.originalTransactionId], signal);
+  if (!found.ok || found.found === null) return { ok: false };
+  const item = found.found;
+  if (item.customerId !== me) {
+    const held = await api.holdings(item.customerId, signal);
+    if (!held.ok || held.items.some((i) => i.rcId !== item.rcId)) return { ok: false };
+    const moved = await api.transfer(item.customerId, me, undefined, signal);
+    if (!moved.ok) return { ok: false };
+  }
+  const result = await reconcile(me, { path: 'take_back' });
+  await countAccount(db, 'account.taken_back');
+  return { ok: true, premium: result.checked ? result.premium : (await entitlingSubscription(me)) !== undefined };
+}
+
+/** Case 35: the store of an open purchase [me] bought that another account holds now, or null. */
+export async function boughtElsewhere(me: string): Promise<{ store: string } | null> {
+  const [row] = await db.select({ store: subscriptions.store }).from(subscriptions)
+    .where(and(eq(subscriptions.boughtBy, me), sql`${subscriptions.userId} <> ${me}`, eq(subscriptions.active, true)))
+    .orderBy(sql`${subscriptions.updatedAt} desc`).limit(1);
+  return row ?? null;
+}

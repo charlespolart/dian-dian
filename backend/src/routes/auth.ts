@@ -29,6 +29,8 @@ import { verifyIdentity, ProviderTokenExpired, type Provider } from '../lib/iden
 import { maskEmail } from '../lib/maskEmail.js';
 import { env } from '../lib/env.js';
 import { hasActiveSubscription } from '../lib/premium.js';
+import { followPurchases, onIdentity, reconcile, type Double } from '../lib/purchases.js';
+import { rc } from '../lib/revenuecat.js';
 import { nextRev } from '../lib/revs.js';
 import { eq, sql } from 'drizzle-orm';
 import crypto from 'crypto';
@@ -965,6 +967,7 @@ router.post('/attach', requireAuth, validate(z.object({ token: z.string().min(20
         }
       }
       await tx.delete(accountKeys).where(eq(accountKeys.userId, me));
+      await onIdentity(tx, me, req.sessionId!); // its carriers go; the buyer it stays only from the phone that bought (lot 4)
       await tx.update(sessions).set({ provedAt: new Date(), provedBy: proof.kind === 'email' ? 'code' : 'provider' }).where(eq(sessions.id, req.sessionId!));
       const [born] = await tx.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, me)).limit(1);
       await countAccount(tx, laterKind('attached_later', born.createdAt, new Date(), await hasPurchase(tx, me)));
@@ -1051,7 +1054,31 @@ router.post('/join/preview', requireAuth, validate(tokenSchema), async (req, res
 });
 
 const JOIN_REPLAY_MS = 10 * 60 * 1000;
-type JoinRecord = { joined: true; requestId: string; into: string; added: number; sessionId: string };
+type JoinRecord = {
+  joined: true; requestId: string; into: string; added: number; sessionId: string;
+  /** Lot 4, written once the purchases followed: the same answer to a replay. */
+  purchaseFollowed?: boolean; double?: Double | null;
+};
+
+/**
+ * After a join or a merge is committed (case 25, 26): RevenueCat moves the
+ * absorbed account's purchases too, then the account that stays is put in
+ * step and says whether it now has a purchase too many. Kept with the
+ * proof's record, so that a replay says the same.
+ */
+async function afterJoin(proofId: string, from: string, into: string, carried: boolean): Promise<{ purchaseFollowed: boolean; double: Double | null }> {
+  const purchaseFollowed = await followPurchases(from, into, carried);
+  const checked = await reconcile(into, { path: 'join' });
+  const said = { purchaseFollowed, double: checked.checked ? checked.double : null };
+  await db.update(identityProofs).set({ result: sql`${identityProofs.result} || ${JSON.stringify(said)}::jsonb` }).where(eq(identityProofs.id, proofId));
+  return said;
+}
+
+/** Whether [userId] carries an open purchase: the app syncs its purchases after a join only if RevenueCat did not follow one. */
+async function carriesPurchase(tx: Tx, userId: string): Promise<boolean> {
+  const [row] = await tx.select({ id: subscriptions.id }).from(subscriptions).where(and(eq(subscriptions.userId, userId), eq(subscriptions.active, true))).limit(1);
+  return !!row;
+}
 
 // « Continuer » (case 18): the phone's invisible account joins the account
 // its proof leads to — one operation (lib/joinAccounts.ts) — and the phone
@@ -1092,7 +1119,7 @@ router.post('/join', optionalAuth, validate(z.object({
         await tx.delete(sessions).where(eq(sessions.id, lost.id));
         const opened = await openSession(tx, done.into, proof.address ? 'code' : 'provider');
         await tx.update(identityProofs).set({ result: { ...done, sessionId: opened.sessionId } }).where(eq(identityProofs.id, proof.id));
-        return { opened, into: done.into, added: done.added, rev: null, afterCommit: () => {} };
+        return { opened, into: done.into, added: done.added, rev: null, afterCommit: () => {}, said: { purchaseFollowed: done.purchaseFollowed ?? true, double: done.double ?? null } };
       }
       if (!body.token) return { refused: 'invalid_proof' as const };
       if (proof.expiresAt.getTime() < Date.now()) return { refused: 'expired' as const };
@@ -1108,12 +1135,13 @@ router.post('/join', optionalAuth, validate(z.object({
 
       const [born] = await tx.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, me)).limit(1);
       await countAccount(tx, laterKind('joined', born.createdAt, new Date(), await hasPurchase(tx, me)));
-      const joined = await joinAccounts(tx, { from: me, into, reason: 'joined' });
+      const carried = await carriesPurchase(tx, me);
+      const joined = await joinAccounts(tx, { from: me, into, reason: 'joined', provingSessionId: proof.sessionId ?? req.sessionId ?? null });
       const opened = await openSession(tx, into, proof.address ? 'code' : 'provider');
       if (joined.noticeId) await tx.update(accountNotices).set({ originSessionId: opened.sessionId }).where(eq(accountNotices.id, joined.noticeId));
       const record: JoinRecord = { joined: true, requestId: body.requestId, into, added: joined.added, sessionId: opened.sessionId };
       await tx.update(identityProofs).set({ usedAt: new Date(), result: record }).where(eq(identityProofs.id, proof.id));
-      return { opened, into, added: joined.added, rev: joined.rev, afterCommit: joined.afterCommit };
+      return { opened, into, added: joined.added, rev: joined.rev, afterCommit: joined.afterCommit, proofId: proof.id, from: me, carried };
     }));
     if ('refused' in outcome) {
       const status = outcome.refused === 'invalid_proof' || outcome.refused === 'expired' ? 400 : outcome.refused === 'not_invisible' ? 403 : 409;
@@ -1126,9 +1154,10 @@ router.post('/join', optionalAuth, validate(z.object({
       // Its other phones open now hear it at once; the lasting notice is read at their next sync.
       if (outcome.added > 0) broadcast(outcome.into, 'trackers:added', { count: outcome.added });
     }
+    const said = 'said' in outcome ? outcome.said : await afterJoin(outcome.proofId, outcome.from, outcome.into, outcome.carried);
     const [user] = await db.select().from(users).where(eq(users.id, outcome.into)).limit(1);
     setRefreshCookie(res, outcome.opened.refreshToken);
-    res.json({ accessToken: outcome.opened.accessToken, refreshToken: outcome.opened.refreshToken, ...(await profileOf(user)), added: outcome.added });
+    res.json({ accessToken: outcome.opened.accessToken, refreshToken: outcome.opened.refreshToken, ...(await profileOf(user)), added: outcome.added, ...said });
   } catch (err) {
     console.error('Join error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -1149,14 +1178,17 @@ router.post('/merge', requireAuth, validate(tokenSchema.extend({ requestId: z.st
       const [proof] = await tx.select().from(identityProofs).where(eq(identityProofs.tokenHash, hashToken(req.body.token))).for('update').limit(1);
       if (!proof || proof.kind !== 'merge' || proof.fromUserId !== me || proof.sessionId !== req.sessionId) return { refused: 'invalid_proof' as const };
       if (proof.usedAt) {
-        const done = proof.result as { merged?: boolean; requestId?: string; added?: number } | null;
-        return done?.merged && done.requestId === req.body.requestId ? { again: done.added ?? 0 } : { refused: 'invalid_proof' as const };
+        const done = proof.result as { merged?: boolean; requestId?: string; added?: number; purchaseFollowed?: boolean; double?: Double | null } | null;
+        return done?.merged && done.requestId === req.body.requestId
+          ? { again: done.added ?? 0, said: { purchaseFollowed: done.purchaseFollowed ?? true, double: done.double ?? null } }
+          : { refused: 'invalid_proof' as const };
       }
       if (proof.expiresAt.getTime() < Date.now()) return { refused: 'expired' as const };
       const into = proof.targetUserId!;
       await lockAccounts(tx, [me, into]);
       if (await stillLeads(tx, proof) === 'moved') return { refused: 'identity_moved' as const };
       const [user] = await tx.select().from(users).where(eq(users.id, me)).limit(1);
+      const carried = await carriesPurchase(tx, into);
       const joined = await joinAccounts(tx, { from: into, into: me, reason: 'merged', originSessionId: req.sessionId });
       await countAccount(tx, 'account.merged');
       // Its address freed with it, it becomes mine; a proof was of the old one.
@@ -1172,7 +1204,7 @@ router.post('/merge', requireAuth, validate(tokenSchema.extend({ requestId: z.st
           throw new SendFailed();
         }
       }
-      return { updated, joined };
+      return { updated, joined, proofId: proof.id, absorbed: into, carried };
     })).catch((err) => {
       if (err instanceof SendFailed) return { sendFailed: true as const };
       throw err;
@@ -1184,13 +1216,14 @@ router.post('/merge', requireAuth, validate(tokenSchema.extend({ requestId: z.st
     }
     if ('again' in outcome) {
       const [user] = await db.select().from(users).where(eq(users.id, me)).limit(1);
-      res.json({ ...(await profileOf(user)), added: outcome.again });
+      res.json({ ...(await profileOf(user)), added: outcome.again, ...outcome.said });
       return;
     }
     outcome.joined.afterCommit();
     notifySync(me, outcome.joined.rev);
     if (outcome.joined.added > 0) broadcast(me, 'trackers:added', { count: outcome.joined.added });
-    res.json({ ...(await profileOf(outcome.updated)), added: outcome.joined.added });
+    const said = await afterJoin(outcome.proofId, outcome.absorbed, me, outcome.carried);
+    res.json({ ...(await profileOf(outcome.updated)), added: outcome.joined.added, ...said });
   } catch (err) {
     console.error('Merge error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -1321,6 +1354,10 @@ router.delete('/account', requireAuth, async (req, res) => {
       return ended;
     });
     closing.afterCommit();
+    // RevenueCat forgets its customer too (docs/REGISTRE.md, fiche 4), best
+    // effort: the account is gone either way, and a failure is logged.
+    const forgotten = await rc().deleteCustomer(req.userId!);
+    if (!forgotten.ok && forgotten.reason !== 'off') console.warn(`RevenueCat customer of a deleted account not deleted (${forgotten.reason})`);
 
     res.clearCookie('refreshToken', { path: '/api/auth' });
 

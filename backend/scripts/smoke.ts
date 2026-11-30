@@ -2752,6 +2752,133 @@ async function main() {
     await rcSet({ reset: true });
   }
 
+  // --- attach, join, delete with a purchase; « Reprendre mon Premium » (chantier 9, lot 4, task 5)
+  if (webhookSecret && sql) {
+    const rcSet = async (change: Record<string, unknown>) => {
+      const res = await fetch(`${BASE}/api/test/revenuecat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+      assert.equal(res.status, 200, 'the server runs with the RevenueCat stub (REVENUECAT_STUB=on)');
+      return res.json() as Promise<Json>;
+    };
+    const as = (token: string) => async (method: string, path: string, body?: unknown) => {
+      const res = await fetch(`${BASE}${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': someNet() }, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { status: res.status, json: await res.json().catch(() => null) as Json };
+    };
+    const proveWith = async (c: ReturnType<typeof as>, mail: string) => {
+      await knownCode(mail, '123456');
+      return (await c('POST', '/api/auth/identity/prove', { email: mail, code: '123456', requestId: randomUUID() })).json;
+    };
+    const run = `jn-${Date.now()}`;
+    const year = Date.now() + 365 * 24 * 60 * 60 * 1000;
+    const life = (rcId: string, storeId: string, more: Record<string, unknown> = {}) => ({ rcId, kind: 'purchase', store: 'app_store', storeIds: [storeId], product: 'premium_lifetime', ...more });
+    const buyerOf = async (rcId: string) => (await sql`select user_id, bought_by from subscriptions where rc_id = ${rcId}`)[0];
+    await rcSet({ reset: true });
+
+    // Attached from the phone that bought: it stays the buyer; its memory of carrying it goes.
+    const v = await newInvisible();
+    const vCall = as(v.json.accessToken);
+    await rcSet({ customers: { [v.id]: [life(`${run}-1`, `${run}-L1`)] } });
+    assert.equal((await vCall('POST', '/api/purchase/verify', { path: 'purchase' })).json.premium, true);
+    assert.equal((await sql`select count(*)::int as n from purchase_carriers where user_id = ${v.id}`)[0].n, 1);
+    const vProof = await proveWith(vCall, `smoke-${run}-v@example.com`);
+    assert.equal((await vCall('POST', '/api/auth/attach', { token: vProof.token })).status, 200);
+    assert.deepEqual(await buyerOf(`${run}-1`), { user_id: v.id, bought_by: v.id });
+    assert.equal((await sql`select count(*)::int as n from purchase_carriers where user_id = ${v.id}`)[0].n, 0, 'an account with an identity carries nothing for anyone');
+    // From another phone of the account (opened by its key): nothing proves the purchase is its own.
+    const w = await newInvisible();
+    await rcSet({ customers: { [w.id]: [life(`${run}-2`, `${run}-L2`)] } });
+    assert.equal((await as(w.json.accessToken)('POST', '/api/purchase/verify', { path: 'purchase' })).json.premium, true);
+    const wOther = (await postJson('/api/auth/key', { id: w.id, key: w.key })).json.accessToken as string;
+    const wProof = await proveWith(as(wOther), `smoke-${run}-w@example.com`);
+    assert.equal((await as(wOther)('POST', '/api/auth/attach', { token: wProof.token })).status, 200);
+    assert.deepEqual(await buyerOf(`${run}-2`), { user_id: w.id, bought_by: null });
+
+    // Joining with a purchase (case 25): it follows here and at RevenueCat; two purchases are said (case 26).
+    const tMail = `smoke-${run}-t@example.com`;
+    const t = await codeSignIn(tMail);
+    const j = await newInvisible();
+    const jCall = as(j.json.accessToken);
+    await rcSet({ customers: {
+      [j.id]: [life(`${run}-3`, `${run}-L3`)],
+      [t.userId]: [{ rcId: `${run}-4`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-S4`], product: 'premium_monthly', endsAt: year }],
+    } });
+    assert.equal((await jCall('POST', '/api/purchase/verify', { path: 'purchase' })).json.premium, true);
+    const jProof = await proveWith(jCall, tMail);
+    const jRequest = randomUUID();
+    let joined = await jCall('POST', '/api/auth/join', { token: jProof.token, requestId: jRequest, key: j.key });
+    assert.equal(joined.status, 200, JSON.stringify(joined.json));
+    assert.deepEqual([joined.json.purchaseFollowed, joined.json.double], [true, { store: 'apple', product: 'premium_monthly', cancelUrl: 'https://apps.apple.com/account/subscriptions' }]);
+    assert.deepEqual(await buyerOf(`${run}-3`), { user_id: t.userId, bought_by: t.userId }, 'the buyer, joined from the phone that bought');
+    let stub = await rcSet({});
+    assert.ok(stub.calls.some((c: Json) => c.op === 'transfer' && c.from === j.id && c.to === t.userId && c.appIds === null), 'RevenueCat moves it too');
+    assert.deepEqual(stub.customers[t.userId].map((i: Json) => i.rcId).sort(), [`${run}-3`, `${run}-4`]);
+    const replay = await fetch(`${BASE}/api/auth/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestId: jRequest, id: j.id, key: j.key }) });
+    const replayed = await replay.json() as Json;
+    assert.deepEqual([replay.status, replayed.purchaseFollowed, replayed.double?.product], [200, true, 'premium_monthly'], 'a replay says the same');
+
+    // RevenueCat down at the join: ours follows all the same; the app is told to sync its purchases.
+    const uMail = `smoke-${run}-u@example.com`;
+    const u = await codeSignIn(uMail);
+    const k = await newInvisible();
+    const kCall = as(k.json.accessToken);
+    await rcSet({ customers: { [k.id]: [life(`${run}-5`, `${run}-L5`)] } });
+    assert.equal((await kCall('POST', '/api/purchase/verify', { path: 'purchase' })).json.premium, true);
+    await rcSet({ mode: 'down' });
+    joined = await kCall('POST', '/api/auth/join', { token: (await proveWith(kCall, uMail)).token, requestId: randomUUID(), key: k.key });
+    assert.deepEqual([joined.status, joined.json.purchaseFollowed, joined.json.double], [200, false, null]);
+    assert.equal((await buyerOf(`${run}-5`)).user_id, u.userId, 'never free between the two');
+    await rcSet({ mode: 'up' });
+
+    // Joined from the other phone of the invisible account (opened by its key): the buyer is not known any more.
+    const xMail = `smoke-${run}-x@example.com`;
+    const x = await codeSignIn(xMail);
+    const y = await newInvisible();
+    await rcSet({ customers: { [y.id]: [life(`${run}-7`, `${run}-L7`)] } });
+    assert.equal((await as(y.json.accessToken)('POST', '/api/purchase/verify', { path: 'purchase' })).json.premium, true);
+    const yOther = as((await postJson('/api/auth/key', { id: y.id, key: y.key })).json.accessToken as string);
+    assert.equal((await yOther('POST', '/api/auth/join', { token: (await proveWith(yOther, xMail)).token, requestId: randomUUID(), key: y.key })).status, 200);
+    assert.deepEqual(await buyerOf(`${run}-7`), { user_id: x.userId, bought_by: null });
+
+    // « Reprendre mon Premium » (case 44): the attached account that bought it takes it back.
+    const aCall = as(t.accessToken);
+    const holder = await newInvisible();
+    stub = await rcSet({});
+    await rcSet({ customers: { [t.userId]: stub.customers[t.userId].filter((i: Json) => i.rcId !== `${run}-3`), [holder.id]: [life(`${run}-3`, `${run}-L3`, { originalCustomerId: t.userId })] } });
+    assert.equal((await as(holder.json.accessToken)('POST', '/api/purchase/verify', { path: 'restore' })).json.premium, true);
+    assert.equal((await buyerOf(`${run}-3`)).user_id, holder.id);
+    assert.equal((await as(holder.json.accessToken)('POST', '/api/purchase/take-back-premium')).status, 403, 'only the account that bought it');
+    // The holder has another purchase in the app: moving them all would take it too — the phrase instead.
+    await rcSet({ customers: { [holder.id]: [life(`${run}-3`, `${run}-L3`, { originalCustomerId: t.userId }), life(`${run}-6`, `${run}-L6`)] } });
+    let back = await aCall('POST', '/api/purchase/take-back-premium');
+    assert.deepEqual([back.status, back.json], [200, { ok: false, code: 'fallback', store: 'apple' }]);
+    await rcSet({ mode: 'down' });
+    back = await aCall('POST', '/api/purchase/take-back-premium');
+    assert.deepEqual(back.json, { ok: false, code: 'fallback', store: 'apple' }, 'RevenueCat silent: the phrase');
+    await rcSet({ mode: 'up', customers: { [holder.id]: [life(`${run}-3`, `${run}-L3`, { originalCustomerId: t.userId })] } });
+    const [{ takenBefore }] = await sql`select coalesce(sum(count), 0)::int as "takenBefore" from sync_stats where kind = 'account.taken_back'`;
+    back = await aCall('POST', '/api/purchase/take-back-premium');
+    assert.deepEqual([back.status, back.json], [200, { ok: true, premium: true }]);
+    assert.equal((await buyerOf(`${run}-3`)).user_id, t.userId, 'back on the account that bought it');
+    stub = await rcSet({});
+    assert.ok(stub.calls.some((c: Json) => c.op === 'transfer' && c.from === holder.id && c.to === t.userId));
+    const [{ takenAfter }] = await sql`select coalesce(sum(count), 0)::int as "takenAfter" from sync_stats where kind = 'account.taken_back'`;
+    assert.equal(takenAfter, takenBefore + 1);
+
+    // Case 35: a restore that finds nothing, on an attached account whose purchase went elsewhere, offers it back.
+    await rcSet({ customers: { [t.userId]: stub.customers[t.userId].filter((i: Json) => i.rcId !== `${run}-3` && i.rcId !== `${run}-4`), [holder.id]: [life(`${run}-3`, `${run}-L3`, { originalCustomerId: t.userId })] } });
+    await as(holder.json.accessToken)('POST', '/api/purchase/verify', { path: 'restore' });
+    const restored = (await aCall('POST', '/api/purchase/verify', { path: 'restore' })).json;
+    assert.deepEqual([restored.found, restored.takeBack], [[], { store: 'apple' }]);
+
+    // A deletion asked for forgets the RevenueCat customer; an account absorbed is never forgotten there.
+    assert.equal((await as(holder.json.accessToken)('DELETE', '/api/auth/account')).status, 200);
+    stub = await rcSet({});
+    assert.ok(stub.calls.some((c: Json) => c.op === 'delete' && c.id === holder.id), 'the deleted account\'s RevenueCat customer is deleted');
+    assert.ok(!stub.calls.some((c: Json) => c.op === 'delete' && (c.id === j.id || c.id === k.id)), 'not an absorbed one');
+
+    await sql`delete from users where id in ${sql([v.id, w.id, t.userId, u.userId, x.userId])}`;
+    await rcSet({ reset: true });
+  }
+
   // --- who holds which purchase: the reconciliation (chantier 9, lot 4) ------
   // Run here, in the suite's process, against a RevenueCat stub of its own
   // and the server's database: what it writes is what the server would.
