@@ -1763,6 +1763,13 @@ async function main() {
       'failed sign-ins are counted per address': { en: 'failed sign-ins per address', fr: 'les connexions échouées par adresse', 'zh-CN': '每个邮箱的登录失败次数', 'zh-TW': '每個電子郵件的登入失敗次數' },
       'an address change can be undone 7 days': { en: 'a link that can undo it for 7 days', fr: 'un lien qui permet de l\'annuler pendant 7 jours', 'zh-CN': '7 天内可撤销该更改的链接', 'zh-TW': '7 天內可撤銷該變更的連結' },
       'codes are kept 24 hours': { en: 'kept 24 hours after the last one sent', fr: 'gardés 24 heures après le dernier envoi', 'zh-CN': '在最后一次发送后保留 24 小时', 'zh-TW': '在最後一次寄送後保留 24 小時' },
+      // Chantier 9, lot 3: attaching and joining.
+      'two accounts become one': { en: 'the two become one', fr: "les deux n'en font plus qu'un", 'zh-CN': '两个账户会合二为一', 'zh-TW': '兩個帳戶會合而為一' },
+      'an absorbed account keeps only its identifier and the absorbing one\'s': { en: 'we keep only its identifier and that of the account that took it in, 24 months', fr: "nous ne gardons que son identifiant et celui du compte qui l'a absorbé, 24 mois", 'zh-CN': '我们只保留它的标识符和吸收它的账户的标识符，保留 24 个月', 'zh-TW': '我們只保留它的識別碼和吸收它的帳戶的識別碼，保留 24 個月' },
+      'the invitation shown is remembered': { en: 'so that it is never shown again', fr: 'pour ne jamais la remontrer', 'zh-CN': '以便不再重复显示', 'zh-TW': '以便不再重複顯示' },
+      'accounts are counted with no identifier': { en: 'with no identifier at all, how many accounts were created', fr: 'sans aucun identifiant, combien de comptes ont été créés', 'zh-CN': '不含任何标识符：创建、关联、合并或删除了多少账户', 'zh-TW': '不含任何識別碼：建立、連結、合併或刪除了多少帳戶' },
+      'a proof of identity is kept 15 minutes': { en: '15 minutes, erased an hour later', fr: '15 minutes, effacée une heure après', 'zh-CN': '15 分钟，一小时后删除', 'zh-TW': '15 分鐘，一小時後刪除' },
+      'a note of trackers added elsewhere is kept 90 days': { en: 'trackers were added from another device, 90 days', fr: 'des trackers ont été ajoutés depuis un autre appareil, 90 jours', 'zh-CN': '另一台设备加入了追踪器”的通知，90 天', 'zh-TW': '另一台裝置加入了追蹤器」的通知，90 天' },
       'a closed session is remembered with its reason for a password change and for the other devices too': { en: 'when its password is changed or its other devices are logged out', fr: 'quand son mot de passe change ou que ses autres appareils sont déconnectés', 'zh-CN': '密码更改或其他设备被退出时', 'zh-TW': '密碼變更或其他裝置被登出時' },
       'a deleted account\'s identifier is remembered 24 months': { en: 'the identifier of a deleted account (nothing else) is kept 24 months', fr: "l'identifiant d'un compte supprimé (rien d'autre) est gardé 24 mois", 'zh-CN': '已删除账户的标识符（仅此而已）保留 24 个月', 'zh-TW': '已刪除帳戶的識別碼（僅此而已）保留 24 個月' },
     };

@@ -200,6 +200,24 @@ La liste à faire à la fin :
   bouton) ; l'app 1.4.0 contre le nouveau serveur : inscription refusée
   avec son message, connexion, « mot de passe oublié », Apple sur une
   adresse qui a un compte.
+- chantier 9, lot 3 : depuis un compte invisible avec des trackers,
+  « Créer mon compte » avec une adresse neuve, puis avec Apple sur
+  l'iPhone (le compte devient attaché, la clé quitte le trousseau) ;
+  « J'ai déjà un compte » vers un compte qui a des points : l'écran « Ce
+  compte existe déjà » (les deux côtés, les phrases), « Continuer », le
+  message d'ajout, et l'autre téléphone du compte qui dit une fois « …
+  depuis un autre appareil » ; la même chose en mode avion juste après
+  « Continuer » (« Connexion impossible, réessayez », puis le résultat) ;
+  un compte gratuit qui dépasse 3 trackers après la jonction (le choix
+  s'ouvre) ; deux appareils Apple sur le même compte invisible (trousseau
+  iCloud) : la jonction depuis l'un, l'autre dit « Ce compte a maintenant
+  un identifiant… » et, connecté au compte, envoie ce qu'il avait en
+  attente ; l'invitation après le 3ᵉ jour colorié, puis le 7ᵉ, une seule
+  fois même sur deux téléphones ; changer d'adresse vers un compte vide
+  (« remplacé ») puis vers un compte avec des points (« Réunir »).
+  Sur simulateur : `cd backend && npx tsx scripts/seed-join-account.ts`
+  puis `flutter test integration_test/join_app_test.dart -d <id>` avec
+  ses arguments.
 
 ## Vérifier
 

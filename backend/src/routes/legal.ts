@@ -182,6 +182,9 @@ const privacy: Record<Lang, string> = {
       <li><strong>Account:</strong> your email address and, if you chose a password, its hash (the password itself is never kept). If you sign in with Apple or Google, we keep only your email address and an identifier that service gives us for you: nothing else from your profile.</li>
       <li><strong>Account without an address:</strong> if you start without an account, an account is created without an email address or a password. It is reopened by a key made by your phone and kept in its secure storage; we keep only its fingerprint, never the key itself. For every account, we also keep the date the app last contacted it.</li>
       <li><strong>Address and password:</strong> an address is proved by a 6-digit code sent to it, which opens its account or creates it; a password is optional. To limit guessing, we count failed sign-ins per address, whether or not it has an account. When the address of an account changes, its old, proved address receives a link that can undo it for 7 days.</li>
+      <li><strong>Joining accounts:</strong> when you join an account from a phone without one, or take an address that belongs to another of your accounts, the two become one: the trackers, the purchases and their events, and the ways to sign in of one move to the other. Of the account that disappears, we keep only its identifier and that of the account that took it in, 24 months, so that a phone still holding its copy sends it to the right place.</li>
+      <li><strong>Invitation:</strong> which invitation to create an account was shown (after 3, then 7 colored days), so that it is never shown again.</li>
+      <li><strong>Account counts:</strong> every week, with no identifier at all, how many accounts were created, attached, joined or deleted, and how many sign-in codes were never typed.</li>
       <li><strong>Tracker content:</strong> the trackers, colored days, legend entries and comments you create. You choose what you write in them.</li>
       <li><strong>Settings:</strong> the theme, language and cursor you chose.</li>
       <li><strong>Purchases:</strong> the plan you bought, the store, the dates, the price and the store's country, whether it was a trial or a test purchase, why a subscription ended, and the store's transaction identifier. We never have access to your payment information.</li>
@@ -240,6 +243,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Backups:</strong> 30 days. A deleted account is therefore gone from the backups 30 days later.</li>
       <li><strong>Offline sync:</strong> the changes a phone sends, with our answer, 90 days (so that a change sent twice is never applied twice); the trace of a deleted tracker, legend or day (its identifier, none of its content), 24 months; both go with your account. When an account is deleted, when its password is changed or its other devices are logged out, a fingerprint of the closed sessions' tokens, with the reason and linked to no account, is kept 548 days so that those phones learn why.</li>
       <li><strong>Sign-in codes:</strong> the address, the fingerprint of the code and its tries, kept 24 hours after the last one sent; failed sign-ins per address, 24 hours after the last one; an address change and its undo link, 7 days.</li>
+      <li><strong>Proof of an identity:</strong> 15 minutes, erased an hour later; the note that trackers were added from another device, 90 days.</li>
       <li><strong>Product events:</strong> 13 months at most.</li>
       <li><strong>Website audience measurement:</strong> daily counts for 25 months at most, then monthly totals only.</li>
       <li><strong>Server log:</strong> the IP address of a refused sign-in or session token stays there 6 months at most.</li>
@@ -262,6 +266,9 @@ const privacy: Record<Lang, string> = {
       <li><strong>Compte :</strong> votre adresse e-mail et, si vous avez choisi un mot de passe, son empreinte (le mot de passe lui-même n'est jamais gardé). Si vous vous connectez avec Apple ou Google, nous ne gardons que votre adresse e-mail et un identifiant que ce service nous donne pour vous : rien d'autre de votre profil.</li>
       <li><strong>Compte sans adresse :</strong> si vous commencez sans compte, un compte est créé sans adresse e-mail ni mot de passe. Il est rouvert par une clé faite par votre téléphone et rangée dans son stockage sécurisé ; nous ne gardons que son empreinte, jamais la clé elle-même. Pour tous les comptes, nous gardons aussi la date du dernier contact de l'app.</li>
       <li><strong>Adresse et mot de passe :</strong> une adresse est prouvée par un code à 6 chiffres qui lui est envoyé, qui ouvre son compte ou le crée ; le mot de passe est facultatif. Pour limiter les essais au hasard, nous comptons les connexions échouées par adresse, qu'elle ait un compte ou non. Quand l'adresse d'un compte change, son ancienne adresse prouvée reçoit un lien qui permet de l'annuler pendant 7 jours.</li>
+      <li><strong>Réunir des comptes :</strong> quand vous rejoignez un compte depuis un téléphone sans compte, ou que vous prenez une adresse qui appartient à un autre de vos comptes, les deux n'en font plus qu'un : les trackers, les achats et leurs événements, et les façons de se connecter de l'un passent sur l'autre. Du compte qui disparaît, nous ne gardons que son identifiant et celui du compte qui l'a absorbé, 24 mois, pour qu'un téléphone qui en garde la copie l'envoie au bon endroit.</li>
+      <li><strong>Invitation :</strong> laquelle des invitations à créer un compte a été montrée (après 3, puis 7 jours coloriés), pour ne jamais la remontrer.</li>
+      <li><strong>Comptage des comptes :</strong> chaque semaine, sans aucun identifiant, combien de comptes ont été créés, rattachés, réunis ou supprimés, et combien de codes de connexion n'ont jamais été saisis.</li>
       <li><strong>Contenu de vos trackers :</strong> les trackers, les jours coloriés, les légendes et les commentaires que vous créez. Vous choisissez ce que vous y notez.</li>
       <li><strong>Réglages :</strong> le thème, la langue et le curseur choisis.</li>
       <li><strong>Achats :</strong> la formule achetée, le store, les dates, le prix et le pays du store, s'il s'agissait d'un essai ou d'un achat de test, pourquoi un abonnement a pris fin, et l'identifiant de la transaction chez le store. Nous n'avons jamais accès à votre moyen de paiement.</li>
@@ -320,6 +327,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Sauvegardes :</strong> 30 jours. Un compte supprimé a donc disparu des sauvegardes 30 jours plus tard.</li>
       <li><strong>Synchronisation hors ligne :</strong> les modifications qu'un téléphone envoie, avec notre réponse, 90 jours (pour qu'une modification envoyée deux fois ne soit jamais appliquée deux fois) ; la trace d'un tracker, d'une légende ou d'un jour supprimés (son identifiant, rien de son contenu), 24 mois ; les deux partent avec votre compte. À la suppression d'un compte, quand son mot de passe change ou que ses autres appareils sont déconnectés, une empreinte des jetons des sessions fermées, avec la raison et sans lien avec un compte, est gardée 548 jours pour que ces téléphones sachent pourquoi.</li>
       <li><strong>Codes de connexion :</strong> l'adresse, l'empreinte du code et ses essais, gardés 24 heures après le dernier envoi ; les connexions échouées par adresse, 24 heures après la dernière ; un changement d'adresse et son lien d'annulation, 7 jours.</li>
+      <li><strong>Preuve d'une identité :</strong> 15 minutes, effacée une heure après ; l'avis que des trackers ont été ajoutés depuis un autre appareil, 90 jours.</li>
       <li><strong>Événements produit :</strong> 13 mois au plus.</li>
       <li><strong>Mesure d'audience du site :</strong> les comptes par jour pendant 25 mois au plus, puis seulement des totaux par mois.</li>
       <li><strong>Journal du serveur :</strong> l'adresse IP d'une connexion ou d'un jeton de session refusés y reste 6 mois au plus.</li>
@@ -342,6 +350,9 @@ const privacy: Record<Lang, string> = {
       <li><strong>账户：</strong>您的电子邮箱；如果您设置了密码，我们只保存其哈希值（密码本身从不保存）。如果您使用 Apple 或 Google 登录，我们只保存您的电子邮箱以及该服务为您提供的一个标识符，不保存您个人资料中的其他内容。</li>
       <li><strong>无邮箱的账户：</strong>如果您不使用账户直接开始，我们会创建一个无需电子邮箱、也没有密码的账户。它由您的手机生成并保存在其安全存储中的密钥重新打开；我们只保存它的指纹，从不保存密钥本身。对于所有账户，我们还会保存应用最后一次联系该账户的日期。</li>
       <li><strong>邮箱与密码：</strong>邮箱通过发送到该邮箱的 6 位验证码证明，该验证码会打开或创建对应账户；密码是可选的。为限制随意猜测，我们会记录每个邮箱的登录失败次数，无论该邮箱是否有账户。账户更换邮箱时，旧的已验证邮箱会收到一封 7 天内可撤销该更改的链接。</li>
+      <li><strong>合并账户：</strong>当你在没有账户的手机上加入一个账户，或使用一个属于你另一个账户的邮箱时，两个账户会合二为一：一个账户的追踪器、购买记录及其事件、登录方式都会转到另一个账户。对于消失的账户，我们只保留它的标识符和吸收它的账户的标识符，保留 24 个月，以便仍保有其副本的手机把它发送到正确的地方。</li>
+      <li><strong>邀请：</strong>已显示过哪一次创建账户的邀请（在 3 个、然后 7 个上色日之后），以便不再重复显示。</li>
+      <li><strong>账户计数：</strong>每周统计，不含任何标识符：创建、关联、合并或删除了多少账户，以及多少登录验证码从未被输入。</li>
       <li><strong>追踪器内容：</strong>您创建的追踪器、上色的日期、图例和备注。记录什么由您决定。</li>
       <li><strong>设置：</strong>您选择的主题、语言和光标。</li>
       <li><strong>购买：</strong>所购方案、应用商店、日期、价格和商店所在的国家/地区，是否为试用或测试购买，订阅结束的原因，以及商店的交易标识符。我们无法获取您的支付信息。</li>
@@ -400,6 +411,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>备份：</strong>30 天。因此，已删除的账户会在 30 天后从备份中消失。</li>
       <li><strong>离线同步：</strong>手机发送的更改及我们的答复保留 90 天（以免同一更改被应用两次）；已删除的追踪器、图例或日期的痕迹（仅其标识符，不含任何内容）保留 24 个月；两者都会随账户一起删除。账户删除、密码更改或其他设备被退出时，被关闭会话的令牌指纹连同原因（不与任何账户关联）保留 548 天，以便这些手机得知原因。</li>
       <li><strong>登录验证码：</strong>邮箱、验证码的指纹及其尝试次数，在最后一次发送后保留 24 小时；每个邮箱的登录失败次数，在最后一次失败后保留 24 小时；邮箱更改及其撤销链接，保留 7 天。</li>
+      <li><strong>身份证明：</strong>15 分钟，一小时后删除；“另一台设备加入了追踪器”的通知，90 天。</li>
       <li><strong>产品事件：</strong>最多 13 个月。</li>
       <li><strong>网站访问统计：</strong>每日统计最多保留 25 个月，之后仅保留每月总数。</li>
       <li><strong>服务器日志：</strong>登录或会话令牌被拒绝时记录的 IP 地址最多保留 6 个月。</li>
@@ -422,6 +434,9 @@ const privacy: Record<Lang, string> = {
       <li><strong>帳戶：</strong>您的電子郵件；如果您設定了密碼，我們只儲存其雜湊值（密碼本身從不儲存）。如果您使用 Apple 或 Google 登入，我們只儲存您的電子郵件以及該服務為您提供的一個識別碼，不儲存您個人檔案中的其他內容。</li>
       <li><strong>無電子郵件的帳戶：</strong>如果您不使用帳戶直接開始，我們會建立一個無需電子郵件、也沒有密碼的帳戶。它由您的手機產生並存放在其安全儲存空間中的金鑰重新開啟；我們只儲存它的指紋，從不儲存金鑰本身。對於所有帳戶，我們也會儲存 App 最後一次聯繫該帳戶的日期。</li>
       <li><strong>電子郵件與密碼：</strong>電子郵件透過寄到該電子郵件的 6 位數驗證碼證明，該驗證碼會開啟或建立對應帳戶；密碼是選填的。為限制隨意猜測，我們會記錄每個電子郵件的登入失敗次數，無論該電子郵件是否有帳戶。帳戶更換電子郵件時，舊的已驗證電子郵件會收到一封 7 天內可撤銷該變更的連結。</li>
+      <li><strong>合併帳戶：</strong>當你在沒有帳戶的手機上加入一個帳戶，或使用一個屬於你另一個帳戶的電子郵件時，兩個帳戶會合而為一：一個帳戶的追蹤器、購買記錄及其事件、登入方式都會轉到另一個帳戶。對於消失的帳戶，我們只保留它的識別碼和吸收它的帳戶的識別碼，保留 24 個月，以便仍保有其副本的手機把它傳送到正確的地方。</li>
+      <li><strong>邀請：</strong>已顯示過哪一次建立帳戶的邀請（在 3 個、然後 7 個上色日之後），以便不再重複顯示。</li>
+      <li><strong>帳戶計數：</strong>每週統計，不含任何識別碼：建立、連結、合併或刪除了多少帳戶，以及多少登入驗證碼從未被輸入。</li>
       <li><strong>追蹤器內容：</strong>您建立的追蹤器、上色的日期、圖例和備註。記錄什麼由您決定。</li>
       <li><strong>設定：</strong>您選擇的主題、語言和游標。</li>
       <li><strong>購買：</strong>所購方案、應用程式商店、日期、價格和商店所在的國家/地區，是否為試用或測試購買，訂閱結束的原因，以及商店的交易識別碼。我們無法取得您的付款資訊。</li>
@@ -480,6 +495,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>備份：</strong>30 天。因此，已刪除的帳戶會在 30 天後從備份中消失。</li>
       <li><strong>離線同步：</strong>手機傳送的變更及我們的答覆保留 90 天（以免同一變更被套用兩次）；已刪除的追蹤器、圖例或日期的痕跡（僅其識別碼，不含任何內容）保留 24 個月；兩者都會隨帳戶一起刪除。帳戶刪除、密碼變更或其他裝置被登出時，被關閉工作階段的權杖指紋連同原因（不與任何帳戶關聯）保留 548 天，以便這些手機得知原因。</li>
       <li><strong>登入驗證碼：</strong>電子郵件、驗證碼的指紋及其嘗試次數，在最後一次寄送後保留 24 小時；每個電子郵件的登入失敗次數，在最後一次失敗後保留 24 小時；電子郵件變更及其撤銷連結，保留 7 天。</li>
+      <li><strong>身分證明：</strong>15 分鐘，一小時後刪除；「另一台裝置加入了追蹤器」的通知，90 天。</li>
       <li><strong>產品事件：</strong>最多 13 個月。</li>
       <li><strong>網站流量統計：</strong>每日統計最多保留 25 個月，之後僅保留每月總數。</li>
       <li><strong>伺服器日誌：</strong>登入或工作階段權杖被拒絕時記錄的 IP 位址最多保留 6 個月。</li>
