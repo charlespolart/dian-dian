@@ -111,21 +111,34 @@ export function subscriptionEventRow(event: RcEvent, now: Date): Omit<NewSubscri
 
 /** What an event does to the `subscriptions` table (the current state). */
 export type EntitlementAction =
-  /** Set the subscription of this transaction for the event's account. */
-  | { kind: 'upsert'; store: string; productId: string; txId: string; expiresAt: Date | null }
-  /** The subscription of this transaction is over. */
-  | { kind: 'deactivate'; txId: string }
+  /**
+   * Set the subscription of this transaction (`txId`, the original) for the
+   * event's account. `latestTxId`: the event's own transaction. `bought`: a
+   * purchase (not a renewal), which says who bought it.
+   */
+  | {
+    kind: 'upsert'; store: string; productId: string; txId: string; latestTxId: string | null;
+    expiresAt: Date | null; ownership: 'purchased' | 'family_shared'; bought: boolean;
+  }
+  /** The purchase of this transaction is over since `at` (null: when received); `refunded` by the store. */
+  | { kind: 'deactivate'; txId: string; latestTxId: string | null; refunded: boolean; at: Date | null }
   /** The subscription of this transaction stays open until `until` (a grace period). */
   | { kind: 'extend'; txId: string; until: Date }
   /**
-   * The purchases of the accounts `from` now belong to the event's account
-   * (`rcEventAccountIds`): those of `store` when the transfer names one,
-   * all of them otherwise.
+   * A purchase changed account at RevenueCat: `from` and `to` are the
+   * accounts of ours it left and reached (either may be empty, not both).
+   * The route asks RevenueCat what each holds; what it cannot settle moves
+   * from `from` to the first of `to` as before lot 4 — those of `store`
+   * when the transfer names one, all of them otherwise.
    */
-  | { kind: 'transfer'; from: string[]; store: string | null }
+  | { kind: 'transfer'; from: string[]; to: string[]; store: string | null }
+  /** The event cannot be read whole (a subscription without an end): ask RevenueCat about the account. */
+  | { kind: 'ask' }
   | { kind: 'none' };
 
 const NONE: EntitlementAction = { kind: 'none' };
+/** A cancellation dated up to this long after its event is over now (a refund). */
+const REFUND_SLACK_MS = 60_000;
 
 function storeName(rcStore: unknown): string {
   if (rcStore === 'APP_STORE' || rcStore === 'MAC_APP_STORE') return 'apple';
@@ -147,17 +160,27 @@ export function entitlementAction(event: RcEvent): EntitlementAction {
   // subscription is caught up at its next renewal (it follows the account
   // its events name); a lifetime bought in the other store would stay on
   // the account it left.
+  //
+  // Since lot 4 the route asks RevenueCat what each account holds, so a
+  // transfer with an account of ours on one side only counts too: a
+  // purchase that arrives from an anonymous id (a device not logged in) is
+  // found on the account it reached (PRICING, « Trouvé pendant le chantier
+  // 0 », point 2).
   if (event.type === 'TRANSFER') {
     const to = accountIds(event.transferred_to);
-    const from = accountIds(event.transferred_from).filter((id) => !to.includes(id));
-    if (to.length === 0 || from.length === 0) return NONE;
-    return { kind: 'transfer', from, store: str(event.store) === null ? null : storeName(event.store) };
+    const ours = accountIds(event.transferred_from);
+    const from = ours.filter((id) => !to.includes(id));
+    if (to.length === 0 && from.length === 0) return NONE;
+    if (from.length === 0 && ours.length > 0) return NONE; // to itself
+    return { kind: 'transfer', from, to, store: str(event.store) === null ? null : storeName(event.store) };
   }
 
   // A subscription is keyed by its original transaction; without one there
   // is nothing to set or to end.
   const txId = str(event.original_transaction_id) ?? str(event.transaction_id);
   if (txId === null) return NONE;
+  const latestTxId = str(event.transaction_id);
+  const sentAt = date(event.event_timestamp_ms);
 
   switch (event.type) {
     case 'INITIAL_PURCHASE':
@@ -165,21 +188,42 @@ export function entitlementAction(event: RcEvent): EntitlementAction {
     case 'NON_RENEWING_PURCHASE':
     case 'PRODUCT_CHANGE':
     case 'UNCANCELLATION':
-    case 'SUBSCRIPTION_EXTENDED':
+    case 'SUBSCRIPTION_EXTENDED': {
+      // Absent means a purchase with no end — for a non-renewing purchase
+      // (a lifetime) only. A subscription event without its end cannot be
+      // read whole: RevenueCat is asked instead of giving Premium for ever
+      // (PRICING, « Trouvé pendant le chantier 0 », point 4). A value that is
+      // there but that no date can hold stays an invalid date, the write
+      // refuses it and the event is answered 500 — never a lifetime given by
+      // mistake.
+      const expiresAt = rawDate(event.expiration_at_ms);
+      if (expiresAt === null && event.type !== 'NON_RENEWING_PURCHASE') return { kind: 'ask' };
       return {
         kind: 'upsert',
         store: storeName(event.store),
         productId: str(event.product_id) ?? '',
         txId,
-        // Absent means a purchase with no end (a lifetime). A value that is
-        // there but that no date can hold is not that: it stays an invalid
-        // date, the write refuses it and the event is answered 500 — never
-        // a lifetime given by mistake.
-        expiresAt: rawDate(event.expiration_at_ms),
+        latestTxId,
+        expiresAt,
+        ownership: event.is_family_share === true ? 'family_shared' : 'purchased',
+        bought: event.type === 'INITIAL_PURCHASE' || event.type === 'NON_RENEWING_PURCHASE',
       };
+    }
 
     case 'EXPIRATION':
-      return { kind: 'deactivate', txId };
+      return { kind: 'deactivate', txId, latestTxId, refunded: false, at: date(event.expiration_at_ms) ?? sentAt };
+
+    // A cancellation whose period runs on only stops the renewal: access
+    // ends at the EXPIRATION that follows. One with no end (a lifetime) or
+    // an end already past (RevenueCat dates a refund a moment around the
+    // event) is over now: a refund when the store's support gave the money
+    // back (PRICING, point 3: nothing says an EXPIRATION follows).
+    case 'CANCELLATION': {
+      const end = date(event.expiration_at_ms);
+      const now = sentAt?.getTime() ?? Date.now();
+      if (end !== null && end.getTime() > now + REFUND_SLACK_MS) return NONE;
+      return { kind: 'deactivate', txId, latestTxId, refunded: event.cancel_reason === 'CUSTOMER_SUPPORT', at: end ?? sentAt };
+    }
 
     // A payment failed. With a grace period (set in the store), the customer
     // keeps access until its end while the store retries; without one the
@@ -190,10 +234,9 @@ export function entitlementAction(event: RcEvent): EntitlementAction {
       return until === null ? NONE : { kind: 'extend', txId, until };
     }
 
-    // CANCELLATION: auto-renew is off but the period already paid for runs
-    // to its end, where an EXPIRATION follows. SUBSCRIPTION_PAUSED: the same,
-    // the pause starts at an EXPIRATION. SUBSCRIBER_ALIAS, TEST and any type
-    // this code does not know change nothing.
+    // SUBSCRIPTION_PAUSED: the period paid for runs to its end, the pause
+    // starts at an EXPIRATION. SUBSCRIBER_ALIAS, TEST and any type this code
+    // does not know change nothing.
     default:
       return NONE;
   }

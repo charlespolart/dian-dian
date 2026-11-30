@@ -6,8 +6,10 @@ import { requireAuth } from '../middleware/auth.js';
 import { env } from '../lib/env.js';
 import { entitlingSubscription } from '../lib/premium.js';
 import { refusesTheRow } from '../lib/pgError.js';
+import { countAccount } from '../lib/accountCounts.js';
+import { holdPurchase, invisibleAmong, learnRcId, reconcile, relinkCarriers } from '../lib/purchases.js';
 import { entitlementAction, parseRcEvent, rcEventAccountIds, subscriptionEventRow, type EntitlementAction, type RcEvent } from '../lib/rcEvent.js';
-import { eq, and, inArray, lt } from 'drizzle-orm';
+import { eq, and, inArray, lt, sql } from 'drizzle-orm';
 
 const router = Router();
 
@@ -52,8 +54,14 @@ router.get('/status', requireAuth, async (req, res) => {
 //
 // RevenueCat retries anything but a 200 (5 times, over about 80 minutes),
 // so an event this server can read but has nothing to do with — an account
-// it does not know, a type it does not handle, a transfer, which carries no
-// `app_user_id` — is answered 200, not refused.
+// it does not know, a type it does not handle — is answered 200, not refused.
+//
+// Since chantier 9, lot 4 the server also asks RevenueCat (lib/purchases.ts):
+// a TRANSFER puts each account of ours it names in step with RevenueCat (the
+// event names only the accounts), an event that cannot be read whole asks
+// about its account, and after each event the purchase learns its
+// RevenueCat id. RevenueCat silent: a transfer moves what it moved before
+// lot 4 — an outage is never worse than before.
 // ---------------------------------------------------------------------------
 /// Constant-time comparison of the `Authorization` header against the
 /// configured secret. Fails closed (returns false) when either is missing —
@@ -89,7 +97,13 @@ router.post('/webhook', async (req, res) => {
     // exists: not an anonymous RevenueCat id (a device not logged in yet),
     // not an account deleted since.
     const userId = await firstExistingAccount(rcEventAccountIds(event));
-    await keepAndApply(event, userId);
+    const action = entitlementAction(event);
+    if (action.kind === 'transfer') {
+      await transferEvent(event, action, userId);
+    } else {
+      await keepAndApply(event, (handle) => applyEntitlement(handle, event, action, userId), userId);
+      await afterEvent(action, userId);
+    }
     res.json({ ok: true });
   } catch (err) {
     console.error('RC webhook error:', err);
@@ -140,12 +154,11 @@ class EventNotKept extends Error {
 /// To replay an event by hand (RevenueCat's dashboard can send one again),
 /// delete its row first (`rc_event_id`): while the row is there, the event
 /// counts as applied.
-async function keepAndApply(event: RcEvent, userId: string | null): Promise<void> {
-  const action = entitlementAction(event);
+async function keepAndApply(event: RcEvent, apply: (handle: Db) => Promise<void>, userId: string | null): Promise<void> {
   const row = subscriptionEventRow(event, new Date());
   // No id of its own: nothing tells a second delivery from a new event.
   if (row === null) {
-    await applyEntitlement(db, action, userId);
+    await apply(db);
     return;
   }
 
@@ -157,31 +170,100 @@ async function keepAndApply(event: RcEvent, userId: string | null): Promise<void
         .returning({ id: subscriptionEvents.id })
         .catch((err: unknown) => { throw refusesTheRow(err) ? new EventNotKept(err) : err; });
       if (kept.length === 0) return; // delivered before, and applied then
-      await applyEntitlement(tx, action, userId);
+      await apply(tx);
     });
   } catch (err) {
     if (!(err instanceof EventNotKept)) throw err;
     console.error('RC webhook: event not recorded:', err.cause);
-    await applyEntitlement(db, action, userId);
+    await apply(db);
   }
 }
 
-async function applyEntitlement(handle: Db, action: EntitlementAction, userId: string | null): Promise<void> {
+/** Whether the event of this id was kept already (a delivery RevenueCat sends again). */
+async function alreadyKept(event: RcEvent): Promise<boolean> {
+  const row = subscriptionEventRow(event, new Date());
+  if (row === null) return false;
+  const [found] = await db.select({ id: subscriptionEvents.id }).from(subscriptionEvents).where(eq(subscriptionEvents.rcEventId, row.rcEventId));
+  return found !== undefined;
+}
+
+/**
+ * A purchase changed account at RevenueCat (a restore, a purchase made by a
+ * store account that already had it). The event names the accounts, not the
+ * purchase: each account of ours on either side is put in step with
+ * RevenueCat first (outside the event's transaction: it asks RevenueCat).
+ * What that leaves unsettled on the accounts it left — RevenueCat could not
+ * find it, or did not answer at all — moves to the account it reached as
+ * before lot 4 (only the purchases of the store it names), in the event's
+ * transaction: a delivery sent again does nothing twice.
+ */
+async function transferEvent(event: RcEvent, action: Extract<EntitlementAction, { kind: 'transfer' }>, userId: string | null): Promise<void> {
+  if (await alreadyKept(event)) return;
+  const reached = await existingAccounts(action.to);
+  const left = await existingAccounts(action.from);
+  const unsettled = new Map<string, string[] | 'all'>();
+  for (const id of [...new Set([...reached, ...(userId ? [userId] : [])])]) await reconcile(id, { path: 'webhook' });
+  for (const id of left) {
+    const result = await reconcile(id, { path: 'webhook' });
+    unsettled.set(id, result.checked ? result.unresolved : 'all');
+  }
+  await keepAndApply(event, async (handle) => {
+    // `userId` is the transfer's destination: the first account it lists
+    // that exists. Without one there is no one to move the purchases to.
+    if (userId === null) return;
+    for (const [from, rows] of unsettled) {
+      if (rows !== 'all' && rows.length === 0) continue;
+      const moving = await handle.select({ id: subscriptions.id, originalTransactionId: subscriptions.originalTransactionId, rcId: subscriptions.rcId })
+        .from(subscriptions)
+        .where(and(
+          eq(subscriptions.userId, from),
+          rows === 'all' ? undefined : inArray(subscriptions.id, rows),
+          action.store === null ? undefined : eq(subscriptions.store, action.store),
+        ));
+      for (const row of moving) await holdPurchase(handle, row, userId);
+    }
+  }, userId);
+}
+
+/** The accounts among [ids] that exist, in their order. */
+async function existingAccounts(ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await db.select({ id: users.id }).from(users).where(inArray(users.id, ids));
+  const existing = new Set(rows.map((r) => r.id));
+  return ids.filter((id) => existing.has(id));
+}
+
+/**
+ * After the event is applied, best effort (a failure is logged, the event
+ * stays applied): the purchase learns its RevenueCat id, and an event that
+ * could not be read whole asks RevenueCat about its account.
+ */
+async function afterEvent(action: EntitlementAction, userId: string | null): Promise<void> {
+  try {
+    if (action.kind === 'ask') {
+      if (userId !== null) await reconcile(userId, { path: 'webhook' });
+      return;
+    }
+    if (action.kind === 'upsert' || action.kind === 'deactivate') await learnRcId(action.txId, action.latestTxId);
+  } catch (err) {
+    console.error('RC webhook: asking RevenueCat after the event failed:', err);
+  }
+}
+
+async function applyEntitlement(handle: Db, event: RcEvent, action: EntitlementAction, userId: string | null): Promise<void> {
   switch (action.kind) {
     case 'upsert':
-      // A purchase with no account of ours behind it has no one to entitle.
-      if (userId === null) return;
-      await upsertSubscription(handle, {
-        userId,
-        store: action.store,
-        productId: action.productId,
-        txId: action.txId,
-        expiresAt: action.expiresAt,
-        active: true,
-      });
+      await upsertSubscription(handle, event, action, userId);
       return;
     case 'deactivate':
-      await deactivateByTransaction(handle, action.txId);
+      await handle.update(subscriptions)
+        .set({
+          active: false,
+          endedAt: action.at ?? new Date(),
+          latestTransactionId: action.latestTxId ?? sql`${subscriptions.latestTransactionId}`,
+          updatedAt: new Date(),
+        })
+        .where(eq(subscriptions.originalTransactionId, action.txId));
       return;
     case 'extend':
       // Only ever later, and never on a purchase with no end (a lifetime's
@@ -194,17 +276,8 @@ async function applyEntitlement(handle: Db, action: EntitlementAction, userId: s
           lt(subscriptions.expiresAt, action.until),
         ));
       return;
-    case 'transfer':
-      // `userId` is the transfer's destination: the first account it lists
-      // that exists. Without one there is no one to move the purchases to.
-      if (userId === null) return;
-      await handle.update(subscriptions)
-        .set({ userId, updatedAt: new Date() })
-        .where(and(
-          inArray(subscriptions.userId, action.from),
-          action.store === null ? undefined : eq(subscriptions.store, action.store),
-        ));
-      return;
+    case 'transfer': // handled before (transferEvent)
+    case 'ask': // after the event (afterEvent)
     case 'none':
       return;
     default: {
@@ -215,52 +288,56 @@ async function applyEntitlement(handle: Db, action: EntitlementAction, userId: s
   }
 }
 
-interface UpsertParams {
-  userId: string;
-  store: string;
-  productId: string;
-  txId: string;
-  expiresAt: Date | null;
-  active: boolean;
-}
-
-/// Atomic upsert keyed by original_transaction_id: a subscription is one
-/// row from its first purchase to every renewal, so the second event of a
-/// transaction updates the row of the first instead of failing on the
-/// unique constraint.
-async function upsertSubscription(handle: Db, params: UpsertParams): Promise<void> {
-  if (!params.txId) return; // can't dedupe without a transaction id
-
-  await handle.insert(subscriptions)
+/// Keyed by original_transaction_id: a subscription is one row from its
+/// first purchase to every renewal, so the second event of a transaction
+/// updates the row of the first instead of failing on the unique
+/// constraint.
+///
+/// The subscription belongs to the account its latest purchase event names.
+/// That is how a purchase restored on another account is caught up when its
+/// TRANSFER never got here (lost, sent before this server handled them, or
+/// made through a device not logged in). An event that names no account of
+/// ours updates the row it has and never makes one: there is no one to give
+/// it to. A purchase (not a renewal) says who bought it; an invisible account
+/// that holds it is remembered as one of its carriers (lib/purchases.ts).
+async function upsertSubscription(handle: Db, event: RcEvent, a: Extract<EntitlementAction, { kind: 'upsert' }>, userId: string | null): Promise<void> {
+  const state = {
+    active: true,
+    productId: a.productId,
+    expiresAt: a.expiresAt,
+    ownership: a.ownership,
+    endedAt: null,
+    updatedAt: new Date(),
+  };
+  if (userId === null) {
+    await handle.update(subscriptions)
+      .set({ ...state, ...(a.latestTxId !== null ? { latestTransactionId: a.latestTxId } : {}) })
+      .where(eq(subscriptions.originalTransactionId, a.txId));
+    return;
+  }
+  const [row] = await handle.insert(subscriptions)
     .values({
-      userId: params.userId,
-      store: params.store,
-      productId: params.productId,
-      originalTransactionId: params.txId,
-      expiresAt: params.expiresAt,
-      active: params.active,
+      userId,
+      store: a.store,
+      originalTransactionId: a.txId,
+      latestTransactionId: a.latestTxId ?? a.txId,
+      boughtBy: a.bought ? userId : null,
+      ...state,
     })
     .onConflictDoUpdate({
       target: subscriptions.originalTransactionId,
       set: {
-        // The subscription belongs to the account its latest purchase event
-        // names. That is how a purchase restored on another account is
-        // caught up when its TRANSFER never got here (lost, sent before this
-        // server handled them, or made through a device not logged in).
-        userId: params.userId,
-        active: params.active,
-        productId: params.productId,
-        expiresAt: params.expiresAt,
-        updatedAt: new Date(),
+        ...state,
+        latestTransactionId: sql`coalesce(excluded.latest_transaction_id, ${subscriptions.latestTransactionId})`,
+        boughtBy: sql`coalesce(${subscriptions.boughtBy}, excluded.bought_by)`,
       },
-    });
-}
-
-async function deactivateByTransaction(handle: Db, txId: string): Promise<void> {
-  if (!txId) return;
-  await handle.update(subscriptions)
-    .set({ active: false, updatedAt: new Date() })
-    .where(eq(subscriptions.originalTransactionId, txId));
+    })
+    .returning({ id: subscriptions.id, originalTransactionId: subscriptions.originalTransactionId, rcId: subscriptions.rcId, inserted: sql<boolean>`xmax = 0` });
+  if (row.inserted) await relinkCarriers(handle, row);
+  await holdPurchase(handle, row, userId);
+  if (event.type === 'INITIAL_PURCHASE' && (await invisibleAmong(handle, [userId])).size > 0) {
+    await countAccount(handle, 'purchase.by_invisible');
+  }
 }
 
 // `env` is imported to fail fast at startup if env loading regresses; the

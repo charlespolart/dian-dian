@@ -157,17 +157,44 @@ test('a transfer names every account of ours it may reach, in the order given an
   );
 });
 
-test('a purchase, a renewal or a product change sets the subscription', () => {
+test('a purchase, a renewal or a product change sets the subscription; a purchase says who bought it', () => {
   for (const type of ['INITIAL_PURCHASE', 'RENEWAL', 'NON_RENEWING_PURCHASE', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'SUBSCRIPTION_EXTENDED']) {
     assert.deepEqual(entitlementAction(of(type)), {
-      kind: 'upsert', store: 'apple', productId: 'premium_yearly', txId: 'TX-1', expiresAt: new Date(1764604800000),
+      kind: 'upsert', store: 'apple', productId: 'premium_yearly', txId: 'TX-1', latestTxId: 'TX-1',
+      expiresAt: new Date(1764604800000), ownership: 'purchased', bought: type === 'INITIAL_PURCHASE' || type === 'NON_RENEWING_PURCHASE',
     }, type);
   }
 });
 
 test('a lifetime purchase has no expiration', () => {
   const action = entitlementAction(of('NON_RENEWING_PURCHASE', { expiration_at_ms: null, product_id: 'premium_lifetime' }));
-  assert.deepEqual(action, { kind: 'upsert', store: 'apple', productId: 'premium_lifetime', txId: 'TX-1', expiresAt: null });
+  assert.deepEqual(action, {
+    kind: 'upsert', store: 'apple', productId: 'premium_lifetime', txId: 'TX-1', latestTxId: 'TX-1', expiresAt: null, ownership: 'purchased', bought: true,
+  });
+});
+
+test('an end left out is "no end" only for a non-renewing purchase; otherwise RevenueCat is asked (PRICING, point 4)', () => {
+  for (const type of ['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'SUBSCRIPTION_EXTENDED']) {
+    assert.deepEqual(entitlementAction(of(type, { expiration_at_ms: null })), { kind: 'ask' }, type);
+    const { expiration_at_ms: _e, ...noEnd } = of(type);
+    assert.deepEqual(entitlementAction(noEnd as RcEvent), { kind: 'ask' }, `${type} without the field`);
+  }
+});
+
+test('a purchase shared by Apple\'s Family Sharing is said so', () => {
+  const action = entitlementAction(of('INITIAL_PURCHASE', { is_family_share: true }));
+  assert.equal(action.kind === 'upsert' && action.ownership, 'family_shared');
+  const own = entitlementAction(of('INITIAL_PURCHASE', { is_family_share: false }));
+  assert.equal(own.kind === 'upsert' && own.ownership, 'purchased');
+});
+
+test('the latest transaction is the event\'s own', () => {
+  const latest = (more: Record<string, unknown>) => {
+    const a = entitlementAction(of('RENEWAL', more));
+    return a.kind === 'upsert' ? a.latestTxId : 'not an upsert';
+  };
+  assert.equal(latest({ original_transaction_id: 'ORIG', transaction_id: 'T2' }), 'T2');
+  assert.equal(latest({ original_transaction_id: 'ORIG', transaction_id: undefined }), null);
 });
 
 test('the store is named the way the subscriptions table names it', () => {
@@ -191,9 +218,27 @@ test('the transaction is the original one, else the event\'s own', () => {
   assert.equal(tx({ original_transaction_id: undefined, transaction_id: 'T2' }), 'T2');
 });
 
-test('an expiration ends the subscription', () => {
-  assert.deepEqual(entitlementAction(of('EXPIRATION')), { kind: 'deactivate', txId: 'TX-1' });
-  assert.deepEqual(entitlementAction(of('EXPIRATION', { expiration_reason: 'SUBSCRIPTION_PAUSED' })), { kind: 'deactivate', txId: 'TX-1' });
+test('an expiration ends the subscription, at its end', () => {
+  const ended = { kind: 'deactivate', txId: 'TX-1', latestTxId: 'TX-1', refunded: false, at: new Date(1764604800000) };
+  assert.deepEqual(entitlementAction(of('EXPIRATION')), ended);
+  assert.deepEqual(entitlementAction(of('EXPIRATION', { expiration_reason: 'SUBSCRIPTION_PAUSED' })), ended);
+  assert.deepEqual(entitlementAction(of('EXPIRATION', { expiration_at_ms: null })), { ...ended, at: new Date(1764000000000) }, 'without an end: when it was sent');
+});
+
+test('a refund ends the purchase now (a lifetime has no end; a subscription\'s end is past), and says it was refunded', () => {
+  const at = 1764000000000;
+  assert.deepEqual(entitlementAction(of('CANCELLATION', { cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: null })),
+    { kind: 'deactivate', txId: 'TX-1', latestTxId: 'TX-1', refunded: true, at: new Date(at) }, 'a lifetime refunded');
+  assert.deepEqual(entitlementAction(of('CANCELLATION', { cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: at - 5000 })),
+    { kind: 'deactivate', txId: 'TX-1', latestTxId: 'TX-1', refunded: true, at: new Date(at - 5000) });
+  assert.equal(entitlementAction(of('CANCELLATION', { cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: at + 30_000 })).kind, 'deactivate', 'RevenueCat dates it a moment after the event');
+  assert.deepEqual(entitlementAction(of('CANCELLATION', { cancel_reason: 'BILLING_ERROR', expiration_at_ms: at - 5000 })),
+    { kind: 'deactivate', txId: 'TX-1', latestTxId: 'TX-1', refunded: false, at: new Date(at - 5000) }, 'ended for another reason');
+});
+
+test('a cancellation whose period runs on only stops the renewal: nothing changes', () => {
+  assert.deepEqual(entitlementAction(of('CANCELLATION', { cancel_reason: 'UNSUBSCRIBE' })), { kind: 'none' });
+  assert.deepEqual(entitlementAction(of('CANCELLATION', { cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: 1764000000000 + 3_600_000 })), { kind: 'none' });
 });
 
 test('a billing issue keeps the subscription until the end of its grace period', () => {
@@ -213,8 +258,8 @@ test('a pause changes nothing: access ends at the expiration that follows', () =
   assert.deepEqual(entitlementAction(of('SUBSCRIPTION_PAUSED')), { kind: 'none' });
 });
 
-test('a cancellation, an alias, a test or an unknown type changes nothing', () => {
-  for (const type of ['CANCELLATION', 'SUBSCRIBER_ALIAS', 'TEST', 'REFUND_REVERSED']) {
+test('an alias, a test or an unknown type changes nothing', () => {
+  for (const type of ['SUBSCRIBER_ALIAS', 'TEST', 'REFUND_REVERSED']) {
     assert.deepEqual(entitlementAction(of(type)), { kind: 'none' }, type);
   }
 });
@@ -222,30 +267,33 @@ test('a cancellation, an alias, a test or an unknown type changes nothing', () =
 const OTHER = '00005a1c-6091-4f81-be77-f0a83a271ab6';
 const transfer = (from: unknown, to: unknown): RcEvent => ({ type: 'TRANSFER', id: 'EVT-T', transferred_from: from, transferred_to: to });
 
-test('a transfer moves the purchases of the accounts it leaves to the event\'s account', () => {
-  assert.deepEqual(entitlementAction(transfer([OTHER], [ACCOUNT])), { kind: 'transfer', from: [OTHER], store: null });
+test('a transfer names the accounts of ours it leaves and reaches', () => {
+  assert.deepEqual(entitlementAction(transfer([OTHER], [ACCOUNT])), { kind: 'transfer', from: [OTHER], to: [ACCOUNT], store: null });
 });
 
 test('a transfer that names its store moves the purchases of that store only', () => {
   const stored = (store: unknown) => entitlementAction({ ...transfer([OTHER], [ACCOUNT]), store });
-  assert.deepEqual(stored('PLAY_STORE'), { kind: 'transfer', from: [OTHER], store: 'google' });
-  assert.deepEqual(stored('MAC_APP_STORE'), { kind: 'transfer', from: [OTHER], store: 'apple' });
-  assert.deepEqual(stored(null), { kind: 'transfer', from: [OTHER], store: null }, 'no store named: every purchase of the account');
+  assert.deepEqual(stored('PLAY_STORE'), { kind: 'transfer', from: [OTHER], to: [ACCOUNT], store: 'google' });
+  assert.deepEqual(stored('MAC_APP_STORE'), { kind: 'transfer', from: [OTHER], to: [ACCOUNT], store: 'apple' });
+  assert.deepEqual(stored(null), { kind: 'transfer', from: [OTHER], to: [ACCOUNT], store: null }, 'no store named: every purchase of the account');
 });
 
 test('a transfer only knows our accounts: anonymous ids and aliases are skipped', () => {
   assert.deepEqual(
     entitlementAction(transfer(['$RCAnonymousID:old', OTHER.toUpperCase()], ['$RCAnonymousID:new', ACCOUNT])),
-    { kind: 'transfer', from: [OTHER], store: null },
+    { kind: 'transfer', from: [OTHER], to: [ACCOUNT], store: null },
   );
   assert.deepEqual(rcEventAccountIds(transfer([OTHER], ['$RCAnonymousID:new', ACCOUNT])), [ACCOUNT]);
 });
 
-test('a transfer from or to no account of ours changes nothing', () => {
-  assert.deepEqual(entitlementAction(transfer([], [ACCOUNT])), { kind: 'none' });
-  assert.deepEqual(entitlementAction(transfer([OTHER], [])), { kind: 'none' });
-  assert.deepEqual(entitlementAction(transfer([OTHER], ['$RCAnonymousID:new'])), { kind: 'none' });
-  assert.deepEqual(entitlementAction(transfer(['$RCAnonymousID:old'], [ACCOUNT])), { kind: 'none' });
+test('a transfer with an account of ours on one side only is still one: that account is checked (PRICING, point 2)', () => {
+  assert.deepEqual(entitlementAction(transfer(['$RCAnonymousID:old'], [ACCOUNT])), { kind: 'transfer', from: [], to: [ACCOUNT], store: null });
+  assert.deepEqual(entitlementAction(transfer([OTHER], ['$RCAnonymousID:new'])), { kind: 'transfer', from: [OTHER], to: [], store: null });
+});
+
+test('a transfer between no accounts of ours, or to itself, changes nothing', () => {
+  assert.deepEqual(entitlementAction(transfer([], [])), { kind: 'none' });
+  assert.deepEqual(entitlementAction(transfer(['$RCAnonymousID:old'], ['$RCAnonymousID:new'])), { kind: 'none' });
   assert.deepEqual(entitlementAction(transfer('x', undefined)), { kind: 'none' });
   assert.deepEqual(entitlementAction(transfer([ACCOUNT], [ACCOUNT])), { kind: 'none' }, 'to itself');
 });

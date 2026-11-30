@@ -2520,6 +2520,101 @@ async function main() {
     assert.equal((await late.json()).code, 'account_deleted', 'with why: its session is over (chantier 9)');
   }
 
+  // --- the webhook asks RevenueCat (chantier 9, lot 4, task 3) ---------------
+  // The server's RevenueCat is its stub (REVENUECAT_STUB=on), set here.
+  if (webhookSecret && sql) {
+    const rcSet = async (change: Record<string, unknown>) => {
+      const res = await fetch(`${BASE}/api/test/revenuecat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+      assert.equal(res.status, 200, 'the server runs with the RevenueCat stub (REVENUECAT_STUB=on)');
+      return res.json();
+    };
+    const run = `wh-${Date.now()}`;
+    const t = Date.now();
+    const year = t + 365 * 24 * 60 * 60 * 1000;
+    const rowBy = async (original: string) => (await sql`select * from subscriptions where original_transaction_id = ${original}`)[0];
+    const buyer = await newInvisible();
+    const base = { app_user_id: buyer.id, environment: 'PRODUCTION', store: 'APP_STORE', product_id: 'premium_yearly', event_timestamp_ms: t, currency: 'EUR', country_code: 'FR' };
+    await rcSet({ reset: true });
+
+    // A purchase on an invisible account: who bought it, its carrier, counted; its RevenueCat id learnt after the commit.
+    const [{ before }] = await sql`select coalesce(sum(count), 0)::int as before from sync_stats where kind = 'purchase.by_invisible'`;
+    await rcSet({ customers: { [buyer.id]: [{ rcId: `${run}-a`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-A1`], product: 'premium_yearly', endsAt: year }] } });
+    assert.equal(await webhook({ ...base, type: 'INITIAL_PURCHASE', id: `${run}-a1`, original_transaction_id: `${run}-A1`, transaction_id: `${run}-A1`, expiration_at_ms: year }), 200);
+    let row = await rowBy(`${run}-A1`);
+    assert.deepEqual([row.user_id, row.bought_by, row.latest_transaction_id, row.rc_id, row.ownership], [buyer.id, buyer.id, `${run}-A1`, `${run}-a`, 'purchased']);
+    assert.deepEqual((await sql`select user_id from purchase_carriers where original_transaction_id = ${`${run}-A1`}`).map((c) => c.user_id), [buyer.id]);
+    const [{ after }] = await sql`select coalesce(sum(count), 0)::int as after from sync_stats where kind = 'purchase.by_invisible'`;
+    assert.equal(after, before + 1, 'a purchase by an invisible account is counted');
+    // A renewal: its own transaction becomes the latest.
+    assert.equal(await webhook({ ...base, type: 'RENEWAL', id: `${run}-a2`, original_transaction_id: `${run}-A1`, transaction_id: `${run}-A2`, expiration_at_ms: year + 1000 }), 200);
+    assert.equal((await rowBy(`${run}-A1`)).latest_transaction_id, `${run}-A2`);
+
+    // An event of an account that is not ours updates the row it has, and never makes one.
+    assert.equal(await webhook({ ...base, app_user_id: '$RCAnonymousID:wh', type: 'RENEWAL', id: `${run}-a3`, original_transaction_id: `${run}-A1`, transaction_id: `${run}-A3`, expiration_at_ms: year + 2000 }), 200);
+    row = await rowBy(`${run}-A1`);
+    assert.deepEqual([row.user_id, row.latest_transaction_id, row.expires_at.getTime()], [buyer.id, `${run}-A3`, year + 2000]);
+    assert.equal(await webhook({ ...base, app_user_id: '$RCAnonymousID:wh', type: 'INITIAL_PURCHASE', id: `${run}-n1`, original_transaction_id: `${run}-N1`, transaction_id: `${run}-N1`, expiration_at_ms: year }), 200);
+    assert.equal(await rowBy(`${run}-N1`), undefined, 'no row for no one');
+
+    // Family Sharing is said; a subscription event without an end is no lifetime: RevenueCat is asked instead.
+    assert.equal(await webhook({ ...base, type: 'INITIAL_PURCHASE', id: `${run}-f1`, is_family_share: true, original_transaction_id: `${run}-F1`, transaction_id: `${run}-F1`, expiration_at_ms: year }), 200);
+    assert.equal((await rowBy(`${run}-F1`)).ownership, 'family_shared');
+    await rcSet({ customers: { [buyer.id]: [
+      { rcId: `${run}-a`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-A1`, `${run}-A3`], product: 'premium_yearly', endsAt: year + 2000 },
+      { rcId: `${run}-e`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-E1`], product: 'premium_monthly', endsAt: year },
+    ] } });
+    assert.equal(await webhook({ ...base, type: 'INITIAL_PURCHASE', id: `${run}-e1`, original_transaction_id: `${run}-E1`, transaction_id: `${run}-E1`, expiration_at_ms: null }), 200);
+    row = await rowBy(`${run}-E1`);
+    assert.ok(row, 'RevenueCat was asked about the account');
+    assert.equal(row.expires_at?.getTime(), year, 'with the end RevenueCat gives, never none');
+
+    // A lifetime refunded: the cancellation itself ends it.
+    assert.equal(await webhook({ ...base, type: 'NON_RENEWING_PURCHASE', id: `${run}-l1`, product_id: 'premium_lifetime', original_transaction_id: `${run}-L1`, transaction_id: `${run}-L1`, expiration_at_ms: null }), 200);
+    assert.equal((await rowBy(`${run}-L1`)).expires_at, null, 'a lifetime');
+    assert.equal(await webhook({ ...base, type: 'CANCELLATION', id: `${run}-l2`, product_id: 'premium_lifetime', cancel_reason: 'CUSTOMER_SUPPORT', original_transaction_id: `${run}-L1`, transaction_id: `${run}-L1`, expiration_at_ms: null }), 200);
+    row = await rowBy(`${run}-L1`);
+    assert.deepEqual([row.active, row.ended_at !== null], [false, true], 'a lifetime refunded is over');
+
+    // Two rows of one purchase (one made from RevenueCat before its events came): made one when its id is learnt.
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, latest_transaction_id, expires_at, active, rc_id)
+      values (${buyer.id}, 'apple', 'premium_yearly', ${`${run}-T2`}, ${`${run}-T2`}, ${new Date(year)}, true, ${`${run}-t`})`;
+    await rcSet({ customers: { [buyer.id]: [{ rcId: `${run}-t`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-T1`, `${run}-T2`, `${run}-T3`], product: 'premium_yearly', endsAt: year }] } });
+    assert.equal(await webhook({ ...base, type: 'RENEWAL', id: `${run}-t3`, original_transaction_id: `${run}-T1`, transaction_id: `${run}-T3`, expiration_at_ms: year }), 200);
+    const twinRows = await sql`select original_transaction_id, rc_id from subscriptions where original_transaction_id like ${`${run}-T%`}`;
+    assert.deepEqual(twinRows.map((r) => [r.original_transaction_id, r.rc_id]), [[`${run}-T1`, `${run}-t`]], 'one row, with the true original id');
+
+    // A transfer: RevenueCat says what moved; what it says stays, stays.
+    const from = await newInvisible();
+    const to = await newInvisible();
+    for (const [tx, product] of [['P1', 'premium_yearly'], ['P2', 'premium_monthly']]) {
+      assert.equal(await webhook({ ...base, app_user_id: from.id, product_id: product, type: 'INITIAL_PURCHASE', id: `${run}-${tx}`, original_transaction_id: `${run}-${tx}`, transaction_id: `${run}-${tx}`, expiration_at_ms: year }), 200);
+    }
+    await rcSet({ customers: {
+      [from.id]: [{ rcId: `${run}-p2`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-P2`], product: 'premium_monthly', endsAt: year }],
+      [to.id]: [{ rcId: `${run}-p1`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-P1`], product: 'premium_yearly', endsAt: year, originalCustomerId: from.id }],
+    } });
+    assert.equal(await webhook({ type: 'TRANSFER', id: `${run}-tr1`, event_timestamp_ms: t, environment: 'PRODUCTION', transferred_from: [from.id], transferred_to: [to.id] }), 200);
+    assert.deepEqual([(await rowBy(`${run}-P1`)).user_id, (await rowBy(`${run}-P2`)).user_id], [to.id, from.id], 'only what RevenueCat moved moves');
+    assert.deepEqual((await sql`select user_id from purchase_carriers where original_transaction_id = ${`${run}-P1`} order by since`).map((c) => c.user_id), [from.id, to.id]);
+
+    // RevenueCat down: the transfer moves what it moved before lot 4 — never worse than before.
+    await rcSet({ mode: 'down' });
+    assert.equal(await webhook({ type: 'TRANSFER', id: `${run}-tr2`, event_timestamp_ms: t, environment: 'PRODUCTION', store: 'APP_STORE', transferred_from: [from.id], transferred_to: [to.id] }), 200);
+    assert.equal((await rowBy(`${run}-P2`)).user_id, to.id);
+    await rcSet({ mode: 'up' });
+
+    // A purchase made under an anonymous id reaches an account of ours: RevenueCat is asked, it arrives (PRICING, point 2).
+    const late = await newInvisible();
+    await rcSet({ customers: { [late.id]: [{ rcId: `${run}-z`, kind: 'purchase', store: 'app_store', storeIds: [`${run}-Z1`], product: 'premium_lifetime', originalCustomerId: '$RCAnonymousID:wh' }] } });
+    assert.equal(await webhook({ type: 'TRANSFER', id: `${run}-tr3`, event_timestamp_ms: t, environment: 'PRODUCTION', transferred_from: ['$RCAnonymousID:wh'], transferred_to: [late.id] }), 200);
+    row = await rowBy(`${run}-Z1`);
+    assert.deepEqual([row?.user_id, row?.expires_at, row?.active], [late.id, null, true], 'the lifetime arrives on the account');
+
+    await sql`delete from users where id in ${sql([buyer.id, from.id, to.id, late.id])}`;
+    await sql`delete from subscription_events where rc_event_id like ${`${run}-%`}`;
+    await rcSet({ reset: true });
+  }
+
   // --- who holds which purchase: the reconciliation (chantier 9, lot 4) ------
   // Run here, in the suite's process, against a RevenueCat stub of its own
   // and the server's database: what it writes is what the server would.

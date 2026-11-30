@@ -273,7 +273,7 @@ export async function invisibleAmong(ex: Executor, ids: string[]): Promise<Set<s
  * all come through here.
  */
 export async function holdPurchase(
-  tx: Tx,
+  tx: Executor,
   row: { id: string; originalTransactionId: string; rcId: string | null },
   userId: string,
 ): Promise<void> {
@@ -288,7 +288,7 @@ export async function holdPurchase(
 }
 
 /** Carriers of a purchase whose row had gone are linked to its row again. */
-export async function relinkCarriers(tx: Tx, row: { id: string; originalTransactionId: string; rcId: string | null }): Promise<void> {
+export async function relinkCarriers(tx: Executor, row: { id: string; originalTransactionId: string; rcId: string | null }): Promise<void> {
   await tx.update(purchaseCarriers).set({ subscriptionId: row.id }).where(and(
     isNull(purchaseCarriers.subscriptionId),
     row.rcId === null
@@ -423,9 +423,11 @@ export interface ReconcileResult {
   double: Double | null;
   /** Premium switched on or off by this reconciliation, per account. */
   transitions: { userId: string; before: boolean; after: boolean }[];
+  /** Rows of the account kept because RevenueCat could not find them or did not answer. */
+  unresolved: string[];
 }
 
-const NOT_CHECKED: ReconcileResult = { checked: false, premium: false, found: [], ended: [], double: null, transitions: [] };
+const NOT_CHECKED: ReconcileResult = { checked: false, premium: false, found: [], ended: [], double: null, transitions: [], unresolved: [] };
 
 /** The rows [ops] write, once each. */
 function rowsOf(ops: Op[]): Row[] {
@@ -453,37 +455,45 @@ const stateOf = (item: RcItem) => ({
   updatedAt: new Date(),
 });
 
+/**
+ * Two rows of one purchase made one: [dropId]'s carriers and buyer go to
+ * [keepId], which takes the state of the row updated last, and [dropId] goes.
+ */
+export async function mergeRows(tx: Tx, keepId: string, dropId: string, rcId: string): Promise<void> {
+  const [keep] = await tx.select().from(subscriptions).where(eq(subscriptions.id, keepId));
+  const [drop] = await tx.select().from(subscriptions).where(eq(subscriptions.id, dropId));
+  if (!keep || !drop) return;
+  // The row updated last says the purchase's present state.
+  const [latest] = await tx.select({ id: subscriptions.id }).from(subscriptions)
+    .where(inArray(subscriptions.id, [keep.id, drop.id])).orderBy(sql`${subscriptions.updatedAt} desc`).limit(1);
+  const now = latest.id === drop.id ? drop : keep;
+  await tx.execute(sql`
+    insert into ${purchaseCarriers} (user_id, original_transaction_id, subscription_id, rc_id, since)
+    select user_id, ${keep.originalTransactionId}, ${keep.id}, ${rcId}, since from ${purchaseCarriers} where subscription_id = ${drop.id}
+    on conflict do nothing`);
+  await tx.delete(purchaseCarriers).where(eq(purchaseCarriers.subscriptionId, drop.id));
+  await tx.delete(subscriptions).where(eq(subscriptions.id, drop.id));
+  await tx.update(subscriptions).set({
+    rcId: rcId,
+    active: now.active,
+    expiresAt: now.expiresAt,
+    productId: now.productId,
+    store: now.store,
+    latestTransactionId: now.latestTransactionId ?? keep.latestTransactionId ?? drop.latestTransactionId,
+    ownership: now.ownership,
+    endedAt: now.endedAt,
+    boughtBy: keep.boughtBy ?? drop.boughtBy,
+    boughtSessionId: keep.boughtSessionId ?? drop.boughtSessionId,
+    updatedAt: new Date(),
+  }).where(eq(subscriptions.id, keep.id));
+  await holdPurchase(tx, { id: keep.id, originalTransactionId: keep.originalTransactionId, rcId: rcId }, now.userId);
+}
+
 async function applyOp(tx: Tx, o: Op, me: string, path: ReconcilePath, sessionId: string | null): Promise<void> {
   switch (o.op) {
-    case 'merge': {
-      const [keep] = await tx.select().from(subscriptions).where(eq(subscriptions.id, o.keep.id));
-      const [drop] = await tx.select().from(subscriptions).where(eq(subscriptions.id, o.drop.id));
-      // The row updated last says the purchase's present state.
-      const [latest] = await tx.select({ id: subscriptions.id }).from(subscriptions)
-        .where(inArray(subscriptions.id, [keep.id, drop.id])).orderBy(sql`${subscriptions.updatedAt} desc`).limit(1);
-      const now = latest.id === drop.id ? drop : keep;
-      await tx.execute(sql`
-        insert into ${purchaseCarriers} (user_id, original_transaction_id, subscription_id, rc_id, since)
-        select user_id, ${keep.originalTransactionId}, ${keep.id}, ${o.rcId}, since from ${purchaseCarriers} where subscription_id = ${drop.id}
-        on conflict do nothing`);
-      await tx.delete(purchaseCarriers).where(eq(purchaseCarriers.subscriptionId, drop.id));
-      await tx.delete(subscriptions).where(eq(subscriptions.id, drop.id));
-      await tx.update(subscriptions).set({
-        rcId: o.rcId,
-        active: now.active,
-        expiresAt: now.expiresAt,
-        productId: now.productId,
-        store: now.store,
-        latestTransactionId: now.latestTransactionId ?? keep.latestTransactionId ?? drop.latestTransactionId,
-        ownership: now.ownership,
-        endedAt: now.endedAt,
-        boughtBy: keep.boughtBy ?? drop.boughtBy,
-        boughtSessionId: keep.boughtSessionId ?? drop.boughtSessionId,
-        updatedAt: new Date(),
-      }).where(eq(subscriptions.id, keep.id));
-      await holdPurchase(tx, { id: keep.id, originalTransactionId: keep.originalTransactionId, rcId: o.rcId }, now.userId);
+    case 'merge':
+      await mergeRows(tx, o.keep.id, o.drop.id, o.rcId);
       return;
-    }
     case 'create': {
       const [made] = await tx.insert(subscriptions).values({
         userId: me,
@@ -589,6 +599,7 @@ async function apply(me: string, f: Facts, d: Decision, path: ReconcilePath, ses
       double: doubleOf(f.held),
       transitions: [...before.keys()].filter((id) => before.get(id) !== after.get(id))
         .map((id) => ({ userId: id, before: before.get(id)!, after: after.get(id)! })),
+      unresolved: d.kept.filter((k) => k.why === 'not_found' || k.why === 'no_answer').map((k) => k.rowId),
     };
   });
 }
@@ -620,4 +631,36 @@ export async function reconcile(
     }
   }
   return NOT_CHECKED;
+}
+
+/**
+ * After a webhook event (best effort): RevenueCat's id of the purchase of
+ * [original], learnt by its store ids. A second row already holding that id
+ * is the same purchase: the two are made one, and the row of [original]
+ * stays — the event's original id is the true one.
+ */
+export async function learnRcId(original: string, latest: string | null, { dryRun = false } = {}): Promise<'known' | 'learnt' | 'merged' | 'not_found' | 'no_answer'> {
+  const [known] = await db.select({ rcId: subscriptions.rcId }).from(subscriptions).where(eq(subscriptions.originalTransactionId, original));
+  if (!known || known.rcId !== null) return 'known';
+  const answer = await rc().lookup([latest, original], AbortSignal.timeout(10_000));
+  if (!answer.ok) return 'no_answer';
+  if (answer.found === null) return 'not_found';
+  if (dryRun) return 'learnt';
+  const rcId = answer.found.rcId;
+  return db.transaction(async (tx) => {
+    const holders = await tx.select({ userId: subscriptions.userId }).from(subscriptions)
+      .where(or(eq(subscriptions.originalTransactionId, original), eq(subscriptions.rcId, rcId)));
+    await lockAccounts(tx, [...new Set(holders.map((h) => h.userId))]);
+    const [row] = await tx.select({ id: subscriptions.id, rcId: subscriptions.rcId }).from(subscriptions)
+      .where(eq(subscriptions.originalTransactionId, original)).for('update');
+    if (!row || row.rcId !== null) return 'known';
+    const [twin] = await tx.select({ id: subscriptions.id }).from(subscriptions)
+      .where(and(eq(subscriptions.rcId, rcId), sql`${subscriptions.id} <> ${row.id}`)).for('update');
+    if (twin) {
+      await mergeRows(tx, row.id, twin.id, rcId);
+      return 'merged';
+    }
+    await tx.update(subscriptions).set({ rcId }).where(eq(subscriptions.id, row.id));
+    return 'learnt';
+  });
 }
