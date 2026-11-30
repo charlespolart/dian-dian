@@ -8,7 +8,7 @@ import path from 'path';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { sql, lt } from 'drizzle-orm';
-import { refreshTokens, emailChanges, identityProofs } from './db/schema.js';
+import { refreshTokens, emailChanges, identityProofs, accountNotices } from './db/schema.js';
 import { purgeEmailCodes } from './lib/emailCodes.js';
 import { purgeLoginFailures } from './lib/loginLimit.js';
 import { env } from './lib/env.js';
@@ -181,6 +181,7 @@ app.use('/api/auth/proof', accountLimiter);
 app.use('/api/auth/password', accountLimiter);
 app.use('/api/auth/identity', accountLimiter);
 app.use('/api/auth/attach', accountLimiter);
+app.use('/api/auth/join', accountLimiter);
 app.use('/api/auth/oauth', authLimiter); // /oauth/link included
 app.use('/api/auth', authRoutes);
 app.use('/api/pages', pagesRoutes);
@@ -208,6 +209,7 @@ async function purgeExpiredTokens() {
     await purgeEmailCodes(now);
     await purgeLoginFailures(now);
     await db.delete(identityProofs).where(lt(identityProofs.expiresAt, new Date(now.getTime() - 60 * 60 * 1000))); // proofs, an hour past their expiry
+    await db.delete(accountNotices).where(lt(accountNotices.createdAt, new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000))); // notices, 90 days
     await db.delete(emailChanges).where(lt(emailChanges.expiresAt, now)); // undo links over: their old addresses free again
   } catch (err) {
     console.error('Token purge failed:', err);

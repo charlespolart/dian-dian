@@ -16,12 +16,12 @@
 import { Router } from 'express';
 import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { cells, deletions, legends, pages, syncMutations, users } from '../db/schema.js';
+import { accountNotices, cells, deletions, legends, pages, syncMutations, users } from '../db/schema.js';
 import { requireAuth } from '../middleware/auth.js';
 import { broadcast, notifySync } from '../lib/ws.js';
 import { hasActiveSubscription } from '../lib/premium.js';
 import { syncLimiter } from '../lib/syncLimit.js';
-import { touchLastSeen } from '../lib/sessions.js';
+import { goneReason, touchLastSeen } from '../lib/sessions.js';
 import { recordSyncBatch } from '../lib/syncStats.js';
 import { applyMutation, type Outgoing } from '../sync/apply.js';
 import { parseMutation, type MutationResult } from '../sync/mutations.js';
@@ -32,6 +32,13 @@ router.use(requireAuth);
 router.use(syncLimiter());
 
 const maxBatch = 100;
+
+/** The account went (absorbed, or deleted) while a change of it waited. */
+class AccountGone extends Error {
+  constructor(readonly reason: 'account_deleted' | 'joined' | 'merged') {
+    super('Account gone');
+  }
+}
 
 router.post('/mutations', async (req, res) => {
   const raw = (req.body as { mutations?: unknown })?.mutations;
@@ -64,6 +71,10 @@ router.post('/mutations', async (req, res) => {
           return applied;
         });
       } catch (err) {
+        // The account was absorbed or deleted while this change waited for
+        // its turn: the phone learns why and sends its queue where it belongs.
+        const gone = await goneReason(userId);
+        if (gone) throw new AccountGone(gone);
         if (!refusedForGood(err)) throw err; // a failure of the moment: the phone sends the batch again
         // One change that cannot be applied never holds the queue back.
         console.error(`Sync: ${m.kind} ${m.id} refused, it cannot be applied:`, err);
@@ -82,6 +93,7 @@ router.post('/mutations', async (req, res) => {
     recordSyncBatch(new Date(), waited, results).catch((err) => console.error('Sync stats failed:', err));
     res.json({ results, rev });
   } catch (err) {
+    if (err instanceof AccountGone) { res.status(401).json({ error: 'Session ended', code: err.reason }); return; }
     console.error('Sync mutations error:', err);
     res.status(500).json({ error: 'Server error' });
   }
@@ -156,6 +168,12 @@ router.get('/', async (req, res) => {
       },
       premium: await hasActiveSubscription(userId),
       vip: account.vip,
+      // What happened from another device, to say once (lot 3): only above
+      // the number this phone saw, never to the session that caused it.
+      notices: full ? [] : (await db.select({ kind: accountNotices.kind, count: accountNotices.count, originSessionId: accountNotices.originSessionId })
+        .from(accountNotices).where(and(eq(accountNotices.userId, userId), gt(accountNotices.rev, since))).orderBy(asc(accountNotices.rev)))
+        .filter((n) => !req.sessionId || n.originSessionId !== req.sessionId)
+        .map((n) => ({ kind: n.kind, count: n.count })),
     });
   } catch (err) {
     console.error('Sync error:', err);

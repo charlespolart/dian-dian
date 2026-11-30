@@ -1209,6 +1209,191 @@ async function main() {
     await sql`delete from users where id in (${legacyUser.id}, ${pending.id})`;
   }
 
+  // --- joining an account (chantier 9, lot 3, task 2) -------------------------
+  if (sql && envFlag(process.env.OAUTH_TEST_TOKENS, false)) {
+    const stamp = Date.now();
+    const as = (token: string | null, method: string, path: string, body?: unknown) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), 'X-Forwarded-For': someNet() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => null) as Json }));
+    /** A tracker written straight into an account, with its own numbers. */
+    const addTracker = async (userId: string, title: string, days: [number, string, string | null][], palette: string | null = null) => {
+      const [{ rev }] = await sql`update users set rev = rev + 1 where id = ${userId} returning rev`;
+      const [page] = await sql`insert into pages (user_id, title, palette, rev, edit_rev, content_rev) values (${userId}, ${title}, ${palette}, ${rev}, ${rev}, ${rev}) returning id`;
+      await sql`insert into legends (page_id, color, label, position, rev, edit_rev) values (${page.id}, '#AAAAAA', 'Oui', 0, ${rev}, ${rev}), (${page.id}, '#BBBBBB', 'Non', 1, ${rev}, ${rev})`;
+      for (const [day, color, comment] of days) {
+        await sql`insert into cells (page_id, year, month, day, color, comment, rev, edit_rev) values (${page.id}, 2026, 1, ${day}, ${color}, ${comment}, ${rev}, ${rev})`;
+      }
+      return page.id as string;
+    };
+    const proveInto = async (token: string, mail: string) => {
+      await knownCode(mail, '123456');
+      return (await as(token, 'POST', '/api/auth/identity/prove', { email: mail, code: '123456', requestId: randomUUID() })).json;
+    };
+
+    // A free account with two trackers, and a phone without account with four.
+    const mailA = `smoke-join-a-${stamp}@example.com`;
+    const a = await codeSignIn(mailA);
+    const other = await codeSignIn(mailA); // another phone of the account
+    await addTracker(a.userId, 'Sport', [[1, '#AAAAAA', null], [2, '#BBBBBB', 'dur']]);
+    await addTracker(a.userId, 'Humeur', [[3, '#AAAAAA', null]]);
+    const b = await newInvisible();
+    await addTracker(b.id, 'Sport', [[2, '#BBBBBB', 'dur'], [1, '#AAAAAA', '']]); // identical, in another order, '' for no comment
+    await addTracker(b.id, 'Lecture', [[5, '#AAAAAA', 'roman']]);
+    await addTracker(b.id, 'Humeur', [[4, '#BBBBBB', null]]); // the same name, not the same tracker
+    await addTracker(b.id, 'Vide', []);
+    const since = (await as(other.accessToken, 'GET', '/api/sync?since=0')).json.rev as number;
+    const [sportBefore] = await sql`select id, content_rev from pages where user_id = ${a.userId} and title = 'Sport'`;
+
+    const proof = await proveInto(b.json.accessToken, mailA);
+    assert.equal(proof.exists, true);
+    const preview = await as(b.json.accessToken, 'POST', '/api/auth/join/preview', { token: proof.token });
+    assert.equal(preview.status, 200, JSON.stringify(preview.json));
+    assert.deepEqual(
+      [preview.json.phone.trackers, preview.json.phone.points, preview.json.account.trackers, preview.json.account.points, preview.json.added, preview.json.identical, preview.json.sameName, preview.json.emptyNotKept, preview.json.overFree],
+      [4, 4, 2, 3, 3, 1, 1, false, true],
+    );
+    assert.equal((await sql`select 1 from users where id = ${b.id}`).length, 1, 'nothing changed before « Continuer »');
+
+    const requestId = randomUUID();
+    const joined = await as(b.json.accessToken, 'POST', '/api/auth/join', { token: proof.token, requestId, key: b.key });
+    assert.equal(joined.status, 200, JSON.stringify(joined.json));
+    assert.deepEqual([joined.json.userId, joined.json.added, typeof joined.json.accessToken], [a.userId, 3, 'string']);
+    const titles = (await sql`select title from pages where user_id = ${a.userId} order by position, title`).map((r) => r.title);
+    assert.deepEqual([...titles].sort(), ['Humeur', 'Humeur', 'Lecture', 'Sport', 'Vide'], 'three added, the identical one not twice');
+    assert.equal((await sql`select count(*)::int as n from pages where user_id = ${a.userId} and keep_free`)[0].n, 0, 'the join chooses nothing');
+    const [lecture] = await sql`select c.comment from cells c join pages p on p.id = c.page_id where p.user_id = ${a.userId} and p.title = 'Lecture'`;
+    assert.equal(lecture.comment, 'roman', 'points and comments intact');
+    const [gone] = await sql`select reason, merged_into from deleted_accounts where user_id = ${b.id}`;
+    assert.deepEqual([gone.reason, gone.merged_into], ['joined', a.userId]);
+    assert.equal((await as(b.json.accessToken, 'GET', '/api/auth/me')).json.code, 'joined', 'the absorbed account\'s sessions say why');
+    assert.equal((await postJson('/api/auth/key', { id: b.id, key: b.key })).json.code, 'joined', 'its key too — never « deleted », which would erase the copy');
+
+    // The account's other phone gets the trackers at its next read, and the notice once; not the phone that joined.
+    const pulled = (await as(other.accessToken, 'GET', `/api/sync?since=${since}`)).json;
+    assert.equal(pulled.pages.filter((pg: Json) => ['Lecture', 'Humeur', 'Vide'].includes(pg.title)).length >= 3, true, JSON.stringify(pulled.pages.map((pg: Json) => pg.title)));
+    assert.ok(pulled.legends.length >= 6, 'with their legends');
+    assert.ok(Object.keys(pulled.cells).length >= 2, 'and their days');
+    assert.deepEqual(pulled.notices, [{ kind: 'trackers_added', count: 3 }]);
+    assert.deepEqual((await as(joined.json.accessToken, 'GET', `/api/sync?since=${since}`)).json.notices ?? [], [], 'the phone that joined says it itself');
+    // The account's twin of the tracker left out: a deletion of it queued before, elsewhere, is set aside (H21).
+    const queuedDelete = { id: randomUUID(), kind: 'page.delete', waited: true, base: Number(sportBefore.content_rev), data: { id: sportBefore.id } };
+    const deleted = (await as(other.accessToken, 'POST', '/api/sync/mutations', { mutations: [queuedDelete] })).json.results[0];
+    assert.equal(deleted.status, 'changed', JSON.stringify(deleted));
+    assert.equal((await sql`select 1 from pages where id = ${sportBefore.id}`).length, 1, 'what the phone brought is still there');
+
+    // The same request again, its answer lost and its session gone: the same answer, by the key.
+    const replay = await as(null, 'POST', '/api/auth/join', { requestId, id: b.id, key: b.key });
+    assert.deepEqual([replay.status, replay.json.added, replay.json.userId], [200, 3, a.userId]);
+    assert.equal((await as(joined.json.accessToken, 'GET', '/api/auth/me')).status, 401, 'the session whose answer was lost is replaced');
+
+    // A phone without a single point adds nothing; a purchase follows the account.
+    const empty = await newInvisible();
+    await addTracker(empty.id, 'Commencé', []);
+    const mailF = `smoke-join-f-${stamp}@example.com`;
+    const f = await codeSignIn(mailF);
+    const emptyProof = await proveInto(empty.json.accessToken, mailF);
+    const emptyPreview = (await as(empty.json.accessToken, 'POST', '/api/auth/join/preview', { token: emptyProof.token })).json;
+    assert.deepEqual([emptyPreview.added, emptyPreview.emptyNotKept], [0, true]);
+    assert.equal((await as(empty.json.accessToken, 'POST', '/api/auth/join', { token: emptyProof.token, requestId: randomUUID(), key: empty.key })).json.added, 0);
+    const payer = await newInvisible();
+    await addTracker(payer.id, 'Payé', [[1, '#AAAAAA', null]]);
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, active) values (${payer.id}, 'apple', 'premium_yearly', ${`smoke-join-${stamp}`}, true)`;
+    const payerProof = await proveInto(payer.json.accessToken, mailF);
+    assert.equal((await as(payer.json.accessToken, 'POST', '/api/auth/join/preview', { token: payerProof.token })).json.phone.premium, true);
+    assert.equal((await as(payer.json.accessToken, 'POST', '/api/auth/join', { token: payerProof.token, requestId: randomUUID(), key: payer.key })).status, 200);
+    assert.equal((await sql`select user_id from subscriptions where original_transaction_id = ${`smoke-join-${stamp}`}`)[0].user_id, f.userId, 'the purchase follows');
+
+    // A webhook that still names the absorbed account reaches the one that absorbed it.
+    if (webhookSecret) {
+      assert.equal(await webhook({
+        type: 'RENEWAL', id: `smoke-join-renew-${stamp}`, app_user_id: payer.id, environment: 'SANDBOX', store: 'APP_STORE',
+        product_id: 'premium_yearly', original_transaction_id: `smoke-join-${stamp}`, transaction_id: `smoke-join-renew-${stamp}`,
+        event_timestamp_ms: Date.now(), purchased_at_ms: Date.now(), expiration_at_ms: Date.now() + 30 * 24 * 3600 * 1000, currency: 'EUR', price: 1,
+      }), 200);
+      assert.equal((await sql`select user_id from subscription_events where rc_event_id = ${`smoke-join-renew-${stamp}`}`)[0].user_id, f.userId);
+    }
+
+    // The free limit: the join chooses nothing, 2 of the 5 trackers are locked (most active first), nothing is gone.
+    const send = (token: string, mutations: Json[]) => as(token, 'POST', '/api/sync/mutations', { mutations });
+    const mut = (kind: string, data: Json, more: Json = {}) => ({ id: randomUUID(), kind, waited: false, base: null, data, ...more });
+    const aPages = await sql`select id from pages where user_id = ${a.userId}`;
+    assert.equal(aPages.length, 5);
+    const tries = await send(replay.json.accessToken, aPages.map((pg) => mut('cell.set', { pageId: pg.id, year: 2026, month: 2, day: 1, color: '#AAAAAA', comment: null })));
+    assert.equal(tries.json.results.filter((r: Json) => r.status === 'rejected' && r.reason === 'locked').length, 2, JSON.stringify(tries.json));
+
+    // What was queued under the absorbed account: a change whose answer was lost gets it again, a change that
+    // waited is judged against the same numbers (not set aside), and a chosen tracker comes without its choice.
+    const mailC = `smoke-join-c-${stamp}@example.com`;
+    const c = await codeSignIn(mailC);
+    const b2 = await newInvisible();
+    const page2 = await addTracker(b2.id, 'Course', [[1, '#AAAAAA', null]]);
+    await sql`update pages set keep_free = true where id = ${page2}`;
+    const first = mut('cell.set', { pageId: page2, year: 2026, month: 3, day: 1, color: '#BBBBBB', comment: 'vite' }, { base: 0 });
+    const firstAnswer = (await send(b2.json.accessToken, [first])).json.results[0];
+    assert.equal(firstAnswer.status, 'applied');
+    const b2Proof = await proveInto(b2.json.accessToken, mailC);
+    const b2Joined = (await as(b2.json.accessToken, 'POST', '/api/auth/join', { token: b2Proof.token, requestId: randomUUID(), key: b2.key })).json;
+    assert.equal((await sql`select keep_free from pages where id = ${page2}`)[0].keep_free, false);
+    assert.deepEqual((await send(b2Joined.accessToken, [first])).json.results[0], firstAnswer, 'the stored answer, under the account that stays');
+    const waited = (await send(b2Joined.accessToken, [mut('cell.set', { pageId: page2, year: 2026, month: 3, day: 1, color: '#AAAAAA', comment: null }, { waited: true, base: firstAnswer.revs.element })])).json.results[0];
+    assert.equal(waited.status, 'applied', JSON.stringify(waited));
+    assert.deepEqual((await as(b2Joined.accessToken, 'POST', '/api/auth/absorbed', { ids: [b2.id, randomUUID(), b.id] })).json.ids, [b2.id]);
+    assert.deepEqual((await as(f.accessToken, 'POST', '/api/auth/absorbed', { ids: [b2.id] })).json.ids, [], 'nothing about another account');
+    assert.equal((await postJson('/api/auth/invisible', { id: b2.id, key: b2.key })).json.code, 'joined');
+
+    // A write to the phone's account racing the join: after it, the phone is told `joined`; before it, it moves.
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    for (const writeFirst of [false, true]) {
+      const racer = await newInvisible();
+      const racerPage = await addTracker(racer.id, 'Course', [[2, '#AAAAAA', null]]);
+      const racerProof = await proveInto(racer.json.accessToken, mailC);
+      let joinCall: Promise<{ status: number; json: Json }> | undefined;
+      let writeCall: Promise<{ status: number; json: Json }> | undefined;
+      const write = () => send(racer.json.accessToken, [mut('cell.set', { pageId: racerPage, year: 2026, month: 3, day: 9, color: '#BBBBBB', comment: null })]);
+      const join = () => as(racer.json.accessToken, 'POST', '/api/auth/join', { token: racerProof.token, requestId: randomUUID(), key: racer.key });
+      await sql.begin(async (tx) => {
+        await tx`select 1 from users where id = ${racer.id} for update`;
+        if (writeFirst) writeCall = write(); else joinCall = join();
+        await pause(400);
+        if (writeFirst) joinCall = join(); else writeCall = write();
+        await pause(400);
+      });
+      const [joinDone, writeDone] = [await joinCall!, await writeCall!];
+      assert.equal(joinDone.status, 200, JSON.stringify(joinDone.json));
+      if (writeFirst) {
+        assert.equal(writeDone.json.results?.[0]?.status, 'applied', JSON.stringify(writeDone.json));
+        assert.equal((await sql`select p.user_id from cells c join pages p on p.id = c.page_id where c.page_id = ${racerPage} and c.day = 9`)[0]?.user_id, c.userId, 'the day written moved');
+      } else {
+        assert.deepEqual([writeDone.status, writeDone.json.code], [401, 'joined'], JSON.stringify(writeDone.json));
+      }
+    }
+
+    // An identity that changed account between the proof and « Continuer »: refused, nothing moves.
+    const mailG = `smoke-join-g-${stamp}@example.com`;
+    const g = await codeSignIn(mailG);
+    const mover = await newInvisible();
+    await addTracker(mover.id, 'Reste', [[1, '#AAAAAA', null]]);
+    const moverProof = await proveInto(mover.json.accessToken, mailG);
+    await sql`update users set email = ${`smoke-join-g2-${stamp}@example.com`} where id = ${g.userId}`;
+    assert.equal((await as(mover.json.accessToken, 'POST', '/api/auth/join/preview', { token: moverProof.token })).json.code, 'identity_moved');
+    const moved = await as(mover.json.accessToken, 'POST', '/api/auth/join', { token: moverProof.token, requestId: randomUUID(), key: mover.key });
+    assert.deepEqual([moved.status, moved.json.code], [409, 'identity_moved']);
+    assert.equal((await sql`select count(*)::int as n from pages where user_id = ${mover.id}`)[0].n, 1);
+
+    // Apple on an address that has an account: linked to it at « Continuer », never before (case 24).
+    const apple = await newInvisible();
+    const appleToken = `test:apple:join-${stamp}:${mailG.replace('-g-', '-g2-')}:true`;
+    assert.equal((await as(apple.json.accessToken, 'POST', '/api/auth/identity/prove', { provider: 'apple', identityToken: appleToken, requestId: randomUUID() })).json.code, 'email_taken');
+    await knownCode(mailG.replace('-g-', '-g2-'), '555555');
+    const appleProof = (await as(apple.json.accessToken, 'POST', '/api/auth/identity/prove', { provider: 'apple', identityToken: appleToken, code: '555555', requestId: randomUUID() })).json;
+    assert.equal(appleProof.exists, true);
+    assert.equal((await as(apple.json.accessToken, 'POST', '/api/auth/join', { token: appleProof.token, requestId: randomUUID(), key: apple.key })).status, 200);
+    assert.equal((await sql`select user_id from oauth_accounts where provider = 'apple' and subject = ${`join-${stamp}`}`)[0]?.user_id, g.userId);
+
+    for (const t of [a.accessToken, f.accessToken, c.accessToken, g.accessToken, mover.json.accessToken]) await as(t, 'DELETE', '/api/auth/account');
+  }
+
   // --- every change tells the account's other phones: `sync` (I1) ---------
   {
     const socket = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws`);

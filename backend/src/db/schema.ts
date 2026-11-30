@@ -63,13 +63,34 @@ export const accountKeys = pgTable('account_keys', {
 // What the server remembers of an account that is gone (chantier 9): its id
 // and why, nothing else, 24 months — a key or a phone's copy that comes back
 // is told the account was deleted instead of bringing it back to life.
-// 'deleted' (asked for); later lots add 'merged' and 'purged'.
+// 'deleted' (asked for), 'joined' or 'merged' (absorbed, lot 3); a later lot adds 'purged'.
 export const deletedAccounts = pgTable('deleted_accounts', {
   userId: uuid('user_id').primaryKey(),
-  reason: text('reason').notNull(),
+  reason: text('reason').notNull(), // 'deleted' | 'joined' | 'merged' | …
+  // An account absorbed by another (chantier 9, lot 3): that one. No foreign
+  // key — it may itself be absorbed later, and its row is then flattened.
+  mergedInto: uuid('merged_into'),
   at: timestamp('at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   index('deleted_accounts_at_idx').on(t.at),
+  index('deleted_accounts_merged_into_idx').on(t.mergedInto),
+]);
+
+// What happened to an account from another device, for its other phones to
+// say once (chantier 9, lot 3: « 2 trackers ont été ajoutés à votre compte
+// depuis un autre appareil »). GET /api/sync gives the notices above the
+// number a phone last saw, except to the session that caused them; kept 90 days.
+export const accountNotices = pgTable('account_notices', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  rev: integer('rev').notNull(),
+  kind: text('kind').notNull(), // 'trackers_added'
+  count: integer('count').notNull().default(0),
+  originSessionId: uuid('origin_session_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('account_notices_user_rev_idx').on(t.userId, t.rev),
+  index('account_notices_created_at_idx').on(t.createdAt),
 ]);
 
 // Links a user to an OAuth provider's stable user id ("subject"). A single user
@@ -393,7 +414,7 @@ export const syncStats = pgTable('sync_stats', {
 // linked to no account.
 export const endedSessions = pgTable('ended_sessions', {
   tokenHash: text('token_hash').primaryKey(),
-  // 'account_deleted' | 'password_changed' | 'session_revoked'
+  // 'account_deleted' | 'password_changed' | 'session_revoked' | 'identity_added' | 'joined' | 'merged'
   reason: text('reason').notNull(),
   // The session the token belonged to: a request with its access token
   // learns why it is refused (chantier 9). Null for rows written before.

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { db } from '../db/index.js';
-import { subscriptions, subscriptionEvents, users } from '../db/schema.js';
+import { deletedAccounts, subscriptions, subscriptionEvents, users } from '../db/schema.js';
 import { requireAuth } from '../middleware/auth.js';
 import { env } from '../lib/env.js';
 import { entitlingSubscription } from '../lib/premium.js';
@@ -98,11 +98,16 @@ router.post('/webhook', async (req, res) => {
 });
 
 /// The first of `ids` that is an account, in their order; null when none is.
+/// An account absorbed by another (chantier 9, lot 3) stands for that one:
+/// RevenueCat may still name it, and its purchase moved there.
 async function firstExistingAccount(ids: string[]): Promise<string | null> {
   if (ids.length === 0) return null;
-  const rows = await db.select({ id: users.id }).from(users).where(inArray(users.id, ids));
+  const absorbed = new Map((await db.select({ userId: deletedAccounts.userId, mergedInto: deletedAccounts.mergedInto }).from(deletedAccounts)
+    .where(inArray(deletedAccounts.userId, ids))).filter((r) => r.mergedInto).map((r) => [r.userId, r.mergedInto!]));
+  const resolved = ids.map((id) => absorbed.get(id) ?? id);
+  const rows = await db.select({ id: users.id }).from(users).where(inArray(users.id, resolved));
   const existing = new Set(rows.map((row) => row.id));
-  return ids.find((id) => existing.has(id)) ?? null;
+  return resolved.find((id) => existing.has(id)) ?? null;
 }
 
 /// The database, or a transaction of it.

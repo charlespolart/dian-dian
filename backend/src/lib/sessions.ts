@@ -1,6 +1,6 @@
 import { and, eq, lt, notExists, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { endedSessions, refreshTokens, sessions, users } from '../db/schema.js';
+import { deletedAccounts, endedSessions, refreshTokens, sessions, users } from '../db/schema.js';
 import type { Tx } from './revs.js';
 
 /**
@@ -19,6 +19,17 @@ export async function sessionStatus(sessionId: string): Promise<'alive' | EndRea
   const [ended] = await db.select({ reason: endedSessions.reason }).from(endedSessions)
     .where(eq(endedSessions.sessionId, sessionId)).limit(1);
   return (ended?.reason as EndReason | undefined) ?? 'invalid';
+}
+
+/**
+ * Why the account is gone, if it is: `account_deleted` (asked for), or
+ * `joined` / `merged` (absorbed by another account, lot 3 — never
+ * `account_deleted`, which makes the phone erase its copy and its queue).
+ */
+export async function goneReason(userId: string): Promise<'account_deleted' | 'joined' | 'merged' | null> {
+  const [gone] = await db.select({ reason: deletedAccounts.reason }).from(deletedAccounts).where(eq(deletedAccounts.userId, userId)).limit(1);
+  if (!gone) return null;
+  return gone.reason === 'joined' || gone.reason === 'merged' ? gone.reason : 'account_deleted';
 }
 
 /** A new session of [userId]: a sign-in, a sign-up, an account created. */

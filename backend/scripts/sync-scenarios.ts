@@ -751,6 +751,48 @@ async function main() {
     ok('H23 two trackers created offline over the free limit: both kept, the limit holds online');
   }
 
+  // H25: a phone of an invisible account offline, the account joined from its other phone: what it had
+  // queued goes to the account that absorbed it, judged on the same numbers (chantier 9, lot 3).
+  {
+    const subject = `scenario-${Date.now()}`;
+    const appleToken = `test:apple:${subject}:${subject}@example.com:true`;
+    const signIn = () => http('POST', '/api/auth/oauth', null, { provider: 'apple', identityToken: appleToken });
+    const target = await signIn();
+    if (target.status !== 200 && target.status !== 201) {
+      console.log('  - H25 join skipped (the server has no test tokens: OAUTH_TEST_TOKENS)');
+    } else {
+      const invisible = newAccount();
+      const e = new Phone('E', await register(invisible));
+      const f = new Phone('F', await login(invisible));
+      const t = await newTracker(e, 'Course', [{ color: '#8CE99A', label: 'Oui' }]);
+      await e.change('cell.set', day(t, 1, '#8CE99A'));
+      await converge(e, f);
+      e.offline = true;
+      await e.change('cell.set', day(t, 1, '#FFEC99', 'changé hors ligne')); // a day it knew, by its number
+      await e.change('cell.set', day(t, 2, '#8CE99A')); // a new day
+
+      const proof = await http('POST', '/api/auth/identity/prove', f.token, { provider: 'apple', identityToken: appleToken, requestId: randomUUID() });
+      assert.equal(proof.json.exists, true, JSON.stringify(proof.json));
+      const joined = await http('POST', '/api/auth/join', f.token, { token: proof.json.token, requestId: randomUUID(), key: invisible.key });
+      assert.equal(joined.status, 200, JSON.stringify(joined.json));
+      assert.equal(joined.json.added, 1);
+
+      // E comes back: its account says `joined`, it opens the account that absorbed it and sends its queue there.
+      assert.equal((await http('GET', '/api/auth/me', e.token)).json.code, 'joined');
+      const absorbedBy = (await signIn()).json.accessToken as string;
+      assert.deepEqual((await http('POST', '/api/auth/absorbed', absorbedBy, { ids: [invisible.id] })).json.ids, [invisible.id]);
+      const back = new Phone('E→', absorbedBy);
+      back.queue = e.queue;
+      const y = new Phone('Y', joined.json.accessToken);
+      await converge(back, y);
+      assert.deepEqual(back.takeOutcomes(), [], 'nothing set aside: the numbers were kept');
+      assert.deepEqual([1, 2].map((d) => y.cells.get(cellKey(t, Y, 1, d))?.color), ['#FFEC99', '#8CE99A']);
+      assert.equal(y.cells.get(cellKey(t, Y, 1, 1))?.comment, 'changé hors ligne');
+      assert.equal((await http('DELETE', '/api/auth/account', y.token)).status, 200);
+      ok('H25 an account joined from another phone: what waited under it reaches the account that stays');
+    }
+  }
+
   assert.equal((await http('DELETE', '/api/auth/account', a.token)).status, 200);
   console.log(`\n${results.length} scenarios passed.`);
 }

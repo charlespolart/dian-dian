@@ -2,14 +2,15 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import * as argon2 from 'argon2';
 import { db } from '../db/index.js';
-import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs } from '../db/schema.js';
+import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs, accountNotices } from '../db/schema.js';
 import type { OAuthClaims } from '../lib/oauth.js';
 import { isNull } from 'drizzle-orm';
 import { isHeldAddress, isRelayAddress, proofsFor, type ProofKind } from '../lib/addressChange.js';
 import { siteOrigin } from '../lib/siteOrigin.js';
 import { accountKind } from '../lib/accountKind.js';
 import { sqlState } from '../lib/pgError.js';
-import { newSession, touchLastSeen, type EndReason } from '../lib/sessions.js';
+import { goneReason, newSession, touchLastSeen, type EndReason } from '../lib/sessions.js';
+import { absorbedInto, joinAccounts, lockAccounts, summarize } from '../lib/joinAccounts.js';
 import { closeSessions } from '../lib/closeSessions.js';
 import type { Tx } from '../lib/revs.js';
 import { and } from 'drizzle-orm';
@@ -28,9 +29,9 @@ import { maskEmail } from '../lib/maskEmail.js';
 import { env } from '../lib/env.js';
 import { hasActiveSubscription } from '../lib/premium.js';
 import { nextRev } from '../lib/revs.js';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import crypto from 'crypto';
-import { notifySync } from '../lib/ws.js';
+import { broadcast, notifySync } from '../lib/ws.js';
 
 const router = Router();
 
@@ -136,16 +137,6 @@ function sameKey(stored: string, key: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-/**
- * Why the account is gone, if it is: `account_deleted` (asked for), or
- * `joined` / `merged` (absorbed by another account, lot 3 — never
- * `account_deleted`, which makes the phone erase its copy).
- */
-async function goneReason(userId: string): Promise<'account_deleted' | 'joined' | 'merged' | null> {
-  const [gone] = await db.select({ reason: deletedAccounts.reason }).from(deletedAccounts).where(eq(deletedAccounts.userId, userId)).limit(1);
-  if (!gone) return null;
-  return gone.reason === 'joined' || gone.reason === 'merged' ? gone.reason : 'account_deleted';
-}
 
 // Create an invisible account, or answer again a creation whose answer was
 // lost (same id, same key: a session, no second account).
@@ -898,6 +889,149 @@ router.post('/attach', requireAuth, validate(z.object({ token: z.string().min(20
     res.json(await profileOf(user));
   } catch (err) {
     console.error('Attach error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+/**
+ * Whether the identity a proof stands for still leads to the account found
+ * when it was made (`target_user_id`): its address is still that account's,
+ * its Apple or Google identity still linked there — or, case 24, not linked
+ * anywhere and its address that account's (`link`: the join links it).
+ */
+async function stillLeads(ex: Tx | typeof db, proof: typeof identityProofs.$inferSelect): Promise<'yes' | 'link' | 'moved'> {
+  if (!proof.targetUserId) return 'moved';
+  if (proof.kind === 'email') return (await findUserByEmail(ex, proof.address!))?.id === proof.targetUserId ? 'yes' : 'moved';
+  const linked = await linkedUser(ex, proof.kind as Provider, proof.subject!);
+  if (linked) return linked.id === proof.targetUserId ? 'yes' : 'moved';
+  return proof.address && (await findUserByEmail(ex, proof.address))?.id === proof.targetUserId ? 'link' : 'moved';
+}
+
+/** Whether [userId] is an invisible account still: no address, password nor identity. */
+async function isInvisible(ex: Tx | typeof db, userId: string): Promise<boolean> {
+  const [user] = await ex.select().from(users).where(eq(users.id, userId)).limit(1);
+  if (!user) return false;
+  const providers = (await ex.select({ provider: oauthAccounts.provider }).from(oauthAccounts).where(eq(oauthAccounts.userId, userId))).map((r) => r.provider);
+  return accountKind(user, providers).kind === 'invisible';
+}
+
+/** Runs [work] again once when two transactions waited on each other (40P01, 40001). */
+async function retryOnce<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (err) {
+    const state = sqlState(err);
+    if (state !== '40P01' && state !== '40001') throw err;
+    return work();
+  }
+}
+
+const tokenSchema = z.object({ token: z.string().min(20).max(100) });
+
+// « Ce compte existe déjà » (cases 15, 16): what is on each side and what the
+// join will do, once the phone's queue has gone. Changes nothing (case 21).
+router.post('/join/preview', requireAuth, validate(tokenSchema), async (req, res) => {
+  try {
+    const [proof] = await db.select().from(identityProofs).where(eq(identityProofs.tokenHash, hashToken(req.body.token))).limit(1);
+    if (!proof || proof.fromUserId !== req.userId || proof.usedAt) { res.status(400).json({ error: 'Unknown or spent proof', code: 'invalid_proof' }); return; }
+    if (proof.expiresAt.getTime() < Date.now()) { res.status(400).json({ error: 'This proof has expired', code: 'expired' }); return; }
+    if (!proof.targetUserId) { res.status(409).json({ error: 'This identity has no account', code: 'no_account' }); return; }
+    if (await stillLeads(db, proof) === 'moved') { res.status(409).json({ error: 'This identity changed account', code: 'identity_moved' }); return; }
+    res.json(await summarize(db, req.userId!, proof.targetUserId));
+  } catch (err) {
+    console.error('Join preview error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+const JOIN_REPLAY_MS = 10 * 60 * 1000;
+type JoinRecord = { joined: true; requestId: string; into: string; added: number; sessionId: string };
+
+// « Continuer » (case 18): the phone's invisible account joins the account
+// its proof leads to — one operation (lib/joinAccounts.ts) — and the phone
+// gets a session there. The join ends the phone's own session (`joined`):
+// the same request again, its answer lost (case 22), comes without one and
+// proves itself by the account's id and key, for 10 minutes, and gets the
+// same answer with a fresh session.
+router.post('/join', optionalAuth, validate(z.object({
+  token: z.string().min(20).max(100).optional(),
+  id: z.string().uuid().optional(),
+  requestId: z.string().uuid(),
+  key: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+}).refine((b) => (b.token === undefined) !== (b.id === undefined), 'A token, or the id of the account')), async (req, res) => {
+  try {
+    const body = req.body as { token?: string; id?: string; requestId: string; key: string };
+    const me = body.token ? req.userId : body.id;
+    if (!me || (body.token && !req.sessionId)) { res.status(401).json({ error: 'Missing token' }); return; }
+
+    const outcome = await retryOnce(() => db.transaction(async (tx) => {
+      const [proof] = body.token
+        ? await tx.select().from(identityProofs).where(eq(identityProofs.tokenHash, hashToken(body.token))).for('update').limit(1)
+        : await tx.select().from(identityProofs)
+          .where(and(eq(identityProofs.fromUserId, me), sql`${identityProofs.result}->>'requestId' = ${body.requestId}`)).for('update').limit(1);
+      if (!proof || proof.fromUserId !== me) return { refused: 'invalid_proof' as const };
+      if (proof.keyHash && !sameKey(proof.keyHash, body.key)) return { refused: 'invalid_proof' as const };
+
+      // Already joined: the same request again gets the same answer, with a
+      // session in place of the one whose answer was lost — as long as that
+      // one was never closed since (then the replay is over).
+      const done = proof.result as JoinRecord | null;
+      if (proof.usedAt) {
+        if (!done?.joined || done.requestId !== body.requestId || Date.now() - proof.usedAt.getTime() > JOIN_REPLAY_MS) return { refused: 'invalid_proof' as const };
+        const [lost] = await tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, done.sessionId)).limit(1);
+        if (!lost) return { refused: 'expired' as const };
+        await tx.delete(sessions).where(eq(sessions.id, lost.id));
+        const opened = await openSession(tx, done.into, proof.address ? 'code' : 'provider');
+        await tx.update(identityProofs).set({ result: { ...done, sessionId: opened.sessionId } }).where(eq(identityProofs.id, proof.id));
+        return { opened, into: done.into, added: done.added, rev: null, afterCommit: () => {} };
+      }
+      if (!body.token) return { refused: 'invalid_proof' as const };
+      if (proof.expiresAt.getTime() < Date.now()) return { refused: 'expired' as const };
+      if (!proof.targetUserId) return { refused: 'no_account' as const };
+      const into = proof.targetUserId;
+
+      await lockAccounts(tx, [me, into]);
+      if (!(await isInvisible(tx, me))) return { refused: 'not_invisible' as const };
+      const leads = await stillLeads(tx, proof);
+      if (leads === 'moved') return { refused: 'identity_moved' as const };
+      // Case 24: the identity is linked to the account that stays now, never before « Continuer ».
+      if (leads === 'link') await tx.insert(oauthAccounts).values({ provider: proof.kind, subject: proof.subject!, userId: into });
+
+      const joined = await joinAccounts(tx, { from: me, into, reason: 'joined' });
+      const opened = await openSession(tx, into, proof.address ? 'code' : 'provider');
+      if (joined.noticeId) await tx.update(accountNotices).set({ originSessionId: opened.sessionId }).where(eq(accountNotices.id, joined.noticeId));
+      const record: JoinRecord = { joined: true, requestId: body.requestId, into, added: joined.added, sessionId: opened.sessionId };
+      await tx.update(identityProofs).set({ usedAt: new Date(), result: record }).where(eq(identityProofs.id, proof.id));
+      return { opened, into, added: joined.added, rev: joined.rev, afterCommit: joined.afterCommit };
+    }));
+    if ('refused' in outcome) {
+      const status = outcome.refused === 'invalid_proof' || outcome.refused === 'expired' ? 400 : outcome.refused === 'not_invisible' ? 403 : 409;
+      res.status(status).json({ error: 'The join was refused', code: outcome.refused });
+      return;
+    }
+    outcome.afterCommit();
+    if (outcome.rev !== null) {
+      notifySync(outcome.into, outcome.rev);
+      // Its other phones open now hear it at once; the lasting notice is read at their next sync.
+      if (outcome.added > 0) broadcast(outcome.into, 'trackers:added', { count: outcome.added });
+    }
+    const [user] = await db.select().from(users).where(eq(users.id, outcome.into)).limit(1);
+    setRefreshCookie(res, outcome.opened.refreshToken);
+    res.json({ accessToken: outcome.opened.accessToken, refreshToken: outcome.opened.refreshToken, ...(await profileOf(user)), added: outcome.added });
+  } catch (err) {
+    console.error('Join error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// The copies a phone still holds of accounts absorbed into this one (H25):
+// their queues go under this account, then the copies are erased. Says
+// nothing of any other account.
+router.post('/absorbed', requireAuth, validate(z.object({ ids: z.array(z.string().uuid()).max(20) })), async (req, res) => {
+  try {
+    res.json({ ids: await absorbedInto(db, req.body.ids, req.userId!) });
+  } catch (err) {
+    console.error('Absorbed error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
