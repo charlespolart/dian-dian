@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hasNoPoint, sameTracker, type TrackerContent } from './joinAccounts.js';
+import { hasNoPoint, replaceable, sameTracker, type TrackerContent } from './joinAccounts.js';
 
 const tracker = (over: Partial<TrackerContent> = {}): TrackerContent => ({
   title: 'Humeur',
@@ -29,4 +29,11 @@ test('a phone without any point: no coloured day in any tracker', () => {
   assert.equal(hasNoPoint([tracker({ cells: [] }), tracker({ cells: [] })]), true);
   assert.equal(hasNoPoint([]), true);
   assert.equal(hasNoPoint([tracker({ cells: [] }), tracker()]), false);
+});
+
+test('case 77: only an account with nothing to lose is replaced — no point, no purchase, not VIP', () => {
+  assert.equal(replaceable({ hasPoint: false, hasPurchase: false, vip: false }), true);
+  assert.equal(replaceable({ hasPoint: true, hasPurchase: false, vip: false }), false);
+  assert.equal(replaceable({ hasPoint: false, hasPurchase: true, vip: false }), false);
+  assert.equal(replaceable({ hasPoint: false, hasPurchase: false, vip: true }), false, 'a VIP flag, set by hand, is never lost silently');
 });

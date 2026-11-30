@@ -241,7 +241,7 @@ const privacy: Record<Lang, string> = {
     <ul>
       <li><strong>Account and content:</strong> as long as your account exists. You can <strong>delete your account and all data</strong> at any time from the app ("Delete my data" for an account created without an address, "Delete my account and my data" otherwise); the deletion is immediate. After it, the identifier of a deleted account (nothing else) is kept 24 months, so that a key or a copy restored on a phone does not bring it back.</li>
       <li><strong>Backups:</strong> 30 days. A deleted account is therefore gone from the backups 30 days later.</li>
-      <li><strong>Offline sync:</strong> the changes a phone sends, with our answer, 90 days (so that a change sent twice is never applied twice); the trace of a deleted tracker, legend or day (its identifier, none of its content), 24 months; both go with your account. When an account is deleted, when its password is changed or its other devices are logged out, a fingerprint of the closed sessions' tokens, with the reason and linked to no account, is kept 548 days so that those phones learn why.</li>
+      <li><strong>Offline sync:</strong> the changes a phone sends, with our answer, 90 days (so that a change sent twice is never applied twice); the trace of a deleted tracker, legend or day (its identifier, none of its content), 24 months; both go with your account. When an account is deleted, joined with another one or given a sign-in from another device, when its password is changed or its other devices are logged out, a fingerprint of the closed sessions' tokens, with the reason and linked to no account, is kept 548 days so that those phones learn why.</li>
       <li><strong>Sign-in codes:</strong> the address, the fingerprint of the code and its tries, kept 24 hours after the last one sent; failed sign-ins per address, 24 hours after the last one; an address change and its undo link, 7 days.</li>
       <li><strong>Proof of an identity:</strong> 15 minutes, erased an hour later; the note that trackers were added from another device, 90 days.</li>
       <li><strong>Product events:</strong> 13 months at most.</li>
@@ -325,7 +325,7 @@ const privacy: Record<Lang, string> = {
     <ul>
       <li><strong>Compte et contenu :</strong> tant que votre compte existe. Vous pouvez <strong>supprimer votre compte et toutes vos données</strong> à tout moment depuis l'application (« Supprimer mes données » pour un compte créé sans adresse, « Supprimer mon compte et mes données » sinon) ; la suppression est immédiate. Ensuite, l'identifiant d'un compte supprimé (rien d'autre) est gardé 24 mois, pour qu'une clé ou une copie restaurée sur un téléphone ne le fasse pas revivre.</li>
       <li><strong>Sauvegardes :</strong> 30 jours. Un compte supprimé a donc disparu des sauvegardes 30 jours plus tard.</li>
-      <li><strong>Synchronisation hors ligne :</strong> les modifications qu'un téléphone envoie, avec notre réponse, 90 jours (pour qu'une modification envoyée deux fois ne soit jamais appliquée deux fois) ; la trace d'un tracker, d'une légende ou d'un jour supprimés (son identifiant, rien de son contenu), 24 mois ; les deux partent avec votre compte. À la suppression d'un compte, quand son mot de passe change ou que ses autres appareils sont déconnectés, une empreinte des jetons des sessions fermées, avec la raison et sans lien avec un compte, est gardée 548 jours pour que ces téléphones sachent pourquoi.</li>
+      <li><strong>Synchronisation hors ligne :</strong> les modifications qu'un téléphone envoie, avec notre réponse, 90 jours (pour qu'une modification envoyée deux fois ne soit jamais appliquée deux fois) ; la trace d'un tracker, d'une légende ou d'un jour supprimés (son identifiant, rien de son contenu), 24 mois ; les deux partent avec votre compte. À la suppression d'un compte, quand il est réuni avec un autre ou reçoit un identifiant depuis un autre appareil, quand son mot de passe change ou que ses autres appareils sont déconnectés, une empreinte des jetons des sessions fermées, avec la raison et sans lien avec un compte, est gardée 548 jours pour que ces téléphones sachent pourquoi.</li>
       <li><strong>Codes de connexion :</strong> l'adresse, l'empreinte du code et ses essais, gardés 24 heures après le dernier envoi ; les connexions échouées par adresse, 24 heures après la dernière ; un changement d'adresse et son lien d'annulation, 7 jours.</li>
       <li><strong>Preuve d'une identité :</strong> 15 minutes, effacée une heure après ; l'avis que des trackers ont été ajoutés depuis un autre appareil, 90 jours.</li>
       <li><strong>Événements produit :</strong> 13 mois au plus.</li>
@@ -409,7 +409,7 @@ const privacy: Record<Lang, string> = {
     <ul>
       <li><strong>账户和内容：</strong>账户存在期间一直保留。您可以随时从应用中<strong>删除账户和所有数据</strong>（未使用邮箱创建的账户为“删除我的数据”，其他为“删除我的账号和数据”），删除立即生效。删除后，已删除账户的标识符（仅此而已）保留 24 个月，以免手机上的密钥或恢复的副本让它重新出现。</li>
       <li><strong>备份：</strong>30 天。因此，已删除的账户会在 30 天后从备份中消失。</li>
-      <li><strong>离线同步：</strong>手机发送的更改及我们的答复保留 90 天（以免同一更改被应用两次）；已删除的追踪器、图例或日期的痕迹（仅其标识符，不含任何内容）保留 24 个月；两者都会随账户一起删除。账户删除、密码更改或其他设备被退出时，被关闭会话的令牌指纹连同原因（不与任何账户关联）保留 548 天，以便这些手机得知原因。</li>
+      <li><strong>离线同步：</strong>手机发送的更改及我们的答复保留 90 天（以免同一更改被应用两次）；已删除的追踪器、图例或日期的痕迹（仅其标识符，不含任何内容）保留 24 个月；两者都会随账户一起删除。账户删除、与另一个账户合并或在另一台设备上获得登录方式、密码更改或其他设备被退出时，被关闭会话的令牌指纹连同原因（不与任何账户关联）保留 548 天，以便这些手机得知原因。</li>
       <li><strong>登录验证码：</strong>邮箱、验证码的指纹及其尝试次数，在最后一次发送后保留 24 小时；每个邮箱的登录失败次数，在最后一次失败后保留 24 小时；邮箱更改及其撤销链接，保留 7 天。</li>
       <li><strong>身份证明：</strong>15 分钟，一小时后删除；“另一台设备加入了追踪器”的通知，90 天。</li>
       <li><strong>产品事件：</strong>最多 13 个月。</li>
@@ -493,7 +493,7 @@ const privacy: Record<Lang, string> = {
     <ul>
       <li><strong>帳戶和內容：</strong>帳戶存在期間一直保留。您可以隨時從應用程式中<strong>刪除帳戶和所有資料</strong>（未使用電子郵件建立的帳戶為「刪除我的資料」，其他為「刪除我的帳號和資料」），刪除立即生效。刪除後，已刪除帳戶的識別碼（僅此而已）保留 24 個月，以免手機上的金鑰或還原的副本讓它重新出現。</li>
       <li><strong>備份：</strong>30 天。因此，已刪除的帳戶會在 30 天後從備份中消失。</li>
-      <li><strong>離線同步：</strong>手機傳送的變更及我們的答覆保留 90 天（以免同一變更被套用兩次）；已刪除的追蹤器、圖例或日期的痕跡（僅其識別碼，不含任何內容）保留 24 個月；兩者都會隨帳戶一起刪除。帳戶刪除、密碼變更或其他裝置被登出時，被關閉工作階段的權杖指紋連同原因（不與任何帳戶關聯）保留 548 天，以便這些手機得知原因。</li>
+      <li><strong>離線同步：</strong>手機傳送的變更及我們的答覆保留 90 天（以免同一變更被套用兩次）；已刪除的追蹤器、圖例或日期的痕跡（僅其識別碼，不含任何內容）保留 24 個月；兩者都會隨帳戶一起刪除。帳戶刪除、與另一個帳戶合併或在另一台裝置上獲得登入方式、密碼變更或其他裝置被登出時，被關閉工作階段的權杖指紋連同原因（不與任何帳戶關聯）保留 548 天，以便這些手機得知原因。</li>
       <li><strong>登入驗證碼：</strong>電子郵件、驗證碼的指紋及其嘗試次數，在最後一次寄送後保留 24 小時；每個電子郵件的登入失敗次數，在最後一次失敗後保留 24 小時；電子郵件變更及其撤銷連結，保留 7 天。</li>
       <li><strong>身分證明：</strong>15 分鐘，一小時後刪除；「另一台裝置加入了追蹤器」的通知，90 天。</li>
       <li><strong>產品事件：</strong>最多 13 個月。</li>

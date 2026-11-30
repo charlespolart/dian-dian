@@ -1583,6 +1583,97 @@ async function main() {
     assert.equal((await sql`select 1 from email_codes where address = ${`smoke-measure-unused-${stamp}@example.com`}`).length, 0);
   }
 
+  // --- the review of lot 3 (chantier 9) -------------------------------------
+  if (sql && envFlag(process.env.OAUTH_TEST_TOKENS, false)) {
+    const stamp = Date.now();
+    const argon2 = (await import('argon2')).default;
+    const as = (token: string | null, method: string, path: string, body?: unknown) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), 'X-Forwarded-For': someNet() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => null) as Json }));
+    const proveInto = async (token: string, mail: string, code = '123456') => {
+      await knownCode(mail, code);
+      return as(token, 'POST', '/api/auth/identity/prove', { email: mail, code, requestId: randomUUID() });
+    };
+
+    // I4: a renewal of an absorbed account never says « deleted » (the state between its two reads, made by hand).
+    const absorbed = await newInvisible();
+    const absorber = await codeSignIn(`smoke-review-absorber-${stamp}@example.com`);
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`; // keeps its tokens: the instant a join commits between two reads
+      await tx`delete from users where id = ${absorbed.id}`;
+      await tx`insert into deleted_accounts (user_id, reason, merged_into) values (${absorbed.id}, 'joined', ${absorber.userId})`;
+    });
+    const renewed = await postJson('/api/auth/refresh', { refreshToken: absorbed.json.refreshToken });
+    assert.deepEqual([renewed.status, renewed.json.code], [401, 'joined'], 'never `account_deleted`, which erases the copy');
+    await sql`delete from refresh_tokens where user_id = ${absorbed.id}`;
+    await sql`delete from sessions where user_id = ${absorbed.id}`;
+    await sql`delete from account_keys where user_id = ${absorbed.id}`;
+
+    // M2: the address taken between the proof and « Créer »: « Ce compte existe déjà » with the same proof.
+    const late = await newInvisible();
+    const lateMail = `smoke-review-late-${stamp}@example.com`;
+    const lateProof = (await proveInto(late.json.accessToken, lateMail)).json;
+    assert.equal(lateProof.exists, false);
+    const [squatter] = await sql`insert into users (email, password_hash) values (${lateMail}, ${await argon2.hash('pw-of-today', { type: argon2.argon2id })}) returning id`;
+    const lateAttach = await as(late.json.accessToken, 'POST', '/api/auth/attach', { token: lateProof.token });
+    assert.deepEqual([lateAttach.status, lateAttach.json.code, lateAttach.json.passwordNotice], [409, 'account_exists', true]);
+    assert.equal((await as(late.json.accessToken, 'POST', '/api/auth/join/preview', { token: lateProof.token })).status, 200, 'the proof serves the preview');
+
+    // M7: « Ce n'est pas moi » only where the notice was said.
+    const quiet = await proveInto(late.json.accessToken, `smoke-review-absorber-${stamp}@example.com`, '343434');
+    assert.equal(quiet.json.passwordNotice, false);
+    await givePassword(`smoke-review-absorber-${stamp}@example.com`, 'Absorbeur-de-2026');
+    assert.equal((await as(late.json.accessToken, 'POST', '/api/auth/identity/disown', { token: quiet.json.token })).status, 400);
+    assert.notEqual((await sql`select password_hash from users where id = ${absorber.userId}`)[0].password_hash, null);
+
+    // M6: a proof serves the session that made it; its replay by id needs the key.
+    const twin = await postJson('/api/auth/key', { id: late.id, key: late.key });
+    const own = await proveInto(late.json.accessToken, `smoke-review-own-${stamp}@example.com`, '454545');
+    assert.equal((await as(twin.json.accessToken, 'POST', '/api/auth/attach', { token: own.json.token })).status, 400, 'not from another session of the account');
+    const pendingId = randomUUID();
+    const pendingKey = randomBytes(32).toString('base64url');
+    const requestId = randomUUID();
+    await knownCode(`smoke-review-pending-${stamp}@example.com`, '565656');
+    const born = await postJson('/api/auth/identity/prove', { id: pendingId, key: pendingKey, email: `smoke-review-pending-${stamp}@example.com`, code: '565656', requestId });
+    assert.equal(born.status, 200, JSON.stringify(born.json));
+    const wrongKey = await postJson('/api/auth/identity/prove', { id: pendingId, key: randomBytes(32).toString('base64url'), email: `smoke-review-pending-${stamp}@example.com`, code: '565656', requestId });
+    assert.notEqual(wrongKey.status, 200, 'its lost answer, asked again, needs the key');
+
+    // M5: a held address says so only after its code.
+    const mover = await codeSignIn(`smoke-review-old-${stamp}@example.com`);
+    await knownCode(`smoke-review-new-${stamp}@example.com`, '676767');
+    assert.equal((await as(mover.accessToken, 'POST', '/api/auth/email/change', { newEmail: `smoke-review-new-${stamp}@example.com`, newCode: '676767' })).status, 200);
+    await knownCode(`smoke-review-old-${stamp}@example.com`, '787878');
+    const wrongCode = await as(late.json.accessToken, 'POST', '/api/auth/identity/prove', { email: `smoke-review-old-${stamp}@example.com`, code: '000000', requestId: randomUUID() });
+    assert.notEqual(wrongCode.json.code, 'held_address', 'nothing about the address before its code');
+
+    // M8: Apple linked elsewhere at the very moment of « Créer »: refused, and the key stays.
+    const racer = await newInvisible();
+    const subject = `smoke-review-race-${stamp}`;
+    const appleProof = (await as(racer.json.accessToken, 'POST', '/api/auth/identity/prove', { provider: 'apple', identityToken: `test:apple:${subject}:x-${stamp}@example.com:false`, requestId: randomUUID() })).json;
+    assert.equal(appleProof.exists, false);
+    let attachCall: Promise<{ status: number; json: Json }> | undefined;
+    await sql.begin(async (tx) => {
+      await tx`insert into oauth_accounts (provider, subject, user_id) values ('apple', ${subject}, ${mover.userId})`;
+      attachCall = as(racer.json.accessToken, 'POST', '/api/auth/attach', { token: appleProof.token });
+      await new Promise((r) => setTimeout(r, 400));
+    });
+    const raced = await attachCall!;
+    assert.deepEqual([raced.status, raced.json.code], [409, 'account_exists'], JSON.stringify(raced.json));
+    assert.equal((await sql`select 1 from account_keys where user_id = ${racer.id}`).length, 1, 'never an account with neither key nor identity');
+
+    // M11: /invisible on an account attached since says so.
+    const attached = await newInvisible();
+    const attachedProof = (await proveInto(attached.json.accessToken, `smoke-review-attached-${stamp}@example.com`, '898989')).json;
+    assert.equal((await as(attached.json.accessToken, 'POST', '/api/auth/attach', { token: attachedProof.token })).status, 200);
+    const again = await postJson('/api/auth/invisible', { id: attached.id, key: attached.key });
+    assert.deepEqual([again.status, again.json.code], [401, 'identity_added']);
+
+    for (const t of [absorber.accessToken, late.json.accessToken, mover.accessToken, racer.json.accessToken, attached.json.accessToken]) await as(t, 'DELETE', '/api/auth/account');
+    await sql`delete from users where id in (${squatter.id}, ${pendingId})`;
+  }
+
   // --- every change tells the account's other phones: `sync` (I1) ---------
   {
     const socket = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws`);
@@ -1769,6 +1860,7 @@ async function main() {
       'the invitation shown is remembered': { en: 'so that it is never shown again', fr: 'pour ne jamais la remontrer', 'zh-CN': '以便不再重复显示', 'zh-TW': '以便不再重複顯示' },
       'accounts are counted with no identifier': { en: 'with no identifier at all, how many accounts were created', fr: 'sans aucun identifiant, combien de comptes ont été créés', 'zh-CN': '不含任何标识符：创建、关联、合并或删除了多少账户', 'zh-TW': '不含任何識別碼：建立、連結、合併或刪除了多少帳戶' },
       'a proof of identity is kept 15 minutes': { en: '15 minutes, erased an hour later', fr: '15 minutes, effacée une heure après', 'zh-CN': '15 分钟，一小时后删除', 'zh-TW': '15 分鐘，一小時後刪除' },
+      'a session closed by a join is remembered too': { en: 'joined with another one or given a sign-in from another device', fr: 'réuni avec un autre ou reçoit un identifiant depuis un autre appareil', 'zh-CN': '与另一个账户合并或在另一台设备上获得登录方式', 'zh-TW': '與另一個帳戶合併或在另一台裝置上獲得登入方式' },
       'a note of trackers added elsewhere is kept 90 days': { en: 'trackers were added from another device, 90 days', fr: 'des trackers ont été ajoutés depuis un autre appareil, 90 jours', 'zh-CN': '另一台设备加入了追踪器”的通知，90 天', 'zh-TW': '另一台裝置加入了追蹤器」的通知，90 天' },
       'a closed session is remembered with its reason for a password change and for the other devices too': { en: 'when its password is changed or its other devices are logged out', fr: 'quand son mot de passe change ou que ses autres appareils sont déconnectés', 'zh-CN': '密码更改或其他设备被退出时', 'zh-TW': '密碼變更或其他裝置被登出時' },
       'a deleted account\'s identifier is remembered 24 months': { en: 'the identifier of a deleted account (nothing else) is kept 24 months', fr: "l'identifiant d'un compte supprimé (rien d'autre) est gardé 24 mois", 'zh-CN': '已删除账户的标识符（仅此而已）保留 24 个月', 'zh-TW': '已刪除帳戶的識別碼（僅此而已）保留 24 個月' },

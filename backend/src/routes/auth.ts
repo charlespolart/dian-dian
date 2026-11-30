@@ -10,7 +10,7 @@ import { siteOrigin } from '../lib/siteOrigin.js';
 import { accountKind } from '../lib/accountKind.js';
 import { sqlState } from '../lib/pgError.js';
 import { goneReason, newSession, touchLastSeen, type EndReason } from '../lib/sessions.js';
-import { absorbedInto, joinAccounts, lockAccounts, summarize } from '../lib/joinAccounts.js';
+import { absorbedInto, joinAccounts, lockAccounts, replaceable, summarize } from '../lib/joinAccounts.js';
 import { countAccount, laterKind } from '../lib/accountCounts.js';
 import { closeSessions } from '../lib/closeSessions.js';
 import type { Tx } from '../lib/revs.js';
@@ -155,6 +155,11 @@ router.post('/invisible', validate(keySchema), async (req, res) => {
         await touchLastSeen(id);
         res.json(await issueSession(res, existing));
         return;
+      }
+      if (!held) {
+        // An identity was attached since (lot 3): its key no longer opens it.
+        const providers = (await db.select({ provider: oauthAccounts.provider }).from(oauthAccounts).where(eq(oauthAccounts.userId, id))).map((r) => r.provider);
+        if (accountKind(existing, providers).kind === 'attached') { refuse(res, 'identity_added'); return; }
       }
       res.status(409).json({ error: 'This id is taken', code: 'taken' });
       return;
@@ -769,6 +774,11 @@ router.post('/identity/prove', optionalAuth, validate(proveSchema), async (req, 
     const [prior] = await db.select().from(identityProofs)
       .where(and(eq(identityProofs.fromUserId, fromUserId), eq(identityProofs.requestId, body.requestId))).limit(1);
     if (prior && !prior.usedAt && Date.now() - prior.createdAt.getTime() < PROOF_REPLAY_MS) {
+      // Asked again by the account's id: its key, as the first time; by a
+      // session: the one that asked (review of lot 3, M6).
+      const byKey = pendingKey !== null && prior.keyHash !== null && sameKey(prior.keyHash, pendingKey);
+      const bySession = req.userId !== undefined && (prior.sessionId === null || prior.sessionId === sessionId);
+      if (!byKey && !bySession) { refuse(res, 'invalid'); return; }
       const token = crypto.randomBytes(32).toString('base64url');
       await db.update(identityProofs).set({ tokenHash: hashToken(token) }).where(eq(identityProofs.id, prior.id));
       res.json({ token, exists: prior.targetUserId !== null, passwordNotice: prior.passwordNotice });
@@ -820,9 +830,10 @@ router.post('/identity/prove', optionalAuth, validate(proveSchema), async (req, 
       if (body.email !== undefined) {
         kind = 'email';
         address = normalizeEmail(body.email);
-        if (await isHeldAddress(tx, address)) return { held: true as const };
+        // The code first: before it, nothing is said about the address (review, M5).
         const refused = await proveAddress(address, body.code!, await findUserByEmail(tx, address));
         if (refused) return { refused };
+        if (await isHeldAddress(tx, address)) return { held: true as const };
       } else {
         kind = body.provider!;
         subject = claims!.subject;
@@ -902,31 +913,56 @@ router.post('/attach', requireAuth, validate(z.object({ token: z.string().min(20
     const me = req.userId!;
     const outcome = await db.transaction(async (tx) => {
       const proof = await proofOf(tx, req.body.token, me);
-      if (!proof || proof.kind === 'merge') return { invalid: true as const };
+      // A proof serves the session that made it (or, case 6, any session of
+      // the account it created).
+      if (!proof || proof.kind === 'merge' || (proof.sessionId !== null && proof.sessionId !== req.sessionId)) return { invalid: true as const };
       if (proof.usedAt) return (proof.result as { attached?: boolean } | null)?.attached ? { again: true as const } : { invalid: true as const };
       if (proof.expiresAt.getTime() < Date.now()) return { expired: true as const };
-      if (proof.targetUserId) return { exists: true as const };
+      if (proof.targetUserId) return { exists: { passwordNotice: proof.passwordNotice } };
+      /**
+       * The identity has an account now, taken since the proof: the proof
+       * leads there from now on (« Ce compte existe déjà » with it, review
+       * of lot 3, M2) — the code proved the address, so case 70's notice too.
+       */
+      const takenBy = async (owner: { id: string; emailVerified: boolean; passwordHash: string | null }, byCode: boolean) => {
+        const passwordNotice = byCode && !owner.emailVerified && owner.passwordHash !== null;
+        if (byCode && !owner.emailVerified) await tx.update(users).set({ emailVerified: true }).where(eq(users.id, owner.id));
+        await tx.update(identityProofs).set({ targetUserId: owner.id, passwordNotice }).where(eq(identityProofs.id, proof.id));
+        return { exists: { passwordNotice } };
+      };
       let email: string | null = null;
       if (proof.kind === 'email') {
         const holder = await findUserByEmail(tx, proof.address!);
-        if (holder && holder.id !== me) return { exists: true as const };
+        if (holder && holder.id !== me) return takenBy(holder, true);
         if (await isHeldAddress(tx, proof.address!, me)) return { held: true as const };
         email = proof.address;
       } else {
         const linked = await linkedUser(tx, proof.kind as Provider, proof.subject!);
-        if (linked && linked.id !== me) return { exists: true as const };
-        await tx.insert(oauthAccounts).values({ provider: proof.kind, subject: proof.subject!, userId: me }).onConflictDoNothing();
+        if (linked && linked.id !== me) return takenBy(linked, false);
+        const [link] = await tx.insert(oauthAccounts).values({ provider: proof.kind, subject: proof.subject!, userId: me }).onConflictDoNothing().returning();
+        if (!link) {
+          // Linked elsewhere at this very moment: never an account left with
+          // neither key nor identity (review, M8).
+          const winner = await linkedUser(tx, proof.kind as Provider, proof.subject!);
+          if (winner && winner.id !== me) return takenBy(winner, false);
+        }
         if (proof.providerEmail) {
           const holder = await findUserByEmail(tx, proof.providerEmail);
           if (!holder && !(await isHeldAddress(tx, proof.providerEmail))) email = proof.providerEmail;
         }
       }
       if (email) {
-        const [set] = await tx.update(users).set({ email, emailVerified: true }).where(eq(users.id, me)).returning().catch((err) => {
-          if (sqlState(err) === '23505') return [];
-          throw err;
-        });
-        if (!set && proof.kind === 'email') throw new LostRace();
+        const chosen = email;
+        // Taken at this very moment: the savepoint keeps the transaction alive.
+        const set = await tx.transaction(async (sp) => sp.update(users).set({ email: chosen, emailVerified: true }).where(eq(users.id, me)).returning())
+          .catch((err) => {
+            if (sqlState(err) === '23505') return [];
+            throw err;
+          });
+        if (set.length === 0 && proof.kind === 'email') {
+          const holder = await findUserByEmail(tx, chosen);
+          if (holder && holder.id !== me) return takenBy(holder, true);
+        }
       }
       await tx.delete(accountKeys).where(eq(accountKeys.userId, me));
       await tx.update(sessions).set({ provedAt: new Date(), provedBy: proof.kind === 'email' ? 'code' : 'provider' }).where(eq(sessions.id, req.sessionId!));
@@ -935,13 +971,10 @@ router.post('/attach', requireAuth, validate(z.object({ token: z.string().min(20
       const closing = await closeSessions(tx, me, { except: req.sessionId, reason: 'identity_added' });
       await tx.update(identityProofs).set({ usedAt: new Date(), result: { attached: true } }).where(eq(identityProofs.id, proof.id));
       return { closing };
-    }).catch((err) => {
-      if (err instanceof LostRace) return { exists: true as const };
-      throw err;
     });
     if ('invalid' in outcome) { res.status(400).json({ error: 'Unknown or spent proof', code: 'invalid_proof' }); return; }
     if ('expired' in outcome) { res.status(400).json({ error: 'This proof has expired', code: 'expired' }); return; }
-    if ('exists' in outcome) { res.status(409).json({ error: 'This identity has an account', code: 'account_exists' }); return; }
+    if ('exists' in outcome) { res.status(409).json({ error: 'This identity has an account', code: 'account_exists', passwordNotice: outcome.exists?.passwordNotice ?? false }); return; }
     if ('held' in outcome) { res.status(409).json({ error: 'This address was just replaced on an account', code: 'held_address' }); return; }
     if ('closing' in outcome) outcome.closing?.afterCommit();
     const [user] = await db.select().from(users).where(eq(users.id, me)).limit(1);
@@ -972,12 +1005,11 @@ async function hasPurchase(tx: Tx, userId: string): Promise<boolean> {
   return !!row;
 }
 
-/** An account with nothing to lose (case 77): not a single point, not a single purchase. */
+/** An account with nothing to lose (case 77, lib/joinAccounts.ts `replaceable`). */
 async function isEmptyAccount(tx: Tx, userId: string): Promise<boolean> {
   const [point] = await tx.select({ one: sql`1` }).from(cells).innerJoin(pages, eq(pages.id, cells.pageId)).where(eq(pages.userId, userId)).limit(1);
-  if (point) return false;
-  const [purchase] = await tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.userId, userId)).limit(1);
-  return !purchase;
+  const [account] = await tx.select({ vip: users.vip }).from(users).where(eq(users.id, userId)).limit(1);
+  return replaceable({ hasPoint: !!point, hasPurchase: await hasPurchase(tx, userId), vip: account?.vip ?? false });
 }
 
 /** Whether [userId] is an invisible account still: no address, password nor identity. */
@@ -1045,6 +1077,9 @@ router.post('/join', optionalAuth, validate(z.object({
         : await tx.select().from(identityProofs)
           .where(and(eq(identityProofs.fromUserId, me), sql`${identityProofs.result}->>'requestId' = ${body.requestId}`)).for('update').limit(1);
       if (!proof || proof.fromUserId !== me || proof.kind === 'merge') return { refused: 'invalid_proof' as const };
+      // By a token: the session that proved (or any, case 6); by the id: the key, always (review, M6).
+      if (body.token && proof.sessionId !== null && proof.sessionId !== req.sessionId) return { refused: 'invalid_proof' as const };
+      if (!body.token && !proof.keyHash) return { refused: 'invalid_proof' as const };
       if (proof.keyHash && !sameKey(proof.keyHash, body.key)) return { refused: 'invalid_proof' as const };
 
       // Already joined: the same request again gets the same answer, with a
@@ -1196,7 +1231,9 @@ router.post('/identity/disown', requireAuth, validate(z.object({ token: z.string
   try {
     const outcome = await db.transaction(async (tx) => {
       const proof = await proofOf(tx, req.body.token, req.userId!);
-      if (!proof || proof.usedAt || proof.expiresAt.getTime() < Date.now() || !proof.targetUserId) return null;
+      // Only where case 70's notice was said: the code just proved an address
+      // never proved before, on an account that has a password (review, M7).
+      if (!proof || proof.usedAt || proof.expiresAt.getTime() < Date.now() || !proof.targetUserId || !proof.passwordNotice) return null;
       const [target] = await tx.update(users).set({ passwordHash: null, passwordChangedAt: new Date() })
         .where(eq(users.id, proof.targetUserId)).returning();
       if (target?.email) await clearLoginFailures(tx, normalizeEmail(target.email));
@@ -1321,7 +1358,9 @@ router.post('/refresh', async (req, res) => {
     // The profile rides along with the new token pair so the app can skip
     // the /me round-trip on cold start.
     const [user] = await db.select().from(users).where(eq(users.id, stored.userId)).limit(1);
-    if (!user) { refuse(res, 'account_deleted'); return; }
+    // Gone between the two reads: absorbed by another account (lot 3) says
+    // `joined` or `merged` — never `account_deleted`, which erases the copy.
+    if (!user) { refuse(res, (await goneReason(stored.userId)) ?? 'account_deleted'); return; }
 
     if (stored.replacedById) {
       const [successor] = await db.select({ id: refreshTokens.id, replacedById: refreshTokens.replacedById })
