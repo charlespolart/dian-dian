@@ -51,10 +51,16 @@ void main() {
 
     app.main();
     await waitFor(tester, find.text('Continue with email'));
+    await settleFor(tester, const Duration(seconds: 1)); // a tap during a transition is ignored
     await tester.tap(find.text('Continue with email'));
     await waitFor(tester, find.text('Use my password'));
+    await settleFor(tester, const Duration(seconds: 1));
     await tester.tap(find.text('Use my password'));
-    await waitFor(tester, find.byType(TextField));
+    // The address and the password: both fields, once the step has changed.
+    final end = DateTime.now().add(const Duration(seconds: 20));
+    while (find.byType(TextField).evaluate().length < 2 && DateTime.now().isBefore(end)) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     await tester.enterText(find.byType(TextField).at(0), email);
     await tester.enterText(find.byType(TextField).at(1), password);
     await tester.tap(find.text('Log in').last);
