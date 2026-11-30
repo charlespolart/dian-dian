@@ -38,6 +38,7 @@ count of the tagged commit (same on iOS and Android).
 - The copy of an account absorbed into another (joined, or merged by an address change) sends what it still waited to send to the account that absorbed it, a tracker not kept brought back whole first (`SyncService.sendAbsorbed`); sessions ended `identity_added`, `joined` or `merged` keep the copy and say why (case 55, case 77).
 - The invitation to create an account after the 3rd, then the 7th coloured day, once per threshold whatever the device, never with another proposal in the same opening; case 77 in the settings: an empty account at the new address is replaced, one with data offers « Réunir ».
 - Fixed: deleting the account from this phone could erase its copy while the session was still closing it (a `database_closed` error).
+- After the review of lot 3: a join whose answer was lost while the app runs lands on the account when the old session says `joined`; an account whose creation was refused for the limit is born with its proof (case 6); a late queue brings back only the trackers the account lacks; the invitation never shows over another screen; proof refusals have their own words; « Réessayer » after a lost « Créer mon compte ».
 - Texts of all the above in French, English, simplified and traditional Chinese.
 
 ### Changed
