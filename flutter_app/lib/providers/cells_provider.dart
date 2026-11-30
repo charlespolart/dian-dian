@@ -56,6 +56,13 @@ class CellsProvider extends ChangeNotifier {
   /// deletion's confirmation counts, case 65).
   int get totalDots => _store.values.fold(0, (sum, year) => sum + year.length);
 
+  /// The dates that carry at least one point, all trackers and years
+  /// together (the invitation's « jour colorié », case 11).
+  int get coloredDays => {
+        for (final year in _store.values)
+          for (final c in year.values) (c.year, c.month, c.day),
+      }.length;
+
   YearCells? get current {
     final pageId = _currentPageId;
     return pageId == null ? null : _store[_key(pageId, _currentYear)];

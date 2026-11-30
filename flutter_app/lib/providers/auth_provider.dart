@@ -150,9 +150,40 @@ class AuthProvider extends ChangeNotifier {
   Future<void> proveWithProvider(String provider, String identityToken) => _api.proveWithProvider(provider, identityToken);
 
   /// Changes the account's address (case 77), after a proof of the account.
-  Future<void> changeEmail(String newEmail, String newCode) async {
-    _applyProfile(await _api.changeEmail(newEmail, newCode));
+  /// True when an empty account had that address and was replaced. An
+  /// account with data there: [ApiException] `account_exists`, with the
+  /// token of « Ce compte existe déjà » and « Réunir ». The same
+  /// [requestId] for every try of one code (a lost answer gets the same).
+  Future<bool> changeEmail(String newEmail, String newCode, {String? requestId}) async {
+    final profile = await _api.changeEmail(newEmail, newCode, requestId: requestId);
+    _applyProfile(profile);
     notifyListeners();
+    return profile['replaced'] == true;
+  }
+
+  /// « Réunir » (case 77): returns how many trackers joined this account.
+  Future<int> merge(String token, {required String requestId}) async {
+    final profile = await _api.merge(token, requestId: requestId);
+    _applyProfile(profile);
+    notifyListeners();
+    return (profile['added'] as num?)?.toInt() ?? 0;
+  }
+
+  /// The highest invitation threshold already shown, as the server said it.
+  int get invitationsShown => _invitationsShown;
+  int _invitationsShown = 0;
+
+  /// Claims the invitation of [threshold] (case 11): true when it is this
+  /// phone's to show; false when shown already, or offline (next opening).
+  Future<bool> claimInvitation(int threshold) async {
+    try {
+      final claimed = await _api.claimInvitation(threshold);
+      if (claimed) _invitationsShown = threshold;
+      return claimed;
+    } catch (e) {
+      debugPrint('AuthProvider: invitation not claimed now: ${e.runtimeType}');
+      return false;
+    }
   }
 
   // --- An identity for an invisible account (chantier 9, lot 3) --------------
@@ -429,6 +460,7 @@ class AuthProvider extends ChangeNotifier {
       unawaited(_email == null ? _storage.deleteEmail() : _storage.setEmail(_email!));
     }
     if (data.containsKey('addressProof')) _addressProof = data['addressProof'] as String?;
+    if (data['invitationsShown'] is num) _invitationsShown = (data['invitationsShown'] as num).toInt();
     if (data['kind'] is String) {
       _kind = data['kind'] as String;
       _methods = List<String>.unmodifiable((data['methods'] as List? ?? const []).whereType<String>());

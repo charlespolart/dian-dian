@@ -30,6 +30,10 @@ import 'widgets/session_dialogs.dart';
 import 'widgets/sync_banner.dart';
 import 'widgets/sync_outcomes_dialog.dart';
 import 'widgets/keep_trackers_dialog.dart';
+import 'data/invitation.dart';
+import 'screens/identity_flow.dart';
+import 'services/events_service.dart';
+import 'widgets/account_section.dart';
 import 'widgets/message_dialog.dart';
 import 'widgets/connection_needed_dialog.dart';
 import 'widgets/custom_cursor.dart';
@@ -265,7 +269,11 @@ class _AppShellState extends State<AppShell> {
       if (told.isNotEmpty && mounted) await SyncOutcomesDialog.show(context, told);
     }
     final landing = auth.takeJoinLanding();
-    if (landing == null || !mounted) return;
+    if (landing == null) {
+      if (mounted) await _maybeInvite(auth);
+      return;
+    }
+    if (!mounted) return;
     if (landing.added > 0) await MessageDialog.show(context, message: _count('exists.joined', landing.added));
     if (!mounted) return;
     if (!context.read<PremiumProvider>().isPremium && context.read<PagesProvider>().pages.length > PremiumProvider.maxFreeTrackers) {
@@ -349,7 +357,7 @@ class _AppShellState extends State<AppShell> {
       hasReplaceablePage:
           replaceablePageId(pagesProv.pages, legendsProv.legendsFor) != null,
     )) {
-      unawaited(_maybeShowWhatsNew(recordOnly: true));
+      _whatsNew = _maybeShowWhatsNew(recordOnly: true);
       setState(() {
         _transition = StageTransition.fade;
         _morphPageId = null;
@@ -370,7 +378,7 @@ class _AppShellState extends State<AppShell> {
       // Wire providers as if the user had tapped the tracker in the page list.
       context.read<CellsProvider>().setContext(pageId: lastId, year: year);
       context.read<LegendsProvider>().setPageId(lastId);
-      unawaited(_maybeShowWhatsNew(recordOnly: false));
+      _whatsNew = _maybeShowWhatsNew(recordOnly: false);
       setState(() {
         _transition = StageTransition.fade;
         _morphPageId = null;
@@ -388,7 +396,7 @@ class _AppShellState extends State<AppShell> {
       await prefs.remove(_lastTrackerYearKey);
       if (!mounted) return;
     }
-    unawaited(_maybeShowWhatsNew(recordOnly: false));
+    _whatsNew = _maybeShowWhatsNew(recordOnly: false);
     setState(() {
       _transition = StageTransition.fade;
       _morphPageId = null;
@@ -403,12 +411,12 @@ class _AppShellState extends State<AppShell> {
   /// `lib/data/whats_new.dart`). A fresh install, or a landing on the
   /// first-tracker flow, only records the version; an account that already
   /// has cells but no recorded version came from a version without the box.
-  Future<void> _maybeShowWhatsNew({required bool recordOnly}) async {
+  Future<bool> _maybeShowWhatsNew({required bool recordOnly}) async {
     final prefs = await SharedPreferences.getInstance();
     final forced = kDebugMode && debugAlwaysShowWhatsNew;
     final current = forced ? whatsNewLatestVersion() : (await PackageInfo.fromPlatform()).version;
     final seen = prefs.getString(_whatsNewSeenKey);
-    if (!mounted) return;
+    if (!mounted) return false;
     final sync = context.read<SyncService>();
     final existingUser = sync.activated ?? sync.snapshotActivated ?? false;
     final bullets = whatsNewFor(current, context.read<LanguageProvider>().lang);
@@ -421,11 +429,44 @@ class _AppShellState extends State<AppShell> {
               existingUser: existingUser,
             );
     if (show) {
+      _proposedThisOpening = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) WhatsNewDialog.show(context, version: current, bullets: bullets!);
       });
     }
     await prefs.setString(_whatsNewSeenKey, current);
+    return show;
+  }
+
+  /// Whether this opening already proposed something of its own (« un seul
+  /// par ouverture »: what's new, the reminders, the invitation, the Premium
+  /// pop-up, in that order — chantier 9, lot 3).
+  bool _proposedThisOpening = false;
+  Future<bool>? _whatsNew;
+
+  /// The invitation to create an account (case 11): an invisible account,
+  /// its full copy on the phone, past the 3rd then the 7th coloured day —
+  /// shown only when the server says this phone claimed it (once, whatever
+  /// the device; offline, at a later opening), and never with another
+  /// proposal in the same opening.
+  Future<void> _maybeInvite(AuthProvider auth) async {
+    if (await (_whatsNew ?? Future.value(false)) || _proposedThisOpening || !mounted) return;
+    if (auth.kind != 'invisible' || context.read<SyncService>().activated == null) return;
+    final threshold = invitationThreshold(coloredDays: context.read<CellsProvider>().coloredDays, shown: auth.invitationsShown);
+    if (threshold == null || !await auth.claimInvitation(threshold) || !mounted || _proposedThisOpening) return;
+    _proposedThisOpening = true;
+    final events = EventsService();
+    unawaited(events.track('invitation.shown'));
+    var later = false;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => IdentityFlowScreen(
+        door: IdentityDoor.create,
+        intro: context.read<LanguageProvider>().t('invite.message'),
+        onLater: () => later = true,
+        onExists: AccountSection.openAccountExists,
+      ),
+    ));
+    unawaited(events.track(later ? 'invitation.later' : auth.kind == 'attached' ? 'invitation.accepted' : 'invitation.closed'));
   }
 
   Future<void> _saveLastTracker(String pageId, int year) async {

@@ -16,6 +16,8 @@ import 'refusal_text.dart';
 import 'confirm_dialog.dart';
 import 'connection_needed_dialog.dart';
 import 'message_dialog.dart';
+import 'password_notice_dialog.dart';
+import 'package:uuid/uuid.dart';
 import '../screens/account_exists_screen.dart';
 import '../screens/identity_flow.dart';
 import 'press_scale.dart';
@@ -37,9 +39,10 @@ class AccountSection extends StatelessWidget {
   /// « Ce compte existe déjà » (cases 15 and 16).
   final Future<void> Function(BuildContext context, IdentityProof proof) onIdentityExists;
 
-  const AccountSection({super.key, required this.onLogout, this.windows = const IdentityWindows(), this.onIdentityExists = _accountExists});
+  const AccountSection({super.key, required this.onLogout, this.windows = const IdentityWindows(), this.onIdentityExists = openAccountExists});
 
-  static Future<void> _accountExists(BuildContext context, IdentityProof proof) =>
+  /// « Ce compte existe déjà » for [proof] (cases 15 and 16).
+  static Future<void> openAccountExists(BuildContext context, IdentityProof proof) =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AccountExistsScreen(proof: proof)));
 
   @override
@@ -235,14 +238,39 @@ class AccountSection extends StatelessWidget {
       },
     );
     if (!asked || newAddress == null || !context.mounted) return;
+    // One number for every try of this code: a lost answer gets the same one.
+    final requestId = const Uuid().v4();
+    var replaced = false;
+    ApiException? exists;
     final changed = await AskDialog.show(
       context,
       kind: AskKind.code,
       message: lang.t('email.sent').replaceAll('{email}', newAddress!),
-      submit: (code) => auth.changeEmail(newAddress!, code),
+      submit: (code) async {
+        try {
+          replaced = await auth.changeEmail(newAddress!, code, requestId: requestId);
+        } on ApiException catch (e) {
+          // That address has an account with data: both are mine (case 77).
+          if (e.code != 'account_exists') rethrow;
+          exists = e;
+        }
+      },
       resend: () => auth.requestCode(newAddress!),
     );
-    if (changed && context.mounted) await MessageDialog.show(context, message: lang.t('account.address.changed'));
+    if (!changed || !context.mounted) return;
+    final taken = exists;
+    if (taken != null) {
+      final token = taken.data['token'] as String;
+      if (taken.data['passwordNotice'] == true) {
+        await PasswordNoticeDialog.settleByProof(context, remove: () => auth.disownIdentity(token));
+        if (!context.mounted) return;
+      }
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => AccountExistsScreen(proof: IdentityProof({'token': token, 'exists': true}), merge: true),
+      ));
+      return;
+    }
+    await MessageDialog.show(context, message: lang.t(replaced ? 'account.address.replaced' : 'account.address.changed'));
   }
 
   /// A new sign-in by the account's Apple or Google, as the proof.

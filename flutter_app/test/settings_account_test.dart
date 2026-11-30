@@ -280,7 +280,64 @@ void main() {
     await changeTo('nouveau@b.fr');
     expect(find.text('Adresse changée.'), findsOneWidget);
     final change = sent.lastWhere((r) => r.url.path == '/api/auth/email/change');
-    expect(jsonDecode(change.body), {'newEmail': 'nouveau@b.fr', 'newCode': '222222'});
+    expect(jsonDecode(change.body), allOf(containsPair('newEmail', 'nouveau@b.fr'), containsPair('newCode', '222222'), contains('requestId')));
     expect(auth.email, 'nouveau@b.fr');
+  });
+
+  /// « Changer d'adresse » to [address], through the proof and the code.
+  Future<void> changeAddress(WidgetTester tester, String address) async {
+    await tester.tap(find.text('Changer d\'adresse'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('code.field')), '111111');
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('prompt.field')), address);
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('code.field')), '222222');
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('case 77, the address of an empty account: it is replaced, and said so (lot 3)', (tester) async {
+    await pump(tester, invisible: false, other: (req) => switch (req.url.path) {
+          '/api/auth/email/code' => http.Response('{"ok":true}', 200),
+          '/api/auth/proof' => http.Response('{"proved":"code"}', 200),
+          '/api/auth/email/change' => http.Response(jsonEncode({...jsonDecode(account(email: 'vide@b.fr').body) as Map, 'replaced': true}), 200),
+          _ => http.Response('{}', 404),
+        });
+    await changeAddress(tester, 'vide@b.fr');
+    expect(find.text('Adresse changée. Un compte vide existait à cette adresse\u00A0: il a été remplacé.'), findsOneWidget);
+    expect(auth.email, 'vide@b.fr');
+  });
+
+  testWidgets('case 77, the address of an account with data: « Ce compte existe déjà », then « Réunir » (lot 3)', (tester) async {
+    const token = 'merge-token-0123456789abcdef';
+    await pump(tester, invisible: false, other: (req) => switch (req.url.path) {
+          '/api/auth/email/code' => http.Response('{"ok":true}', 200),
+          '/api/auth/proof' => http.Response('{"proved":"code"}', 200),
+          '/api/auth/email/change' => http.Response(jsonEncode({'code': 'account_exists', 'token': token, 'passwordNotice': false, 'maskedEmail': 'p•••@b.fr'}), 409,
+              headers: {'content-type': 'application/json; charset=utf-8'}),
+          '/api/auth/join/preview' => http.Response(jsonEncode({
+              'phone': {'trackers': 1, 'points': 5, 'premium': false}, 'account': {'trackers': 2, 'points': 3},
+              'added': 1, 'identical': 0, 'sameName': 0, 'emptyNotKept': false, 'overFree': false, 'settingsDiffer': false, 'merge': true,
+            }), 200),
+          '/api/auth/merge' => http.Response(jsonEncode({...jsonDecode(account(email: 'plein@b.fr').body) as Map, 'added': 1}), 200),
+          _ => http.Response('{}', 404),
+        });
+    await changeAddress(tester, 'plein@b.fr');
+    expect(find.text('Ce compte existe déjà'), findsOneWidget);
+    expect(find.text('À cette adresse'), findsOneWidget);
+    expect(find.text('1 tracker · 5 points'), findsOneWidget);
+    expect(find.text('Dans votre compte'), findsOneWidget);
+    expect(find.text('2 trackers · 3 points'), findsOneWidget);
+    expect(find.text("Le tracker de ce compte sera ajouté au vôtre. Rien n'est effacé."), findsOneWidget);
+    expect(auth.email, 'a@b.fr', reason: 'nothing changed before « Réunir »');
+    await tester.tap(find.text('Réunir'));
+    await tester.pumpAndSettle();
+    final merge = sent.lastWhere((r) => r.url.path == '/api/auth/merge');
+    expect(jsonDecode(merge.body), allOf(containsPair('token', token), contains('requestId')));
+    expect(find.text('Adresse changée. 1 tracker ajouté à votre compte.'), findsOneWidget);
+    expect(auth.email, 'plein@b.fr');
   });
 }

@@ -33,7 +33,13 @@ class IdentityFlowScreen extends StatefulWidget {
   /// The identity has an account: « Ce compte existe déjà » with this proof.
   final Future<void> Function(BuildContext context, IdentityProof proof) onExists;
 
-  const IdentityFlowScreen({super.key, required this.door, required this.onExists, this.windows = const IdentityWindows()});
+  /// In place of the title: the invitation's sentence (case 11).
+  final String? intro;
+
+  /// « Plus tard », shown when set (the invitation): closes, nothing done.
+  final VoidCallback? onLater;
+
+  const IdentityFlowScreen({super.key, required this.door, required this.onExists, this.windows = const IdentityWindows(), this.intro, this.onLater});
 
   @override
   State<IdentityFlowScreen> createState() => _IdentityFlowScreenState();
@@ -151,7 +157,7 @@ class _IdentityFlowScreenState extends State<IdentityFlowScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
-    final title = lang.t(widget.door == IdentityDoor.create ? 'identity.create' : 'identity.signIn');
+    final title = widget.intro ?? lang.t(widget.door == IdentityDoor.create ? 'identity.create' : 'identity.signIn');
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
@@ -168,7 +174,11 @@ class _IdentityFlowScreenState extends State<IdentityFlowScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              Text(title, textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 18, color: AppColors.text)),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: widget.intro == null ? AppFonts.pixel(fontSize: 18, color: AppColors.text) : AppFonts.dot(fontSize: 15, color: AppColors.text),
+              ),
               const SizedBox(height: 32),
               OAuthButtons(
                 windows: widget.windows,
@@ -183,6 +193,21 @@ class _IdentityFlowScreenState extends State<IdentityFlowScreen> {
                   ),
                 ],
               ),
+              if (widget.onLater != null) ...[
+                const SizedBox(height: 24),
+                Center(
+                  child: PressScale(
+                    onTap: () {
+                      widget.onLater!();
+                      Navigator.of(context).pop();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(lang.t('invite.later'), style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted)),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

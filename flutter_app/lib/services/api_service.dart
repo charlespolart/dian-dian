@@ -630,8 +630,17 @@ class ApiService {
 
   /// Gives the account [newEmail], proved by [newCode], after a proof of the
   /// account (case 77). Returns the profile.
-  Future<Map<String, dynamic>> changeEmail(String newEmail, String newCode) =>
-      _signedPost('/api/auth/email/change', {'newEmail': newEmail, 'newCode': newCode});
+  Future<Map<String, dynamic>> changeEmail(String newEmail, String newCode, {String? requestId}) =>
+      _signedPost('/api/auth/email/change', {'newEmail': newEmail, 'newCode': newCode, 'requestId': ?requestId});
+
+  /// « Réunir » (case 77): the account at the new address joins this one,
+  /// its address becoming this one's. Returns the profile, with `added`.
+  Future<Map<String, dynamic>> merge(String token, {required String requestId}) =>
+      _signedPost('/api/auth/merge', {'token': token, 'requestId': requestId});
+
+  /// Claims the invitation of [threshold] coloured days (case 11): true when
+  /// this call claimed it — it shows then, and never again anywhere.
+  Future<bool> claimInvitation(int threshold) async => (await _signedPost('/api/auth/invitation', {'threshold': threshold}))['claimed'] == true;
 
   // --- An identity for an invisible account (chantier 9, lot 3) --------------
 

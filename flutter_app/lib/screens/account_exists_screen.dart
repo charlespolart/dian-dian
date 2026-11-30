@@ -7,6 +7,9 @@ import '../providers/language_provider.dart';
 import '../services/api_service.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
+import '../providers/pages_provider.dart';
+import '../providers/premium_provider.dart';
+import '../widgets/keep_trackers_dialog.dart';
 import '../widgets/message_dialog.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/refusal_text.dart';
@@ -20,11 +23,16 @@ import '../widgets/refusal_text.dart';
 class AccountExistsScreen extends StatefulWidget {
   final IdentityProof proof;
 
+  /// Case 77: the address just proved belongs to another account of mine;
+  /// « Réunir » brings that account's trackers into this one, which takes
+  /// its address. The other account is the side whose trackers are added.
+  final bool merge;
+
   /// Sends what the phone still has queued; true when nothing is left
   /// (by default, [SyncService.readyForAccountChange]).
   final Future<bool> Function()? ready;
 
-  const AccountExistsScreen({super.key, required this.proof, this.ready});
+  const AccountExistsScreen({super.key, required this.proof, this.merge = false, this.ready});
 
   @override
   State<AccountExistsScreen> createState() => _AccountExistsScreenState();
@@ -43,7 +51,11 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
   LanguageProvider get _lang => context.read<LanguageProvider>();
   AuthProvider get _auth => context.read<AuthProvider>();
 
-  Future<bool> _ready() => (widget.ready ?? context.read<SyncService>().readyForAccountChange)();
+  Future<bool> _ready() async {
+    if (widget.ready != null) return widget.ready!();
+    final sync = context.read<SyncService?>();
+    return sync == null || await sync.readyForAccountChange();
+  }
 
   @override
   void initState() {
@@ -78,6 +90,10 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     try {
       // What was written meanwhile leaves too, before the join.
       if (!await _ready()) throw const ApiUnreachable();
+      if (widget.merge) {
+        await _merged(await _auth.merge(widget.proof.token, requestId: _requestId));
+        return;
+      }
       await _auth.join(widget.proof.token, requestId: _requestId);
       if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
       return;
@@ -94,6 +110,26 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     if (closes && mounted) Navigator.of(context).pop();
   }
 
+  /// « Réunir » done: the trackers arrive by the next read; « Adresse
+  /// changée. », the count, then the choice of the open trackers when the
+  /// free account is over the limit (rule « Limite gratuite »).
+  Future<void> _merged(int added) async {
+    final sync = context.read<SyncService?>();
+    if (sync != null) await sync.revalidate();
+    if (!mounted) return;
+    await MessageDialog.show(
+      context,
+      message: added == 0 ? _lang.t('account.address.changed') : _count('account.address.merged', added),
+    );
+    if (!mounted) return;
+    final premium = context.read<PremiumProvider?>();
+    final pages = context.read<PagesProvider?>();
+    if (premium != null && pages != null && !premium.isPremium && pages.pages.length > PremiumProvider.maxFreeTrackers) {
+      await KeepTrackersDialog.show(context, maxTrackers: PremiumProvider.maxFreeTrackers);
+    }
+    if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   String _count(String key, int n) => n == 1 ? _lang.t('$key.one') : _lang.t('$key.other').replaceAll('{n}', '$n');
 
   /// « 2 trackers · 14 points · Premium »
@@ -107,14 +143,16 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     final phone = (s['phone'] as Map).cast<String, dynamic>();
     final added = (s['added'] as num).toInt();
     final all = added == (phone['trackers'] as num).toInt();
+    final addedKey = widget.merge ? 'exists.merge' : 'exists.added';
     return [
-      if (added > 0) _count(all ? 'exists.added.all' : 'exists.added.some', added),
+      if (added > 0) _count(all ? '$addedKey.all' : '$addedKey.some', added),
       if (s['emptyNotKept'] == true) _count('exists.empty', (phone['trackers'] as num).toInt()),
       if ((s['identical'] as num) > 0) _count('exists.identical', (s['identical'] as num).toInt()),
       if ((s['sameName'] as num) > 0) _count('exists.sameName', (s['sameName'] as num).toInt()),
       if (phone['premium'] == true) _lang.t('exists.premiumFollows'),
       if (s['overFree'] == true) _lang.t('exists.overFree'),
-      if (s['settingsDiffer'] == true) _lang.t('exists.settings'),
+      // Case 77: this phone stays on its account, its settings stay.
+      if (s['settingsDiffer'] == true && !widget.merge) _lang.t('exists.settings'),
     ];
   }
 
@@ -146,7 +184,7 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
                   children: [
                     Text(lang.t('exists.title'), textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 18, color: AppColors.text)),
                     const SizedBox(height: 28),
-                    _line(lang.t('exists.phone'), _side((summary!['phone'] as Map).cast<String, dynamic>())),
+                    _line(lang.t(widget.merge ? 'exists.other' : 'exists.phone'), _side((summary!['phone'] as Map).cast<String, dynamic>())),
                     const SizedBox(height: 14),
                     _line(lang.t('exists.account'), _side((summary['account'] as Map).cast<String, dynamic>())),
                     const SizedBox(height: 28),
@@ -162,7 +200,7 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _button(lang.t('email.continue'), _continue, primary: true),
+                            _button(lang.t(widget.merge ? 'exists.merge' : 'email.continue'), _continue, primary: true),
                             const SizedBox(height: 12),
                             _button(lang.t('common.cancel'), () => Navigator.of(context).pop()),
                           ],
