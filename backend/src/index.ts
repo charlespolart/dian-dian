@@ -18,6 +18,7 @@ import { setupWebSocket } from './lib/ws.js';
 import { purgeEmptySessions } from './lib/sessions.js';
 import { addressKey } from './lib/addressKey.js';
 import { testTokensAllowed } from './lib/identityGuard.js';
+import { rcStub, startRevenueCat } from './lib/revenuecat.js';
 import authRoutes from './routes/auth.js';
 import pagesRoutes from './routes/pages.js';
 import cellsRoutes from './routes/cells.js';
@@ -40,6 +41,19 @@ const VERSION = (JSON.parse(readFileSync(path.join(__dirname, '../package.json')
 
 if (testTokensAllowed(env.OAUTH_TEST_TOKENS, process.env.NODE_ENV)) {
   console.warn('OAUTH_TEST_TOKENS is on: test tokens stand for Apple and Google (refused in production)');
+}
+
+// RevenueCat (chantier 9, lot 4). The stub in production throws here: the
+// server does not start.
+switch (startRevenueCat({ key: env.REVENUECAT_API_KEY, projectId: env.REVENUECAT_PROJECT_ID, stub: env.REVENUECAT_STUB, nodeEnv: process.env.NODE_ENV })) {
+  case 'off':
+    console.warn('REVENUECAT_API_KEY is not set: purchases follow the webhook alone, RevenueCat is never asked');
+    break;
+  case 'stub':
+    console.warn('REVENUECAT_STUB is on: RevenueCat is a stub in memory, set through /api/test/revenuecat (refused in production)');
+    break;
+  case 'live':
+    break;
 }
 
 const app = express();
@@ -192,6 +206,17 @@ app.use('/api/bootstrap', bootstrapRoutes);
 app.use('/api/stats', statsRoutes);
 app.use('/api/events', eventsLimiter, eventsRoutes);
 app.use('/api/sync', syncRoutes); // limited per account inside (lib/syncLimit.ts)
+
+// The RevenueCat stub of the test suites: what each customer holds, whether
+// RevenueCat is down. Only with the stub, which never runs in production.
+const stub = rcStub();
+if (stub !== null) {
+  app.get('/api/test/revenuecat', (_req, res) => { res.json(stub.state()); });
+  app.post('/api/test/revenuecat', (req, res) => {
+    const change = typeof req.body === 'object' && req.body !== null ? req.body : {};
+    res.json(stub.apply(change));
+  });
+}
 
 // Liveness — deliberately cheap and DB-free. This is what the container
 // healthcheck polls: if it depended on Postgres, every DB blip would mark the

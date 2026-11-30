@@ -55,6 +55,9 @@ jobs:
       # Test tokens in place of Apple's and Google's, for the smoke suite's
       # sign-in checks (chantier 9, lot 2); the server refuses them in production.
       OAUTH_TEST_TOKENS: 'on'
+      # RevenueCat in memory (src/lib/revenuecatStub.ts), set by the smoke
+      # suite through /api/test/revenuecat; the server refuses it in production.
+      REVENUECAT_STUB: 'on'
       PORT: 3001
       NODE_ENV: test
     defaults:

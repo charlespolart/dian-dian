@@ -41,4 +41,13 @@ export const env = {
   // database (DB-IP, 4 MB) at start. In production only, unless set to `on`
   // or `off`: a dev server restarts at every save.
   AUDIENCE_DOWNLOADS: envFlag(process.env.AUDIENCE_DOWNLOADS, process.env.NODE_ENV === 'production'),
+  // RevenueCat's secret API key (v2, « Customer information: Read & write »)
+  // and project (chantier 9, lot 4): the server asks RevenueCat who holds
+  // which purchase. Without a key it keeps to the webhook alone.
+  REVENUECAT_API_KEY: process.env.REVENUECAT_API_KEY || '',
+  REVENUECAT_PROJECT_ID: process.env.REVENUECAT_PROJECT_ID || 'projf19b75b4',
+  // A RevenueCat in memory for the test suites (lib/revenuecatStub.ts), set
+  // through POST /api/test/revenuecat. The server refuses to start with it
+  // in production.
+  REVENUECAT_STUB: envFlag(process.env.REVENUECAT_STUB, false),
 };

@@ -116,7 +116,7 @@ make help      # List all targets
 
 ```bash
 cd flutter_app && flutter analyze && flutter test            # hermetic unit tests
-cd backend && npx tsx scripts/smoke.ts                        # backend end-to-end (needs `make back`)
+cd backend && npx tsx scripts/smoke.ts                        # backend end-to-end (needs `make back`, with REVENUECAT_STUB=on)
                                                               # webhook checks need the same REVENUECAT_WEBHOOK_SECRET on the server and here
                                                               # and only run when the server and the database are on this machine
 cd backend && npx tsx scripts/sync-scenarios.ts                # offline sync, two phones, H17–H29 (needs `make back`)
@@ -203,6 +203,9 @@ Listed in `backend/.env.example`. Required:
 | `APPLE_BUNDLE_IDS` | Comma-separated bundle ids accepted as Apple identity-token `aud` |
 | `GOOGLE_CLIENT_IDS` | Comma-separated Google OAuth client ids accepted as ID-token `aud` |
 | `REVENUECAT_WEBHOOK_SECRET` | Static value RC echoes in the `Authorization` header for webhook calls |
+| `REVENUECAT_API_KEY` | Optional. RevenueCat secret API key (v2, « Customer information: Read & write »): the server asks RevenueCat who holds which purchase. Without it, purchases follow the webhook alone |
+| `REVENUECAT_PROJECT_ID` | Optional. RevenueCat project id (default `projf19b75b4`) |
+| `REVENUECAT_STUB` | Test suites only. `on`: RevenueCat is a stub in memory, set through `/api/test/revenuecat`; the server refuses to start with it in production |
 | `APPLE_CAMPAIGN_PT` | Optional. App Store campaign provider token: with it, the site's App Store button carries `pt` and `ct=<utm_source>` |
 | `AUDIENCE_TAG_FALLBACK` | Optional. `off` stops the site's audience counter from reading a known `utm_source` as the site of origin when there is no Referer |
 | `AUDIENCE_DOWNLOADS` | Optional. `on` / `off`: whether the audience counter downloads the robots' IP ranges and the country database. Default: on in production only |
