@@ -36,6 +36,24 @@
 11. **L'app et RevenueCat** : `PurchaseService.identify(userId)` configure le SDK sous cet identifiant la première fois, puis `logIn` ; jamais `logOut` (le SDK reste sur le dernier compte, rien ne s'achète hors session) ; après un achat, une restauration, une arrivée sans geste (le SDK annonce l'accès alors que le serveur ne l'a pas) : `verify`. `PremiumProvider` : le serveur décide ; le SDK peut seulement allumer à titre provisoire jusqu'à la réponse ; un refus `tracker_limit`/`locked` pendant ce temps dit le message de validation.
 12. **Les écrans** : l'écran plein du cas 12 (une fois par achat, retenu par son `rc_id`), la ligne du cas 13 en haut de la liste, les réponses de restauration 31 à 36, l'offre (37) et sa ligne dans les réglages (39), les messages 40, 43, 44 (avec « Reprendre mon Premium » ou la phrase), 47 (et sa suite pour un compte invisible), 26.
 
+### Après la relecture des choix (2026-11-30)
+
+Un agent neuf a relu les douze choix ; ses amendements, tous retenus (les deux questions qu'il posait sont réglées : clé en écriture, identifiant du projet en valeur par défaut), priment sur le texte ci-dessus :
+
+- **Client (1)** : `lookup(storeId) → {ok, found: {rcId, kind, customerId, originalCustomerId, givesAccess, status, endsAt, ownership, environment, productStoreId} | null}`, cherché par le dernier identifiant de transaction d'abord (le `transaction_id` des événements est le `store_subscription_identifier` de RevenueCat), puis par l'original. `holdings` sans filtre d'environnement (le bac à sable compte : le relecteur d'Apple achète en bac à sable contre le serveur de production), un 404 du client = aucun article (`{ok: true, items: []}`), pages suivies, seulement les articles qui donnent l'entitlement `premium`. 401/403 → `forbidden` ; 429, 5xx, délai → `{ok: false}` ; une réconciliation entière plafonnée vers 10 s. `transfer(from, to, appIds?)`. `REVENUECAT_STUB=on` empêche le serveur de démarrer en production. `rc-probe.ts` liste quelques clients du projet (aucune entrée de Charles) et note au registre : forme d'une recherche vide, corps d'un 404, valeurs de `ownership`, les deux environnements, la recherche par un identifiant Apple qui n'est pas le dernier, la forme des identifiants Google s'il y en a, transfert et effacement autorisés par la clé. **Porte après la tâche 1** : ce que dit la sonde décide du pont avant la tâche 2 (repli de la spec au registre si le pont par le dernier identifiant échouait).
+- **Ce qui est retenu (2)** : `subscriptions.latest_transaction_id` (de chaque événement et de RevenueCat : le pont fiable) ; `rc_id` appris par la recherche après chaque mise à jour du webhook (après le commit, meilleur effort), à chaque réconciliation, et par un script de rattrapage au déploiement pour les lignes de production (par l'identifiant d'origine ; il dit combien il en a trouvé) ; **une ligne par `rc_id`** — deux lignes découvertes sur le même `rc_id` fusionnent (on garde celle au vrai identifiant d'origine, porteurs et `bought_by` reportés). `ownership` aussi depuis `is_family_share` du webhook. `bought_by` sans clé étrangère. **`purchase_carriers` survit à la suppression de la ligne d'achat** (`rc_id` et `original_transaction_id` gardés sur la ligne, `subscription_id` mis à nul, relié de nouveau quand l'achat revient) — sinon un compte invisible porteur perd sa protection et le cas 41 son offre. Un seul assistant pose porteur et titulaire (webhook, transfert, réconciliation, jonction). `account_notices` gagne `data jsonb`.
+- **Réconciliation (3)** : jamais finir une ligne parce que RevenueCat ne rend rien. Pour une ligne active de U absente de `holdings(U)` : porteur V (résolu par `merged_into`) qui est un autre de nos comptes → déplacée vers V ; porteur U → gardée ; objet trouvé qui ne donne plus accès (expiré, remboursé) → finie (`refunded` dit) ; porteur qui n'est pas à nous (anonyme, inconnu, trace purgée) → gardée ; introuvable ou pas de réponse → gardée, journalisée, comptée. Tous les appels RevenueCat avant toute transaction ; puis une transaction qui verrouille les comptes touchés dans l'ordre (`lockAccounts`) et les lignes `FOR UPDATE`, chaque décision revérifiée contre la ligne lue avant l'appel (comparaison en SQL, jamais par des dates JS), une ligne changée entre-temps a un passage de plus puis est laissée. Une réponse partielle peut donner l'accès ; retirer ou déplacer demande la réponse positive propre à la ligne. Les notices seulement sur une vraie transition (Premium vrai → faux pour ce compte), sous le verrou. Rend `{checked, premium, found: [{rcId, store, product, cameFrom: 'none'|'here'|'invisible'|'attached', alreadyOwned}], ended, double, offer, takeBack}`.
+- **Quand (4)** : l'offre seulement par `verify` (achat, restauration, arrivée), jamais par le webhook (ce qui règle aussi l'exception de « Reprendre mon Premium » et la jonction). `TRANSFER` : réconciliation de chaque compte résolu des deux côtés ; ce qu'elle ne place pas, ou tout si RevenueCat ne répond pas, suit le déplacement d'aujourd'hui par store (`purchase.ts:197-207`) — une panne n'est jamais pire qu'aujourd'hui. Remboursement : l'événement `CANCELLATION` lui-même — sans `expiration_at_ms` ou une fin passée : la ligne s'arrête, `refunded` si `cancel_reason` vaut `CUSTOMER_SUPPORT` ; sinon rien (renouvellement coupé). **`PRODUCT_CHANGE` : comme aujourd'hui** (le changement prend effet au renouvellement, qui porte le nouveau produit). Un événement dont le compte ne se résout à personne met à jour la ligne existante (jamais n'en crée) ; une fin vide ne vaut « à vie » que pour `NON_RENEWING_PURCHASE` (point 4 de PRICING) ; `INITIAL_PURCHASE` et `NON_RENEWING_PURCHASE` posent `bought_by` et un porteur quand le compte est invisible. `verify` sans clé ou sans réponse → `{checked: false}` (l'app garde son état provisoire) ; limite par compte (429) ; `touchLastSeen`.
+- **Notices (5)** : `premium_moved {to, store, canTakeBack}`, `premium_ended {at, refunded}`, `purchase_taken {store}` dans `data` ; chaque notice prend un numéro (`users.rev`) dans sa transaction. Pas de `premiumProvisional`.
+- **Offre (6)** : origines = porteurs des achats en cours, hors ce compte, les comptes absorbés par lui, les comptes attachés, les achats partagés en famille. `origin_user_id` sans cascade à la jonction ou au rattachement (ils posent `origin_attached_at`) ; suppression demandée et purge effacent l'offre. Les offres suivent une jonction (`joinAccounts` les déplace, sans doublon). La date « à reprendre avant le … » vient de la même fonction que la purge. Rejeu de la reprise par `sync_mutations` (compte + numéro de demande).
+- **« Reprendre mon Premium » (7)** : `bought_by` depuis `app_user_id` de l'achat (ou `original_customer_id`) ; `bought_session_id` depuis le premier `verify(purchase)` ; au rattachement et à la jonction, la session qui prouve (`req.sessionId`, `proof.sessionId`) égale à `bought_session_id` → `bought_by` = le compte attaché, sinon nul ; la route vérifie seulement `bought_by == moi`. Le transfert RevenueCat est **restreint par `app_ids`** à l'app du store, et refusé (phrase de repli) quand le porteur a un autre achat dans cette app — sinon il perdrait le sien. Le cas 35 y mène : une restauration qui ne trouve rien sur un compte attaché regarde si un achat `bought_by = moi` est ailleurs et rend `takeBack`.
+- **Rejoindre (8)** : aussi `/merge` (cas 77). Le transfert après le commit, attendu (5 s) ; `purchaseFollowed` et `double` dans le résultat gardé de la jonction (un rejeu dit la même chose). L'app ne synchronise ses achats après l'arrivée que si le compte absorbé portait un achat que RevenueCat n'a pas suivi. `double` ignore un abonnement qui ne se renouvelle plus et un achat partagé en famille.
+- **Effacements (9)** : `purged` dans `EndReason`, `goneReason`, `closeSessions`, `/invisible`, `/key`, le renouvellement, et dans l'app (`_refusalOf`, `_doRenew`, `RefreshOutcome`, `SessionEnd` qui garde la copie, cachée : son retour est au lot 5) — sinon le téléphone efface sa copie. Invisible = ni adresse ni identité ; « sans point » = aucune ligne `cells` ; un porteur dont la ligne d'achat a disparu demande à RevenueCat, et sans réponse le compte est gardé pour ce passage. Revérifié sous le verrou avant d'effacer, par petits lots. Un compte attaché n'est jamais choisi (test). Mesure `account.purged.12m` et `account.purged.30d`.
+- **Client RevenueCat effacé (10)** : seulement pour une suppression demandée et une purge, jamais pour un compte absorbé ; après le commit. Côté app, après une suppression confirmée ou une fin `purged` / `account_deleted`, le SDK repasse en anonyme (`logOut`) — rien ne s'achète depuis l'accueil, et sinon le SDK recréerait le client effacé.
+- **L'app (11)** : `identify` seulement quand le serveur a le compte (un profil reçu, ou la marque « créé ») — règle la note du lot 1 « le compte n'est pas encore créé » ; plus d'`init()` anonyme au démarrage (`main.dart`, `PremiumProvider._init`) ; le paywall attend `identify`. Les informations du SDK dont `appUserID` n'est pas le compte courant sont ignorées. Le « oui » provisoire : par compte, gardé sur le téléphone, fini seulement par une réponse de `verify` (jamais par une lecture de synchro ou un profil, qui peuvent précéder le webhook), jamais réappliqué après un « non » du serveur pour le même état du SDK. `verify(restore)` après chaque restauration ; `verify(arrival)` au plus une fois par état du SDK et par compte ; un `verify` en attente gardé et retenté.
+- **Écrans (12)** : le cas 12 après un achat réussi d'un compte invisible, sauf `alreadyOwned` ; 31 (premier chemin) par `alreadyOwned` ; 34 par `cameFrom` ; 36 : le SDK a trouvé mais le serveur n'a pas répondu → « Premium restauré. » (provisoire), le SDK a échoué → « Restauration impossible, réessayez. ». Événements produit de la « Mesure » : achat sans compte attaché, écran d'après-achat (montré, passé, accepté), chaque réponse de restauration, offre (montrée, acceptée, refusée), Premium déplacé, repris.
+- **En plus** : `purchase.by_invisible` (à `INITIAL_PURCHASE`) et `account.taken_back` dans `sync_stats`, `prod-purchases.sql` qui distingue les achats des comptes invisibles ; registre (le serveur lit RevenueCat, portée de la clé, tables et colonnes nouvelles) ; PRICING : points 1 à 4 réglés, le 5 reste tel quel. Scénarios du smoke : un achat de bac à sable (relecteur d'Apple) jamais éteint ; une recherche vide ne change rien ; un abonnement renouvelé restauré ailleurs = une ligne ; cas 46 ; `TRANSFER` avec RevenueCat en panne = le déplacement d'aujourd'hui ; remboursement d'un achat à vie ; `purged` garde la copie ; un porteur survit à la suppression du compte qui tient maintenant l'achat.
+
 ## Review Focus
 
 1. **Personne ne perd ce qu'il a payé** : un achat fait sans compte, à vie compris, arrive sur le compte invisible ; une erreur de RevenueCat ne retire rien ; un compte absorbé garde son achat chez nous tant que RevenueCat n'a pas suivi ; un remboursement éteint Premium.
@@ -46,82 +64,71 @@
 
 ---
 
-### Task 1: Le client RevenueCat et son double (serveur)
+### Task 1: Le client RevenueCat, son double et la sonde (serveur)
 
-**Files:**
-- Create: `backend/src/lib/revenuecat.ts`, `backend/src/lib/revenuecatStub.ts`, `backend/scripts/rc-probe.ts` (lit, avec la vraie clé, la forme des réponses d'un client de test et l'affiche sans données personnelles)
-- Modify: `backend/src/lib/env.ts` (`REVENUECAT_API_KEY` ; `REVENUECAT_PROJECT_ID`, par défaut `projf19b75b4`, le projet de Charles — pas un secret, donc rien à poser sur le VPS ; `REVENUECAT_STUB`), `backend/src/index.ts` (`/api/test/revenuecat`, hors production)
-- Test: `backend/src/lib/revenuecat.test.ts` (lecture des réponses : abonnement, achat à vie, partagé en famille, bac à sable ; erreurs et 429 = pas de réponse)
+**Files:** Create `backend/src/lib/revenuecat.ts`, `backend/src/lib/revenuecatStub.ts`, `backend/scripts/rc-probe.ts` ; Modify `backend/src/lib/env.ts`, `backend/src/index.ts` (`/api/test/revenuecat` hors production ; refus de démarrer avec le double en production). Test `backend/src/lib/revenuecat.test.ts`.
 
-**Interfaces:**
-- Produces: `holdings(id) → {ok: true, items: Holding[]} | {ok: false}`, `holderOf(storeId) → {ok: true, customerId: string | null} | {ok: false}`, `transfer(from, to) → 'done' | 'forbidden' | 'failed'`, `deleteCustomer(id) → 'done' | 'forbidden' | 'failed'` ; `Holding = {rcId, kind: 'subscription'|'purchase', store, productStoreId, endsAt: Date | null, familyShared: boolean, sandbox: boolean}`.
+**Interfaces:** Produces `holdings(id)`, `lookup(storeId)`, `transfer(from, to, appIds?)`, `deleteCustomer(id)` (formes : « Après la relecture des choix », 1).
 
-- [ ] **Step 1: Tests d'abord, écrire, verts ; `rc-probe.ts` lancé avec la clé de Charles (lecture seule), formes notées au registre d'exécution ; commit.**
+- [ ] **Step 1: Tests d'abord, écrire, verts ; la sonde lancée avec la clé de Charles, ses constats au registre (porte avant la tâche 2) ; commit.**
 
 ### Task 2: Ce que le serveur retient d'un achat, et la réconciliation (serveur)
 
-**Files:**
-- Modify: `backend/src/db/schema.ts` (`subscriptions.rc_id`, `ownership`, `bought_by`, `bought_session_id`, `ended_at` ; `purchase_carriers`), `backend/src/lib/premium.ts`
-- Create: `backend/src/lib/purchases.ts` (`reconcile`, `doubleOf`, les décisions pures)
-- Test: `backend/src/lib/purchases.test.ts` (les décisions : rattacher, déplacer, garder par absorption, finir, ne rien faire sur une réponse incomplète, le double), `backend/scripts/smoke.ts` (avec le double de RevenueCat)
-
-**Interfaces:**
-- Produces: `reconcile(userId, {path, sessionId?}) → {premium, gained, moved, ended, double, offer}` ; `purchase_carriers` alimentée quand un compte invisible porte un achat.
+**Files:** Modify `backend/src/db/schema.ts` (`subscriptions.latest_transaction_id`, `rc_id`, `ownership`, `bought_by`, `bought_session_id`, `ended_at` ; `purchase_carriers` ; `account_notices.data`), `backend/src/lib/premium.ts` ; Create `backend/src/lib/purchases.ts` (`reconcile`, l'assistant titulaire + porteur, la fusion par `rc_id`, `doubleOf`, les décisions pures). Test `backend/src/lib/purchases.test.ts`, `backend/scripts/smoke.ts`.
 
 - [ ] **Step 1: Tests d'abord, écrire, verts, registre, commit.**
 
-### Task 3: Vérifier, et le webhook qui s'en sert (serveur)
+### Task 3: Le webhook (serveur)
 
-**Files:**
-- Modify: `backend/src/routes/purchase.ts` (`POST /verify`, webhook `TRANSFER`, remboursement, `PRODUCT_CHANGE`), `backend/src/lib/rcEvent.ts`, `backend/src/routes/sync.ts` et le profil (`premium`), les notices `premium_moved` / `premium_ended`, le canal (`premium`)
-- Test: `backend/src/lib/rcEvent.test.ts`, `backend/scripts/smoke.ts` (achat à vie sans compte qui arrive, restauration qui déplace et prévient, remboursement, transfert ne déplaçant que ce que RevenueCat dit), `backend/scripts/sync-scenarios.ts` (Premium perdu puis repris pendant qu'un téléphone écrit)
+**Files:** Modify `backend/src/routes/purchase.ts`, `backend/src/lib/rcEvent.ts` (`latest_transaction_id`, `rc_id` appris après le commit, événement sans compte qui met à jour, fin vide = à vie seulement pour `NON_RENEWING_PURCHASE`, remboursement, `TRANSFER` par réconciliation avec le repli d'aujourd'hui, `bought_by`, porteurs, `purchase.by_invisible`), `backend/scripts/rc-backfill.ts` (rattrapage des `rc_id` au déploiement). Test `backend/src/lib/rcEvent.test.ts`, `backend/scripts/smoke.ts`.
 
 - [ ] **Step 1: Tests d'abord, écrire, verts, commit.**
 
-### Task 4: Rejoindre avec un achat, « Reprendre mon Premium », le client effacé (serveur)
+### Task 4: Vérifier, et les messages d'un Premium qui change (serveur)
 
-**Files:**
-- Modify: `backend/src/routes/auth.ts` (jonction : transfert RevenueCat après le commit, `double` ; rattachement et jonction : `purchase_carriers` et `bought_by` suivent ou partent), `backend/src/routes/purchase.ts` (`POST /take-back-premium`), suppression de compte (`deleteCustomer`)
-- Test: `backend/scripts/smoke.ts`
+**Files:** Modify `backend/src/routes/purchase.ts` (`POST /verify`, limite par compte), les notices `premium_moved` / `premium_ended` (numérotées), le canal (`premium`), `backend/src/routes/sync.ts`. Test `backend/scripts/smoke.ts`, `backend/scripts/sync-scenarios.ts` (Premium perdu puis repris pendant qu'un téléphone écrit).
 
 - [ ] **Step 1: Tests d'abord, écrire, verts, commit.**
 
-### Task 5: Reprendre ses trackers par l'achat (serveur)
+### Task 5: Rejoindre et réunir avec un achat, « Reprendre mon Premium », le client effacé (serveur)
 
-**Files:**
-- Modify: `backend/src/db/schema.ts` (`purchase_offers`), `backend/src/lib/joinAccounts.ts` (la règle des doubles partagée, la copie), `backend/src/routes/purchase.ts` (`GET /offer`, `POST /take-back`, `POST /offer/decline`), la notice `purchase_taken`
-- Test: `backend/src/lib/joinAccounts.test.ts` (doubles entre comptes d'origine), `backend/scripts/smoke.ts`
+**Files:** Modify `backend/src/routes/auth.ts` (rattachement, jonction, réunion : `bought_by`, porteurs, transfert après le commit, `double`, `purchaseFollowed` ; suppression : `deleteCustomer`), `backend/src/lib/joinAccounts.ts`, `backend/src/routes/purchase.ts` (`POST /take-back-premium`, le cas 35 qui rend `takeBack`). Test `backend/scripts/smoke.ts`.
+
+- [ ] **Step 1: Tests d'abord, écrire, verts, commit.**
+
+### Task 6: Reprendre ses trackers par l'achat (serveur)
+
+**Files:** Modify `backend/src/db/schema.ts` (`purchase_offers`), `backend/src/lib/joinAccounts.ts` (règle des doubles partagée, copie, offres qui suivent une jonction), `backend/src/routes/auth.ts` (`origin_attached_at`), `backend/src/routes/purchase.ts` (`GET /offer`, `POST /take-back`, `POST /offer/decline`), la notice `purchase_taken`. Test `backend/src/lib/joinAccounts.test.ts`, `backend/scripts/smoke.ts`.
 
 - [ ] **Step 1: Tests d'abord, écrire, verts, registre, commit.**
 
-### Task 6: Les effacements automatiques et la mesure (serveur)
+### Task 7: Les effacements automatiques et la mesure (serveur et app)
 
-**Files:**
-- Modify: `backend/src/lib/retention.ts`, `backend/src/routes/auth.ts` (`purged`), `backend/src/lib/accountCounts.ts` (`account.purged`, `purchase.*`), `backend/scripts/prod-accounts.sql`
-- Test: `backend/src/lib/retention.test.ts` (qui part, qui reste), `backend/scripts/smoke.ts`
+**Files:** Modify `backend/src/lib/retention.ts`, `backend/src/lib/sessions.ts` (`purged`), `backend/src/lib/closeSessions.ts`, `backend/src/routes/auth.ts`, `backend/src/lib/accountCounts.ts`, `backend/scripts/prod-accounts.sql`, `backend/scripts/prod-purchases.sql` ; app `flutter_app/lib/services/api_service.dart`, `auth_provider.dart`, `session_dialogs.dart` (`purged` garde la copie). Test `backend/src/lib/retention.test.ts`, `backend/scripts/smoke.ts`, `flutter_app/test/api_service_test.dart`, `session_end_test.dart`.
 
 - [ ] **Step 1: Tests d'abord, écrire, verts, registre, commit.**
 
-### Task 7: L'app et RevenueCat, et Premium décidé par le serveur (app)
+### Task 8: L'app et RevenueCat, et Premium décidé par le serveur (app)
 
-**Files:**
-- Modify: `flutter_app/lib/services/purchase_service.dart`, `flutter_app/lib/providers/premium_provider.dart`, `flutter_app/lib/main.dart`, `flutter_app/lib/services/api_service.dart` (`verify`), `flutter_app/lib/widgets/sync_outcomes_dialog.dart` (le message de validation)
-- Test: `flutter_app/test/premium_provider_test.dart`, `flutter_app/test/purchase_service_test.dart` (identité, jamais anonyme, avec un faux SDK)
+**Files:** Modify `flutter_app/lib/services/purchase_service.dart` (`identify`, plus d'`init` anonyme, `logOut` seulement après une suppression), `premium_provider.dart` (provisoire par compte, gardé, fini par `verify`), `main.dart`, `api_service.dart` (`verify`, retenté), `sync_outcomes_dialog.dart` (message de validation). Test `flutter_app/test/premium_provider_test.dart`, `purchase_service_test.dart` (faux SDK).
 
 - [ ] **Step 1: Tests d'abord, écrire, verts, commit.**
 
-### Task 8: Les écrans et les messages (app)
+### Task 9: Acheter et restaurer, leurs réponses (app)
 
-**Files:**
-- Create: `flutter_app/lib/screens/after_purchase_screen.dart`, `flutter_app/lib/screens/take_back_offer_screen.dart`
-- Modify: `flutter_app/lib/widgets/custom_paywall_dialog.dart`, `premium_gate_dialog.dart`, `account_section.dart` (restauration, ligne de l'offre), `flutter_app/lib/screens/page_list_screen.dart` (ligne du cas 13), `main.dart` (les notices), `language_provider.dart`
-- Test: `flutter_app/test/after_purchase_test.dart`, `take_back_offer_test.dart`, `settings_account_test.dart`, `restore_messages_test.dart`, simulateur iOS (ce qui ne demande pas d'achat réel)
+**Files:** Create `flutter_app/lib/screens/after_purchase_screen.dart` ; Modify `custom_paywall_dialog.dart`, `premium_gate_dialog.dart`, `account_section.dart` (restauration : cas 31 à 36), `page_list_screen.dart` (ligne du cas 13), le message du cas 26, `language_provider.dart`, événements produit. Test `flutter_app/test/after_purchase_test.dart`, `restore_messages_test.dart`, `settings_account_test.dart`.
 
 - [ ] **Step 1: Tests d'abord, écrire, verts, commit.**
 
-### Task 9: La politique, les documents, la relecture, la fusion
+### Task 10: L'offre de reprise et les messages d'un Premium qui change (app)
 
-- [ ] **Step 1: Smoke d'abord** (les phrases nouvelles de la politique : RevenueCat interrogé par le serveur, la mémoire des comptes qui ont porté un achat, la reprise, les effacements à 12 mois et 30 jours, le client RevenueCat effacé), puis la politique, le registre, les changelogs, `docs/PRICING.md` (points du chantier 0 réglés), `docs/FABLE.md` (essais en bac à sable du lot 4).
+**Files:** Create `flutter_app/lib/screens/take_back_offer_screen.dart` ; Modify `account_section.dart` (ligne de l'offre, cas 39), `main.dart` (notices 40, 43, 44 avec « Reprendre mon Premium » ou la phrase, 47 et sa suite pour un compte invisible), `language_provider.dart`, événements produit. Test `flutter_app/test/take_back_offer_test.dart`, `premium_notices_test.dart`, simulateur iOS (ce qui ne demande pas d'achat réel).
+
+- [ ] **Step 1: Tests d'abord, écrire, verts, commit.**
+
+### Task 11: La politique, les documents, la relecture, la fusion
+
+- [ ] **Step 1: Smoke d'abord** (les phrases nouvelles de la politique : RevenueCat interrogé par le serveur, la mémoire des comptes qui ont porté un achat, la reprise, les effacements à 12 mois et 30 jours, le client RevenueCat effacé), puis la politique, le registre, les changelogs, `docs/PRICING.md` (points 1 à 4 réglés, 5 tel quel), `docs/FABLE.md` (essais en bac à sable du lot 4 ; au déploiement : `rc-backfill.ts`).
 - [ ] **Step 2: Relecture neuve de toute la branche, tout corrigé (mineurs compris), fusion dans master, push.**
 
 ## Hors du lot 4
@@ -129,3 +136,4 @@
 - Le retour vers le serveur de la copie d'un compte effacé (cas 61, « elle repart vers le serveur ») : lot 5 (copies restaurées).
 - Les essais en bac à sable (achat, restauration, transfert, partage familial, remboursement, Android sans geste) : à la fin de la release, avec les autres essais de Charles ; la liste dans `docs/FABLE.md`.
 - La pop-up Premium occasionnelle et le paywall lui-même : chantiers 6 et 2.
+- La suite d'un `/key` inconnu ou invalide et d'un 409 sur `/invisible` (note du lot 1) : lot 5, avec les copies restaurées.
