@@ -12,9 +12,10 @@ export const maxFreeTrackers = 3;
  * rows — a period that ran out and whose EXPIRATION is yet to come, next to
  * a purchase that is valid — so the expiry is part of the query, never a
  * check on whichever row comes first. The one that lasts longest wins.
+ * [ex]: a transaction, to read what it wrote (lib/purchases.ts).
  */
-export async function entitlingSubscription(userId: string) {
-  const [sub] = await db.select()
+export async function entitlingSubscription(userId: string, ex: Pick<typeof db, 'select'> = db) {
+  const [sub] = await ex.select()
     .from(subscriptions)
     .where(and(
       eq(subscriptions.userId, userId),

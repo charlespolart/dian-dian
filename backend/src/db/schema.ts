@@ -88,8 +88,11 @@ export const accountNotices = pgTable('account_notices', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   rev: integer('rev').notNull(),
-  kind: text('kind').notNull(), // 'trackers_added'
+  kind: text('kind').notNull(), // 'trackers_added', 'premium_moved', 'premium_ended', 'purchase_taken'
   count: integer('count').notNull().default(0),
+  // What a notice of lot 4 says besides its kind: `premium_moved {to, store,
+  // canTakeBack}`, `premium_ended {at, refunded}`, `purchase_taken {store}`.
+  data: jsonb('data'),
   originSessionId: uuid('origin_session_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
@@ -241,8 +244,48 @@ export const subscriptions = pgTable('subscriptions', {
   active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  // Chantier 9, lot 4 (lib/purchases.ts). The store id of the latest
+  // transaction, from each event and from RevenueCat: what RevenueCat's
+  // objects show, and how a row is found from them.
+  latestTransactionId: text('latest_transaction_id'),
+  // RevenueCat's own id of the subscription or purchase, the same for all
+  // its periods: one row per purchase. Learnt from RevenueCat.
+  rcId: text('rc_id').unique(),
+  // 'purchased', or 'family_shared' (Apple's Family Sharing: never offers
+  // trackers back, never counted twice).
+  ownership: text('ownership').notNull().default('purchased'),
+  // The account it was bought under (case 44, « Reprendre mon Premium »),
+  // and the session that first reported it. No foreign key: the account may
+  // be absorbed or attached since, and the row says what happened then.
+  boughtBy: uuid('bought_by'),
+  boughtSessionId: uuid('bought_session_id'),
+  // When it stopped giving Premium (an expiration, a refund): the 12 months
+  // of an invisible account that carried it count from the later of this
+  // and its last contact (case 61).
+  endedAt: timestamp('ended_at', { withTimezone: true }),
 }, (t) => [
   index('subscriptions_user_id_idx').on(t.userId),
+  index('subscriptions_latest_transaction_id_idx').on(t.latestTransactionId),
+]);
+
+// The invisible accounts that carried a purchase (chantier 9, lot 4): the
+// trackers of such an account can be taken back by whoever holds the
+// purchase now (cases 37 to 41), and it is never erased while the purchase
+// runs (case 61). A row goes when its account gets an identity or is
+// deleted. It outlives the purchase's row (deleted with the account that
+// held it last): the purchase's ids stay here, and the row is linked again
+// when the purchase comes back.
+export const purchaseCarriers = pgTable('purchase_carriers', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  originalTransactionId: text('original_transaction_id').notNull(),
+  subscriptionId: uuid('subscription_id').references(() => subscriptions.id, { onDelete: 'set null' }),
+  rcId: text('rc_id'),
+  since: timestamp('since', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.originalTransactionId] }),
+  index('purchase_carriers_subscription_id_idx').on(t.subscriptionId),
+  index('purchase_carriers_rc_id_idx').on(t.rcId),
+  index('purchase_carriers_original_idx').on(t.originalTransactionId),
 ]);
 
 export const pages = pgTable('pages', {

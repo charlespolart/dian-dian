@@ -71,13 +71,13 @@ test('holdings reads the subscriptions and purchases that carry premium, in our 
       {
         rcId: 'sub1', kind: 'subscription', customerId: ACCOUNT, originalCustomerId: ACCOUNT,
         store: 'apple', storeId: '2000000999', productRcId: 'prod1', productStoreId: null,
-        givesAccess: true, status: 'active', endsAt: new Date(1890000000000), renews: true,
+        givesAccess: true, status: 'active', startedAt: new Date(1764000000000), endsAt: new Date(1890000000000), renews: true,
         ownership: 'purchased', environment: 'production', managementUrl: 'https://apps.apple.com/account/subscriptions',
       },
       {
         rcId: 'pur1', kind: 'purchase', customerId: ACCOUNT, originalCustomerId: ACCOUNT,
         store: 'google', storeId: 'GPA.1234-5678-9012-34567', productRcId: 'prod9', productStoreId: null,
-        givesAccess: true, status: 'owned', endsAt: null, renews: false,
+        givesAccess: true, status: 'owned', startedAt: new Date(1764000000000), endsAt: null, renews: false,
         ownership: 'purchased', environment: 'production', managementUrl: null,
       },
     ],
@@ -337,4 +337,27 @@ test('startRevenueCat: the server asks the stub when it runs with it, nothing wi
   const held = await serverRc().holdings(ACCOUNT);
   assert.deepEqual(held.ok && held.items.map((i) => i.rcId), ['pur1']);
   assert.throws(() => startRevenueCat({ key: 'sk_x', projectId: PROJECT, stub: true, nodeEnv: 'production' }), /refusing to start/);
+});
+
+test('history gives a subscription\'s first transaction id and its store product', async () => {
+  const path = `GET ${BASE}/subscriptions/sub1/transactions?limit=100`;
+  const { rc } = client({ [path]: { status: 200, body: list([
+    { object: 'transaction', id: 'T3', product_store_identifier: 'premium_yearly', purchased_at: 1790000000000 },
+    { object: 'transaction', id: 'T1', product_store_identifier: 'premium_monthly', purchased_at: 1764000000000 },
+    { object: 'transaction', id: 'T2', product_store_identifier: 'premium_yearly', purchased_at: 1770000000000 },
+  ]) } });
+  // The first purchase is the original; the product is the latest one's.
+  assert.deepEqual(await rc.history('sub1'), { ok: true, original: 'T1', productStoreId: 'premium_yearly' });
+});
+
+test('history of nothing, or unanswered, says so', async () => {
+  assert.deepEqual(await client({ [`GET ${BASE}/subscriptions/sub1/transactions?limit=100`]: { status: 200, body: list([]) } }).rc.history('sub1'), { ok: true, original: null, productStoreId: null });
+  assert.deepEqual(await client({}).rc.history('sub1'), { ok: true, original: null, productStoreId: null });
+  assert.deepEqual(await client({ [`GET ${BASE}/subscriptions/sub1/transactions?limit=100`]: { status: 500 } }).rc.history('sub1'), { ok: false, reason: 'unreachable' });
+});
+
+test('stub: a subscription\'s history is its store ids, the oldest first', async () => {
+  const { stub, rc } = stubbed();
+  stub.apply({ reset: true, customers: { a: [{ rcId: 'sub1', kind: 'subscription', store: 'app_store', storeIds: ['T1', 'T2'], product: 'premium_yearly', endsAt: 1890000000000 }] } });
+  assert.deepEqual(await rc.history('sub1'), { ok: true, original: 'T1', productStoreId: 'premium_yearly' });
 });

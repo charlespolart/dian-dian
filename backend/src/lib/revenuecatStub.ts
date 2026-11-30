@@ -29,6 +29,8 @@ export interface StubItem {
   refunded?: boolean;
   /** Who bought it; default the customer it is set on. */
   originalCustomerId?: string;
+  /** When it was bought (ms); default when it was set. */
+  startedAt?: number;
 }
 
 export type StubMode = 'up' | 'down' | 'forbidden';
@@ -38,6 +40,8 @@ export type StubCall =
 
 export interface StubState {
   mode: StubMode;
+  /** Every answer waits this long (ms): two requests then overlap. */
+  delayMs: number;
   productsReadable: boolean;
   customers: Record<string, StubItem[]>;
   calls: StubCall[];
@@ -47,6 +51,7 @@ export interface StubState {
 export interface StubChange {
   reset?: boolean;
   mode?: StubMode;
+  delayMs?: number;
   productsReadable?: boolean;
   /** These customers hold exactly these items (an empty list: a customer holding nothing). */
   customers?: Record<string, StubItem[]>;
@@ -58,7 +63,7 @@ const APP_IDS: Record<StubItem['store'], string> = { app_store: 'appstub_apple',
 const premium = { object: 'list', items: [{ object: 'entitlement', id: 'entlstub', lookup_key: 'premium', display_name: 'Premium', state: 'active' }], next_page: null, url: '' };
 
 export function createRcStub() {
-  const state: StubState = { mode: 'up', productsReadable: false, customers: {}, calls: [] };
+  const state: StubState = { mode: 'up', delayMs: 0, productsReadable: false, customers: {}, calls: [] };
 
   /** The item as RevenueCat's API v2 shows it. */
   function render(item: StubItem, customerId: string): Record<string, unknown> {
@@ -74,14 +79,15 @@ export function createRcStub() {
       country: 'FR',
     };
     const latest = item.storeIds[item.storeIds.length - 1];
+    const startedAt = item.startedAt ?? Date.now();
     if (item.kind === 'purchase') {
-      return { object: 'purchase', ...common, purchased_at: 1764000000000, quantity: 1, status: item.refunded ? 'refunded' : 'owned', store_purchase_identifier: latest };
+      return { object: 'purchase', ...common, purchased_at: startedAt, quantity: 1, status: item.refunded ? 'refunded' : 'owned', store_purchase_identifier: latest };
     }
     const endsAt = item.endsAt ?? null;
     const givesAccess = item.givesAccess ?? (endsAt === null || endsAt > Date.now());
     return {
       object: 'subscription', ...common,
-      starts_at: 1764000000000, current_period_starts_at: 1764000000000,
+      starts_at: startedAt, current_period_starts_at: startedAt,
       current_period_ends_at: endsAt, ends_at: endsAt,
       gives_access: givesAccess, pending_payment: false,
       auto_renewal_status: item.renews === false ? 'will_not_renew' : 'will_renew',
@@ -104,6 +110,7 @@ export function createRcStub() {
   const stubFetch = (async (input: string | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     const method = init?.method ?? 'GET';
+    if (state.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, state.delayMs));
     if (state.mode === 'down') return json(503, { object: 'error', type: 'server_error', message: 'down', retryable: true });
     if (state.mode === 'forbidden') return json(403, { object: 'error', type: 'authorization_error', message: 'forbidden', retryable: false });
     const path = url.pathname.replace(/^\/v2\/projects\/[^/]+/, '');
@@ -119,6 +126,12 @@ export function createRcStub() {
       const kind = parts[0] === 'subscriptions' ? 'subscription' : 'purchase';
       const storeId = url.searchParams.get(kind === 'subscription' ? 'store_subscription_identifier' : 'store_purchase_identifier') ?? '';
       return list(holderOf(kind, storeId).map(([id, i]) => render(i, id)));
+    }
+    if (method === 'GET' && parts[0] === 'subscriptions' && parts[2] === 'transactions' && parts.length === 3) {
+      const held = Object.values(state.customers).flat().find((i) => i.kind === 'subscription' && i.rcId === parts[1]);
+      if (held === undefined) return json(404, { object: 'error', type: 'resource_missing', message: 'Could not find subscription', retryable: false });
+      const startedAt = held.startedAt ?? Date.now();
+      return list(held.storeIds.map((id, n) => ({ object: 'transaction', id, product_store_identifier: held.product, purchased_at: startedAt + n * 1000 })));
     }
     if (method === 'GET' && parts[0] === 'products' && parts.length === 2) {
       if (!state.productsReadable) return json(403, { object: 'error', type: 'authorization_error', message: 'The API key needs at least the project_configuration:products:read permission defined', retryable: false });
@@ -152,13 +165,16 @@ export function createRcStub() {
   function apply(change: StubChange): StubState {
     if (change.reset) {
       state.mode = 'up';
+      state.delayMs = 0;
       state.productsReadable = false;
       state.customers = {};
       state.calls = [];
     }
     if (change.mode !== undefined) state.mode = change.mode;
+    if (change.delayMs !== undefined) state.delayMs = change.delayMs;
     if (change.productsReadable !== undefined) state.productsReadable = change.productsReadable;
-    for (const [id, items] of Object.entries(change.customers ?? {})) state.customers[id] = items.map((i) => ({ ...i, storeIds: [...i.storeIds] }));
+    const now = Date.now();
+    for (const [id, items] of Object.entries(change.customers ?? {})) state.customers[id] = items.map((i) => ({ startedAt: now, ...i, storeIds: [...i.storeIds] }));
     for (const id of change.remove ?? []) delete state.customers[id];
     return snapshot();
   }

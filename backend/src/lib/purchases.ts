@@ -1,0 +1,623 @@
+/**
+ * Who holds which purchase (chantier 9, lot 4): the server asks RevenueCat
+ * what an account holds and puts our rows in step with it — the
+ * reconciliation. The app asks for it after a purchase, a restore, and a
+ * purchase the store brought without a gesture; the webhook after a
+ * transfer.
+ *
+ * The rules it keeps (plan, « Après la relecture des choix », 3):
+ * - a row is never ended because RevenueCat gives nothing: a row of the
+ *   account that RevenueCat no longer gives it is searched by its store ids,
+ *   and moved only to an account of ours RevenueCat names, ended only when
+ *   RevenueCat finds it and it gives no access any more; not found, no
+ *   answer, or a holder that is not one of ours (an anonymous id, an account
+ *   long gone) keeps it — no one becomes free by paying;
+ * - an account absorbed into this one stands for it (`merged_into`);
+ * - every call to RevenueCat comes first, outside any transaction; then one
+ *   transaction locks the accounts touched in order and the rows, and checks
+ *   each row is as it was read (in SQL, by its `updated_at`); a row changed
+ *   meanwhile gets one more pass, then is left;
+ * - one row per RevenueCat id: two rows found for one purchase are made one.
+ *
+ * `decide` is the pure part: what to do from what was read. `reconcile` reads,
+ * decides and applies.
+ */
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { db } from '../db/index.js';
+import { deletedAccounts, purchaseCarriers, subscriptions, users } from '../db/schema.js';
+import { countAccount } from './accountCounts.js';
+import { lockAccounts } from './joinAccounts.js';
+import { refusesTheRow } from './pgError.js';
+import { entitlingSubscription } from './premium.js';
+import { rc, type RcItem, type RcLookup } from './revenuecat.js';
+import type { Tx } from './revs.js';
+
+type Executor = Tx | typeof db;
+
+/** One of our rows, as read before RevenueCat was asked. */
+export interface Row {
+  id: string;
+  userId: string;
+  rcId: string | null;
+  originalTransactionId: string;
+  latestTransactionId: string | null;
+  active: boolean;
+  /** Milliseconds; null for a purchase with no end. */
+  expiresAt: number | null;
+  ownership: string;
+  boughtBy: string | null;
+  boughtSessionId: string | null;
+  /** `updated_at` as PostgreSQL wrote it: compared in SQL under the lock. */
+  version: string;
+  createdAt: string;
+}
+
+/** What was read, for one account. */
+export interface Facts {
+  me: string;
+  /** What RevenueCat says the account holds (premium items, given access or not). */
+  held: RcItem[];
+  /** RevenueCat id → the store id of a subscription's first transaction, when learnt. */
+  originals: Map<string, string>;
+  /** Every row that may be one of these purchases, and the account's open rows. */
+  rows: Row[];
+  /** For each open row of the account that RevenueCat does not give it: who holds it. */
+  lookups: Map<string, RcLookup>;
+  /** RevenueCat customer id → the account of ours it stands for (absorbed accounts resolved), or null. */
+  owners: Map<string, string | null>;
+  /** Our accounts involved, invisible or attached. */
+  kinds: Map<string, 'invisible' | 'attached'>;
+  now: Date;
+}
+
+export type Op =
+  /** Two rows of one purchase: [drop]'s carriers and buyer go to [keep], [drop] goes. */
+  | { op: 'merge'; keep: Row; drop: Row; rcId: string }
+  /** A purchase the account holds that we never saw. */
+  | { op: 'create'; item: RcItem; original: string; product: string; boughtBy: string | null }
+  /** The row is the account's, in step with RevenueCat (moved here when it was elsewhere). */
+  | { op: 'take'; row: Row; item: RcItem }
+  /** The account's row goes to the account of ours RevenueCat says holds it. */
+  | { op: 'move'; row: Row; to: string; item: RcItem }
+  /** RevenueCat finds the purchase and it gives no access any more. */
+  | { op: 'end'; row: Row; item: RcItem; refunded: boolean }
+  /** The row stays where it is and learns RevenueCat's id and latest store id. */
+  | { op: 'learn'; row: Row; item: RcItem };
+
+export type KeptWhy = 'here' | 'holder_not_ours' | 'not_found' | 'no_answer';
+
+export interface Found {
+  rcId: string;
+  store: string;
+  product: string;
+  /** Where the purchase was before: nowhere we knew, here, or on another account of ours of that kind. */
+  cameFrom: 'none' | 'here' | 'invisible' | 'attached';
+  /** Case 31: the store already had it (moved from elsewhere, bought under another customer, or over an hour ago). */
+  alreadyOwned: boolean;
+}
+
+export interface Decision {
+  ops: Op[];
+  kept: { rowId: string; why: KeptWhy }[];
+  found: Found[];
+}
+
+const HOUR = 60 * 60 * 1000;
+
+/** The product as the store names it, else RevenueCat's id. */
+const productOf = (item: RcItem) => item.productStoreId ?? item.productRcId;
+
+/** The row of [rows] that stays when several are one purchase. */
+function keeper(rows: Row[], trueOriginal: string | undefined, rcId: string): Row {
+  return rows.find((r) => trueOriginal !== undefined && r.originalTransactionId === trueOriginal)
+    ?? rows.find((r) => r.rcId === rcId)
+    ?? [...rows].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))[0];
+}
+
+/** Whether [row] is in step with [item] (nothing to write). */
+function inStep(row: Row, item: RcItem, me: string): boolean {
+  return row.userId === me
+    && row.active === item.givesAccess
+    && row.rcId === item.rcId
+    && row.latestTransactionId === item.storeId
+    && row.ownership === item.ownership
+    && row.expiresAt === (item.endsAt?.getTime() ?? null);
+}
+
+/** What to do for [f.me], from what was read. Pure. */
+export function decide(f: Facts): Decision {
+  const ops: Op[] = [];
+  const kept: Decision['kept'] = [];
+  const found: Found[] = [];
+  const used = new Set<string>();
+
+  const matches = (r: Row, rcId: string, storeIds: (string | undefined)[]) =>
+    r.rcId === rcId || storeIds.some((s) => s !== undefined && (r.latestTransactionId === s || r.originalTransactionId === s));
+
+  /** The rows of one purchase, made one: merges for the others, and the row that stays. */
+  const oneRow = (rcId: string, storeIds: (string | undefined)[]): Row | null => {
+    const mine = f.rows.filter((r) => !used.has(r.id) && matches(r, rcId, storeIds));
+    if (mine.length === 0) return null;
+    const keep = keeper(mine, f.originals.get(rcId), rcId);
+    for (const r of mine) {
+      used.add(r.id);
+      if (r.id !== keep.id) ops.push({ op: 'merge', keep, drop: r, rcId });
+    }
+    return keep;
+  };
+
+  const ownerOf = (customerId: string) => (f.owners.has(customerId) ? f.owners.get(customerId)! : null);
+
+  // What RevenueCat gives the account.
+  for (const item of f.held) {
+    const before = f.rows.filter((r) => !used.has(r.id) && matches(r, item.rcId, [item.storeId, f.originals.get(item.rcId)]));
+    const row = oneRow(item.rcId, [item.storeId, f.originals.get(item.rcId)]);
+    if (!item.givesAccess) {
+      if (row !== null && row.userId === f.me && row.active) ops.push({ op: 'end', row, item, refunded: item.status === 'refunded' });
+      else if (row !== null && row.rcId === null) ops.push({ op: 'learn', row, item });
+      continue;
+    }
+    let cameFrom: Found['cameFrom'];
+    if (row === null) {
+      cameFrom = 'none';
+      ops.push({
+        op: 'create', item,
+        original: f.originals.get(item.rcId) ?? item.storeId,
+        product: productOf(item),
+        boughtBy: ownerOf(item.originalCustomerId),
+      });
+    } else {
+      const holder = before.some((r) => r.userId === f.me) ? f.me : row.userId;
+      cameFrom = holder === f.me ? 'here' : (f.kinds.get(holder) ?? 'attached');
+      if (!inStep(row, item, f.me) || before.length > 1) ops.push({ op: 'take', row, item });
+    }
+    const boughtElsewhere = ownerOf(item.originalCustomerId) !== f.me;
+    const old = item.startedAt !== null && f.now.getTime() - item.startedAt.getTime() > HOUR;
+    found.push({
+      rcId: item.rcId,
+      store: item.store,
+      product: productOf(item),
+      cameFrom,
+      alreadyOwned: cameFrom === 'invisible' || cameFrom === 'attached' || boughtElsewhere || old,
+    });
+  }
+
+  // The account's open rows RevenueCat does not give it.
+  for (const r of f.rows) {
+    if (used.has(r.id) || r.userId !== f.me || !r.active) continue;
+    const answer = f.lookups.get(r.id);
+    if (answer === undefined || !answer.ok) {
+      used.add(r.id);
+      kept.push({ rowId: r.id, why: 'no_answer' });
+      continue;
+    }
+    if (answer.found === null) {
+      used.add(r.id);
+      kept.push({ rowId: r.id, why: 'not_found' });
+      continue;
+    }
+    const item = answer.found;
+    const row = oneRow(item.rcId, [r.latestTransactionId ?? undefined, r.originalTransactionId, item.storeId]) ?? r;
+    used.add(r.id);
+    if (!item.givesAccess) {
+      ops.push({ op: 'end', row, item, refunded: item.status === 'refunded' });
+      continue;
+    }
+    const holder = ownerOf(item.customerId);
+    if (holder !== null && holder !== f.me) {
+      ops.push({ op: 'move', row, to: holder, item });
+      continue;
+    }
+    kept.push({ rowId: r.id, why: holder === f.me ? 'here' : 'holder_not_ours' });
+    if (row.rcId !== item.rcId || ops.some((o) => o.op === 'merge' && o.keep.id === row.id)) ops.push({ op: 'learn', row, item });
+  }
+
+  return { ops, kept, found };
+}
+
+export interface Double {
+  store: string;
+  product: string;
+  /** Where its buyer cancels it. */
+  cancelUrl: string;
+}
+
+const STORE_SUBSCRIPTIONS: Record<string, string> = {
+  apple: 'https://apps.apple.com/account/subscriptions',
+  google: 'https://play.google.com/store/account/subscriptions',
+};
+
+/**
+ * Case 26: the purchase that is one too many on an account, or null. A
+ * subscription next to a lifetime; between two subscriptions, the one that
+ * renews first. A lifetime too many cannot be cancelled: nothing is said.
+ * A subscription that no longer renews, and a family member's share, are
+ * not counted.
+ */
+export function doubleOf(items: RcItem[]): Double | null {
+  const counted = items.filter((i) => i.givesAccess && i.ownership !== 'family_shared');
+  const lifetimes = counted.filter((i) => i.kind === 'purchase');
+  const renewing = counted.filter((i) => i.kind === 'subscription' && i.renews)
+    .sort((a, b) => (a.endsAt?.getTime() ?? Infinity) - (b.endsAt?.getTime() ?? Infinity));
+  if (renewing.length === 0 || lifetimes.length + renewing.length < 2) return null;
+  const extra = renewing[0];
+  return {
+    store: extra.store,
+    product: productOf(extra),
+    cancelUrl: extra.managementUrl ?? STORE_SUBSCRIPTIONS[extra.store] ?? STORE_SUBSCRIPTIONS.apple,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The database.
+// ---------------------------------------------------------------------------
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The accounts among [ids] that are invisible: no address, no password, no Apple or Google. */
+export async function invisibleAmong(ex: Executor, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await ex.select({ id: users.id }).from(users).where(and(
+    inArray(users.id, ids),
+    isNull(users.email),
+    isNull(users.passwordHash),
+    sql`not exists (select 1 from oauth_accounts o where o.user_id = ${users.id})`,
+  ));
+  return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * Puts the purchase of row [row] on [userId], and remembers [userId] as one
+ * of the invisible accounts that carried it. The one place that sets who
+ * holds a purchase: the webhook, a transfer, the reconciliation and a join
+ * all come through here.
+ */
+export async function holdPurchase(
+  tx: Tx,
+  row: { id: string; originalTransactionId: string; rcId: string | null },
+  userId: string,
+): Promise<void> {
+  await tx.update(subscriptions).set({ userId, updatedAt: new Date() }).where(eq(subscriptions.id, row.id));
+  if ((await invisibleAmong(tx, [userId])).size === 0) return;
+  await tx.insert(purchaseCarriers)
+    .values({ userId, originalTransactionId: row.originalTransactionId, subscriptionId: row.id, rcId: row.rcId })
+    .onConflictDoUpdate({
+      target: [purchaseCarriers.userId, purchaseCarriers.originalTransactionId],
+      set: { subscriptionId: row.id, rcId: sql`coalesce(excluded.rc_id, ${purchaseCarriers.rcId})` },
+    });
+}
+
+/** Carriers of a purchase whose row had gone are linked to its row again. */
+export async function relinkCarriers(tx: Tx, row: { id: string; originalTransactionId: string; rcId: string | null }): Promise<void> {
+  await tx.update(purchaseCarriers).set({ subscriptionId: row.id }).where(and(
+    isNull(purchaseCarriers.subscriptionId),
+    row.rcId === null
+      ? eq(purchaseCarriers.originalTransactionId, row.originalTransactionId)
+      : or(eq(purchaseCarriers.originalTransactionId, row.originalTransactionId), eq(purchaseCarriers.rcId, row.rcId)),
+  ));
+}
+
+const rowColumns = {
+  id: subscriptions.id,
+  userId: subscriptions.userId,
+  rcId: subscriptions.rcId,
+  originalTransactionId: subscriptions.originalTransactionId,
+  latestTransactionId: subscriptions.latestTransactionId,
+  active: subscriptions.active,
+  expiresAt: subscriptions.expiresAt,
+  ownership: subscriptions.ownership,
+  boughtBy: subscriptions.boughtBy,
+  boughtSessionId: subscriptions.boughtSessionId,
+  version: sql<string>`${subscriptions.updatedAt}::text`,
+  createdAt: sql<string>`${subscriptions.createdAt}::text`,
+};
+
+type DbRow = { [K in keyof typeof rowColumns]: unknown };
+const toRow = (r: DbRow): Row => ({
+  ...(r as Omit<Row, 'expiresAt'>),
+  expiresAt: r.expiresAt instanceof Date ? r.expiresAt.getTime() : null,
+});
+
+async function rowsWhere(ex: Executor, cond: ReturnType<typeof or>): Promise<Row[]> {
+  return (await ex.select(rowColumns).from(subscriptions).where(cond)).map(toRow);
+}
+
+/** RevenueCat customer ids → the account of ours each stands for now, or null. */
+async function ownersOf(ex: Executor, customerIds: string[]): Promise<Map<string, string | null>> {
+  const owners = new Map<string, string | null>(customerIds.map((id) => [id, null]));
+  const ids = [...new Set(customerIds.filter((id) => UUID.test(id)).map((id) => id.toLowerCase()))];
+  if (ids.length === 0) return owners;
+  const absorbed = new Map((await ex.select({ userId: deletedAccounts.userId, into: deletedAccounts.mergedInto }).from(deletedAccounts)
+    .where(inArray(deletedAccounts.userId, ids))).filter((r) => r.into !== null).map((r) => [r.userId, r.into!]));
+  const resolved = ids.map((id) => absorbed.get(id) ?? id);
+  const existing = new Set((await ex.select({ id: users.id }).from(users).where(inArray(users.id, resolved))).map((r) => r.id));
+  for (const id of customerIds) {
+    if (!UUID.test(id)) continue;
+    const lower = id.toLowerCase();
+    const to = absorbed.get(lower) ?? lower;
+    owners.set(id, existing.has(to) ? to : null);
+  }
+  return owners;
+}
+
+async function kindsOf(ex: Executor, ids: string[]): Promise<Map<string, 'invisible' | 'attached'>> {
+  const unique = [...new Set(ids)];
+  const invisible = await invisibleAmong(ex, unique);
+  return new Map(unique.map((id) => [id, invisible.has(id) ? 'invisible' : 'attached']));
+}
+
+/** Everything `decide` needs, RevenueCat asked first. Null when RevenueCat did not answer for the account. */
+async function gather(me: string, signal: AbortSignal): Promise<Facts | null> {
+  const api = rc();
+  const held = await api.holdings(me, signal);
+  if (!held.ok) return null;
+  const items = held.items;
+
+  const byIds = (rcIds: string[], storeIds: string[]) => (rcIds.length === 0 && storeIds.length === 0 ? [] : rowsWhere(db, or(
+    rcIds.length > 0 ? inArray(subscriptions.rcId, rcIds) : undefined,
+    storeIds.length > 0 ? inArray(subscriptions.latestTransactionId, storeIds) : undefined,
+    storeIds.length > 0 ? inArray(subscriptions.originalTransactionId, storeIds) : undefined,
+  )));
+  const rows = new Map<string, Row>();
+  const add = (list: Row[]) => list.forEach((r) => rows.set(r.id, r));
+  add(await byIds(items.map((i) => i.rcId), items.map((i) => i.storeId)));
+  add(await rowsWhere(db, and(eq(subscriptions.userId, me), eq(subscriptions.active, true))));
+
+  const originals = new Map<string, string>();
+  /** A subscription's first transaction: how a row of the webhook is found, and which of two rows stays. */
+  const learnOriginal = async (item: RcItem) => {
+    if (item.kind !== 'subscription' || originals.has(item.rcId)) return;
+    const h = await api.history(item.rcId, signal);
+    if (!h.ok) return;
+    if (h.original !== null) originals.set(item.rcId, h.original);
+    if (item.productStoreId === null && h.productStoreId !== null) item.productStoreId = h.productStoreId;
+  };
+  const matching = (item: RcItem) => [...rows.values()].filter((r) => r.rcId === item.rcId
+    || r.latestTransactionId === item.storeId || r.originalTransactionId === item.storeId);
+  for (const item of items) {
+    if (matching(item).length !== 1) await learnOriginal(item);
+  }
+  if (originals.size > 0) add(await byIds([], [...originals.values()]));
+
+  // The account's open rows RevenueCat does not give it: who holds them.
+  const lookups = new Map<string, RcLookup>();
+  const given = (r: Row) => items.some((i) => r.rcId === i.rcId || r.latestTransactionId === i.storeId
+    || r.originalTransactionId === i.storeId || r.originalTransactionId === originals.get(i.rcId));
+  for (const r of [...rows.values()]) {
+    if (r.userId !== me || !r.active || given(r)) continue;
+    const answer = await api.lookup([r.latestTransactionId, r.originalTransactionId], signal);
+    lookups.set(r.id, answer);
+    if (answer.ok && answer.found !== null) {
+      const twins = await byIds([answer.found.rcId], [answer.found.storeId]);
+      add(twins);
+      if (twins.some((t) => t.id !== r.id)) await learnOriginal(answer.found);
+    }
+  }
+  if (originals.size > 0) add(await byIds([], [...originals.values()]));
+
+  const customers = [
+    ...items.flatMap((i) => [i.customerId, i.originalCustomerId]),
+    ...[...lookups.values()].flatMap((l) => (l.ok && l.found !== null ? [l.found.customerId, l.found.originalCustomerId] : [])),
+    me,
+  ];
+  const owners = await ownersOf(db, customers);
+  const kinds = await kindsOf(db, [...[...rows.values()].map((r) => r.userId), ...[...owners.values()].filter((v): v is string => v !== null)]);
+  return { me, held: items, originals, rows: [...rows.values()], lookups, owners, kinds, now: new Date() };
+}
+
+/** A row was changed by someone else between the read and the lock. */
+class Changed extends Error {
+  constructor() {
+    super('purchase row changed meanwhile');
+  }
+}
+
+export type ReconcilePath = 'purchase' | 'restore' | 'arrival' | 'webhook' | 'join' | 'take_back';
+
+export interface ReconcileResult {
+  /** False when RevenueCat did not answer for the account: nothing changed. */
+  checked: boolean;
+  premium: boolean;
+  found: Found[];
+  ended: { rcId: string | null; refunded: boolean }[];
+  double: Double | null;
+  /** Premium switched on or off by this reconciliation, per account. */
+  transitions: { userId: string; before: boolean; after: boolean }[];
+}
+
+const NOT_CHECKED: ReconcileResult = { checked: false, premium: false, found: [], ended: [], double: null, transitions: [] };
+
+/** The rows [ops] write, once each. */
+function rowsOf(ops: Op[]): Row[] {
+  const rows = new Map<string, Row>();
+  for (const o of ops) {
+    if (o.op === 'merge') {
+      rows.set(o.keep.id, o.keep);
+      rows.set(o.drop.id, o.drop);
+    } else if (o.op !== 'create') {
+      rows.set(o.row.id, o.row);
+    }
+  }
+  return [...rows.values()];
+}
+
+/** The state of [item] written on a row. */
+const stateOf = (item: RcItem) => ({
+  active: item.givesAccess,
+  expiresAt: item.endsAt,
+  latestTransactionId: item.storeId,
+  rcId: item.rcId,
+  ownership: item.ownership,
+  ...(item.productStoreId !== null ? { productId: item.productStoreId } : {}),
+  endedAt: item.givesAccess ? null : new Date(),
+  updatedAt: new Date(),
+});
+
+async function applyOp(tx: Tx, o: Op, me: string, path: ReconcilePath, sessionId: string | null): Promise<void> {
+  switch (o.op) {
+    case 'merge': {
+      const [keep] = await tx.select().from(subscriptions).where(eq(subscriptions.id, o.keep.id));
+      const [drop] = await tx.select().from(subscriptions).where(eq(subscriptions.id, o.drop.id));
+      // The row updated last says the purchase's present state.
+      const [latest] = await tx.select({ id: subscriptions.id }).from(subscriptions)
+        .where(inArray(subscriptions.id, [keep.id, drop.id])).orderBy(sql`${subscriptions.updatedAt} desc`).limit(1);
+      const now = latest.id === drop.id ? drop : keep;
+      await tx.execute(sql`
+        insert into ${purchaseCarriers} (user_id, original_transaction_id, subscription_id, rc_id, since)
+        select user_id, ${keep.originalTransactionId}, ${keep.id}, ${o.rcId}, since from ${purchaseCarriers} where subscription_id = ${drop.id}
+        on conflict do nothing`);
+      await tx.delete(purchaseCarriers).where(eq(purchaseCarriers.subscriptionId, drop.id));
+      await tx.delete(subscriptions).where(eq(subscriptions.id, drop.id));
+      await tx.update(subscriptions).set({
+        rcId: o.rcId,
+        active: now.active,
+        expiresAt: now.expiresAt,
+        productId: now.productId,
+        store: now.store,
+        latestTransactionId: now.latestTransactionId ?? keep.latestTransactionId ?? drop.latestTransactionId,
+        ownership: now.ownership,
+        endedAt: now.endedAt,
+        boughtBy: keep.boughtBy ?? drop.boughtBy,
+        boughtSessionId: keep.boughtSessionId ?? drop.boughtSessionId,
+        updatedAt: new Date(),
+      }).where(eq(subscriptions.id, keep.id));
+      await holdPurchase(tx, { id: keep.id, originalTransactionId: keep.originalTransactionId, rcId: o.rcId }, now.userId);
+      return;
+    }
+    case 'create': {
+      const [made] = await tx.insert(subscriptions).values({
+        userId: me,
+        store: o.item.store,
+        productId: o.product,
+        originalTransactionId: o.original,
+        ...stateOf(o.item),
+        boughtBy: o.boughtBy,
+        boughtSessionId: path === 'purchase' && o.boughtBy === me ? sessionId : null,
+      }).onConflictDoNothing().returning({ id: subscriptions.id });
+      if (!made) throw new Changed(); // made meanwhile, by the webhook or another reconciliation
+      const row = { id: made.id, originalTransactionId: o.original, rcId: o.item.rcId };
+      await relinkCarriers(tx, row);
+      await holdPurchase(tx, row, me);
+      return;
+    }
+    case 'take': {
+      await tx.update(subscriptions).set({
+        ...stateOf(o.item),
+        ...(path === 'purchase' && sessionId !== null && o.row.boughtBy === me && o.row.boughtSessionId === null ? { boughtSessionId: sessionId } : {}),
+      }).where(eq(subscriptions.id, o.row.id));
+      await holdPurchase(tx, { id: o.row.id, originalTransactionId: o.row.originalTransactionId, rcId: o.item.rcId }, me);
+      return;
+    }
+    case 'move':
+      await tx.update(subscriptions).set(stateOf(o.item)).where(eq(subscriptions.id, o.row.id));
+      await holdPurchase(tx, { id: o.row.id, originalTransactionId: o.row.originalTransactionId, rcId: o.item.rcId }, o.to);
+      return;
+    case 'end':
+      await tx.update(subscriptions).set({
+        active: false, endedAt: new Date(), rcId: o.item.rcId, latestTransactionId: o.item.storeId, updatedAt: new Date(),
+      }).where(eq(subscriptions.id, o.row.id));
+      return;
+    case 'learn':
+      await tx.update(subscriptions).set({ rcId: o.item.rcId, latestTransactionId: o.item.storeId, updatedAt: new Date() })
+        .where(eq(subscriptions.id, o.row.id));
+      return;
+    default: {
+      const unhandled: never = o;
+      throw new Error(`Unhandled purchase op: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+/** Whether each of [ids] is Premium now (VIP aside: product rules ignore it). */
+async function premiumOf(tx: Tx, ids: string[]): Promise<Map<string, boolean>> {
+  const out = new Map<string, boolean>();
+  for (const id of ids) out.set(id, (await entitlingSubscription(id, tx)) !== undefined);
+  return out;
+}
+
+/**
+ * Applies [d] for [me] in one transaction. [lastPass]: a row changed since it
+ * was read is left (its ops skipped) instead of starting over.
+ */
+async function apply(me: string, f: Facts, d: Decision, path: ReconcilePath, sessionId: string | null, lastPass: boolean): Promise<ReconcileResult | null> {
+  return db.transaction(async (tx) => {
+    const destinations = d.ops.flatMap((o) => (o.op === 'move' ? [o.to] : []));
+    const touched = [...new Set([me, ...rowsOf(d.ops).map((r) => r.userId), ...destinations])];
+    const locked = await lockAccounts(tx, touched);
+    if (!locked.some((u) => u.id === me)) return null; // the account is gone
+    const present = new Set(locked.map((u) => u.id));
+
+    // Each row as it was read, else it changed: one more pass, then left.
+    const changed = new Set<string>();
+    for (const r of rowsOf(d.ops)) {
+      const [same] = await tx.select({ id: subscriptions.id }).from(subscriptions)
+        .where(and(eq(subscriptions.id, r.id), eq(subscriptions.userId, r.userId), sql`${subscriptions.updatedAt} = ${r.version}::timestamptz`))
+        .for('update');
+      if (!same) changed.add(r.id);
+    }
+    if (changed.size > 0 && !lastPass) throw new Changed();
+    const ops = d.ops.filter((o) => (o.op === 'create' || rowsOf([o]).every((r) => !changed.has(r.id)))
+      && (o.op !== 'move' || present.has(o.to)));
+
+    const before = await premiumOf(tx, touched.filter((id) => present.has(id)));
+    for (const o of ops) {
+      if (!lastPass) {
+        await applyOp(tx, o, me, path, sessionId);
+        continue;
+      }
+      // Last pass: an op that meets a change made meanwhile is left.
+      try {
+        await tx.transaction(async (sp) => applyOp(sp as Tx, o, me, path, sessionId));
+      } catch (err) {
+        if (!(err instanceof Changed) && !refusesTheRow(err) && !isUniqueViolation(err)) throw err;
+        console.warn(`Purchase reconcile: op ${o.op} left after a change meanwhile`);
+      }
+    }
+    const after = await premiumOf(tx, [...before.keys()]);
+
+    const unresolved = d.kept.filter((k) => k.why === 'not_found' || k.why === 'no_answer').length;
+    if (unresolved > 0) {
+      for (const k of d.kept) if (k.why === 'not_found' || k.why === 'no_answer') console.warn(`Purchase reconcile: row ${k.rowId} kept (${k.why})`);
+      await countAccount(tx, 'purchase.kept_unresolved', new Date(), unresolved);
+    }
+
+    return {
+      checked: true,
+      premium: after.get(me) ?? false,
+      found: d.found,
+      ended: ops.flatMap((o) => (o.op === 'end' && o.row.userId === me ? [{ rcId: o.item.rcId, refunded: o.refunded }] : [])),
+      double: doubleOf(f.held),
+      transitions: [...before.keys()].filter((id) => before.get(id) !== after.get(id))
+        .map((id) => ({ userId: id, before: before.get(id)!, after: after.get(id)! })),
+    };
+  });
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  const code = (err as { code?: unknown; cause?: { code?: unknown } })?.code ?? (err as { cause?: { code?: unknown } })?.cause?.code;
+  return code === '23505';
+}
+
+/**
+ * Puts the purchases of [userId] in step with RevenueCat (see the top of
+ * this file). Nothing changes when RevenueCat does not answer
+ * (`checked: false`). A whole reconciliation is capped near 10 seconds.
+ */
+export async function reconcile(
+  userId: string,
+  { path, sessionId = null, signal }: { path: ReconcilePath; sessionId?: string | null; signal?: AbortSignal },
+): Promise<ReconcileResult> {
+  const deadline = signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000);
+  for (let pass = 0; pass < 2; pass++) {
+    const f = await gather(userId, deadline);
+    if (f === null) return NOT_CHECKED;
+    try {
+      const result = await apply(userId, f, decide(f), path, sessionId, pass === 1);
+      return result ?? NOT_CHECKED;
+    } catch (err) {
+      if (err instanceof Changed || (pass === 0 && isUniqueViolation(err))) continue;
+      throw err;
+    }
+  }
+  return NOT_CHECKED;
+}

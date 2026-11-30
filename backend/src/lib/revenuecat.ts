@@ -44,6 +44,8 @@ export interface RcItem {
   givesAccess: boolean;
   /** RevenueCat's status: `active`, `trialing`, `expired`, `in_grace_period`, … or `owned`, `refunded`. */
   status: string;
+  /** When it was first bought (a subscription's start, a purchase's date). */
+  startedAt: Date | null;
   /** When access ends; null for a one-time purchase. */
   endsAt: Date | null;
   /** A subscription that will renew. */
@@ -60,6 +62,7 @@ export type RcFailure = { ok: false; reason: 'off' | 'forbidden' | 'unreachable'
 export type RcHoldings = { ok: true; items: RcItem[] } | RcFailure;
 export type RcLookup = { ok: true; found: RcItem | null } | RcFailure;
 export type RcWrite = { ok: true } | RcFailure;
+export type RcHistory = { ok: true; original: string | null; productStoreId: string | null } | RcFailure;
 
 export interface RevenueCat {
   /** What `customerId` holds that carries premium (given access or not). Unknown customer: nothing. */
@@ -69,6 +72,12 @@ export interface RevenueCat {
    * their order, the latest transaction first — and who holds it now.
    */
   lookup(storeIds: readonly (string | null | undefined)[], signal?: AbortSignal): Promise<RcLookup>;
+  /**
+   * A subscription's transactions: the store id of its first one (the
+   * original, which the webhook's events name) and the store product of its
+   * latest. Nothing for a subscription RevenueCat does not know.
+   */
+  history(rcId: string, signal?: AbortSignal): Promise<RcHistory>;
   /** Moves `from`'s purchases to `to`; only those of `appIds` when given. */
   transfer(from: string, to: string, appIds?: readonly string[], signal?: AbortSignal): Promise<RcWrite>;
   /** Forgets a customer; one RevenueCat does not know is forgotten already. */
@@ -137,6 +146,10 @@ function toItem(o: unknown, kind: RcItem['kind'], products: Map<string, string>)
     productStoreId: products.get(productRcId) ?? null,
     givesAccess: kind === 'subscription' ? r.gives_access === true : status === 'owned',
     status,
+    startedAt: (() => {
+      const at = ms(kind === 'subscription' ? r.starts_at : r.purchased_at);
+      return at === null ? null : new Date(at);
+    })(),
     endsAt: ends.length === 0 ? null : new Date(Math.max(...ends)),
     renews: kind === 'subscription' && r.gives_access === true && !NOT_RENEWING.has(String(r.auto_renewal_status)),
     ownership: str(r.ownership) ?? 'purchased',
@@ -260,6 +273,17 @@ export function revenueCatClient(o: {
     return { ok: true, found: null };
   }
 
+  async function history(rcId: string, signal?: AbortSignal): Promise<RcHistory> {
+    const got = await every(`${base}/subscriptions/${encodeURIComponent(rcId)}/transactions?limit=100`, signal);
+    if (!got.ok) return got;
+    const txs = (got.items ?? [])
+      .map((t) => t as { id?: unknown; purchased_at?: unknown; product_store_identifier?: unknown })
+      .filter((t) => str(t.id) !== null)
+      .sort((a, b) => (ms(a.purchased_at) ?? 0) - (ms(b.purchased_at) ?? 0));
+    if (txs.length === 0) return { ok: true, original: null, productStoreId: null };
+    return { ok: true, original: str(txs[0].id), productStoreId: str(txs[txs.length - 1].product_store_identifier) };
+  }
+
   async function transfer(from: string, to: string, appIds?: readonly string[], signal?: AbortSignal): Promise<RcWrite> {
     const body = appIds === undefined ? { target_customer_id: to } : { target_customer_id: to, app_ids: [...appIds] };
     const got = await call('POST', `${base}/customers/${encodeURIComponent(from)}/actions/transfer`, signal, body);
@@ -274,13 +298,14 @@ export function revenueCatClient(o: {
     return { ok: false, reason: 'refused' };
   }
 
-  return { holdings, lookup, transfer, deleteCustomer };
+  return { holdings, lookup, history, transfer, deleteCustomer };
 }
 
 /** The server without a key: every question is unanswered, nothing changes. */
 export const revenueCatOff: RevenueCat = {
   holdings: async () => ({ ok: false, reason: 'off' }),
   lookup: async () => ({ ok: false, reason: 'off' }),
+  history: async () => ({ ok: false, reason: 'off' }),
   transfer: async () => ({ ok: false, reason: 'off' }),
   deleteCustomer: async () => ({ ok: false, reason: 'off' }),
 };

@@ -2520,6 +2520,157 @@ async function main() {
     assert.equal((await late.json()).code, 'account_deleted', 'with why: its session is over (chantier 9)');
   }
 
+  // --- who holds which purchase: the reconciliation (chantier 9, lot 4) ------
+  // Run here, in the suite's process, against a RevenueCat stub of its own
+  // and the server's database: what it writes is what the server would.
+  if (sql) {
+    const { startRevenueCat, rcStub } = await import('../src/lib/revenuecat.js');
+    const { reconcile } = await import('../src/lib/purchases.js');
+    startRevenueCat({ key: '', projectId: 'projsmoke', stub: true, nodeEnv: 'test' });
+    const stub = rcStub()!;
+    const run = `rec-${Date.now()}`;
+    const rowOf = async (rcId: string) => (await sql`select * from subscriptions where rc_id = ${rcId}`)[0];
+    const carriersOf = async (original: string) => (await sql`select user_id, subscription_id, rc_id from purchase_carriers where original_transaction_id = ${original} order by since`);
+    const isPremium = async (id: string) => (await sql`select 1 from subscriptions where user_id = ${id} and active and (expires_at is null or expires_at > now())`).length > 0;
+    const year = Date.now() + 365 * 24 * 60 * 60 * 1000;
+
+    // A lifetime bought on an invisible account that the webhook never told us of.
+    const a = await newInvisible();
+    stub.apply({ customers: { [a.id]: [{ rcId: `${run}-life`, kind: 'purchase', store: 'app_store', storeIds: [`${run}-L1`], product: 'premium_lifetime' }] } });
+    let rec = await reconcile(a.id, { path: 'purchase', sessionId: randomUUID() });
+    assert.deepEqual([rec.checked, rec.premium], [true, true], 'a purchase RevenueCat gives the account arrives on it');
+    assert.deepEqual(rec.found.map((f) => [f.cameFrom, f.alreadyOwned]), [['none', false]]);
+    let life = await rowOf(`${run}-life`);
+    assert.deepEqual([life.user_id, life.original_transaction_id, life.latest_transaction_id, life.bought_by, life.expires_at], [a.id, `${run}-L1`, `${run}-L1`, a.id, null]);
+    assert.ok(life.bought_session_id, 'the session that reported the purchase is kept (case 44)');
+    assert.deepEqual((await carriersOf(`${run}-L1`)).map((c) => c.user_id), [a.id], 'an invisible account that carries it is remembered');
+    rec = await reconcile(a.id, { path: 'restore' });
+    assert.equal((await rowOf(`${run}-life`)).updated_at.getTime(), life.updated_at.getTime(), 'in step: nothing is written again');
+    assert.deepEqual(rec.found.map((f) => f.cameFrom), ['here']);
+
+    // Restored on another phone without an account: it moves there (case 45), both carried it.
+    const b = await newInvisible();
+    stub.apply({ customers: { [a.id]: [], [b.id]: [{ rcId: `${run}-life`, kind: 'purchase', store: 'app_store', storeIds: [`${run}-L1`], product: 'premium_lifetime', originalCustomerId: a.id }] } });
+    rec = await reconcile(b.id, { path: 'restore' });
+    assert.deepEqual(rec.found.map((f) => [f.cameFrom, f.alreadyOwned]), [['invisible', true]]);
+    assert.deepEqual([(await rowOf(`${run}-life`)).user_id, await isPremium(a.id), await isPremium(b.id)], [b.id, false, true]);
+    assert.deepEqual(rec.transitions.map((t) => [t.userId, t.before, t.after]).sort(), [[a.id, true, false], [b.id, false, true]].sort());
+    assert.deepEqual((await carriersOf(`${run}-L1`)).map((c) => c.user_id), [a.id, b.id]);
+
+    // RevenueCat down: nothing changes, and it says it did not check.
+    stub.apply({ mode: 'down' });
+    rec = await reconcile(b.id, { path: 'restore' });
+    assert.deepEqual([rec.checked, await isPremium(b.id)], [false, true], 'no answer: nothing is taken away');
+    stub.apply({ mode: 'up' });
+
+    // A row RevenueCat cannot find anywhere (an empty search) is kept: never ended on an absence.
+    const c = await newInvisible();
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, expires_at, active)
+      values (${c.id}, 'apple', 'premium_yearly', ${`${run}-lost`}, ${new Date(year)}, true)`;
+    stub.apply({ customers: { [c.id]: [] } });
+    rec = await reconcile(c.id, { path: 'restore' });
+    assert.deepEqual([rec.checked, rec.premium], [true, true], 'an empty search changes nothing');
+    // …nor when RevenueCat names a holder that is not ours (a device not logged in).
+    stub.apply({ customers: { '$RCAnonymousID:smoke': [{ rcId: `${run}-anon`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-lost`], product: 'premium_yearly', endsAt: year }] } });
+    rec = await reconcile(c.id, { path: 'restore' });
+    assert.deepEqual([rec.premium, (await sql`select rc_id from subscriptions where original_transaction_id = ${`${run}-lost`}`)[0].rc_id], [true, `${run}-anon`], 'kept, and its RevenueCat id learnt');
+    // …nor when the holder is an account absorbed into this one.
+    const absorbed = randomUUID();
+    await sql`insert into deleted_accounts (user_id, reason, merged_into) values (${absorbed}, 'joined', ${c.id})`;
+    stub.apply({ remove: ['$RCAnonymousID:smoke'], customers: { [absorbed]: [{ rcId: `${run}-anon`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-lost`], product: 'premium_yearly', endsAt: year }] } });
+    rec = await reconcile(c.id, { path: 'restore' });
+    assert.deepEqual([rec.premium, (await rowOf(`${run}-anon`)).user_id], [true, c.id], 'the trace of the join explains it');
+    await sql`delete from deleted_accounts where user_id = ${absorbed}`;
+
+    // The Apple reviewer buys in the sandbox against production: never turned off for that.
+    stub.apply({ customers: { [absorbed]: [], [c.id]: [{ rcId: `${run}-anon`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-lost`], product: 'premium_yearly', endsAt: year, environment: 'sandbox' }] } });
+    rec = await reconcile(c.id, { path: 'restore' });
+    assert.deepEqual([rec.premium, rec.found.map((f) => f.cameFrom)], [true, ['here']], 'a sandbox purchase counts');
+
+    // A renewed subscription restored on another account is still one row (found by its first transaction).
+    const d = await newInvisible();
+    const e = await newInvisible();
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, latest_transaction_id, expires_at, active)
+      values (${d.id}, 'apple', 'premium_monthly', ${`${run}-R1`}, ${`${run}-R1`}, ${new Date(year)}, true)`;
+    stub.apply({ customers: { [d.id]: [], [e.id]: [{ rcId: `${run}-renewed`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-R1`, `${run}-R2`, `${run}-R3`], product: 'premium_monthly', endsAt: year, originalCustomerId: d.id }] } });
+    rec = await reconcile(e.id, { path: 'restore' });
+    const renewed = await sql`select user_id, rc_id, latest_transaction_id from subscriptions where original_transaction_id like ${`${run}-R%`}`;
+    assert.deepEqual(renewed.map((r) => [r.user_id, r.rc_id, r.latest_transaction_id]), [[e.id, `${run}-renewed`, `${run}-R3`]], 'one row, moved, learnt');
+    assert.deepEqual(rec.found.map((f) => f.cameFrom), ['invisible']);
+
+    // A lifetime refunded: RevenueCat finds it, it gives no access: ended, and said.
+    stub.apply({ customers: { [b.id]: [{ rcId: `${run}-life`, kind: 'purchase', store: 'app_store', storeIds: [`${run}-L1`], product: 'premium_lifetime', refunded: true }] } });
+    rec = await reconcile(b.id, { path: 'restore' });
+    life = await rowOf(`${run}-life`);
+    assert.deepEqual([rec.premium, rec.ended, life.active, life.ended_at !== null], [false, [{ rcId: `${run}-life`, refunded: true }], false, true]);
+
+    // The memory of an invisible carrier outlives the row of the account that holds the purchase now.
+    stub.apply({ customers: { [b.id]: [{ rcId: `${run}-life`, kind: 'purchase', store: 'app_store', storeIds: [`${run}-L1`], product: 'premium_lifetime' }] } });
+    await reconcile(b.id, { path: 'restore' });
+    const holderMail = `smoke-${run}@example.com`;
+    const holder = await codeSignIn(holderMail);
+    stub.apply({ customers: { [b.id]: [], [holder.userId]: [{ rcId: `${run}-life`, kind: 'purchase', store: 'app_store', storeIds: [`${run}-L1`], product: 'premium_lifetime', originalCustomerId: a.id }] } });
+    rec = await reconcile(holder.userId, { path: 'restore' });
+    assert.deepEqual(rec.found.map((f) => f.cameFrom), ['invisible']);
+    assert.deepEqual((await carriersOf(`${run}-L1`)).map((c) => c.user_id), [a.id, b.id], 'an attached account is no carrier');
+    const holderGone = await fetch(`${BASE}/api/auth/account`, { method: 'DELETE', headers: { Authorization: `Bearer ${holder.accessToken}` } });
+    assert.equal(holderGone.status, 200);
+    assert.equal(await rowOf(`${run}-life`), undefined, 'the row went with the account that held it');
+    assert.deepEqual((await carriersOf(`${run}-L1`)).map((c) => [c.user_id, c.subscription_id, c.rc_id]), [[a.id, null, `${run}-life`], [b.id, null, `${run}-life`]], 'its carriers stay');
+    stub.apply({ customers: { [holder.userId]: [], [a.id]: [{ rcId: `${run}-life`, kind: 'purchase', store: 'app_store', storeIds: [`${run}-L1`], product: 'premium_lifetime' }] } });
+    rec = await reconcile(a.id, { path: 'restore' });
+    life = await rowOf(`${run}-life`);
+    assert.deepEqual((await carriersOf(`${run}-L1`)).map((c) => c.subscription_id), [life.id, life.id], 'linked again when the purchase comes back');
+
+    // Two rows found for one purchase are made one; the carriers and the buyer follow.
+    const g = await newInvisible();
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, latest_transaction_id, expires_at, active, rc_id)
+      values (${g.id}, 'apple', 'premium_yearly', ${`${run}-S2`}, ${`${run}-S2`}, ${new Date(year)}, true, ${`${run}-twin`})`;
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, latest_transaction_id, expires_at, active, bought_by)
+      values (${g.id}, 'apple', 'premium_yearly', ${`${run}-S1`}, ${`${run}-S1`}, ${new Date(year)}, true, ${g.id})`;
+    await sql`insert into purchase_carriers (user_id, original_transaction_id, subscription_id, rc_id)
+      select ${g.id}, original_transaction_id, id, rc_id from subscriptions where original_transaction_id = ${`${run}-S2`}`;
+    stub.apply({ customers: { [g.id]: [{ rcId: `${run}-twin`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-S1`, `${run}-S2`], product: 'premium_yearly', endsAt: year }] } });
+    await reconcile(g.id, { path: 'restore' });
+    const twins = await sql`select id, original_transaction_id, bought_by from subscriptions where original_transaction_id like ${`${run}-S%`}`;
+    assert.deepEqual(twins.map((t) => [t.original_transaction_id, t.bought_by]), [[`${run}-S1`, g.id]], 'the row of the true first transaction stays');
+    assert.deepEqual((await sql`select subscription_id from purchase_carriers where user_id = ${g.id}`).map((c) => c.subscription_id), [twins[0].id]);
+
+    // …and when the row that goes is the one updated last, its state and its buyer are what stay.
+    const h = await newInvisible();
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, latest_transaction_id, expires_at, active, updated_at)
+      values (${h.id}, 'apple', 'premium_yearly', ${`${run}-H1`}, ${`${run}-H3`}, ${new Date(Date.now() - 1000)}, false, now() - interval '1 day')`;
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, latest_transaction_id, expires_at, active, rc_id, bought_by)
+      values (${h.id}, 'apple', 'premium_yearly', ${`${run}-H2`}, ${`${run}-H2`}, ${new Date(year)}, true, ${`${run}-h`}, ${h.id})`;
+    stub.apply({ customers: { [h.id]: [], '$RCAnonymousID:smoke-h': [{ rcId: `${run}-h`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-H1`, `${run}-H2`, `${run}-H3`], product: 'premium_yearly', endsAt: year }] } });
+    rec = await reconcile(h.id, { path: 'restore' });
+    const merged = await sql`select original_transaction_id, active, expires_at, bought_by, rc_id from subscriptions where original_transaction_id like ${`${run}-H%`}`;
+    assert.deepEqual(merged.map((m) => [m.original_transaction_id, m.active, m.expires_at.getTime(), m.bought_by, m.rc_id]), [[`${run}-H1`, true, year, h.id, `${run}-h`]]);
+    assert.equal(rec.premium, true);
+
+    // Two reconciliations of one account at once (a restore and the arrival
+    // the SDK announces): one writes, the other finds the rows changed, takes
+    // one more pass, and both answer; still one row, on the account.
+    const k = await newInvisible();
+    const l = await newInvisible();
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, latest_transaction_id, expires_at, active)
+      values (${l.id}, 'apple', 'premium_yearly', ${`${run}-K1`}, ${`${run}-K1`}, ${new Date(year)}, true)`;
+    stub.apply({ customers: { [l.id]: [], [k.id]: [
+      { rcId: `${run}-k`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-K1`, `${run}-K1b`], product: 'premium_yearly', endsAt: year },
+      { rcId: `${run}-k2`, kind: 'purchase', store: 'app_store', storeIds: [`${run}-K2`], product: 'premium_lifetime' },
+    ] } });
+    stub.apply({ delayMs: 150 });
+    const both = await Promise.all([reconcile(k.id, { path: 'restore' }), reconcile(k.id, { path: 'arrival' })]);
+    stub.apply({ delayMs: 0 });
+    assert.deepEqual(both.map((x) => [x.checked, x.premium]), [[true, true], [true, true]]);
+    const kRows = await sql`select user_id from subscriptions where original_transaction_id in ${sql([`${run}-K1`, `${run}-K2`])}`;
+    assert.deepEqual(kRows.map((x) => x.user_id), [k.id, k.id]);
+
+    // The suite's accounts go; RevenueCat's stub forgets them.
+    await sql`delete from users where id in ${sql([a.id, b.id, c.id, d.id, e.id, g.id, h.id, k.id, l.id])}`;
+    stub.apply({ reset: true });
+  }
+
   // --- cleanup --------------------------------------------------------------
   // --- after a database restore, every phone takes the full copy ----------
   // (ops/scripts/restore.sh runs this very statement; review, minor 9)
