@@ -1008,8 +1008,7 @@ async function hasPurchase(tx: Tx, userId: string): Promise<boolean> {
 /** An account with nothing to lose (case 77, lib/joinAccounts.ts `replaceable`). */
 async function isEmptyAccount(tx: Tx, userId: string): Promise<boolean> {
   const [point] = await tx.select({ one: sql`1` }).from(cells).innerJoin(pages, eq(pages.id, cells.pageId)).where(eq(pages.userId, userId)).limit(1);
-  const [account] = await tx.select({ vip: users.vip }).from(users).where(eq(users.id, userId)).limit(1);
-  return replaceable({ hasPoint: !!point, hasPurchase: await hasPurchase(tx, userId), vip: account?.vip ?? false });
+  return replaceable({ hasPoint: !!point, hasPurchase: await hasPurchase(tx, userId) });
 }
 
 /** Whether [userId] is an invisible account still: no address, password nor identity. */

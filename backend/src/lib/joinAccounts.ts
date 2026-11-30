@@ -62,11 +62,11 @@ export function sameTracker(a: TrackerContent, b: TrackerContent): boolean {
 
 /**
  * Case 77: an account at the new address is replaced only when it has
- * nothing to lose — not a single point, not a single purchase, and not
- * VIP (a flag set by hand, never lost silently).
+ * nothing to lose — not a single point, not a single purchase. (VIP is a
+ * debug/test bypass set by hand: product rules ignore it — Charles.)
  */
-export function replaceable(account: { hasPoint: boolean; hasPurchase: boolean; vip: boolean }): boolean {
-  return !account.hasPoint && !account.hasPurchase && !account.vip;
+export function replaceable(account: { hasPoint: boolean; hasPurchase: boolean }): boolean {
+  return !account.hasPoint && !account.hasPurchase;
 }
 
 /** A phone without a single point: no coloured day in any of its trackers. */

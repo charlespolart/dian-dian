@@ -31,9 +31,8 @@ test('a phone without any point: no coloured day in any tracker', () => {
   assert.equal(hasNoPoint([tracker({ cells: [] }), tracker()]), false);
 });
 
-test('case 77: only an account with nothing to lose is replaced — no point, no purchase, not VIP', () => {
-  assert.equal(replaceable({ hasPoint: false, hasPurchase: false, vip: false }), true);
-  assert.equal(replaceable({ hasPoint: true, hasPurchase: false, vip: false }), false);
-  assert.equal(replaceable({ hasPoint: false, hasPurchase: true, vip: false }), false);
-  assert.equal(replaceable({ hasPoint: false, hasPurchase: false, vip: true }), false, 'a VIP flag, set by hand, is never lost silently');
+test('case 77: only an account with nothing to lose is replaced — no point, no purchase', () => {
+  assert.equal(replaceable({ hasPoint: false, hasPurchase: false }), true);
+  assert.equal(replaceable({ hasPoint: true, hasPurchase: false }), false);
+  assert.equal(replaceable({ hasPoint: false, hasPurchase: true }), false);
 });
