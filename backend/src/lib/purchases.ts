@@ -24,13 +24,14 @@
  */
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { deletedAccounts, purchaseCarriers, subscriptions, users } from '../db/schema.js';
+import { accountNotices, deletedAccounts, purchaseCarriers, subscriptions, users } from '../db/schema.js';
 import { countAccount } from './accountCounts.js';
 import { lockAccounts } from './joinAccounts.js';
 import { refusesTheRow } from './pgError.js';
 import { entitlingSubscription } from './premium.js';
 import { rc, type RcItem, type RcLookup } from './revenuecat.js';
-import type { Tx } from './revs.js';
+import { nextRev, type Tx } from './revs.js';
+import { broadcast, notifySync } from './ws.js';
 
 type Executor = Tx | typeof db;
 
@@ -41,6 +42,7 @@ export interface Row {
   rcId: string | null;
   originalTransactionId: string;
   latestTransactionId: string | null;
+  store: string;
   active: boolean;
   /** Milliseconds; null for a purchase with no end. */
   expiresAt: number | null;
@@ -297,12 +299,77 @@ export async function relinkCarriers(tx: Executor, row: { id: string; originalTr
   ));
 }
 
+/** Why an account loses Premium: what its notice says (case 43, 44, 47). */
+export type Loss =
+  | { kind: 'premium_moved'; data: { to: 'invisible' | 'attached'; store: string; canTakeBack: boolean } }
+  | { kind: 'premium_ended'; data: { at: string; refunded: boolean } };
+
+/** What the account's phones are told once committed: sync (with the notice's number), and Premium. */
+export type Announce = { userId: string; rev?: number; premium: boolean };
+
+/**
+ * Premium before and after a transaction's changes (case 49, and the
+ * notices of 43, 44, 47). Start it under the lock, before the changes; say
+ * each open row an account lost (`lose`); `finish` writes a notice, with a
+ * number of the account's counter, for each account that lost one and has
+ * no Premium left — once per account — and lists what to announce: the
+ * accounts whose Premium changed or that got a notice. A row that ran out
+ * before its EXPIRATION arrived still counts as lost then: « Votre Premium
+ * a pris fin le … » is said when the store says so.
+ */
+export class PremiumWatch {
+  private losses = new Map<string, Loss>();
+
+  private constructor(private readonly before: Map<string, boolean>) {}
+
+  static async start(ex: Executor, ids: string[]): Promise<PremiumWatch> {
+    const before = new Map<string, boolean>();
+    for (const id of new Set(ids)) before.set(id, (await entitlingSubscription(id, ex)) !== undefined);
+    return new PremiumWatch(before);
+  }
+
+  /** [userId] lost an open row, for [why]; the first reason of an account is the one said. */
+  lose(userId: string, why: Loss): void {
+    if (!this.losses.has(userId)) this.losses.set(userId, why);
+    if (!this.before.has(userId)) this.before.set(userId, true);
+  }
+
+  async finish(ex: Executor): Promise<{ announce: Announce[]; transitions: { userId: string; before: boolean; after: boolean }[] }> {
+    const announce: Announce[] = [];
+    const transitions: { userId: string; before: boolean; after: boolean }[] = [];
+    for (const [userId, was] of this.before) {
+      const [exists] = await ex.select({ id: users.id }).from(users).where(eq(users.id, userId));
+      if (!exists) continue;
+      const now = (await entitlingSubscription(userId, ex)) !== undefined;
+      if (was !== now) transitions.push({ userId, before: was, after: now });
+      const loss = this.losses.get(userId);
+      if (loss !== undefined && !now) {
+        const rev = await nextRev(ex as Tx, userId);
+        await ex.insert(accountNotices).values({ userId, rev, kind: loss.kind, count: 0, data: loss.data });
+        announce.push({ userId, rev, premium: false });
+      } else if (was !== now) {
+        announce.push({ userId, premium: now });
+      }
+    }
+    return { announce, transitions };
+  }
+}
+
+/** Tells the phones of each account, once the transaction is committed (case 49). */
+export function announcePremium(list: Announce[]): void {
+  for (const a of list) {
+    notifySync(a.userId, a.rev);
+    broadcast(a.userId, 'premium', { premium: a.premium });
+  }
+}
+
 const rowColumns = {
   id: subscriptions.id,
   userId: subscriptions.userId,
   rcId: subscriptions.rcId,
   originalTransactionId: subscriptions.originalTransactionId,
   latestTransactionId: subscriptions.latestTransactionId,
+  store: subscriptions.store,
   active: subscriptions.active,
   expiresAt: subscriptions.expiresAt,
   ownership: subscriptions.ownership,
@@ -425,9 +492,11 @@ export interface ReconcileResult {
   transitions: { userId: string; before: boolean; after: boolean }[];
   /** Rows of the account kept because RevenueCat could not find them or did not answer. */
   unresolved: string[];
+  /** Already told to the phones (after the commit). */
+  announce: Announce[];
 }
 
-const NOT_CHECKED: ReconcileResult = { checked: false, premium: false, found: [], ended: [], double: null, transitions: [], unresolved: [] };
+const NOT_CHECKED: ReconcileResult = { checked: false, premium: false, found: [], ended: [], double: null, transitions: [], unresolved: [], announce: [] };
 
 /** The rows [ops] write, once each. */
 function rowsOf(ops: Op[]): Row[] {
@@ -538,13 +607,6 @@ async function applyOp(tx: Tx, o: Op, me: string, path: ReconcilePath, sessionId
   }
 }
 
-/** Whether each of [ids] is Premium now (VIP aside: product rules ignore it). */
-async function premiumOf(tx: Tx, ids: string[]): Promise<Map<string, boolean>> {
-  const out = new Map<string, boolean>();
-  for (const id of ids) out.set(id, (await entitlingSubscription(id, tx)) !== undefined);
-  return out;
-}
-
 /**
  * Applies [d] for [me] in one transaction. [lastPass]: a row changed since it
  * was read is left (its ops skipped) instead of starting over.
@@ -569,21 +631,35 @@ async function apply(me: string, f: Facts, d: Decision, path: ReconcilePath, ses
     const ops = d.ops.filter((o) => (o.op === 'create' || rowsOf([o]).every((r) => !changed.has(r.id)))
       && (o.op !== 'move' || present.has(o.to)));
 
-    const before = await premiumOf(tx, touched.filter((id) => present.has(id)));
+    const watch = await PremiumWatch.start(tx, touched.filter((id) => present.has(id)));
+    const kindOf = (id: string) => f.kinds.get(id) ?? 'attached';
+    const now = new Date().toISOString();
+    /** The open row an op takes from an account, said to it once committed (cases 43, 44, 47). */
+    const noteLoss = (o: Op) => {
+      if (o.op === 'take' && o.row.userId !== me && o.row.active) {
+        watch.lose(o.row.userId, { kind: 'premium_moved', data: { to: kindOf(me), store: o.row.store, canTakeBack: kindOf(o.row.userId) === 'attached' && o.row.boughtBy === o.row.userId } });
+      } else if (o.op === 'move' && o.row.active) {
+        watch.lose(me, { kind: 'premium_moved', data: { to: kindOf(o.to), store: o.row.store, canTakeBack: kindOf(me) === 'attached' && o.row.boughtBy === me } });
+      } else if (o.op === 'end' && o.row.active) {
+        watch.lose(o.row.userId, { kind: 'premium_ended', data: { at: now, refunded: o.refunded } });
+      }
+    };
     for (const o of ops) {
       if (!lastPass) {
         await applyOp(tx, o, me, path, sessionId);
+        noteLoss(o);
         continue;
       }
       // Last pass: an op that meets a change made meanwhile is left.
       try {
         await tx.transaction(async (sp) => applyOp(sp as Tx, o, me, path, sessionId));
+        noteLoss(o);
       } catch (err) {
         if (!(err instanceof Changed) && !refusesTheRow(err) && !isUniqueViolation(err)) throw err;
         console.warn(`Purchase reconcile: op ${o.op} left after a change meanwhile`);
       }
     }
-    const after = await premiumOf(tx, [...before.keys()]);
+    const { announce, transitions } = await watch.finish(tx);
 
     const unresolved = d.kept.filter((k) => k.why === 'not_found' || k.why === 'no_answer').length;
     if (unresolved > 0) {
@@ -593,12 +669,12 @@ async function apply(me: string, f: Facts, d: Decision, path: ReconcilePath, ses
 
     return {
       checked: true,
-      premium: after.get(me) ?? false,
+      premium: (await entitlingSubscription(me, tx)) !== undefined,
       found: d.found,
       ended: ops.flatMap((o) => (o.op === 'end' && o.row.userId === me ? [{ rcId: o.item.rcId, refunded: o.refunded }] : [])),
       double: doubleOf(f.held),
-      transitions: [...before.keys()].filter((id) => before.get(id) !== after.get(id))
-        .map((id) => ({ userId: id, before: before.get(id)!, after: after.get(id)! })),
+      transitions,
+      announce,
       unresolved: d.kept.filter((k) => k.why === 'not_found' || k.why === 'no_answer').map((k) => k.rowId),
     };
   });
@@ -624,7 +700,9 @@ export async function reconcile(
     if (f === null) return NOT_CHECKED;
     try {
       const result = await apply(userId, f, decide(f), path, sessionId, pass === 1);
-      return result ?? NOT_CHECKED;
+      if (result === null) return NOT_CHECKED;
+      announcePremium(result.announce);
+      return result;
     } catch (err) {
       if (err instanceof Changed || (pass === 0 && isUniqueViolation(err))) continue;
       throw err;

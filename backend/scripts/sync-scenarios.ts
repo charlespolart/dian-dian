@@ -793,6 +793,54 @@ async function main() {
     }
   }
 
+  // Premium lost, then taken back, while a phone writes (chantier 9, lot 4): the server decides
+  // from RevenueCat (its stub here); what waited is judged as ever, the free limit holds online.
+  {
+    const rc = async (change: Json) => assert.equal((await http('POST', '/api/test/revenuecat', null, change)).status, 200, 'the server runs with REVENUECAT_STUB=on');
+    const owner = newAccount();
+    const p1 = new Phone('P1', await register(owner));
+    const p2 = new Phone('P2', await login(owner));
+    const lifetime = [{ rcId: `scen-${owner.id}`, kind: 'purchase', store: 'app_store', storeIds: [`scen-${owner.id}`], product: 'premium_lifetime' }];
+    await rc({ customers: { [owner.id]: lifetime } });
+    assert.equal((await http('POST', '/api/purchase/verify', p1.token, { path: 'purchase' })).json.premium, true);
+    for (const title of ['Un', 'Deux', 'Trois', 'Quatre']) await newTracker(p1, title);
+    assert.deepEqual(p1.takeOutcomes(), [], 'Premium: four trackers');
+    await converge(p1, p2);
+    p2.offline = true;
+    const fourth = [...p2.pages.keys()][3];
+    await p2.change('cell.set', day(fourth, 3, '#8CE99A'));
+    await newTracker(p2, 'Cinq');
+
+    // Restored on another phone: this account loses Premium, and its phones are told why.
+    const elsewhere = newAccount();
+    const other = await register(elsewhere);
+    await rc({ customers: { [owner.id]: [], [elsewhere.id]: lifetime } });
+    assert.equal((await http('POST', '/api/purchase/verify', other, { path: 'restore' })).json.premium, true);
+    const read = (await http('GET', `/api/sync?since=${p1.rev}`, p1.token)).json;
+    assert.deepEqual([read.premium, read.notices.map((n: Json) => n.kind)], [false, ['premium_moved']]);
+    await p1.change('page.create', { id: randomUUID(), title: 'Six' });
+    assert.deepEqual(p1.takeOutcomes().map((o) => [o.kind, o.status, o.reason]), [['page.create', 'rejected', 'tracker_limit']], 'online, the free limit holds');
+
+    // The phone that wrote offline comes back: what waited is applied, nothing is lost.
+    await converge(p1, p2);
+    assert.deepEqual(p2.takeOutcomes(), [], 'what waited is never refused for the limit');
+    assert.equal(p2.pages.size, 5);
+    assert.equal(p2.cells.get(cellKey(fourth, Y, 1, 3))?.color, '#8CE99A');
+
+    // Taken back: Premium again, the sixth tracker goes through.
+    await rc({ customers: { [elsewhere.id]: [], [owner.id]: lifetime } });
+    const back = (await http('POST', '/api/purchase/verify', p1.token, { path: 'restore' })).json;
+    assert.deepEqual([back.premium, back.found.map((f: Json) => f.cameFrom)], [true, ['invisible']]);
+    await p1.change('page.create', { id: randomUUID(), title: 'Six' });
+    assert.deepEqual(p1.takeOutcomes(), []);
+    await converge(p1, p2);
+    assert.equal(p1.pages.size, 6);
+    assert.equal((await http('DELETE', '/api/auth/account', p1.token)).status, 200);
+    assert.equal((await http('DELETE', '/api/auth/account', other)).status, 200);
+    await rc({ reset: true });
+    ok('L4 Premium lost then taken back while a phone writes: what waited stays, the limit holds online, Premium returns');
+  }
+
   assert.equal((await http('DELETE', '/api/auth/account', a.token)).status, 200);
   console.log(`\n${results.length} scenarios passed.`);
 }

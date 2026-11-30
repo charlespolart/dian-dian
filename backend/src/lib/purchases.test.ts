@@ -18,7 +18,7 @@ const item = (over: Partial<RcItem> = {}): RcItem => ({
 });
 
 const row = (over: Partial<Row> = {}): Row => ({
-  id: 'r1', userId: ME, rcId: 'sub1', originalTransactionId: 'T1', latestTransactionId: 'T2',
+  id: 'r1', userId: ME, rcId: 'sub1', originalTransactionId: 'T1', latestTransactionId: 'T2', store: 'apple',
   active: true, expiresAt: FUTURE, ownership: 'purchased', boughtBy: ME, boughtSessionId: null,
   version: '2026-11-30 10:00:00.123456+00', createdAt: '2026-11-01 10:00:00+00',
   ...over,

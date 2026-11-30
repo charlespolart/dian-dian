@@ -2615,6 +2615,143 @@ async function main() {
     await rcSet({ reset: true });
   }
 
+  // --- verify, and the messages of a Premium that changes (chantier 9, lot 4, task 4)
+  if (webhookSecret && sql) {
+    const rcSet = async (change: Record<string, unknown>) => {
+      const res = await fetch(`${BASE}/api/test/revenuecat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+      assert.equal(res.status, 200, 'the server runs with the RevenueCat stub (REVENUECAT_STUB=on)');
+    };
+    const as = (token: string) => async (method: string, path: string, body?: unknown) => {
+      const res = await fetch(`${BASE}${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { status: res.status, json: await res.json().catch(() => null) as Json };
+    };
+    const run = `vf-${Date.now()}`;
+    const year = Date.now() + 365 * 24 * 60 * 60 * 1000;
+    // The number a phone has seen (a fresh account at 0 would read the full copy, which says no notice).
+    const seenBy = async (c: ReturnType<typeof as>) => {
+      await c('PATCH', '/api/auth/settings', { theme: 'defaultTheme' });
+      return (await c('GET', '/api/sync?since=0')).json.rev as number;
+    };
+    const life = (rcId: string, storeId: string, more: Record<string, unknown> = {}) => ({ rcId, kind: 'purchase', store: 'app_store', storeIds: [storeId], product: 'premium_lifetime', ...more });
+    await rcSet({ reset: true });
+
+    const v1 = await newInvisible();
+    const v1Call = as(v1.json.accessToken);
+    assert.equal((await fetch(`${BASE}/api/purchase/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"path":"purchase"}' })).status, 401);
+    assert.equal((await v1Call('POST', '/api/purchase/verify', { path: 'elsewhere' })).status, 400, 'a path it does not know');
+
+    // RevenueCat silent: nothing checked, nothing changed.
+    await rcSet({ mode: 'down', customers: { [v1.id]: [life(`${run}-1`, `${run}-L1`)] } });
+    let v = await v1Call('POST', '/api/purchase/verify', { path: 'purchase' });
+    assert.deepEqual([v.status, v.json], [200, { checked: false }]);
+    await rcSet({ mode: 'up' });
+
+    // A purchase without an account: on the invisible account, the session that reported it kept; its last contact counted.
+    await sql`update users set last_seen_at = now() - interval '2 hours' where id = ${v1.id}`;
+    v = await v1Call('POST', '/api/purchase/verify', { path: 'purchase' });
+    assert.equal(v.status, 200, JSON.stringify(v.json));
+    assert.deepEqual([v.json.checked, v.json.premium, v.json.found, v.json.ended, v.json.double], [true, true, [{ rcId: `${run}-1`, store: 'apple', product: 'prod_premium_lifetime', cameFrom: 'none', alreadyOwned: false }], [], null]);
+    const [bought] = await sql`select bought_by, bought_session_id from subscriptions where rc_id = ${`${run}-1`}`;
+    const sidOf = (token: string) => (JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as { sid: string }).sid;
+    assert.deepEqual([bought.bought_by, bought.bought_session_id], [v1.id, sidOf(v1.json.accessToken)]);
+    const [seen] = await sql`select last_seen_at > now() - interval '1 minute' as recent from users where id = ${v1.id}`;
+    assert.equal(seen.recent, true, 'verify is a contact of the app');
+
+    // Restored on another phone without an account (case 43): the first one is told live, then by its next sync.
+    const socket = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws`);
+    const heard: Json[] = [];
+    await new Promise<void>((resolve, reject) => {
+      socket.on('open', () => socket.send(JSON.stringify({ type: 'auth', token: v1.json.accessToken })));
+      socket.on('message', (raw) => {
+        const m = JSON.parse(String(raw)) as Json;
+        if (m.event === 'auth:ok') resolve();
+        heard.push(m);
+      });
+      socket.on('error', reject);
+    });
+    const before = await seenBy(v1Call);
+    const v2 = await newInvisible();
+    await rcSet({ customers: { [v1.id]: [], [v2.id]: [life(`${run}-1`, `${run}-L1`, { originalCustomerId: v1.id })] } });
+    v = await as(v2.json.accessToken)('POST', '/api/purchase/verify', { path: 'restore' });
+    assert.deepEqual([v.json.premium, v.json.found.map((f: Json) => [f.cameFrom, f.alreadyOwned])], [true, [['invisible', true]]]);
+    for (let i = 0; i < 40 && !heard.some((m) => m.event === 'premium'); i++) await new Promise((r) => setTimeout(r, 25));
+    assert.deepEqual(heard.filter((m) => m.event === 'premium').map((m) => m.data), [{ premium: false }], 'the phone that lost it hears it live');
+    assert.ok(heard.some((m) => m.event === 'sync'), 'and syncs');
+    socket.close();
+    const read = (await v1Call('GET', `/api/sync?since=${before}`)).json;
+    assert.equal(read.premium, false);
+    assert.deepEqual(read.notices, [{ kind: 'premium_moved', count: 0, data: { to: 'invisible', store: 'apple', canTakeBack: false } }]);
+    assert.ok(read.rev > before, 'the notice has a number of its own');
+
+    // An attached account that bought it itself loses it to a phone without an account: it may take it back (case 44).
+    const buyerMail = `smoke-${run}@example.com`;
+    const a1 = await codeSignIn(buyerMail);
+    const a1Call = as(a1.accessToken);
+    await rcSet({ customers: { [a1.userId]: [life(`${run}-2`, `${run}-L2`)] } });
+    assert.equal((await a1Call('POST', '/api/purchase/verify', { path: 'purchase' })).json.premium, true);
+    const a1Rev = await seenBy(a1Call);
+    const v3 = await newInvisible();
+    await rcSet({ customers: { [a1.userId]: [], [v3.id]: [life(`${run}-2`, `${run}-L2`, { originalCustomerId: a1.userId })] } });
+    v = await as(v3.json.accessToken)('POST', '/api/purchase/verify', { path: 'restore' });
+    assert.deepEqual(v.json.found.map((f: Json) => f.cameFrom), ['attached']);
+    assert.deepEqual((await a1Call('GET', `/api/sync?since=${a1Rev}`)).json.notices, [{ kind: 'premium_moved', count: 0, data: { to: 'invisible', store: 'apple', canTakeBack: true } }]);
+    // …one it only had by a restore may not: nothing proves it is its own.
+    await rcSet({ customers: { [v2.id]: [], [a1.userId]: [life(`${run}-1`, `${run}-L1`, { originalCustomerId: v1.id })] } });
+    assert.deepEqual((await a1Call('POST', '/api/purchase/verify', { path: 'restore' })).json.found.map((f: Json) => f.cameFrom), ['invisible']);
+    const a1Again = await seenBy(a1Call);
+    await rcSet({ customers: { [a1.userId]: [], [v2.id]: [life(`${run}-1`, `${run}-L1`, { originalCustomerId: v1.id })] } });
+    await as(v2.json.accessToken)('POST', '/api/purchase/verify', { path: 'restore' });
+    assert.deepEqual((await a1Call('GET', `/api/sync?since=${a1Again}`)).json.notices.map((n: Json) => n.data), [{ to: 'invisible', store: 'apple', canTakeBack: false }]);
+
+    // A purchase that ends (case 47): an expiration, a refund — said once, with its date.
+    const hour = 60 * 60 * 1000;
+    const ev = { app_user_id: v3.id, environment: 'PRODUCTION', store: 'APP_STORE', product_id: 'premium_monthly', event_timestamp_ms: Date.now(), currency: 'EUR', country_code: 'FR' };
+    assert.equal(await webhook({ ...ev, type: 'INITIAL_PURCHASE', id: `${run}-m1`, original_transaction_id: `${run}-M1`, transaction_id: `${run}-M1`, expiration_at_ms: Date.now() + hour }), 200);
+    const v3Call = as(v3.json.accessToken);
+    await rcSet({ customers: { [v3.id]: [] } });
+    const v3Rev = await seenBy(v3Call);
+    assert.equal(await webhook({ ...ev, app_user_id: v3.id, type: 'CANCELLATION', id: `${run}-l2-refund`, product_id: 'premium_lifetime', cancel_reason: 'CUSTOMER_SUPPORT', original_transaction_id: `${run}-L2`, transaction_id: `${run}-L2`, expiration_at_ms: null }), 200);
+    const stillPremium = (await v3Call('GET', `/api/sync?since=${v3Rev}`)).json;
+    assert.deepEqual([stillPremium.premium, stillPremium.notices], [true, []], 'the monthly one still runs: no notice');
+    const endsAt = Date.now() - 1000;
+    await sql`update subscriptions set expires_at = ${new Date(endsAt)} where original_transaction_id = ${`${run}-M1`}`;
+    assert.equal(await webhook({ ...ev, type: 'EXPIRATION', id: `${run}-m1-end`, original_transaction_id: `${run}-M1`, transaction_id: `${run}-M1`, expiration_at_ms: endsAt }), 200);
+    const ended = (await v3Call('GET', `/api/sync?since=${v3Rev}`)).json;
+    assert.deepEqual(ended.notices, [{ kind: 'premium_ended', count: 0, data: { at: new Date(endsAt).toISOString(), refunded: false } }]);
+    assert.equal(await webhook({ ...ev, type: 'EXPIRATION', id: `${run}-m1-end-again`, original_transaction_id: `${run}-M1`, transaction_id: `${run}-M1`, expiration_at_ms: endsAt }), 200);
+    assert.deepEqual((await v3Call('GET', `/api/sync?since=${ended.rev}`)).json.notices, [], 'an end already said is not said again');
+    // A purchase event that names another account of ours takes the purchase there: the account it left is told.
+    const v5 = await newInvisible();
+    const v5Call = as(v5.json.accessToken);
+    assert.equal(await webhook({ ...ev, app_user_id: v5.id, type: 'INITIAL_PURCHASE', id: `${run}-m5`, original_transaction_id: `${run}-M5`, transaction_id: `${run}-M5`, expiration_at_ms: year }), 200);
+    const v5Rev = await seenBy(v5Call);
+    const v6 = await newInvisible();
+    assert.equal(await webhook({ ...ev, app_user_id: v6.id, type: 'RENEWAL', id: `${run}-m5b`, original_transaction_id: `${run}-M5`, transaction_id: `${run}-M5b`, expiration_at_ms: year + 1000 }), 200);
+    assert.deepEqual((await v5Call('GET', `/api/sync?since=${v5Rev}`)).json.notices.map((n: Json) => [n.kind, n.data.to]), [['premium_moved', 'invisible']]);
+    // A refund, on the account that has nothing else.
+    const v4 = await newInvisible();
+    assert.equal(await webhook({ ...ev, app_user_id: v4.id, type: 'NON_RENEWING_PURCHASE', id: `${run}-l4`, product_id: 'premium_lifetime', original_transaction_id: `${run}-L4`, transaction_id: `${run}-L4`, expiration_at_ms: null }), 200);
+    const v4Call = as(v4.json.accessToken);
+    const v4Rev = await seenBy(v4Call);
+    assert.equal(await webhook({ ...ev, app_user_id: v4.id, type: 'CANCELLATION', id: `${run}-l4-refund`, product_id: 'premium_lifetime', cancel_reason: 'CUSTOMER_SUPPORT', original_transaction_id: `${run}-L4`, transaction_id: `${run}-L4`, expiration_at_ms: null }), 200);
+    const refunded = (await v4Call('GET', `/api/sync?since=${v4Rev}`)).json.notices;
+    assert.deepEqual(refunded.map((n: Json) => [n.kind, n.data.refunded]), [['premium_ended', true]]);
+
+    // Two purchases on one account (case 26): the one too many is named, with where to cancel it.
+    await rcSet({ customers: { [v4.id]: [life(`${run}-4`, `${run}-L4b`), { rcId: `${run}-5`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-S5`], product: 'premium_monthly', endsAt: year }] } });
+    v = await v4Call('POST', '/api/purchase/verify', { path: 'restore' });
+    assert.deepEqual(v.json.double, { store: 'apple', product: 'premium_monthly', cancelUrl: 'https://apps.apple.com/account/subscriptions' });
+
+    // Per account, a budget.
+    let limited = 0;
+    for (let i = 0; i < 40 && limited === 0; i++) if ((await v4Call('POST', '/api/purchase/verify', { path: 'arrival' })).status === 429) limited = i;
+    assert.ok(limited > 0, 'verify has a budget per account');
+
+    await sql`delete from users where id in ${sql([v1.id, v2.id, v3.id, v4.id, v5.id, v6.id, a1.userId])}`;
+    await sql`delete from subscription_events where rc_event_id like ${`${run}-%`}`;
+    await rcSet({ reset: true });
+  }
+
   // --- who holds which purchase: the reconciliation (chantier 9, lot 4) ------
   // Run here, in the suite's process, against a RevenueCat stub of its own
   // and the server's database: what it writes is what the server would.

@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { touchLastSeen } from '../lib/sessions.js';
 import { timingSafeEqual } from 'node:crypto';
 import { db } from '../db/index.js';
 import { deletedAccounts, subscriptions, subscriptionEvents, users } from '../db/schema.js';
@@ -7,7 +9,7 @@ import { env } from '../lib/env.js';
 import { entitlingSubscription } from '../lib/premium.js';
 import { refusesTheRow } from '../lib/pgError.js';
 import { countAccount } from '../lib/accountCounts.js';
-import { holdPurchase, invisibleAmong, learnRcId, reconcile, relinkCarriers } from '../lib/purchases.js';
+import { announcePremium, holdPurchase, invisibleAmong, learnRcId, PremiumWatch, reconcile, relinkCarriers, type Announce } from '../lib/purchases.js';
 import { entitlementAction, parseRcEvent, rcEventAccountIds, subscriptionEventRow, type EntitlementAction, type RcEvent } from '../lib/rcEvent.js';
 import { eq, and, inArray, lt, sql } from 'drizzle-orm';
 
@@ -32,6 +34,47 @@ router.get('/status', requireAuth, async (req, res) => {
     res.json({ premium: true, productId: sub.productId, expiresAt: sub.expiresAt });
   } catch (err) {
     console.error('Purchase status error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/purchase/verify {path}
+// The app asks the server to check with RevenueCat (chantier 9, lot 4): after
+// a purchase, a restore, and when the SDK says Premium is there while the
+// server says it is not (an arrival without a gesture, case 31). The SDK's
+// « yes » only lights Premium provisionally on the phone; only this answer
+// (or a sync read after it) turns it off. `checked: false`: RevenueCat could
+// not be asked — the phone keeps its provisional state and asks again later.
+// ---------------------------------------------------------------------------
+// Each verify asks RevenueCat several times: a budget per account, so that a
+// phone stuck in a loop never spends the server's share of RevenueCat.
+const verifyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  keyGenerator: (req) => `verify:${req.userId}`,
+  handler: (_req, res) => { res.status(429).json({ error: 'Too many checks, try again later', code: 'too_many_attempts' }); },
+});
+
+const PATHS = new Set(['purchase', 'restore', 'arrival']);
+
+router.post('/verify', requireAuth, verifyLimiter, async (req, res) => {
+  const path = (req.body as { path?: unknown } | undefined)?.path;
+  if (typeof path !== 'string' || !PATHS.has(path)) {
+    res.status(400).json({ error: 'path must be purchase, restore or arrival' });
+    return;
+  }
+  const userId = req.userId!;
+  touchLastSeen(userId).catch((err) => console.error('Last seen failed:', err)); // a contact of the app (case 61)
+  try {
+    const result = await reconcile(userId, { path: path as 'purchase' | 'restore' | 'arrival', sessionId: req.sessionId ?? null });
+    if (!result.checked) {
+      res.json({ checked: false });
+      return;
+    }
+    res.json({ checked: true, premium: result.premium, found: result.found, ended: result.ended, double: result.double });
+  } catch (err) {
+    console.error('Purchase verify error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -99,9 +142,9 @@ router.post('/webhook', async (req, res) => {
     const userId = await firstExistingAccount(rcEventAccountIds(event));
     const action = entitlementAction(event);
     if (action.kind === 'transfer') {
-      await transferEvent(event, action, userId);
+      announcePremium(await transferEvent(event, action, userId));
     } else {
-      await keepAndApply(event, (handle) => applyEntitlement(handle, event, action, userId), userId);
+      announcePremium(await keepAndApply(event, (handle) => applyEntitlement(handle, event, action, userId), userId));
       await afterEvent(action, userId);
     }
     res.json({ ok: true });
@@ -154,28 +197,25 @@ class EventNotKept extends Error {
 /// To replay an event by hand (RevenueCat's dashboard can send one again),
 /// delete its row first (`rc_event_id`): while the row is there, the event
 /// counts as applied.
-async function keepAndApply(event: RcEvent, apply: (handle: Db) => Promise<void>, userId: string | null): Promise<void> {
+async function keepAndApply(event: RcEvent, apply: (handle: Db) => Promise<Announce[]>, userId: string | null): Promise<Announce[]> {
   const row = subscriptionEventRow(event, new Date());
   // No id of its own: nothing tells a second delivery from a new event.
-  if (row === null) {
-    await apply(db);
-    return;
-  }
+  if (row === null) return apply(db);
 
   try {
-    await db.transaction(async (tx) => {
+    return await db.transaction(async (tx) => {
       const kept = await tx.insert(subscriptionEvents)
         .values({ ...row, userId })
         .onConflictDoNothing({ target: subscriptionEvents.rcEventId })
         .returning({ id: subscriptionEvents.id })
         .catch((err: unknown) => { throw refusesTheRow(err) ? new EventNotKept(err) : err; });
-      if (kept.length === 0) return; // delivered before, and applied then
-      await apply(tx);
+      if (kept.length === 0) return []; // delivered before, and applied then
+      return apply(tx);
     });
   } catch (err) {
     if (!(err instanceof EventNotKept)) throw err;
     console.error('RC webhook: event not recorded:', err.cause);
-    await apply(db);
+    return apply(db);
   }
 }
 
@@ -197,8 +237,8 @@ async function alreadyKept(event: RcEvent): Promise<boolean> {
  * before lot 4 (only the purchases of the store it names), in the event's
  * transaction: a delivery sent again does nothing twice.
  */
-async function transferEvent(event: RcEvent, action: Extract<EntitlementAction, { kind: 'transfer' }>, userId: string | null): Promise<void> {
-  if (await alreadyKept(event)) return;
+async function transferEvent(event: RcEvent, action: Extract<EntitlementAction, { kind: 'transfer' }>, userId: string | null): Promise<Announce[]> {
+  if (await alreadyKept(event)) return [];
   const reached = await existingAccounts(action.to);
   const left = await existingAccounts(action.from);
   const unsettled = new Map<string, string[] | 'all'>();
@@ -207,21 +247,31 @@ async function transferEvent(event: RcEvent, action: Extract<EntitlementAction, 
     const result = await reconcile(id, { path: 'webhook' });
     unsettled.set(id, result.checked ? result.unresolved : 'all');
   }
-  await keepAndApply(event, async (handle) => {
+  return keepAndApply(event, async (handle) => {
     // `userId` is the transfer's destination: the first account it lists
     // that exists. Without one there is no one to move the purchases to.
-    if (userId === null) return;
+    if (userId === null) return [];
+    const watch = await PremiumWatch.start(handle, [userId, ...unsettled.keys()]);
+    const kinds = await invisibleAmong(handle, [userId, ...unsettled.keys()]);
+    const kindOf = (id: string) => (kinds.has(id) ? 'invisible' as const : 'attached' as const);
     for (const [from, rows] of unsettled) {
       if (rows !== 'all' && rows.length === 0) continue;
-      const moving = await handle.select({ id: subscriptions.id, originalTransactionId: subscriptions.originalTransactionId, rcId: subscriptions.rcId })
+      const moving = await handle.select({
+        id: subscriptions.id, originalTransactionId: subscriptions.originalTransactionId, rcId: subscriptions.rcId,
+        active: subscriptions.active, store: subscriptions.store, boughtBy: subscriptions.boughtBy,
+      })
         .from(subscriptions)
         .where(and(
           eq(subscriptions.userId, from),
           rows === 'all' ? undefined : inArray(subscriptions.id, rows),
           action.store === null ? undefined : eq(subscriptions.store, action.store),
         ));
-      for (const row of moving) await holdPurchase(handle, row, userId);
+      for (const row of moving) {
+        await holdPurchase(handle, row, userId);
+        if (row.active) watch.lose(from, { kind: 'premium_moved', data: { to: kindOf(userId), store: row.store, canTakeBack: kindOf(from) === 'attached' && row.boughtBy === from } });
+      }
     }
+    return (await watch.finish(handle)).announce;
   }, userId);
 }
 
@@ -250,21 +300,38 @@ async function afterEvent(action: EntitlementAction, userId: string | null): Pro
   }
 }
 
-async function applyEntitlement(handle: Db, event: RcEvent, action: EntitlementAction, userId: string | null): Promise<void> {
+/// Applies [action] and says what the accounts' phones are to be told
+/// (Premium gained or lost, and the notice of a loss: cases 43, 44, 47, 49).
+async function applyEntitlement(handle: Db, event: RcEvent, action: EntitlementAction, userId: string | null): Promise<Announce[]> {
+  if (action.kind !== 'upsert' && action.kind !== 'deactivate' && action.kind !== 'extend') return [];
+  const [row] = await handle.select({ userId: subscriptions.userId, active: subscriptions.active, store: subscriptions.store, boughtBy: subscriptions.boughtBy })
+    .from(subscriptions).where(eq(subscriptions.originalTransactionId, action.txId));
+  const watch = await PremiumWatch.start(handle, [...(row ? [row.userId] : []), ...(userId !== null && action.kind === 'upsert' ? [userId] : [])]);
   switch (action.kind) {
     case 'upsert':
       await upsertSubscription(handle, event, action, userId);
-      return;
-    case 'deactivate':
+      // A purchase event that names another account of ours took it there.
+      if (row && row.active && userId !== null && row.userId !== userId) {
+        const kinds = await invisibleAmong(handle, [userId, row.userId]);
+        watch.lose(row.userId, {
+          kind: 'premium_moved',
+          data: { to: kinds.has(userId) ? 'invisible' : 'attached', store: row.store, canTakeBack: !kinds.has(row.userId) && row.boughtBy === row.userId },
+        });
+      }
+      break;
+    case 'deactivate': {
+      const at = action.at ?? new Date();
       await handle.update(subscriptions)
         .set({
           active: false,
-          endedAt: action.at ?? new Date(),
+          endedAt: at,
           latestTransactionId: action.latestTxId ?? sql`${subscriptions.latestTransactionId}`,
           updatedAt: new Date(),
         })
         .where(eq(subscriptions.originalTransactionId, action.txId));
-      return;
+      if (row && row.active) watch.lose(row.userId, { kind: 'premium_ended', data: { at: at.toISOString(), refunded: action.refunded } });
+      break;
+    }
     case 'extend':
       // Only ever later, and never on a purchase with no end (a lifetime's
       // `expires_at` is null, which `lt` does not match). A subscription an
@@ -275,17 +342,14 @@ async function applyEntitlement(handle: Db, event: RcEvent, action: EntitlementA
           eq(subscriptions.originalTransactionId, action.txId),
           lt(subscriptions.expiresAt, action.until),
         ));
-      return;
-    case 'transfer': // handled before (transferEvent)
-    case 'ask': // after the event (afterEvent)
-    case 'none':
-      return;
+      break;
     default: {
       // A new kind of action must be handled here: the compiler says so.
       const unhandled: never = action;
       throw new Error(`Unhandled entitlement action: ${JSON.stringify(unhandled)}`);
     }
   }
+  return (await watch.finish(handle)).announce;
 }
 
 /// Keyed by original_transaction_id: a subscription is one row from its

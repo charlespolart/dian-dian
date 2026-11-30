@@ -170,10 +170,11 @@ router.get('/', async (req, res) => {
       vip: account.vip,
       // What happened from another device, to say once (lot 3): only above
       // the number this phone saw, never to the session that caused it.
-      notices: full ? [] : (await db.select({ kind: accountNotices.kind, count: accountNotices.count, originSessionId: accountNotices.originSessionId })
+      // Lot 4: `premium_moved`, `premium_ended`, `purchase_taken`, with what they say in `data`.
+      notices: full ? [] : (await db.select({ kind: accountNotices.kind, count: accountNotices.count, data: accountNotices.data, originSessionId: accountNotices.originSessionId })
         .from(accountNotices).where(and(eq(accountNotices.userId, userId), gt(accountNotices.rev, since))).orderBy(asc(accountNotices.rev)))
         .filter((n) => !req.sessionId || n.originSessionId !== req.sessionId)
-        .map((n) => ({ kind: n.kind, count: n.count })),
+        .map((n) => ({ kind: n.kind, count: n.count, ...(n.data === null ? {} : { data: n.data }) })),
     });
   } catch (err) {
     console.error('Sync error:', err);
