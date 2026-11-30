@@ -98,12 +98,18 @@ class OAuthButtons extends StatefulWidget {
   final List<AuthChoice> trailing;
   final IdentityWindows windows;
 
+  /// In place of signing in: what to do with the identity the window gave
+  /// (an invisible account proving it, chantier 9, lot 3). Called once the
+  /// buttons no longer wait, so that its boxes are not under a spinner.
+  final Future<void> Function(String provider, String identityToken)? onToken;
+
   const OAuthButtons({
     super.key,
     this.onError,
     this.blocked,
     this.trailing = const [],
     this.windows = const IdentityWindows(),
+    this.onToken,
   });
 
   /// Whether Apple's button shows: on the iPhone, as before.
@@ -127,14 +133,19 @@ class _OAuthButtonsState extends State<OAuthButtons> {
     // The address has an account: linked by its code, once the buttons are
     // no longer busy (the box waits on the person, not the server).
     ({String token, ApiException taken})? toLink;
+    String? handOver;
     try {
       final identityToken = await window();
       if (identityToken == null || !mounted) return; // closed by the person (case 4)
-      try {
-        await context.read<AuthProvider>().oauthSignIn(provider: provider, identityToken: identityToken);
-      } on ApiException catch (e) {
-        if (e.code != 'email_taken') rethrow;
-        toLink = (token: identityToken, taken: e);
+      if (widget.onToken != null) {
+        handOver = identityToken;
+      } else {
+        try {
+          await context.read<AuthProvider>().oauthSignIn(provider: provider, identityToken: identityToken);
+        } on ApiException catch (e) {
+          if (e.code != 'email_taken') rethrow;
+          toLink = (token: identityToken, taken: e);
+        }
       }
     } on ApiException catch (e) {
       if (mounted) widget.onError?.call(refusalText(context.read<LanguageProvider>(), e));
@@ -147,6 +158,7 @@ class _OAuthButtonsState extends State<OAuthButtons> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (handOver != null && mounted) await widget.onToken!(provider, handOver);
     if (toLink != null && mounted) await _linkByCode(provider, toLink.token, toLink.taken);
   }
 

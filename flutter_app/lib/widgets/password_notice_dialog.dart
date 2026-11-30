@@ -60,6 +60,24 @@ class PasswordNoticeDialog extends StatelessWidget {
     }
   }
 
+  /// The same notice, from an invisible account that proved the address of
+  /// the account it is about (chantier 9, lot 3): no session there, so
+  /// « Ce n'est pas moi qui l'ai créé » removes that password by [remove]
+  /// (the proof's token). Until it is settled, as [settle].
+  static Future<void> settleByProof(BuildContext context, {required Future<void> Function() remove}) async {
+    final lang = context.read<LanguageProvider>();
+    while (context.mounted && await show(context)) {
+      try {
+        await remove();
+        return;
+      } on ApiException catch (e) {
+        if (context.mounted) await MessageDialog.show(context, message: refusalText(lang, e));
+      } catch (_) {
+        if (context.mounted) await MessageDialog.show(context, message: lang.t('email.network'));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppDialog(

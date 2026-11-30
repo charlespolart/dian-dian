@@ -16,6 +16,7 @@ import 'refusal_text.dart';
 import 'confirm_dialog.dart';
 import 'connection_needed_dialog.dart';
 import 'message_dialog.dart';
+import '../screens/identity_flow.dart';
 import 'press_scale.dart';
 
 /// The account part of the settings, in its two forms (chantier 9, case
@@ -31,7 +32,13 @@ class AccountSection extends StatelessWidget {
   /// Apple's and Google's windows, for proving an account that has only them.
   final IdentityWindows windows;
 
-  const AccountSection({super.key, required this.onLogout, this.windows = const IdentityWindows()});
+  /// An identity proved from this invisible account has an account:
+  /// « Ce compte existe déjà » (cases 15 and 16).
+  final Future<void> Function(BuildContext context, IdentityProof proof) onIdentityExists;
+
+  const AccountSection({super.key, required this.onLogout, this.windows = const IdentityWindows(), this.onIdentityExists = _noScreen});
+
+  static Future<void> _noScreen(BuildContext context, IdentityProof proof) async {}
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +56,13 @@ class AccountSection extends StatelessWidget {
         else if (email != null)
           Text(email, style: AppFonts.dot(fontSize: 14, color: AppColors.text)),
         const SizedBox(height: 12),
+        if (invisible) ...[
+          // The two doors of case 10 (lot 3): a new account, or one that exists.
+          _button(label: lang.t('identity.create'), onTap: () => _identity(context, IdentityDoor.create)),
+          const SizedBox(height: 12),
+          _button(label: lang.t('identity.signIn'), onTap: () => _identity(context, IdentityDoor.signIn)),
+          const SizedBox(height: 12),
+        ],
         _tile(label: lang.t('account.restore'), onTap: () => _restore(context)),
         const SizedBox(height: 12),
         if (!invisible) ...[
@@ -125,6 +139,16 @@ class AccountSection extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// « Créer mon compte » / « J'ai déjà un compte » (cases 14 to 17): an
+  /// identity is proved, needing the network.
+  Future<void> _identity(BuildContext context, IdentityDoor door) async {
+    if (await ConnectionNeededDialog.blockIfOffline(context)) return;
+    if (!context.mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => IdentityFlowScreen(door: door, windows: windows, onExists: onIdentityExists),
+    ));
   }
 
   /// A code to the account's address, as the proof (cases 75 and 77).

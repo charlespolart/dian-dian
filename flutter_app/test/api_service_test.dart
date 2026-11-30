@@ -357,6 +357,33 @@ void main() {
 
     String session(String access) => jsonEncode({'accessToken': access, 'refreshToken': 'r-$access', 'userId': 'u1', 'kind': 'invisible', 'methods': []});
 
+    // Chantier 9, lot 3: an identity given from another device, or the account
+    // absorbed by another: the key no longer opens it, the copy is kept.
+    for (final (code, end) in [('identity_added', SessionEnd.identityAdded), ('joined', SessionEnd.joined), ('merged', SessionEnd.merged)]) {
+      test('a session ended with `$code`: never reopened by the key, the copy kept', () async {
+        final a = api((req) async => switch (req.url.path) {
+              '/api/auth/key' => http.Response(session('a2'), 200),
+              _ => http.Response('{"error":"Session ended","code":"$code"}', 401),
+            }, refresh: 'r1');
+        final ends = <SessionEnd>[];
+        a.onSessionEnded = ends.add;
+        await a.apiFetch('/api/pages');
+        expect(ends, [end]);
+        expect(seen.map((q) => q.url.path), ['/api/pages'], reason: 'neither a renewal nor the key');
+        expect(end.keepsCopy, isTrue, reason: 'the phone keeps what it had, and its queue (H25)');
+      });
+
+      test('the key says `$code` on a launch: the session ends with it, the copy kept', () async {
+        final a = api((req) async => switch (req.url.path) {
+              '/api/auth/refresh' => http.Response('{"error":"x","code":"invalid"}', 401),
+              _ => http.Response('{"error":"x","code":"$code"}', 401),
+            }, refresh: 'r1');
+        final restored = await a.tryRestoreSession();
+        expect(restored.end, end);
+        expect(seen.map((q) => q.url.path), ['/api/auth/refresh', '/api/auth/key']);
+      });
+    }
+
     test('a renewal refused reopens the session with the key, unseen (principle 4)', () async {
       final a = api((req) async => switch (req.url.path) {
             '/api/auth/refresh' => http.Response('{"error":"x","code":"invalid"}', 401),

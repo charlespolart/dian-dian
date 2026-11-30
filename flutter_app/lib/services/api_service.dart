@@ -24,6 +24,9 @@ enum RefreshOutcome {
   accountDeleted,
   passwordChanged,
   revoked,
+  identityAdded,
+  joined,
+  merged,
   offline;
 
   /// How the session ends on this outcome; null when it does not.
@@ -32,6 +35,9 @@ enum RefreshOutcome {
         RefreshOutcome.accountDeleted => SessionEnd.accountDeleted,
         RefreshOutcome.passwordChanged => SessionEnd.passwordChanged,
         RefreshOutcome.revoked => SessionEnd.revoked,
+        RefreshOutcome.identityAdded => SessionEnd.identityAdded,
+        RefreshOutcome.joined => SessionEnd.joined,
+        RefreshOutcome.merged => SessionEnd.merged,
         RefreshOutcome.ok || RefreshOutcome.offline => null,
       };
 }
@@ -56,7 +62,20 @@ enum SessionEnd {
 
   /// The account was deleted from this phone, as asked (case 65), or a
   /// retried deletion found it already done (case 66): the copy goes.
-  deletedHere;
+  deletedHere,
+
+  /// The invisible account received an identity from another device
+  /// (chantier 9, lot 3, case 55): its key no longer opens it; sign in with
+  /// that identity — the copy waits.
+  identityAdded,
+
+  /// The invisible account joined another account, from another device or
+  /// this one (lot 3): the copy and its queue go to that account (H25).
+  joined,
+
+  /// The account was merged into another by an address change (case 77):
+  /// sign in again — the copy and its queue go to that account.
+  merged;
 
   /// Whether the phone keeps the account's copy for the reconnection:
   /// every end but a deletion (H25).
@@ -172,6 +191,9 @@ class ApiService {
       case RefreshOutcome.accountDeleted:
       case RefreshOutcome.passwordChanged:
       case RefreshOutcome.revoked:
+      case RefreshOutcome.identityAdded:
+      case RefreshOutcome.joined:
+      case RefreshOutcome.merged:
         await _endSession(outcome.end!);
         return response;
     }
@@ -297,6 +319,10 @@ class ApiService {
       case RefreshOutcome.ok:
       case RefreshOutcome.offline:
       case RefreshOutcome.accountDeleted:
+      // The key no longer opens these (an identity, or another account, holds them now).
+      case RefreshOutcome.identityAdded:
+      case RefreshOutcome.joined:
+      case RefreshOutcome.merged:
         return outcome;
       case RefreshOutcome.invalid:
       case RefreshOutcome.passwordChanged:
@@ -334,6 +360,9 @@ class ApiService {
       }
       final code = _refusalCode(response);
       if (code == 'account_deleted') return RefreshOutcome.accountDeleted;
+      // An identity given elsewhere, or the account absorbed: the key is spent (lot 3).
+      final spent = _refusalOf(code);
+      if (spent == RefreshOutcome.identityAdded || spent == RefreshOutcome.joined || spent == RefreshOutcome.merged) return spent!;
       debugPrint('Key session not opened (${response.statusCode} $code): kept for later');
       return RefreshOutcome.offline;
     } catch (e) {
@@ -393,6 +422,9 @@ class ApiService {
         'account_deleted' => RefreshOutcome.accountDeleted,
         'password_changed' => RefreshOutcome.passwordChanged,
         'session_revoked' => RefreshOutcome.revoked,
+        'identity_added' => RefreshOutcome.identityAdded,
+        'joined' => RefreshOutcome.joined,
+        'merged' => RefreshOutcome.merged,
         _ => null,
       };
 
@@ -598,6 +630,28 @@ class ApiService {
   /// account (case 77). Returns the profile.
   Future<Map<String, dynamic>> changeEmail(String newEmail, String newCode) =>
       _signedPost('/api/auth/email/change', {'newEmail': newEmail, 'newCode': newCode});
+
+  // --- An identity for an invisible account (chantier 9, lot 3) --------------
+
+  /// Proves an identity from this invisible account (cases 14 to 17, 24): a
+  /// code to [email], or Apple or Google ([provider] and [identityToken],
+  /// with [code] when its address already has an account). The same
+  /// [requestId] for a retry of the same proof. Says whether the identity
+  /// has an account, with a token for attaching or joining.
+  Future<Map<String, dynamic>> proveIdentity({String? email, String? code, String? provider, String? identityToken, required String requestId}) =>
+      _signedPost('/api/auth/identity/prove', {
+        'email': ?email,
+        'code': ?code,
+        'provider': ?provider,
+        'identityToken': ?identityToken,
+        'requestId': requestId,
+      });
+
+  /// Gives the proved identity to this invisible account (case 14). Returns the profile.
+  Future<Map<String, dynamic>> attachIdentity(String token) => _signedPost('/api/auth/attach', {'token': token});
+
+  /// « Ce n'est pas moi qui l'ai créé » (case 70) on the account a proof leads to.
+  Future<void> disownIdentity(String token) => _signedPost('/api/auth/identity/disown', {'token': token});
 
   // ---------------------------------------------------------------------------
   // Helpers

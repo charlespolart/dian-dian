@@ -103,6 +103,24 @@ void main() {
     expect(find.text('Vos données ont été supprimées.'), findsOneWidget);
   });
 
+  testWidgets('an identity given on another device (case 55, lot 3): said, « Me connecter à ce compte »', (tester) async {
+    await run(tester, (context) => SessionDialogs.sessionEnded(context, SessionEnd.identityAdded, pending: 0));
+    expect(find.text('Ce compte a maintenant un identifiant, créé depuis un autre appareil.'), findsOneWidget);
+    expect(find.text('Me connecter à ce compte'), findsOneWidget);
+  });
+
+  testWidgets('the invisible account joined an account from another device: the same words, the changes wait', (tester) async {
+    await run(tester, (context) => SessionDialogs.sessionEnded(context, SessionEnd.joined, pending: 2));
+    expect(find.text('Ce compte a maintenant un identifiant, créé depuis un autre appareil.'), findsOneWidget);
+    expect(find.text('Reconnectez-vous : vos 2 modifications en attente seront envoyées.'), findsOneWidget);
+  });
+
+  testWidgets('merged with another account (case 77): « Ce compte a été réuni avec un autre. Reconnectez-vous. »', (tester) async {
+    await run(tester, (context) => SessionDialogs.sessionEnded(context, SessionEnd.merged, pending: 0));
+    expect(find.text('Ce compte a été réuni avec un autre.'), findsOneWidget);
+    expect(find.text('Reconnectez-vous.'), findsOneWidget);
+  });
+
   testWidgets('H25: signing in to another account warns that the waiting changes will be lost, and lets go back', (tester) async {
     bool? go;
     await run(tester, (context) async => go = await SessionDialogs.confirmOtherAccount(context, pending: 4));

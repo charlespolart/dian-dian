@@ -19,6 +19,7 @@ class SessionDialogs {
     'session.closed.title', 'session.closed.body.zero', 'session.closed.body.one', 'session.closed.body.other', 'session.reconnect',
     'session.password.title', 'session.password.body.zero', 'session.revoked.title', 'session.deletedHere.body',
     'session.otherAccount.title.one', 'session.otherAccount.title.other', 'session.otherAccount.body', 'session.otherAccount.continue',
+    'session.identityAdded.title', 'session.identityAdded.signIn', 'session.merged.title',
   ];
 
   static String _n(LanguageProvider lang, String key, int n) =>
@@ -79,6 +80,24 @@ class SessionDialogs {
           context,
           title: lang.t('session.closed.title'),
           message: reconnect('session.closed.body.zero'),
+          button: lang.t('session.reconnect'),
+        );
+      // Another device gave this invisible account an identity, or joined it
+      // to an account (case 55): sign in there; what waits goes along.
+      case SessionEnd.identityAdded:
+      case SessionEnd.joined:
+        return MessageDialog.show(
+          context,
+          title: lang.t('session.identityAdded.title'),
+          message: pending == 0 ? '' : _n(lang, 'session.closed.body', pending),
+          button: lang.t('session.identityAdded.signIn'),
+        );
+      // Case 77: its address went to another account, which absorbed it.
+      case SessionEnd.merged:
+        return MessageDialog.show(
+          context,
+          title: lang.t('session.merged.title'),
+          message: reconnect('session.password.body.zero'),
           button: lang.t('session.reconnect'),
         );
     }

@@ -18,6 +18,7 @@ import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/services/audio_service.dart';
+import 'package:dian_dian/screens/identity_flow.dart';
 import 'package:dian_dian/widgets/account_section.dart';
 
 import 'auth_fakes.dart';
@@ -114,10 +115,26 @@ void main() {
     expect(find.text('Restaurer les achats'), findsOneWidget);
   });
 
+  testWidgets('an invisible account: « Créer mon compte » and « J\'ai déjà un compte » open their door (case 10, lot 3)', (tester) async {
+    await pump(tester, invisible: true);
+    expect(find.text("J'ai déjà un compte"), findsOneWidget);
+    await tester.tap(find.text('Créer mon compte'));
+    await tester.pumpAndSettle();
+    expect(find.byType(IdentityFlowScreen), findsOneWidget);
+    expect(tester.widget<IdentityFlowScreen>(find.byType(IdentityFlowScreen)).door, IdentityDoor.create);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("J'ai déjà un compte"));
+    await tester.pumpAndSettle();
+    expect(tester.widget<IdentityFlowScreen>(find.byType(IdentityFlowScreen)).door, IdentityDoor.signIn);
+  });
+
   testWidgets('an attached account: its address, sign-out, « Déconnecter mes autres appareils », « Supprimer mon compte et mes données »', (tester) async {
     await pump(tester, invisible: false);
     expect(find.text('a@b.fr'), findsOneWidget);
     expect(find.text(sentence), findsNothing);
+    expect(find.text('Créer mon compte'), findsNothing);
+    expect(find.text("J'ai déjà un compte"), findsNothing);
     expect(find.text('Se déconnecter'), findsOneWidget);
     expect(find.text('Déconnecter mes autres appareils'), findsOneWidget);
     expect(find.text('Supprimer mon compte et mes données'), findsOneWidget);

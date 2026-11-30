@@ -155,6 +155,27 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // --- An identity for an invisible account (chantier 9, lot 3) --------------
+
+  /// Proves an identity from this invisible account: nothing changes yet,
+  /// on either account (case 21).
+  Future<IdentityProof> proveIdentity({String? email, String? code, String? provider, String? identityToken, required String requestId}) async =>
+      IdentityProof(await _api.proveIdentity(email: email, code: code, provider: provider, identityToken: identityToken, requestId: requestId));
+
+  /// « Créer mon compte » (case 14): the same account, now attached. Its key
+  /// leaves the phone once the server has confirmed: an identity opens it now.
+  Future<void> attach(String token) async {
+    final profile = await _api.attachIdentity(token);
+    final id = _userId;
+    _applyProfile(profile);
+    _hasKey = false;
+    if (id != null) await _storage.forgetAccount(id);
+    notifyListeners();
+  }
+
+  /// « Ce n'est pas moi qui l'ai créé » (case 70), by the proof.
+  Future<void> disownIdentity(String token) => _api.disownIdentity(token);
+
   /// Which proof changing the address asks first, as the server says it:
   /// `code`, `password`, `provider`, or null (an invisible account).
   String? get addressProof => _addressProof;
@@ -267,6 +288,9 @@ class AuthProvider extends ChangeNotifier {
         case RefreshOutcome.accountDeleted:
         case RefreshOutcome.passwordChanged:
         case RefreshOutcome.revoked:
+        case RefreshOutcome.identityAdded:
+        case RefreshOutcome.joined:
+        case RefreshOutcome.merged:
           _endedUserId = storedUserId;
           _isAuthenticated = false;
           _isOffline = false;
@@ -385,4 +409,15 @@ class CodeSignIn {
   const CodeSignIn(this.profile);
   bool get created => profile['created'] == true;
   bool get passwordNotice => profile['passwordNotice'] == true;
+}
+
+/// A proved identity (chantier 9, lot 3): whether it already has an account,
+/// whether to say first that that account also has a password (case 70),
+/// and the token that attaches it or joins that account.
+class IdentityProof {
+  final Map<String, dynamic> data;
+  const IdentityProof(this.data);
+  String get token => data['token'] as String;
+  bool get exists => data['exists'] == true;
+  bool get passwordNotice => data['passwordNotice'] == true;
 }
