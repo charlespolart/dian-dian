@@ -2,6 +2,7 @@ import { randomInt, timingSafeEqual } from 'node:crypto';
 import { eq, lt } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { emailCodes } from '../db/schema.js';
+import { countAccount } from './accountCounts.js';
 import type { Tx } from './revs.js';
 import { codeDigest } from './codeDigest.js';
 
@@ -110,5 +111,7 @@ export async function recordCodeUse(
 
 /** Codes whose last send is a day old: their limits and replays are over. */
 export async function purgeEmailCodes(now = new Date()): Promise<void> {
-  await db.delete(emailCodes).where(lt(emailCodes.sentAt, new Date(now.getTime() - DAY_MS)));
+  const gone = await db.delete(emailCodes).where(lt(emailCodes.sentAt, new Date(now.getTime() - DAY_MS))).returning({ usedAt: emailCodes.usedAt });
+  // The measure (lot 3): codes sent and never typed — one row per address, so per address and day.
+  await countAccount(db, 'account.codes_never_entered', now, gone.filter((r) => r.usedAt === null).length);
 }

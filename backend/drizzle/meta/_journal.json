@@ -253,6 +253,13 @@
       "when": 1796000160568,
       "tag": "0035_join_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796001409267,
+      "tag": "0036_invitations_shown",
+      "breakpoints": true
     }
   ]
 }

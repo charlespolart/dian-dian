@@ -15,6 +15,7 @@ SET default_transaction_read_only = on;
 SELECT week AS semaine, kind, count
 FROM sync_stats
 WHERE week >= (date_trunc('week', now()) - interval '15 weeks')::date
+  AND kind NOT LIKE 'account.%' -- the account counts: prod-accounts.sql
 ORDER BY week, kind;
 
 \echo === Part des modifications faites hors ligne qui ont été écartées, 8 dernières semaines ===

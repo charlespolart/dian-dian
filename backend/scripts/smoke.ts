@@ -1506,6 +1506,83 @@ async function main() {
     await sql`delete from users where id = ${legacy.id}`;
   }
 
+  // --- the invitation and the measure (chantier 9, lot 3, task 4) -------------
+  if (sql && envFlag(process.env.OAUTH_TEST_TOKENS, false)) {
+    const stamp = Date.now();
+    const as = (token: string, method: string, path: string, body?: unknown) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': someNet() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => null) as Json }));
+    /** This week's count of [kind] (counts only, no account). */
+    const count = async (kind: string) => Number((await sql`select coalesce(sum(count), 0)::int as n from sync_stats
+      where kind = ${kind} and week = date_trunc('week', now() at time zone 'UTC')::date`)[0].n);
+    const counted = async (kind: string, act: () => Promise<unknown>) => {
+      const before = await count(kind);
+      await act();
+      return (await count(kind)) - before;
+    };
+    const proveInto = async (token: string, mail: string) => {
+      await knownCode(mail, '123456');
+      return (await as(token, 'POST', '/api/auth/identity/prove', { email: mail, code: '123456', requestId: randomUUID() })).json;
+    };
+
+    // The invitation (case 11): each threshold claimed once, whatever the device; the profile says what was shown.
+    let invisible!: Awaited<ReturnType<typeof newInvisible>>;
+    assert.equal(await counted('account.created.invisible', async () => { invisible = await newInvisible(); }), 1);
+    const claim = (threshold: number) => as(invisible.json.accessToken, 'POST', '/api/auth/invitation', { threshold });
+    assert.deepEqual((await claim(3)).json, { claimed: true });
+    assert.deepEqual((await claim(3)).json, { claimed: false }, 'another device, or the same again: never twice');
+    assert.deepEqual((await claim(7)).json, { claimed: true });
+    assert.deepEqual((await claim(3)).json, { claimed: false });
+    assert.equal((await claim(5)).status, 400);
+    assert.equal((await as(invisible.json.accessToken, 'GET', '/api/auth/me')).json.invitationsShown, 7);
+
+    // Attached later: by age and purchase, once — not again on a replay.
+    const proof = await proveInto(invisible.json.accessToken, `smoke-measure-attach-${stamp}@example.com`);
+    assert.equal(await counted('account.attached_later.d0.free', () => as(invisible.json.accessToken, 'POST', '/api/auth/attach', { token: proof.token })), 1);
+    assert.equal(await counted('account.attached_later.d0.free', () => as(invisible.json.accessToken, 'POST', '/api/auth/attach', { token: proof.token })), 0);
+
+    // Created and signed in by code; deleted.
+    const mail = `smoke-measure-code-${stamp}@example.com`;
+    let byCode!: Json;
+    assert.equal(await counted('account.created.code', async () => { byCode = await codeSignIn(mail); }), 1);
+    assert.equal(await counted('account.signin.code', () => codeSignIn(mail)), 1);
+
+    // Joined, once.
+    const joiner = await newInvisible();
+    await sql`update users set created_at = now() - interval '4 days' where id = ${joiner.id}`;
+    const joinProof = await proveInto(joiner.json.accessToken, mail);
+    const requestId = randomUUID();
+    assert.equal(await counted('account.joined.d3_6.free', () => as(joiner.json.accessToken, 'POST', '/api/auth/join', { token: joinProof.token, requestId, key: joiner.key })), 1);
+    assert.equal(await counted('account.joined.d3_6.free', () => fetch(`${BASE}/api/auth/join`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestId, id: joiner.id, key: joiner.key }),
+    })), 0, 'not on a replay');
+
+    // Case 77: replaced, and merged.
+    const emptyMail = `smoke-measure-empty-${stamp}@example.com`;
+    await codeSignIn(emptyMail);
+    await knownCode(emptyMail, '676767');
+    assert.equal(await counted('account.replaced', () => as(byCode.accessToken, 'POST', '/api/auth/email/change', { newEmail: emptyMail, newCode: '676767' })), 1);
+    const fullMail = `smoke-measure-full-${stamp}@example.com`;
+    const full = await codeSignIn(fullMail);
+    const [page] = await sql`insert into pages (user_id, title) values (${full.userId}, 'Plein') returning id`;
+    await sql`insert into cells (page_id, year, month, day, color) values (${page.id}, 2026, 1, 1, '#AAAAAA')`;
+    await knownCode(emptyMail, '787878');
+    assert.equal((await as(byCode.accessToken, 'POST', '/api/auth/proof', { code: '787878' })).status, 200);
+    await knownCode(fullMail, '898989');
+    const exists = (await as(byCode.accessToken, 'POST', '/api/auth/email/change', { newEmail: fullMail, newCode: '898989' })).json;
+    assert.equal(await counted('account.merged', () => as(byCode.accessToken, 'POST', '/api/auth/merge', { token: exists.token, requestId: randomUUID() })), 1);
+
+    assert.equal(await counted('account.deleted', () => as(byCode.accessToken, 'DELETE', '/api/auth/account')), 1);
+    await as(invisible.json.accessToken, 'DELETE', '/api/auth/account');
+
+    // Codes never typed, counted when they are purged (per address and day).
+    await sql`insert into email_codes (address, code_digest, expires_at, sent_at) values (${`smoke-measure-unused-${stamp}@example.com`}, 'x', now() - interval '2 days', now() - interval '2 days')`;
+    const { purgeEmailCodes } = await import('../src/lib/emailCodes.js');
+    assert.ok(await counted('account.codes_never_entered', () => purgeEmailCodes(new Date())) >= 1);
+    assert.equal((await sql`select 1 from email_codes where address = ${`smoke-measure-unused-${stamp}@example.com`}`).length, 0);
+  }
+
   // --- every change tells the account's other phones: `sync` (I1) ---------
   {
     const socket = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws`);

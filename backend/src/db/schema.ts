@@ -24,6 +24,10 @@ export const users = pgTable('users', {
   // server writes none for this account. Set by hand, on request; no route
   // shows it or changes it.
   eventsOptOut: boolean('events_opt_out').notNull().default(false),
+  // The invitation to create an account shown to an invisible account
+  // (chantier 9, lot 3, case 11): the highest threshold shown, 0, 3 or 7
+  // coloured days; each shown once, whatever the device.
+  invitationsShown: smallint('invitations_shown').notNull().default(0),
   // The account's version counter, raised by every write of its data (one
   // transaction at a time: the update locks the row). Elements without a row
   // of their own keep their number here: the order of the trackers, the

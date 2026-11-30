@@ -11,9 +11,10 @@ import { accountKind } from '../lib/accountKind.js';
 import { sqlState } from '../lib/pgError.js';
 import { goneReason, newSession, touchLastSeen, type EndReason } from '../lib/sessions.js';
 import { absorbedInto, joinAccounts, lockAccounts, summarize } from '../lib/joinAccounts.js';
+import { countAccount, laterKind } from '../lib/accountCounts.js';
 import { closeSessions } from '../lib/closeSessions.js';
 import type { Tx } from '../lib/revs.js';
-import { and } from 'drizzle-orm';
+import { and, lt } from 'drizzle-orm';
 import { signAccessToken, generateRefreshToken, hashToken } from '../lib/jwt.js';
 import { validate } from '../middleware/validate.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
@@ -37,7 +38,7 @@ const router = Router();
 
 type ProfileUser = {
   id: string; email: string | null; passwordHash: string | null; emailVerified: boolean; vip: boolean; theme: string;
-  language: string | null; cursorId: string; cursorEnabled: boolean;
+  language: string | null; cursorId: string; cursorEnabled: boolean; invitationsShown?: number;
 };
 
 /**
@@ -61,6 +62,8 @@ async function profileOf(user: ProfileUser) {
     language: user.language,
     cursorId: user.cursorId,
     cursorEnabled: user.cursorEnabled,
+    // The invitation's thresholds already shown (case 11): 0, 3 or 7.
+    invitationsShown: user.invitationsShown ?? 0,
   };
 }
 
@@ -161,6 +164,7 @@ router.post('/invisible', validate(keySchema), async (req, res) => {
       created = await db.transaction(async (tx) => {
         const [user] = await tx.insert(users).values({ id, email: null }).returning();
         await tx.insert(accountKeys).values({ userId: id, keyHash: hashToken(key) });
+        await countAccount(tx, 'account.created.invisible');
         return user;
       });
     } catch (err) {
@@ -295,6 +299,7 @@ router.post('/email/verify', validate(emailSchema.extend({
       }
       const opened = await openSession(tx, user!.id, 'code');
       await recordCodeUse(tx, address, { userId: user!.id, sessionId: opened.sessionId, created, passwordNotice });
+      await countAccount(tx, created ? 'account.created.code' : 'account.signin.code');
       await clearLoginFailures(tx, address); // a code proves the address: the password count starts again
       return { user: user!, opened, created, passwordNotice };
     });
@@ -537,6 +542,7 @@ router.post('/oauth', validate(oauthSchema), async (req, res) => {
       const [user] = await tx.insert(users).values({ email: keep ? address : null, passwordHash: null, emailVerified: keep }).returning();
       const [row] = await tx.insert(oauthAccounts).values({ provider, subject: claims.subject, userId: user.id }).onConflictDoNothing().returning();
       if (!row) throw new LostRace();
+      await countAccount(tx, `account.created.${provider}`);
       return user;
     }).catch((err) => {
       if (err instanceof LostRace || sqlState(err) === '23505') return null;
@@ -672,6 +678,7 @@ router.post('/email/change', requireAuth, validate(z.object({
         }
         // An empty account at that address (a typo's twin): absorbed, replaced.
         replaced = await joinAccounts(tx, { from: holder.id, into: user.id, reason: 'merged', originSessionId: req.sessionId });
+        await countAccount(tx, 'account.replaced');
       }
       // Back to one's own old address: its undo links have nothing left to undo.
       await tx.update(emailChanges).set({ usedAt: new Date() })
@@ -842,6 +849,7 @@ router.post('/identity/prove', optionalAuth, validate(proveSchema), async (req, 
         if (!born) return { taken: true as const };
         keyHash = hashToken(pendingKey!);
         await tx.insert(accountKeys).values({ userId: fromUserId, keyHash });
+        await countAccount(tx, 'account.created.invisible');
       }
       // One live proof per account and session: the one before goes.
       await tx.delete(identityProofs).where(and(eq(identityProofs.fromUserId, fromUserId), isNull(identityProofs.usedAt)));
@@ -922,6 +930,8 @@ router.post('/attach', requireAuth, validate(z.object({ token: z.string().min(20
       }
       await tx.delete(accountKeys).where(eq(accountKeys.userId, me));
       await tx.update(sessions).set({ provedAt: new Date(), provedBy: proof.kind === 'email' ? 'code' : 'provider' }).where(eq(sessions.id, req.sessionId!));
+      const [born] = await tx.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, me)).limit(1);
+      await countAccount(tx, laterKind('attached_later', born.createdAt, new Date(), await hasPurchase(tx, me)));
       const closing = await closeSessions(tx, me, { except: req.sessionId, reason: 'identity_added' });
       await tx.update(identityProofs).set({ usedAt: new Date(), result: { attached: true } }).where(eq(identityProofs.id, proof.id));
       return { closing };
@@ -954,6 +964,12 @@ async function stillLeads(ex: Tx | typeof db, proof: typeof identityProofs.$infe
   const linked = await linkedUser(ex, proof.kind as Provider, proof.subject!);
   if (linked) return linked.id === proof.targetUserId ? 'yes' : 'moved';
   return proof.address && (await findUserByEmail(ex, proof.address))?.id === proof.targetUserId ? 'link' : 'moved';
+}
+
+/** Whether [userId] holds a purchase (a row, whatever its state): the measure says « before or after a purchase ». */
+async function hasPurchase(tx: Tx, userId: string): Promise<boolean> {
+  const [row] = await tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.userId, userId)).limit(1);
+  return !!row;
 }
 
 /** An account with nothing to lose (case 77): not a single point, not a single purchase. */
@@ -1056,6 +1072,8 @@ router.post('/join', optionalAuth, validate(z.object({
       // Case 24: the identity is linked to the account that stays now, never before « Continuer ».
       if (leads === 'link') await tx.insert(oauthAccounts).values({ provider: proof.kind, subject: proof.subject!, userId: into });
 
+      const [born] = await tx.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, me)).limit(1);
+      await countAccount(tx, laterKind('joined', born.createdAt, new Date(), await hasPurchase(tx, me)));
       const joined = await joinAccounts(tx, { from: me, into, reason: 'joined' });
       const opened = await openSession(tx, into, proof.address ? 'code' : 'provider');
       if (joined.noticeId) await tx.update(accountNotices).set({ originSessionId: opened.sessionId }).where(eq(accountNotices.id, joined.noticeId));
@@ -1106,6 +1124,7 @@ router.post('/merge', requireAuth, validate(tokenSchema.extend({ requestId: z.st
       if (await stillLeads(tx, proof) === 'moved') return { refused: 'identity_moved' as const };
       const [user] = await tx.select().from(users).where(eq(users.id, me)).limit(1);
       const joined = await joinAccounts(tx, { from: into, into: me, reason: 'merged', originSessionId: req.sessionId });
+      await countAccount(tx, 'account.merged');
       // Its address freed with it, it becomes mine; a proof was of the old one.
       const [updated] = await tx.update(users).set({ email: proof.address!, emailVerified: true }).where(eq(users.id, me)).returning();
       await tx.update(sessions).set({ provedAt: null, provedBy: null }).where(eq(sessions.userId, me));
@@ -1140,6 +1159,20 @@ router.post('/merge', requireAuth, validate(tokenSchema.extend({ requestId: z.st
     res.json({ ...(await profileOf(outcome.updated)), added: outcome.joined.added });
   } catch (err) {
     console.error('Merge error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// The invitation to create an account (case 11): the app shows a threshold
+// (3, then 7 coloured days) only when this call claims it — once, whatever
+// the device, even if an answer is lost.
+router.post('/invitation', requireAuth, validate(z.object({ threshold: z.union([z.literal(3), z.literal(7)]) })), async (req, res) => {
+  try {
+    const [claimed] = await db.update(users).set({ invitationsShown: req.body.threshold })
+      .where(and(eq(users.id, req.userId!), lt(users.invitationsShown, req.body.threshold))).returning({ id: users.id });
+    res.json({ claimed: !!claimed });
+  } catch (err) {
+    console.error('Invitation error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1248,6 +1281,7 @@ router.delete('/account', requireAuth, async (req, res) => {
       // Remembered 24 months, by its id only: its key, or a copy of its data
       // restored on a phone, never brings it back (chantier 9).
       await tx.insert(deletedAccounts).values({ userId: req.userId!, reason: 'deleted' }).onConflictDoNothing();
+      await countAccount(tx, 'account.deleted');
       return ended;
     });
     closing.afterCommit();

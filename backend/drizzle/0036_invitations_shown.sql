@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "invitations_shown" smallint DEFAULT 0 NOT NULL;
