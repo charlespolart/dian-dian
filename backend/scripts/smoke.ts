@@ -978,12 +978,14 @@ async function main() {
     assert.equal((await sql`select email from users where id = ${again.userId}`)[0].email, fourth, 'nothing restored');
     await sql`delete from users where id = ${squatter.id}`;
 
-    // A new address that has an account: refused after its code (lot 3 will offer to join them).
+    // A new address that has an account: never before its code; an empty one is replaced (lot 3, task 3 has the rest).
     const other = await codeSignIn(`smoke-change-other-${stamp}@example.com`);
     await knownCode(fourth, '555555');
     assert.equal((await as(again.accessToken, 'POST', '/api/auth/proof', { code: '555555' })).status, 200);
+    const wrongCode = await as(again.accessToken, 'POST', '/api/auth/email/change', { newEmail: `smoke-change-other-${stamp}@example.com`, newCode: '000000' });
+    assert.notEqual(wrongCode.json.code, 'account_exists', 'the code first: nothing says the address is taken');
     const busy = await change(again.accessToken, `smoke-change-other-${stamp}@example.com`);
-    assert.deepEqual([busy.status, busy.json.code], [409, 'email_taken']);
+    assert.deepEqual([busy.status, busy.json.replaced], [200, true]);
 
     // An address never proved (an account of today): the password is the proof, and no undo e-mail goes to it.
     const unproved = `smoke-change-unproved-${stamp}@example.com`;
@@ -1011,7 +1013,7 @@ async function main() {
     assert.equal((await change(invisible.json.accessToken, `smoke-change-inv-${stamp}@example.com`)).json.code, 'attach_first');
     assert.equal(invisible.json.addressProof, null);
 
-    for (const t of [again.accessToken, other.accessToken, legacy.accessToken, relayUser.json.accessToken, invisible.json.accessToken]) await as(t, 'DELETE', '/api/auth/account');
+    for (const t of [again.accessToken, legacy.accessToken, relayUser.json.accessToken, invisible.json.accessToken]) await as(t, 'DELETE', '/api/auth/account');
     await sql`delete from users where email = ${oldMail}`;
   }
 
@@ -1392,6 +1394,116 @@ async function main() {
     assert.equal((await sql`select user_id from oauth_accounts where provider = 'apple' and subject = ${`join-${stamp}`}`)[0]?.user_id, g.userId);
 
     for (const t of [a.accessToken, f.accessToken, c.accessToken, g.accessToken, mover.json.accessToken]) await as(t, 'DELETE', '/api/auth/account');
+  }
+
+  // --- case 77, the new address taken (chantier 9, lot 3, task 3) ------------
+  if (sql && envFlag(process.env.OAUTH_TEST_TOKENS, false)) {
+    const stamp = Date.now();
+    const argon2 = (await import('argon2')).default;
+    const as = (token: string, method: string, path: string, body?: unknown) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': someNet() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => null) as Json }));
+    const addTracker = async (userId: string, title: string, days: number[]) => {
+      const [{ rev }] = await sql`update users set rev = rev + 1 where id = ${userId} returning rev`;
+      const [page] = await sql`insert into pages (user_id, title, rev, edit_rev, content_rev) values (${userId}, ${title}, ${rev}, ${rev}, ${rev}) returning id`;
+      for (const day of days) await sql`insert into cells (page_id, year, month, day, color, rev, edit_rev) values (${page.id}, 2026, 1, ${day}, '#AAAAAA', ${rev}, ${rev})`;
+      return page.id as string;
+    };
+    /** A fresh proof of [token]'s account, a code to its address [address]. */
+    const prove = async (token: string, address: string) => {
+      await knownCode(address, '121212');
+      assert.equal((await as(token, 'POST', '/api/auth/proof', { code: '121212' })).status, 200);
+    };
+    const change = async (token: string, newEmail: string, code: string, requestId = randomUUID()) => {
+      await knownCode(newEmail, code);
+      return as(token, 'POST', '/api/auth/email/change', { newEmail, newCode: code, requestId });
+    };
+    const undoToken = async (userId: string) => {
+      const token = randomBytes(32).toString('base64url');
+      await sql`update email_changes set token_hash = ${createHash('sha256').update(token).digest('hex')}
+        where id = (select id from email_changes where user_id = ${userId} order by created_at desc limit 1)`;
+      return token;
+    };
+
+    const mailMine = `smoke-merge-mine-${stamp}@example.com`;
+    const mine = await codeSignIn(mailMine);
+    await addTracker(mine.userId, 'Mien', [1, 2]);
+
+    // The address of an empty account: that account is replaced, its identities pass, its phones are told.
+    const mailEmpty = `smoke-merge-empty-${stamp}@example.com`;
+    const empty = await codeSignIn(mailEmpty);
+    await addTracker(empty.userId, 'Commencé', []);
+    await sql`insert into oauth_accounts (provider, subject, user_id) values ('google', ${`merge-empty-${stamp}`}, ${empty.userId})`;
+    const replaced = await change(mine.accessToken, mailEmpty, '232323');
+    assert.equal(replaced.status, 200, JSON.stringify(replaced.json));
+    assert.deepEqual([replaced.json.email, replaced.json.replaced], [mailEmpty, true], '« Un compte vide existait à cette adresse : il a été remplacé. »');
+    assert.equal((await as(empty.accessToken, 'GET', '/api/auth/me')).json.code, 'merged');
+    assert.deepEqual(Object.values((await sql`select reason, merged_into from deleted_accounts where user_id = ${empty.userId}`)[0]), ['merged', mine.userId]);
+    assert.equal((await sql`select user_id from oauth_accounts where subject = ${`merge-empty-${stamp}`}`)[0].user_id, mine.userId);
+    assert.equal((await sql`select count(*)::int as n from pages where user_id = ${mine.userId}`)[0].n, 1, 'its empty tracker is not kept');
+    // Its undo link still works, and takes back what came with the empty account.
+    const emptyUndo = await undoToken(mine.userId);
+    const undone = await fetch(`${BASE}/account/email-undo?lang=fr`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Sec-Fetch-Site': 'same-origin' }, body: `token=${emptyUndo}`,
+    });
+    assert.equal(undone.status, 200);
+    assert.equal((await sql`select email from users where id = ${mine.userId}`)[0].email, mailMine);
+    assert.equal((await sql`select 1 from oauth_accounts where subject = ${`merge-empty-${stamp}`}`).length, 0, 'the identity that came with it goes');
+    const mine2 = await codeSignIn(mailMine); // the undo signed every phone out
+
+    // The address of an account with points: « Ce compte existe déjà », nothing changes before « Réunir ».
+    const mailOther = `smoke-merge-other-${stamp}@example.com`;
+    const other = await codeSignIn(mailOther);
+    await addTracker(other.userId, 'Autre', [3]);
+    await sql`insert into oauth_accounts (provider, subject, user_id) values ('apple', ${`merge-other-${stamp}`}, ${other.userId})`;
+    await sql`update users set password_hash = ${await argon2.hash('Autre-mot-de-passe-1', { type: argon2.argon2id })} where id = ${other.userId}`;
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, active) values (${other.userId}, 'apple', 'premium_yearly', ${`smoke-merge-${stamp}`}, true)`;
+    const requestId = randomUUID();
+    const exists = await change(mine2.accessToken, mailOther, '343434', requestId);
+    assert.deepEqual([exists.status, exists.json.code, typeof exists.json.token, exists.json.passwordNotice], [409, 'account_exists', 'string', false], JSON.stringify(exists.json));
+    const again = await as(mine2.accessToken, 'POST', '/api/auth/email/change', { newEmail: mailOther, newCode: '343434', requestId });
+    assert.deepEqual([again.status, again.json.code], [409, 'account_exists'], 'its answer lost: the same, without a new code');
+    assert.equal((await sql`select email from users where id = ${mine2.userId}`)[0].email, mailMine, 'nothing changed');
+    const preview = (await as(mine2.accessToken, 'POST', '/api/auth/join/preview', { token: again.json.token })).json;
+    assert.deepEqual([preview.merge, preview.phone.trackers, preview.phone.premium, preview.account.trackers, preview.added], [true, 1, true, 1, 1], JSON.stringify(preview));
+    const otherPhone = await codeSignIn(mailMine); // another phone of the same account
+    assert.equal(otherPhone.userId, mine2.userId);
+    assert.equal((await as(otherPhone.accessToken, 'POST', '/api/auth/merge', { token: again.json.token, requestId: randomUUID() })).json.code, 'invalid_proof', 'only the session that changed the address');
+    const mergeId = randomUUID();
+    const merged = await as(mine2.accessToken, 'POST', '/api/auth/merge', { token: again.json.token, requestId: mergeId });
+    assert.equal(merged.status, 200, JSON.stringify(merged.json));
+    assert.deepEqual([merged.json.email, merged.json.added], [mailOther, 1]);
+    assert.deepEqual((await sql`select title from pages where user_id = ${mine2.userId} order by position`).map((r) => r.title), ['Mien', 'Autre']);
+    assert.equal((await sql`select user_id from subscriptions where original_transaction_id = ${`smoke-merge-${stamp}`}`)[0].user_id, mine2.userId, 'its purchase follows');
+    assert.equal((await sql`select user_id from oauth_accounts where subject = ${`merge-other-${stamp}`}`)[0].user_id, mine2.userId, 'and its Apple');
+    assert.equal((await as(other.accessToken, 'GET', '/api/auth/me')).json.code, 'merged', '« Ce compte a été réuni avec un autre. Reconnectez-vous. »');
+    assert.notEqual((await postJson('/api/auth/login', { email: mailOther, password: 'Autre-mot-de-passe-1' })).status, 200, 'its password no longer opens anything');
+    assert.equal((await as(mine2.accessToken, 'POST', '/api/auth/merge', { token: again.json.token, requestId: mergeId })).json.added, 1, 'the same again: the same answer');
+    assert.equal((await sql`select 1 from email_changes where user_id = ${mine2.userId} and new_email = ${mailOther}`).length, 0, 'no undo link: the e-mail says to write to support');
+
+    // An account with a purchase and not a single point is not empty: never replaced.
+    const mailPayer = `smoke-merge-payer-${stamp}@example.com`;
+    const payer = await codeSignIn(mailPayer);
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, active) values (${payer.userId}, 'apple', 'premium_lifetime', ${`smoke-merge-payer-${stamp}`}, true)`;
+    await prove(mine2.accessToken, mailOther);
+    assert.equal((await change(mine2.accessToken, mailPayer, '565656')).json.code, 'account_exists');
+    await as(payer.accessToken, 'DELETE', '/api/auth/account');
+
+    // An address of today, never proved, with a password: the notice of case 70; « Ce n'est pas moi » removes it.
+    const mailLegacy = `smoke-merge-legacy-${stamp}@example.com`;
+    const [legacy] = await sql`insert into users (email, password_hash) values (${mailLegacy}, ${await argon2.hash('old-password', { type: argon2.argon2id })}) returning id`;
+    await addTracker(legacy.id, 'Ancien', [4]);
+    await prove(mine2.accessToken, mailOther);
+    const notice = await change(mine2.accessToken, mailLegacy, '454545');
+    assert.deepEqual([notice.json.code, notice.json.passwordNotice], ['account_exists', true]);
+    assert.equal((await as(mine2.accessToken, 'POST', '/api/auth/identity/disown', { token: notice.json.token })).status, 200);
+    assert.equal((await sql`select password_hash from users where id = ${legacy.id}`)[0].password_hash, null);
+    // A merge token is not a join: an attached account never joins another.
+    assert.equal((await as(mine2.accessToken, 'POST', '/api/auth/join', { token: notice.json.token, requestId: randomUUID(), key: randomBytes(32).toString('base64url') })).status >= 400, true);
+
+    await as(mine2.accessToken, 'DELETE', '/api/auth/account');
+    await sql`delete from users where id = ${legacy.id}`;
   }
 
   // --- every change tells the account's other phones: `sync` (I1) ---------

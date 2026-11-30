@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountDeletedEmail, codeEmail, providerTakenText, registerClosedText, resolveLang } from './emailTexts.js';
+import { accountDeletedEmail, codeEmail, emailMergedEmail, providerTakenText, registerClosedText, resolveLang } from './emailTexts.js';
 
 test('the code e-mail exists in the four languages, with the code in its subject and its body', () => {
   for (const lang of ['en', 'fr', 'zh-CN', 'zh-TW'] as const) {
@@ -38,4 +38,14 @@ test('a language: the one asked, else the account\'s, else English', () => {
 test('Apple or Google on an address that has an account, for app 1.4.0 (shown as it is)', () => {
   assert.equal(providerTakenText('fr', 'apple'), 'Cette adresse a déjà un compte. Mettez l\'app à jour pour y relier Apple.');
   assert.equal(providerTakenText('en', 'google'), 'This address already has an account. Update the app to link Google to it.');
+});
+
+test('an address change that joined two accounts: the old address is told, with no link, to write to support (case 77)', () => {
+  for (const lang of ['en', 'fr', 'zh-CN', 'zh-TW'] as const) {
+    const mail = emailMergedEmail(lang, 'n•••@exemple.fr');
+    assert.ok(mail.html.includes('n•••@exemple.fr'), lang);
+    assert.ok(mail.html.includes('contact@diandian.overridedev.com'), `${lang}: says where to write`);
+    assert.ok(!mail.html.includes('<a '), `${lang}: no link that would then refuse`);
+  }
+  assert.equal(emailMergedEmail('fr', 'x').html.includes('réuni'), true);
 });

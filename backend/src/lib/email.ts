@@ -1,6 +1,6 @@
 import { Resend } from 'resend';
 import { env } from './env.js';
-import { accountDeletedEmail, codeEmail, emailChangedEmail, type MailLang } from './emailTexts.js';
+import { accountDeletedEmail, codeEmail, emailChangedEmail, emailMergedEmail, type MailLang } from './emailTexts.js';
 
 const resend = new Resend(env.RESEND_API_KEY);
 
@@ -50,6 +50,10 @@ export async function sendCodeEmail(to: string, code: string, lang: MailLang) {
 /** To the old address of an account whose address was replaced, with its undo link (case 77). */
 export async function sendEmailChangedEmail(to: string, masked: string, link: string, lang: MailLang) {
   await sendEmail({ to, ...emailChangedEmail(lang, masked, link) });
+}
+
+export async function sendEmailMergedEmail(to: string, masked: string, lang: MailLang) {
+  await sendEmail({ to, ...emailMergedEmail(lang, masked) });
 }
 
 export async function sendAccountDeletedEmail(to: string, lang: MailLang) {

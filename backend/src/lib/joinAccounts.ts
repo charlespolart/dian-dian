@@ -216,7 +216,8 @@ export async function joinAccounts(
   await tx.update(subscriptions).set({ userId: into }).where(eq(subscriptions.userId, from));
   await tx.update(subscriptionEvents).set({ userId: into }).where(eq(subscriptionEvents.userId, from));
   if (!staying.eventsOptOut) await tx.update(events).set({ userId: into }).where(eq(events.userId, from));
-  await tx.update(oauthAccounts).set({ userId: into }).where(eq(oauthAccounts.userId, from));
+  // Linked here now: an address change undone takes back what came with it (case 77).
+  await tx.update(oauthAccounts).set({ userId: into, createdAt: sql`now()` }).where(eq(oauthAccounts.userId, from));
 
   // The absorbed account: its sessions told why, then gone, remembered as
   // absorbed by [into] — and so is any account it had absorbed itself.

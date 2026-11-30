@@ -94,6 +94,24 @@ export function emailChangedEmail(lang: MailLang, masked: string, link: string):
   };
 }
 
+const merged = {
+  body: {
+    en: 'The address of your account was replaced by {masked}, and your account was joined with the account that had this address. If it was not you, write to us at contact@diandian.overridedev.com.',
+    fr: 'L\'adresse de votre compte a été remplacée par {masked}, et votre compte a été réuni avec le compte qui avait cette adresse. Si ce n\'est pas vous, écrivez-nous à contact@diandian.overridedev.com.',
+    'zh-CN': '你的账户邮箱已被更换为 {masked}，并且你的账户已与使用该邮箱的账户合并。如果不是你本人操作，请写信至 contact@diandian.overridedev.com。',
+    'zh-TW': '你的帳戶電子郵件已被更換為 {masked}，並且你的帳戶已與使用該電子郵件的帳戶合併。如果不是你本人操作，請寫信至 contact@diandian.overridedev.com。',
+  },
+} as const;
+
+/**
+ * To the old, proved address of an account whose new address belonged to
+ * another account, the two joined (case 77): no undo link, since a join is
+ * not undone by a link — write to support.
+ */
+export function emailMergedEmail(lang: MailLang, masked: string): { subject: string; html: string } {
+  return { subject: changed.subject[lang], html: layout(`<p>${escape(merged.body[lang].replace('{masked}', masked))}</p>`) };
+}
+
 /** The undo page's texts (case 77), in the four languages. */
 export const undoPage = {
   title: { en: 'Undo an address change', fr: 'Annuler un changement d\'adresse', 'zh-CN': '撤销邮箱更改', 'zh-TW': '撤銷電子郵件變更' },

@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import * as argon2 from 'argon2';
 import { db } from '../db/index.js';
-import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs, accountNotices } from '../db/schema.js';
+import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs, accountNotices, cells, pages } from '../db/schema.js';
 import type { OAuthClaims } from '../lib/oauth.js';
 import { isNull } from 'drizzle-orm';
 import { isHeldAddress, isRelayAddress, proofsFor, type ProofKind } from '../lib/addressChange.js';
@@ -17,7 +17,7 @@ import { and } from 'drizzle-orm';
 import { signAccessToken, generateRefreshToken, hashToken } from '../lib/jwt.js';
 import { validate } from '../middleware/validate.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
-import { sendCodeEmail, sendAccountDeletedEmail, sendEmailChangedEmail } from '../lib/email.js';
+import { sendCodeEmail, sendAccountDeletedEmail, sendEmailChangedEmail, sendEmailMergedEmail } from '../lib/email.js';
 import { normalizeEmail, findUserByEmail } from '../lib/emailAddress.js';
 import { issueEmailCode, verifyEmailCode, recordCodeUse, type CodeRefusal } from '../lib/emailCodes.js';
 import { providerTakenText, registerClosedText, resolveLang } from '../lib/emailTexts.js';
@@ -603,12 +603,16 @@ const CHANGE_UNDO_MS = 7 * 24 * 60 * 60 * 1000;
 
 // The proof of the account first (/proof: a code to its proved address, its
 // password if the address was never proved, or Apple or Google), then the
-// new address and its code. A new address that has an account is refused
-// after its code (lot 3 offers to join them). The old, proved address gets
-// a link that undoes the change for 7 days, and is held meanwhile.
+// new address and its code. The old, proved address gets a link that undoes
+// the change for 7 days, and is held meanwhile. A new address that belongs
+// to an empty account (no point, no purchase): that account is absorbed and
+// replaced (`replaced`); to an account with data: `409 account_exists` and a
+// token for « Ce compte existe déjà » and « Réunir » (/merge, lot 3). The
+// same request again, its 409 lost, gets it again without a new code.
 router.post('/email/change', requireAuth, validate(z.object({
   newEmail: z.string().trim().email('Invalid email').max(255),
   newCode: z.string().regex(/^\d{6}$/),
+  requestId: z.string().uuid().optional(),
 })), async (req, res) => {
   try {
     if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
@@ -624,12 +628,51 @@ router.post('/email/change', requireAuth, validate(z.object({
       .where(eq(sessions.id, req.sessionId)).limit(1);
     const proved = session?.provedAt && Date.now() - session.provedAt.getTime() <= PROOF_MS && accepted.includes(session.provedBy as ProofKind);
     if (!proved) { res.status(403).json({ error: 'Prove the account first', code: 'proof_needed', accepted }); return; }
+    const requestId = req.body.requestId as string | undefined;
+    const accountExists = (token: string, passwordNotice: boolean) => res.status(409).json({
+      error: 'This address has an account', code: 'account_exists', token, passwordNotice, maskedEmail: maskEmail(newAddress),
+    });
+
+    // The same request again, its 409 lost: a new token for the same proof (the code is spent).
+    if (requestId) {
+      const [prior] = await db.select().from(identityProofs).where(and(
+        eq(identityProofs.fromUserId, user.id), eq(identityProofs.requestId, requestId), eq(identityProofs.kind, 'merge'), isNull(identityProofs.usedAt),
+      )).limit(1);
+      if (prior && prior.address === newAddress && Date.now() - prior.createdAt.getTime() < PROOF_REPLAY_MS) {
+        const token = crypto.randomBytes(32).toString('base64url');
+        await db.update(identityProofs).set({ tokenHash: hashToken(token) }).where(eq(identityProofs.id, prior.id));
+        accountExists(token, prior.passwordNotice);
+        return;
+      }
+    }
 
     const outcome = await db.transaction(async (tx) => {
       const checked = await verifyEmailCode(tx, newAddress, req.body.newCode);
       if (!checked.ok) return { refused: checked.code };
-      const holder = await findUserByEmail(tx, newAddress);
-      if ((holder && holder.id !== user.id) || await isHeldAddress(tx, newAddress, user.id)) return { taken: true as const };
+      if (await isHeldAddress(tx, newAddress, user.id)) return { taken: true as const };
+      let holder = await findUserByEmail(tx, newAddress);
+      let replaced: Awaited<ReturnType<typeof joinAccounts>> | null = null;
+      if (holder && holder.id !== user.id) {
+        await lockAccounts(tx, [user.id, holder.id]);
+        holder = await findUserByEmail(tx, newAddress);
+      }
+      if (holder && holder.id !== user.id) {
+        if (!(await isEmptyAccount(tx, holder.id))) {
+          // Both are mine (my session, the code): « Ce compte existe déjà ».
+          // The code proves that address: case 70's notice is said now, once.
+          const passwordNotice = !holder.emailVerified && holder.passwordHash !== null;
+          if (!holder.emailVerified) await tx.update(users).set({ emailVerified: true }).where(eq(users.id, holder.id));
+          await tx.delete(identityProofs).where(and(eq(identityProofs.fromUserId, user.id), isNull(identityProofs.usedAt)));
+          const token = crypto.randomBytes(32).toString('base64url');
+          await tx.insert(identityProofs).values({
+            tokenHash: hashToken(token), fromUserId: user.id, sessionId: req.sessionId, requestId: requestId ?? null, kind: 'merge',
+            address: newAddress, targetUserId: holder.id, passwordNotice, expiresAt: new Date(Date.now() + IDENTITY_PROOF_MS),
+          });
+          return { exists: { token, passwordNotice } };
+        }
+        // An empty account at that address (a typo's twin): absorbed, replaced.
+        replaced = await joinAccounts(tx, { from: holder.id, into: user.id, reason: 'merged', originSessionId: req.sessionId });
+      }
       // Back to one's own old address: its undo links have nothing left to undo.
       await tx.update(emailChanges).set({ usedAt: new Date() })
         .where(and(eq(emailChanges.userId, user.id), eq(emailChanges.oldEmail, newAddress), isNull(emailChanges.usedAt)));
@@ -637,7 +680,7 @@ router.post('/email/change', requireAuth, validate(z.object({
       // A proof was of the old address: none holds for the new one.
       await tx.update(sessions).set({ provedAt: null, provedBy: null }).where(eq(sessions.userId, user.id));
       const old = user.email && user.emailVerified && !isRelayAddress(user.email) ? normalizeEmail(user.email) : null;
-      if (!old) return { updated };
+      if (!old) return { updated, replaced };
       const token = crypto.randomBytes(32).toString('base64url');
       await tx.insert(emailChanges).values({
         userId: user.id, oldEmail: old, newEmail: newAddress, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + CHANGE_UNDO_MS),
@@ -651,7 +694,7 @@ router.post('/email/change', requireAuth, validate(z.object({
         console.error('Address change e-mail failed:', err);
         throw new SendFailed();
       }
-      return { updated };
+      return { updated, replaced };
     }).catch((err) => {
       if (err instanceof SendFailed) return { sendFailed: true as const };
       throw err;
@@ -659,7 +702,13 @@ router.post('/email/change', requireAuth, validate(z.object({
     if ('sendFailed' in outcome) { res.status(503).json({ error: 'The undo e-mail could not be sent', code: 'send_failed' }); return; }
     if ('refused' in outcome) { res.status(400).json({ error: codeRefusalText[outcome.refused as CodeRefusal], code: outcome.refused, which: 'new' }); return; }
     if ('taken' in outcome) { res.status(409).json({ error: 'This address is used by another account', code: 'email_taken' }); return; }
-    res.json(await profileOf(outcome.updated));
+    if ('exists' in outcome && outcome.exists) { accountExists(outcome.exists.token, outcome.exists.passwordNotice); return; }
+    const replaced = 'replaced' in outcome ? outcome.replaced : null;
+    if (replaced) {
+      replaced.afterCommit();
+      notifySync(user.id, replaced.rev);
+    }
+    res.json({ ...(await profileOf(outcome.updated!)), ...(replaced ? { replaced: true } : {}) });
   } catch (err) {
     console.error('E-mail change error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -845,7 +894,7 @@ router.post('/attach', requireAuth, validate(z.object({ token: z.string().min(20
     const me = req.userId!;
     const outcome = await db.transaction(async (tx) => {
       const proof = await proofOf(tx, req.body.token, me);
-      if (!proof) return { invalid: true as const };
+      if (!proof || proof.kind === 'merge') return { invalid: true as const };
       if (proof.usedAt) return (proof.result as { attached?: boolean } | null)?.attached ? { again: true as const } : { invalid: true as const };
       if (proof.expiresAt.getTime() < Date.now()) return { expired: true as const };
       if (proof.targetUserId) return { exists: true as const };
@@ -901,10 +950,18 @@ router.post('/attach', requireAuth, validate(z.object({ token: z.string().min(20
  */
 async function stillLeads(ex: Tx | typeof db, proof: typeof identityProofs.$inferSelect): Promise<'yes' | 'link' | 'moved'> {
   if (!proof.targetUserId) return 'moved';
-  if (proof.kind === 'email') return (await findUserByEmail(ex, proof.address!))?.id === proof.targetUserId ? 'yes' : 'moved';
+  if (proof.kind === 'email' || proof.kind === 'merge') return (await findUserByEmail(ex, proof.address!))?.id === proof.targetUserId ? 'yes' : 'moved';
   const linked = await linkedUser(ex, proof.kind as Provider, proof.subject!);
   if (linked) return linked.id === proof.targetUserId ? 'yes' : 'moved';
   return proof.address && (await findUserByEmail(ex, proof.address))?.id === proof.targetUserId ? 'link' : 'moved';
+}
+
+/** An account with nothing to lose (case 77): not a single point, not a single purchase. */
+async function isEmptyAccount(tx: Tx, userId: string): Promise<boolean> {
+  const [point] = await tx.select({ one: sql`1` }).from(cells).innerJoin(pages, eq(pages.id, cells.pageId)).where(eq(pages.userId, userId)).limit(1);
+  if (point) return false;
+  const [purchase] = await tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.userId, userId)).limit(1);
+  return !purchase;
 }
 
 /** Whether [userId] is an invisible account still: no address, password nor identity. */
@@ -937,7 +994,9 @@ router.post('/join/preview', requireAuth, validate(tokenSchema), async (req, res
     if (proof.expiresAt.getTime() < Date.now()) { res.status(400).json({ error: 'This proof has expired', code: 'expired' }); return; }
     if (!proof.targetUserId) { res.status(409).json({ error: 'This identity has no account', code: 'no_account' }); return; }
     if (await stillLeads(db, proof) === 'moved') { res.status(409).json({ error: 'This identity changed account', code: 'identity_moved' }); return; }
-    res.json(await summarize(db, req.userId!, proof.targetUserId));
+    // Case 77: the account at the new address is the one whose trackers join mine.
+    const merge = proof.kind === 'merge';
+    res.json({ ...(merge ? await summarize(db, proof.targetUserId, req.userId!) : await summarize(db, req.userId!, proof.targetUserId)), merge });
   } catch (err) {
     console.error('Join preview error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -969,7 +1028,7 @@ router.post('/join', optionalAuth, validate(z.object({
         ? await tx.select().from(identityProofs).where(eq(identityProofs.tokenHash, hashToken(body.token))).for('update').limit(1)
         : await tx.select().from(identityProofs)
           .where(and(eq(identityProofs.fromUserId, me), sql`${identityProofs.result}->>'requestId' = ${body.requestId}`)).for('update').limit(1);
-      if (!proof || proof.fromUserId !== me) return { refused: 'invalid_proof' as const };
+      if (!proof || proof.fromUserId !== me || proof.kind === 'merge') return { refused: 'invalid_proof' as const };
       if (proof.keyHash && !sameKey(proof.keyHash, body.key)) return { refused: 'invalid_proof' as const };
 
       // Already joined: the same request again gets the same answer, with a
@@ -1020,6 +1079,67 @@ router.post('/join', optionalAuth, validate(z.object({
     res.json({ accessToken: outcome.opened.accessToken, refreshToken: outcome.opened.refreshToken, ...(await profileOf(user)), added: outcome.added });
   } catch (err) {
     console.error('Join error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// « Réunir » (case 77): the account at the new address joins mine — its
+// trackers after mine, its purchase, its Apple or Google — and its address
+// becomes mine; my password stays, its own is dropped. Only the session
+// that changed the address, with that request's token. The old, proved
+// address is told, with no undo link: write to support. The same request
+// again gets the same answer.
+router.post('/merge', requireAuth, validate(tokenSchema.extend({ requestId: z.string().uuid() })), async (req, res) => {
+  try {
+    const me = req.userId!;
+    if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
+    const outcome = await retryOnce(() => db.transaction(async (tx) => {
+      const [proof] = await tx.select().from(identityProofs).where(eq(identityProofs.tokenHash, hashToken(req.body.token))).for('update').limit(1);
+      if (!proof || proof.kind !== 'merge' || proof.fromUserId !== me || proof.sessionId !== req.sessionId) return { refused: 'invalid_proof' as const };
+      if (proof.usedAt) {
+        const done = proof.result as { merged?: boolean; requestId?: string; added?: number } | null;
+        return done?.merged && done.requestId === req.body.requestId ? { again: done.added ?? 0 } : { refused: 'invalid_proof' as const };
+      }
+      if (proof.expiresAt.getTime() < Date.now()) return { refused: 'expired' as const };
+      const into = proof.targetUserId!;
+      await lockAccounts(tx, [me, into]);
+      if (await stillLeads(tx, proof) === 'moved') return { refused: 'identity_moved' as const };
+      const [user] = await tx.select().from(users).where(eq(users.id, me)).limit(1);
+      const joined = await joinAccounts(tx, { from: into, into: me, reason: 'merged', originSessionId: req.sessionId });
+      // Its address freed with it, it becomes mine; a proof was of the old one.
+      const [updated] = await tx.update(users).set({ email: proof.address!, emailVerified: true }).where(eq(users.id, me)).returning();
+      await tx.update(sessions).set({ provedAt: null, provedBy: null }).where(eq(sessions.userId, me));
+      await tx.update(identityProofs).set({ usedAt: new Date(), result: { merged: true, requestId: req.body.requestId, added: joined.added } }).where(eq(identityProofs.id, proof.id));
+      const old = user.email && user.emailVerified && !isRelayAddress(user.email) ? normalizeEmail(user.email) : null;
+      if (old) {
+        try {
+          await sendEmailMergedEmail(old, maskEmail(proof.address!), resolveLang(askedLang(req), user.language));
+        } catch (err) {
+          console.error('Merge e-mail failed:', err);
+          throw new SendFailed();
+        }
+      }
+      return { updated, joined };
+    })).catch((err) => {
+      if (err instanceof SendFailed) return { sendFailed: true as const };
+      throw err;
+    });
+    if ('sendFailed' in outcome) { res.status(503).json({ error: 'The e-mail could not be sent', code: 'send_failed' }); return; }
+    if ('refused' in outcome) {
+      res.status(outcome.refused === 'identity_moved' ? 409 : 400).json({ error: 'The merge was refused', code: outcome.refused });
+      return;
+    }
+    if ('again' in outcome) {
+      const [user] = await db.select().from(users).where(eq(users.id, me)).limit(1);
+      res.json({ ...(await profileOf(user)), added: outcome.again });
+      return;
+    }
+    outcome.joined.afterCommit();
+    notifySync(me, outcome.joined.rev);
+    if (outcome.joined.added > 0) broadcast(me, 'trackers:added', { count: outcome.joined.added });
+    res.json({ ...(await profileOf(outcome.updated)), added: outcome.joined.added });
+  } catch (err) {
+    console.error('Merge error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

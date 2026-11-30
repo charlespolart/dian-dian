@@ -1,5 +1,5 @@
 import express, { Router, type Request, type Response } from 'express';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, gte, isNull } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { emailChanges, oauthAccounts, users } from '../db/schema.js';
 import { closeSessions } from '../lib/closeSessions.js';
@@ -77,7 +77,8 @@ router.post('/account/email-undo', express.urlencoded({ extended: false, limit: 
         emailVerified: true,
         ...(passwordSince ? { passwordHash: null, passwordChangedAt: new Date() } : {}),
       }).where(eq(users.id, user.id));
-      await tx.delete(oauthAccounts).where(and(eq(oauthAccounts.userId, user.id), gt(oauthAccounts.createdAt, row.createdAt)));
+      // Linked since the change, or with it (an empty account it replaced, case 77).
+      await tx.delete(oauthAccounts).where(and(eq(oauthAccounts.userId, user.id), gte(oauthAccounts.createdAt, row.createdAt)));
       // This link and the account's other ones are spent: a later change's
       // link cannot put back what this one undid.
       await tx.update(emailChanges).set({ usedAt: new Date() }).where(and(eq(emailChanges.userId, user.id), isNull(emailChanges.usedAt)));
