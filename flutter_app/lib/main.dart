@@ -231,7 +231,10 @@ class _AppShellState extends State<AppShell> {
   /// A new session's engine: its end of sync may have things to tell.
   void _onEngine() {
     _engine?.removeListener(_maybeShowOutcomes);
-    _engine = context.read<SyncService>().engine.value?..addListener(_maybeShowOutcomes);
+    _engine?.removeListener(_maybeLand);
+    _engine = context.read<SyncService>().engine.value
+      ?..addListener(_maybeShowOutcomes)
+      ..addListener(_maybeLand);
   }
 
   /// What a sync did not keep, told once, as soon as it is over (H17). Not
@@ -268,18 +271,35 @@ class _AppShellState extends State<AppShell> {
       _lateQueues.remove(id);
       if (told.isNotEmpty && mounted) await SyncOutcomesDialog.show(context, told);
     }
-    final landing = auth.takeJoinLanding();
-    if (landing == null) {
+    if (!auth.hasJoinLanding) {
       if (mounted) await _maybeInvite(auth);
       return;
     }
-    if (!mounted) return;
-    if (landing.added > 0) await MessageDialog.show(context, message: _count('exists.joined', landing.added));
-    if (!mounted) return;
-    if (!context.read<PremiumProvider>().isPremium && context.read<PagesProvider>().pages.length > PremiumProvider.maxFreeTrackers) {
-      await KeepTrackersDialog.show(context, maxTrackers: PremiumProvider.maxFreeTrackers);
+    await _maybeLand();
+  }
+
+  /// What a join of this phone leaves to say (cases 18, 19), once the
+  /// account joined has been read in full here — until then it waits, and
+  /// each sync tries again (review of lot 3, M3): « N trackers ajoutés à
+  /// votre compte. », then the choice of the open trackers when this
+  /// addition went over the free limit.
+  Future<void> _maybeLand() async {
+    final auth = context.read<AuthProvider>();
+    if (_landingOpen || !mounted || !auth.hasJoinLanding || context.read<SyncService>().activated == null) return;
+    final landing = auth.takeJoinLanding()!;
+    _landingOpen = true;
+    try {
+      if (landing.added > 0) await MessageDialog.show(context, message: _count('exists.joined', landing.added));
+      if (!mounted) return;
+      if (landing.added > 0 && !context.read<PremiumProvider>().isPremium && context.read<PagesProvider>().pages.length > PremiumProvider.maxFreeTrackers) {
+        await KeepTrackersDialog.show(context, maxTrackers: PremiumProvider.maxFreeTrackers);
+      }
+    } finally {
+      _landingOpen = false;
     }
   }
+
+  bool _landingOpen = false;
 
   /// What happened from another device, said once (lot 3): « 2 trackers ont
   /// été ajoutés à votre compte depuis un autre appareil. »
@@ -452,8 +472,14 @@ class _AppShellState extends State<AppShell> {
   Future<void> _maybeInvite(AuthProvider auth) async {
     if (await (_whatsNew ?? Future.value(false)) || _proposedThisOpening || !mounted) return;
     if (auth.kind != 'invisible' || context.read<SyncService>().activated == null) return;
+    bool mayShow() => invitationMayShow(
+          somethingAbove: Navigator.of(context).canPop(),
+          onMainScreen: _screen == AppScreen.pageList || _screen == AppScreen.tracker,
+        );
+    // Claimed only when it can show now: otherwise a later opening.
+    if (!mayShow()) return;
     final threshold = invitationThreshold(coloredDays: context.read<CellsProvider>().coloredDays, shown: auth.invitationsShown);
-    if (threshold == null || !await auth.claimInvitation(threshold) || !mounted || _proposedThisOpening) return;
+    if (threshold == null || !await auth.claimInvitation(threshold) || !mounted || _proposedThisOpening || !mayShow()) return;
     _proposedThisOpening = true;
     final events = EventsService();
     unawaited(events.track('invitation.shown'));
@@ -671,6 +697,7 @@ class _AppShellState extends State<AppShell> {
     _auth.removeListener(_onAuthChange);
     _sync.engine.removeListener(_onEngine);
     _engine?.removeListener(_maybeShowOutcomes);
+    _engine?.removeListener(_maybeLand);
     _lifecycle.dispose();
     super.dispose();
   }

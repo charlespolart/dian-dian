@@ -260,6 +260,42 @@ void main() {
       expect(auth.userId, 'A');
     });
 
+    test('its answer lost while the app runs: the session that then says `joined` is this join — the phone lands, never the welcome screen (review, I1)', () async {
+      final storage = invisible();
+      var lost = true;
+      final ws = FakeWs();
+      final auth = build((req) async {
+        if (req.url.path == '/api/auth/refresh') return lost ? sessionB() : http.Response('{"error":"x","code":"joined"}', 401);
+        if (req.url.path == '/api/auth/join') {
+          if (lost) {
+            lost = false;
+            throw http.ClientException('connection reset'); // done on the server, the answer lost
+          }
+          return req.headers['Authorization'] != null ? http.Response('{"error":"Session ended","code":"joined"}', 401) : http.Response(joinedSession, 200);
+        }
+        return http.Response('{"error":"Session ended","code":"joined"}', 401);
+      }, storage, ws: ws);
+      await settle();
+      await expectLater(auth.join('proof-token-0123456789abcdef', requestId: 'req-1'), throwsA(isA<http.ClientException>()));
+      ws.receive('session:ended', {'code': 'joined'}); // the network back: the old session says why it ended
+      await settle();
+      expect([auth.isAuthenticated, auth.userId, auth.sessionEnded], [true, 'A', null]);
+      expect(storage.values['key:B'], isNull);
+      expect(auth.takeJoinLanding()?.added, 2);
+    });
+
+    test('a server error (502) on « Continuer » is no refusal: the request stays, to ask again (review, I1)', () async {
+      final storage = invisible();
+      final auth = build((req) async => switch (req.url.path) {
+            '/api/auth/refresh' => sessionB(),
+            '/api/auth/join' => http.Response('Bad gateway', 502),
+            _ => http.Response('{}', 404),
+          }, storage);
+      await settle();
+      await expectLater(auth.join('proof-token-0123456789abcdef', requestId: 'req-1'), throwsA(isA<ApiException>()));
+      expect((await SharedPreferences.getInstance()).getString('join_pending'), isNotNull);
+    });
+
     test('the app closed before the answer came: the next launch asks again by the key and lands on the account joined', () async {
       final storage = invisible();
       SharedPreferences.setMockInitialValues({'join_pending': jsonEncode({'userId': 'B', 'requestId': 'req-1'})});

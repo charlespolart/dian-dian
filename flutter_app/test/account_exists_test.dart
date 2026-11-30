@@ -9,7 +9,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/providers/auth_provider.dart';
 import 'package:dian_dian/providers/language_provider.dart';
+import 'package:dian_dian/models/page_model.dart';
+import 'package:dian_dian/providers/pages_provider.dart';
+import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/screens/account_exists_screen.dart';
+import 'package:dian_dian/services/audio_service.dart';
+import 'package:dian_dian/widgets/keep_trackers_dialog.dart';
 import 'package:dian_dian/services/api_service.dart';
 
 import 'auth_fakes.dart';
@@ -29,6 +34,8 @@ void main() {
   late int readies;
   late Map<String, dynamic> summary;
   late http.Response Function(http.Request) join;
+  late int mergeAdded;
+  late FakeWs ws;
 
   Map<String, dynamic> preview({
     int phoneTrackers = 2, int phonePoints = 14, bool premium = true, int accountTrackers = 3, int accountPoints = 210,
@@ -40,13 +47,15 @@ void main() {
         'overFree': overFree, 'settingsDiffer': settingsDiffer, 'merge': false,
       };
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {bool merge = false, int trackers = 2}) async {
     phone(tester);
     ignoreOverflowUnderTestFont(tester);
     sent = [];
     ready = true;
     readies = 0;
     summary = preview();
+    mergeAdded = 0;
+    ws = FakeWs();
     join = (_) => http.Response(jsonEncode({'accessToken': 'aA', 'refreshToken': 'rA', 'userId': 'A', 'email': 'moi@exemple.fr', 'kind': 'attached', 'methods': ['email'], 'added': 2}), 200);
     final storage = FakeStorage()
       ..values['user'] = 'B'
@@ -61,25 +70,33 @@ void main() {
             '/api/auth/refresh' => http.Response(jsonEncode({'accessToken': 'aB', 'refreshToken': 'rB2', 'userId': 'B', 'email': null, 'kind': 'invisible', 'methods': []}), 200),
             '/api/auth/join/preview' => http.Response(jsonEncode(summary), 200),
             '/api/auth/join' => join(req),
+            '/api/auth/merge' => http.Response(jsonEncode({'userId': 'B', 'email': 'nouveau@exemple.fr', 'kind': 'attached', 'methods': ['email'], 'added': mergeAdded}), 200),
             _ => http.Response('{}', 404),
           };
         }),
         tokens: storage,
         keys: storage,
       ),
-      ws: FakeWs(),
+      ws: ws,
       storage: storage,
     );
     final lang = LanguageProvider();
     await lang.setLang(Language.fr);
+    final pages = PagesProvider(audio: AudioService.silent())
+      ..applyPages([for (var i = 0; i < trackers; i++) PageModel.fromJson(pageJson('p$i', title: 'T$i'))]);
     await tester.pumpWidget(MultiProvider(
-      providers: [ChangeNotifierProvider.value(value: lang), ChangeNotifierProvider.value(value: auth)],
+      providers: [
+        ChangeNotifierProvider.value(value: lang),
+        ChangeNotifierProvider.value(value: auth),
+        ChangeNotifierProvider.value(value: pages),
+        ChangeNotifierProvider(create: (_) => PremiumProvider()),
+      ],
       child: MaterialApp(
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => AccountExistsScreen(proof: proof, ready: () async {
+                builder: (_) => AccountExistsScreen(proof: proof, merge: merge, ready: () async {
                   readies++;
                   return ready;
                 }),
@@ -183,6 +200,73 @@ void main() {
     final joins = sent.where((r) => r.url.path == '/api/auth/join').map((r) => jsonDecode(r.body)['requestId']).toSet();
     expect(joins, hasLength(1), reason: 'one request number for both');
     expect(auth.userId, 'A');
+  });
+
+  testWidgets('merge mode never speaks of « ce téléphone » (review, M4)', (tester) async {
+    await pump(tester, merge: true);
+    summary = {...preview(phoneTrackers: 1, phonePoints: 0, added: 0, emptyNotKept: true), 'merge': true};
+    await open(tester);
+    expect(find.textContaining('ce téléphone'), findsNothing);
+    expect(find.text('Réunir'), findsOneWidget);
+  });
+
+  testWidgets('« Réunir » that added nothing: no choice of the open trackers, even over the limit (review, M3)', (tester) async {
+    await pump(tester, merge: true, trackers: 5);
+    summary = {...preview(added: 0), 'merge': true};
+    await open(tester);
+    await tester.tap(find.text('Réunir'));
+    await tester.pumpAndSettle();
+    expect(find.byType(KeepTrackersDialog), findsNothing);
+    expect(find.text('Adresse changée.'), findsOneWidget);
+  });
+
+  testWidgets('« Réunir » that went over the free limit: the choice of the open trackers (rule « Limite gratuite »)', (tester) async {
+    await pump(tester, merge: true, trackers: 5);
+    summary = {...preview(added: 2), 'merge': true};
+    mergeAdded = 2;
+    await open(tester);
+    await tester.tap(find.text('Réunir'));
+    await tester.pumpAndSettle();
+    expect(find.text('Adresse changée. 2 trackers ajoutés à votre compte.'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.byType(KeepTrackersDialog), findsOneWidget);
+  });
+
+  testWidgets('a server error on « Continuer » (502): unanswered, the screen stays for the same request again (review, I1)', (tester) async {
+    await pump(tester);
+    join = (_) => http.Response('Bad gateway', 502);
+    await open(tester);
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connexion impossible, réessayez'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Continuer'), findsOneWidget, reason: 'still on the screen');
+  });
+
+  testWidgets('the answer lost, then the old session says `joined`: the phone lands on the account, the screen closes (review, I1)', (tester) async {
+    await pump(tester);
+    var lost = true;
+    final ok = join;
+    join = (req) {
+      if (lost) {
+        lost = false;
+        throw http.ClientException('connection reset'); // done on the server, the answer lost
+      }
+      return req.headers['Authorization'] != null ? http.Response('{"error":"Session ended","code":"joined"}', 401) : ok(req);
+    };
+    await open(tester);
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connexion impossible, réessayez'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    ws.receive('session:ended', {'code': 'joined'}); // the network back: the old session says why it ended
+    await tester.pumpAndSettle();
+    expect(auth.userId, 'A');
+    expect(auth.sessionEnded, isNull, reason: 'never « créé depuis un autre appareil »');
+    expect(find.text('open'), findsOneWidget, reason: 'the screen closed');
   });
 
   testWidgets('« Annuler »: nothing changed anywhere (case 21)', (tester) async {

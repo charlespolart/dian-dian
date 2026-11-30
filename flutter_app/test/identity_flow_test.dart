@@ -202,6 +202,36 @@ void main() {
     expect(found, hasLength(1));
   });
 
+  testWidgets('the address taken between the proof and « Créer »: « Ce compte existe déjà », after the notice when due (review, M2)', (tester) async {
+    await pump(tester, IdentityDoor.create);
+    server.attach = (_) => IdentityServer.json({'code': 'account_exists', 'passwordNotice': true}, 409);
+    await byEmail(tester);
+    expect(find.text('Ce compte a aussi un mot de passe : vous pouvez vous connecter avec le code ou avec lui.'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(found.single.token, 'proof-token-0123456789abcdef');
+  });
+
+  testWidgets('the answer to « Créer » lost: « Réessayer » sends the same proof again (review, M10)', (tester) async {
+    await pump(tester, IdentityDoor.create);
+    var lost = true;
+    final ok = server.attach;
+    server.attach = (req) {
+      if (lost) {
+        lost = false;
+        throw http.ClientException('connection reset');
+      }
+      return ok(req);
+    };
+    await byEmail(tester);
+    expect(find.text('Connexion impossible, réessayez'), findsOneWidget);
+    await tester.tap(find.text('Réessayer'));
+    await tester.pumpAndSettle();
+    expect(server.requests.where((r) => r.url.path == '/api/auth/attach').map((r) => r.body).toSet(), hasLength(1), reason: 'the same proof');
+    expect(find.text('Compte créé. Vos trackers sont maintenant liés à ce compte.'), findsOneWidget);
+    expect(storage.values['key:u1'], isNull);
+  });
+
   testWidgets('a proof refused: said in the box, nothing attached', (tester) async {
     await pump(tester, IdentityDoor.create);
     server.prove = (_) => IdentityServer.json({'code': 'wrong_code', 'error': 'x'}, 400);

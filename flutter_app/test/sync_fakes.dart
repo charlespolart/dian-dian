@@ -74,6 +74,12 @@ class FakeSyncServer {
       waitedKinds.addAll([for (final m in mutations) if (m['waited'] == true) m['kind'] as String]);
       final results = <Map<String, dynamic>>[];
       for (final m in mutations) {
+        final data = (m['data'] as Map).cast<String, dynamic>();
+        if (m['kind'] == 'page.create' && pages.containsKey(data['id'])) {
+          // Sent again: already done, as the server answers it (no number of the account).
+          results.add({'id': m['id'], 'status': 'applied', 'revs': {'element': pages[data['id']]!['editRev'], 'content': pages[data['id']]!['contentRev']}});
+          continue;
+        }
         _apply(m);
         results.add({'id': m['id'], 'status': 'applied', 'revs': {'element': rev, 'account': rev}});
       }

@@ -185,12 +185,34 @@ void main() {
 
     final outcomes = await staying.sendAbsorbed('b');
     expect(outcomes, isEmpty);
-    expect(server.batches.first, ['page.create', 'cell.set', 'cell.set'], reason: 'the tracker not kept, with every day of the copy');
+    expect(server.batches.take(2), [['page.create'], ['cell.set', 'cell.set']], reason: 'the tracker not kept, then every day of the copy');
     expect(server.sentMutations.first['data'], {'id': 'gone', 'title': 'Parti', 'legends': []});
     expect(server.sentMutations.where((m) => m['kind'] == 'cell.set').every((m) => m['waited'] == true), isTrue);
     expect(server.batches.last, ['cell.set'], reason: 'then the rest of the queue: the day of the kept tracker');
     expect(server.pages.keys, containsAll(['kept', 'gone']));
     expect(await staying.copiesOfOtherAccounts('a'), isEmpty, reason: 'the copy goes once sent');
+  });
+
+  test('a tracker the account has, missing from a stale copy: not brought back — its queue goes as it is, nothing dropped (review, I3)', () async {
+    // The account that stays has a full copy from before the join; the join then moved a tracker in.
+    final staleStart = await started(userId: 'a');
+    await staleStart.clear(keepCopy: true);
+    server.addPage('moved', title: 'Déplacé');
+    final absorbed = await started(userId: 'b');
+    server.offline = true;
+    cells.setContext(pageId: 'moved', year: 2026);
+    await cells.setCell(4, 4, '#BBBBBB');
+    await settle(absorbed);
+    await absorbed.clear(keepCopy: true);
+    // The first read of this session fails: the copy does not know the tracker moved in.
+    final staying = build();
+    await staying.start(userId: 'a', year: 2026);
+    await staying.firstSync;
+    server.offline = false;
+    server.batches.clear();
+    final outcomes = await staying.sendAbsorbed('b');
+    expect(outcomes, isEmpty);
+    expect(server.batches, [['page.create'], ['cell.set']], reason: 'already there: no days sent twice, the queued day sent as it is');
   });
 
   test('a late queue waits for the full copy of the account that stays: nothing sent before', () async {

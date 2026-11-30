@@ -478,12 +478,21 @@ class LocalStore {
 
   /// Takes out of the queue what it holds for the trackers [pageIds]: they
   /// were sent whole another way (an absorbed account's tracker brought
-  /// back, lot 3).
-  Future<void> dropQueuedIn(Iterable<String> pageIds) async {
+  /// back, lot 3) — except the elements in [keep] (a day the server did not
+  /// keep then: its change leaves as queued, and is told).
+  Future<void> dropQueuedIn(Iterable<String> pageIds, {Set<String> keep = const {}}) async {
     final ids = pageIds.toList();
     if (ids.isEmpty) return;
-    await _db.delete('queue', where: 'page_id IN (${List.filled(ids.length, '?').join(', ')})', whereArgs: ids);
+    final rows = await _db.query('queue', columns: ['id', 'element'], where: 'page_id IN (${List.filled(ids.length, '?').join(', ')})', whereArgs: ids);
+    final batch = _db.batch();
+    for (final r in rows) {
+      if (!keep.contains(r['element'])) batch.delete('queue', where: 'id = ?', whereArgs: [r['id']]);
+    }
+    await batch.commit(noResult: true);
   }
+
+  /// How a day is named in the queue: `cell:<tracker>:yyyy-mm-dd`.
+  static String dayElement(String pageId, int year, int month, int day) => 'cell:$pageId:$year-${_two(month)}-${_two(day)}';
 
   Future<void> markSent(Iterable<String> ids) async {
     final batch = _db.batch();

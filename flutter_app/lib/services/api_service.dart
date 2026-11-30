@@ -447,6 +447,15 @@ class ApiService {
   Future<SessionEnd?> _endSession(SessionEnd end, {bool notify = true}) async {
     // This phone joining an account ends its own session: the join itself, no news.
     if (_joining && end == SessionEnd.joined) return null;
+    // A join asked from this phone whose answer was lost: the session saying
+    // `joined` is that join — asked again by the key (each time it is said,
+    // until the network answers), never a session ended from elsewhere
+    // (review of lot 3, I1).
+    final ownJoin = onOwnJoin;
+    if (notify && end == SessionEnd.joined && ownJoin != null) {
+      final handled = await (_ownJoinInFlight ??= ownJoin().whenComplete(() => _ownJoinInFlight = null));
+      if (handled) return null;
+    }
     if (_ended) return null;
     _ended = true;
     _accessToken = null;
@@ -468,6 +477,11 @@ class ApiService {
 
   bool _ended = false;
   SessionEnd? _lastEnd;
+
+  /// The phone's own join, its answer lost (lot 3): true when the phone
+  /// landed on the account joined, or will once the network answers.
+  Future<bool> Function()? onOwnJoin;
+  Future<bool>? _ownJoinInFlight;
 
   // ---------------------------------------------------------------------------
   // Auth endpoints
@@ -649,14 +663,34 @@ class ApiService {
   /// with [code] when its address already has an account). The same
   /// [requestId] for a retry of the same proof. Says whether the identity
   /// has an account, with a token for attaching or joining.
-  Future<Map<String, dynamic>> proveIdentity({String? email, String? code, String? provider, String? identityToken, required String requestId}) =>
-      _signedPost('/api/auth/identity/prove', {
-        'email': ?email,
-        'code': ?code,
-        'provider': ?provider,
-        'identityToken': ?identityToken,
-        'requestId': requestId,
-      });
+  Future<Map<String, dynamic>> proveIdentity({String? email, String? code, String? provider, String? identityToken, required String requestId}) async {
+    final body = <String, dynamic>{
+      'email': ?email,
+      'code': ?code,
+      'provider': ?provider,
+      'identityToken': ?identityToken,
+      'requestId': requestId,
+    };
+    // Case 6: an account whose creation the server refused (too many from
+    // this network) is born with its proof, by its id and key — the proof
+    // is the check against robots — then opens its session by its key.
+    if (await deletesOnPhoneOnly() && await _renew() != RefreshOutcome.ok) {
+      final userId = (await _tokens.getUserId())!;
+      final key = (await _keys.invisibleKey(userId))!;
+      final response = await _client
+          .post(
+            Uri.parse('$baseUrl/api/auth/identity/prove'),
+            headers: {'Content-Type': 'application/json', ..._languageHeader},
+            body: jsonEncode({...body, 'id': userId, 'key': key}),
+          )
+          .timeout(_timeout);
+      if (response.statusCode != 200) throw ApiException.of(response);
+      await _keys.markInvisibleCreated(userId);
+      await _openWithKey();
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    return _signedPost('/api/auth/identity/prove', body);
+  }
 
   /// Gives the proved identity to this invisible account (case 14). Returns the profile.
   Future<Map<String, dynamic>> attachIdentity(String token) => _signedPost('/api/auth/attach', {'token': token});

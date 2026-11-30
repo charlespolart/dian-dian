@@ -3,7 +3,9 @@ import '../services/api_service.dart';
 
 /// What the app says of a refusal of the server (chantier 9, lot 2): in its
 /// own words, from the refusal's code and fields, never the server's text.
-String refusalText(LanguageProvider lang, ApiException e) {
+/// [proof]: the refusal of a proof of identity (lot 3) — its `expired` is the
+/// proof's 15 minutes, not a code's.
+String refusalText(LanguageProvider lang, ApiException e, {bool proof = false}) {
   final retryAfter = (e.data['retryAfter'] as num?)?.toInt() ?? 0;
   switch (e.code) {
     case 'wrong_code':
@@ -11,7 +13,15 @@ String refusalText(LanguageProvider lang, ApiException e) {
     case 'code_spent':
       return lang.t('email.codeSpent');
     case 'expired':
-      return lang.t('email.expired');
+      return lang.t(proof ? 'refusal.proof' : 'email.expired');
+    case 'invalid_proof':
+      return lang.t('refusal.proof');
+    case 'identity_moved':
+      return lang.t('refusal.identityMoved');
+    case 'no_account':
+      return lang.t('identity.none');
+    case 'not_invisible':
+      return lang.t('refusal.notInvisible');
     case 'held_address':
       return lang.t('email.held');
     case 'too_many_codes':

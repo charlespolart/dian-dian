@@ -7,3 +7,8 @@ int? invitationThreshold({required int coloredDays, required int shown}) {
   if (coloredDays >= 3 && shown < 3) return 3;
   return null;
 }
+
+/// The invitation never shows over another screen (review of lot 3, I5):
+/// only on the list or a tracker, with nothing open above (a dialog, a
+/// pushed screen). Otherwise it waits for a later opening, unclaimed.
+bool invitationMayShow({required bool somethingAbove, required bool onMainScreen}) => !somethingAbove && onMainScreen;

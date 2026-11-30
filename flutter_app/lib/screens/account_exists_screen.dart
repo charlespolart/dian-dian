@@ -57,9 +57,28 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     return sync == null || await sync.readyForAccountChange();
   }
 
+  /// The account this phone was on when the screen opened: landing on
+  /// another meanwhile (this join's lost answer, asked again by the key —
+  /// review of lot 3, I1) closes the screen; the app says the rest.
+  late final String? _from = context.read<AuthProvider>().userId;
+  bool _left = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.watch<AuthProvider>();
+    if (!_left && !widget.merge && auth.isAuthenticated && auth.userId != null && auth.userId != _from) {
+      _left = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _from;
     _prepare();
   }
 
@@ -75,7 +94,11 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
       });
     } on ApiException catch (e) {
       if (!mounted) return;
-      await MessageDialog.show(context, message: refusalText(_lang, e));
+      if (e.statusCode >= 500) {
+        setState(() => _state = _State.unreachable);
+        return;
+      }
+      await MessageDialog.show(context, message: refusalText(_lang, e, proof: true));
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
       if (mounted) setState(() => _state = _State.unreachable);
@@ -98,8 +121,13 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
       if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
       return;
     } on ApiException catch (e) {
-      problem = refusalText(_lang, e);
-      closes = true; // refused: nothing was done, and the proof no longer serves
+      // A server error on the way (5xx) is no answer: the same request again.
+      if (e.statusCode >= 500) {
+        problem = _lang.t('email.network');
+      } else {
+        problem = refusalText(_lang, e, proof: true);
+        closes = true; // refused: nothing was done, and the proof no longer serves
+      }
     } catch (_) {
       problem = _lang.t('email.network');
     } finally {
@@ -124,7 +152,8 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     if (!mounted) return;
     final premium = context.read<PremiumProvider?>();
     final pages = context.read<PagesProvider?>();
-    if (premium != null && pages != null && !premium.isPremium && pages.pages.length > PremiumProvider.maxFreeTrackers) {
+    // Only when this addition went over the limit (case 19), not for an account already over it.
+    if (added > 0 && premium != null && pages != null && !premium.isPremium && pages.pages.length > PremiumProvider.maxFreeTrackers) {
       await KeepTrackersDialog.show(context, maxTrackers: PremiumProvider.maxFreeTrackers);
     }
     if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
@@ -146,7 +175,8 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     final addedKey = widget.merge ? 'exists.merge' : 'exists.added';
     return [
       if (added > 0) _count(all ? '$addedKey.all' : '$addedKey.some', added),
-      if (s['emptyNotKept'] == true) _count('exists.empty', (phone['trackers'] as num).toInt()),
+      // Of this phone only: case 77's other account has data by definition.
+      if (s['emptyNotKept'] == true && !widget.merge) _count('exists.empty', (phone['trackers'] as num).toInt()),
       if ((s['identical'] as num) > 0) _count('exists.identical', (s['identical'] as num).toInt()),
       if ((s['sameName'] as num) > 0) _count('exists.sameName', (s['sameName'] as num).toInt()),
       if (phone['premium'] == true) _lang.t('exists.premiumFollows'),

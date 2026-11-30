@@ -275,38 +275,49 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
       };
       final brought = <String>{};
       if (missing.isNotEmpty) {
-        final mutations = <Map<String, dynamic>>[];
+        // 1. The trackers. One already there (this phone's copy of the
+        // account was not up to date) answers without a number of the
+        // account: it is not brought back, its queue leaves as it is.
         final creations = <String, String>{}; // mutation id → tracker
+        final creates = <Map<String, dynamic>>[];
         for (final page in copy.pages.where((p) => missing.contains(p.id))) {
           final id = const Uuid().v4();
           creations[id] = page.id;
           final legends = [...?copy.legends[page.id]]..sort((a, b) => a.position.compareTo(b.position));
-          mutations.add({'id': id, 'kind': 'page.create', 'waited': true, 'base': null, 'data': {
+          creates.add({'id': id, 'kind': 'page.create', 'waited': true, 'base': null, 'data': {
             'id': page.id,
             'title': page.title,
             'palette': ?page.palette,
             'legends': [for (final l in legends) {'id': l.id, 'color': l.color, 'label': l.label}],
           }});
-          for (final year in (copy.cells[page.id] ?? const <int, YearCells>{}).values) {
+        }
+        for (final r in await _sendAll(creates)) {
+          final page = creations[r['id']];
+          final revs = (r['revs'] as Map?) ?? const {};
+          if (page != null && r['status'] == 'applied' && revs['account'] != null) brought.add(page);
+        }
+        // 2. Their days, whole from the copy. A day the server did not keep
+        // keeps its queued change, which then leaves and is told.
+        final days = <String, String>{}; // mutation id → day element
+        final dayMutations = <Map<String, dynamic>>[];
+        for (final pageId in brought) {
+          for (final year in (copy.cells[pageId] ?? const <int, YearCells>{}).values) {
             for (final c in year.values) {
-              mutations.add({'id': const Uuid().v4(), 'kind': 'cell.set', 'waited': true, 'base': 0, 'data': {
-                'pageId': page.id, 'year': c.year, 'month': c.month, 'day': c.day, 'color': c.color, 'comment': c.comment,
+              final id = const Uuid().v4();
+              days[id] = LocalStore.dayElement(pageId, c.year, c.month, c.day);
+              dayMutations.add({'id': id, 'kind': 'cell.set', 'waited': true, 'base': 0, 'data': {
+                'pageId': pageId, 'year': c.year, 'month': c.month, 'day': c.day, 'color': c.color, 'comment': c.comment,
               }});
             }
           }
         }
-        for (var i = 0; i < mutations.length; i += SyncEngine.batchSize) {
-          final batch = mutations.sublist(i, i + SyncEngine.batchSize > mutations.length ? mutations.length : i + SyncEngine.batchSize);
-          final res = await _api.apiFetch('/api/sync/mutations', method: 'POST', body: {'mutations': batch});
-          if (res.statusCode != 200) throw StateError('HTTP ${res.statusCode}');
-          for (final r in (jsonDecode(res.body)['results'] as List).cast<Map<String, dynamic>>()) {
-            final page = creations[r['id']];
-            if (page != null && r['status'] == 'applied') brought.add(page);
-          }
+        final refused = <String>{};
+        for (final r in await _sendAll(dayMutations)) {
+          if (r['status'] != 'applied' && days[r['id']] != null) refused.add(days[r['id']]!);
         }
         // Brought back whole: what was queued in them already went with it.
         // A tracker refused (deleted since, H20) keeps its queue, told below.
-        await late.dropQueuedIn(brought);
+        await late.dropQueuedIn(brought, keep: refused);
       }
       told.addAll(await sender.sendOnly());
       sender.dispose();
@@ -320,6 +331,18 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
       await late.close();
       return null;
     }
+  }
+
+  /// Sends [mutations] as they are, in batches, and returns the server's answers.
+  Future<List<Map<String, dynamic>>> _sendAll(List<Map<String, dynamic>> mutations) async {
+    final answers = <Map<String, dynamic>>[];
+    for (var i = 0; i < mutations.length; i += SyncEngine.batchSize) {
+      final batch = mutations.sublist(i, i + SyncEngine.batchSize > mutations.length ? mutations.length : i + SyncEngine.batchSize);
+      final res = await _api.apiFetch('/api/sync/mutations', method: 'POST', body: {'mutations': batch});
+      if (res.statusCode != 200) throw StateError('HTTP ${res.statusCode}');
+      answers.addAll((jsonDecode(res.body)['results'] as List).cast<Map<String, dynamic>>());
+    }
+    return answers;
   }
 
   /// The copies other accounts left on this phone (closed sessions, H25),

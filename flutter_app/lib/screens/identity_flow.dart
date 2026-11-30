@@ -8,6 +8,7 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_dialog.dart';
 import '../widgets/code_dialog.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/message_dialog.dart';
 import '../widgets/oauth_buttons.dart';
 import '../widgets/password_notice_dialog.dart';
@@ -134,20 +135,35 @@ class _IdentityFlowScreenState extends State<IdentityFlowScreen> {
   }
 
   Future<void> _attach(IdentityProof proof) async {
-    try {
-      await _auth.attach(proof.token);
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      // Taken meanwhile by another account: that one exists now (the proof still serves).
-      if (e.code == 'account_exists') {
-        await widget.onExists(context, proof);
-        return;
+    while (true) {
+      try {
+        await _auth.attach(proof.token);
+        break;
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        // Taken meanwhile by another account: the proof leads there now —
+        // case 70's notice first when due, then « Ce compte existe déjà ».
+        if (e.code == 'account_exists') {
+          await _proved(IdentityProof({...proof.data, 'exists': true, 'passwordNotice': e.data['passwordNotice'] == true}));
+          return;
+        }
+        if (e.statusCode < 500) {
+          await MessageDialog.show(context, message: refusalText(_lang, e, proof: true));
+          return;
+        }
+      } catch (_) {
+        // No answer: it may have been done.
       }
-      await MessageDialog.show(context, message: refusalText(_lang, e));
-      return;
-    } catch (_) {
-      if (mounted) await MessageDialog.show(context, message: _lang.t('email.network'));
-      return;
+      if (!mounted) return;
+      // The same proof again: done already, it is a success (rule « Identité »).
+      final again = await ConfirmDialog.show(
+        context,
+        title: _lang.t('identity.create'),
+        message: _lang.t('email.network'),
+        confirmLabel: _lang.t('exists.retry'),
+        cancelLabel: _lang.t('common.cancel'),
+      );
+      if (again != true || !mounted) return;
     }
     if (!mounted) return;
     await MessageDialog.show(context, message: _lang.t('identity.created'));

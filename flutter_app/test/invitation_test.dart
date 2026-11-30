@@ -26,6 +26,12 @@ void main() {
     expect(invitationThreshold(coloredDays: 40, shown: 7), isNull);
   });
 
+  test('never over another screen: only on the list or a tracker, with nothing open above (review, I5)', () {
+    expect(invitationMayShow(somethingAbove: false, onMainScreen: true), isTrue);
+    expect(invitationMayShow(somethingAbove: true, onMainScreen: true), isFalse, reason: 'a dialog, the settings, a pushed screen');
+    expect(invitationMayShow(somethingAbove: false, onMainScreen: false), isFalse, reason: 'the settings, the stats, the first tracker');
+  });
+
   test('a coloured day is a date with at least one point, all trackers and years together', () {
     CellModel cell(String page, int year, int day) => CellModel(pageId: page, year: year, month: 1, day: day, color: '#AAAAAA', updatedAt: '');
     final cells = CellsProvider(audio: AudioService.silent())

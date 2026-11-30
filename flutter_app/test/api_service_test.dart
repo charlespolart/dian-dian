@@ -357,6 +357,23 @@ void main() {
 
     String session(String access) => jsonEncode({'accessToken': access, 'refreshToken': 'r-$access', 'userId': 'u1', 'kind': 'invisible', 'methods': []});
 
+    test('case 6: its creation refused for the limit, the account is born with its proof, then opens by its key (review of lot 3, I2)', () async {
+      final keys = FakeKeys()..keys['u1'] = key; // never created on the server
+      final a = api((req) async => switch (req.url.path) {
+            '/api/auth/invisible' => http.Response('{"error":"Too many","code":"too_many"}', 429),
+            '/api/auth/identity/prove' => http.Response('{"token":"proof-token-0123456789abcdef","exists":false,"passwordNotice":false}', 200),
+            '/api/auth/key' => http.Response(session('a2'), 200),
+            _ => http.Response('{}', 401),
+          }, keys: keys);
+      final proof = await a.proveIdentity(email: 'moi@exemple.fr', code: '123456', requestId: 'r-1');
+      expect(proof['token'], 'proof-token-0123456789abcdef');
+      final asked = seen.firstWhere((q) => q.url.path == '/api/auth/identity/prove');
+      expect(asked.headers['Authorization'], isNull);
+      expect(jsonDecode(asked.body), {'email': 'moi@exemple.fr', 'code': '123456', 'requestId': 'r-1', 'id': 'u1', 'key': key});
+      expect(keys.created, contains('u1'), reason: 'born on the server with its proof');
+      expect(a.accessToken, 'a2', reason: 'its session, by the key');
+    });
+
     // Chantier 9, lot 3: an identity given from another device, or the account
     // absorbed by another: the key no longer opens it, the copy is kept.
     for (final (code, end) in [('identity_added', SessionEnd.identityAdded), ('joined', SessionEnd.joined), ('merged', SessionEnd.merged)]) {

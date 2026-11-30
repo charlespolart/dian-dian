@@ -106,6 +106,7 @@ class AuthProvider extends ChangeNotifier {
         _storage = storage {
     _api.onSessionEnded = _onSessionEnded;
     _api.onTokensRefreshed = _onTokensRefreshed;
+    _api.onOwnJoin = _ownJoin;
     _stopListening = _ws.addListener(_onLiveMessage);
     tryRestoreSession();
   }
@@ -231,7 +232,7 @@ class AuthProvider extends ChangeNotifier {
   /// network failure throws (« Connexion impossible, réessayez »): ask again
   /// with the same [requestId].
   Future<JoinLanding> join(String token, {required String requestId}) async {
-    final from = _userId;
+    final from = _userId ?? await _storage.getUserId();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_joinPendingKey, jsonEncode({'userId': from, 'requestId': requestId}));
     // The live channel of this session hears it end: closed first.
@@ -240,9 +241,13 @@ class AuthProvider extends ChangeNotifier {
     try {
       data = await _api.join(token: token, requestId: requestId);
     } catch (e) {
-      // Refused: nothing was done. Not answered: it may have been, asked again later.
-      if (e is ApiException) await prefs.remove(_joinPendingKey);
-      if (_isAuthenticated) _ws.ensureConnected();
+      // Refused: nothing was done, the session goes on. Not answered — no
+      // network, or a server error on the way (5xx) — it may have been done:
+      // the request stays, asked again with the same number.
+      if (e is ApiException && e.statusCode < 500) {
+        await prefs.remove(_joinPendingKey);
+        if (_isAuthenticated) _ws.ensureConnected();
+      }
       rethrow;
     }
     await _landJoined(from, data);
@@ -260,12 +265,24 @@ class AuthProvider extends ChangeNotifier {
 
   JoinLanding? _joinLanding;
 
+  /// Whether a join's landing is still to say (not taken yet).
+  bool get hasJoinLanding => _joinLanding != null;
+
   Future<void> _landJoined(String? from, Map<String, dynamic> data) async {
     (await SharedPreferences.getInstance()).remove(_joinPendingKey);
     // The key goes once the server has answered: an identity opens it now.
     if (from != null) await _storage.forgetAccount(from);
     _joinLanding = JoinLanding(added: (data['added'] as num?)?.toInt() ?? 0);
     await _applySession(data);
+  }
+
+  /// The session said `joined` while a join of this phone waited for its
+  /// answer: it is that join, asked again by the key (review of lot 3, I1).
+  /// True when handled — landed, or still waiting for the network.
+  Future<bool> _ownJoin() async {
+    final id = _userId ?? await _storage.getUserId();
+    if (await _resumeJoin(id)) return true;
+    return (await SharedPreferences.getInstance()).getString(_joinPendingKey) != null;
   }
 
   /// A join asked from this phone whose answer never came (the app closed):
