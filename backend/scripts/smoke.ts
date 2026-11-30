@@ -603,7 +603,8 @@ async function main() {
     for (let i = 0; i < 30; i++) {
       assert.equal((await post('/api/auth/login', { email: `nobody-${i}-${Date.now()}@example.com`, password: 'wrong-password' }, nat)).status, 401);
     }
-    assert.equal((await post('/api/auth/login', { email: `nobody-x-${Date.now()}@example.com`, password: 'wrong-password' }, nat)).status, 429, 'the sign-in budget is spent');
+    const spent = await post('/api/auth/login', { email: `nobody-x-${Date.now()}@example.com`, password: 'wrong-password' }, nat);
+    assert.deepEqual([spent.status, spent.json.code], [429, 'too_many_attempts'], 'the sign-in budget is spent, and says so in a code the app reads');
     assert.equal((await post('/api/auth/key', keyed, nat)).status, 200, 'the key still opens');
     await as(keyedToken, 'DELETE', '/api/auth/account');
   }
@@ -752,15 +753,19 @@ async function main() {
     assert.equal((await postJson('/api/auth/reset-password', { email: old, code: '444444', password: 'Nouveau-mot-2' })).status, 200);
     assert.equal((await postJson('/api/auth/login', { email: old, password: 'Nouveau-mot-2' })).status, 200);
 
-    // Codes per address: 5 a quarter of an hour, 10 a day (case 72).
+    // Codes per address and network: 5 a quarter of an hour; another network
+    // still gets one (a stranger cannot block someone's sign-in), and the
+    // address's own cap bounds what its inbox receives: 30 a day (case 72).
     const busy = `smoke-busy-${stamp}@example.com`;
-    for (let i = 0; i < 5; i++) assert.equal((await ask(busy)).status, 200);
-    const sixth = await ask(busy);
+    const busyNet = someNet();
+    for (let i = 0; i < 5; i++) assert.equal((await ask(busy, busyNet)).status, 200);
+    const sixth = await ask(busy, busyNet);
     assert.deepEqual([sixth.status, sixth.json.code], [429, 'too_many_codes']);
     assert.ok(sixth.json.retryAfter > 0 && sixth.json.retryAfter <= 900, `retryAfter ${sixth.json.retryAfter}`);
-    await sql`update email_codes set window_start = now() - interval '16 minutes', day_sends = 10 where address = ${busy}`;
+    assert.equal((await ask(busy)).status, 200, 'from another network, a code still comes');
+    await sql`update email_codes set day_sends = 30 where address = ${busy}`;
     const daily = await ask(busy);
-    assert.equal(daily.status, 429, 'ten a day');
+    assert.equal(daily.status, 429, 'thirty a day for the address');
     assert.ok(daily.json.retryAfter > 900, 'longer than the quarter of an hour');
 
     for (const account of [made.json, appleIn]) await as(account.accessToken, 'DELETE', '/api/auth/account');
@@ -1008,6 +1013,115 @@ async function main() {
 
     for (const t of [again.accessToken, other.accessToken, legacy.accessToken, relayUser.json.accessToken, invisible.json.accessToken]) await as(t, 'DELETE', '/api/auth/account');
     await sql`delete from users where email = ${oldMail}`;
+  }
+
+  // --- the review of lot 2 (2026-11-30) ---------------------------------------
+  if (sql && envFlag(process.env.OAUTH_TEST_TOKENS, false)) {
+    const stamp = Date.now();
+    const argon2 = (await import('argon2')).default;
+    const as = (token: string, method: string, path: string, body?: unknown) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': someNet() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => null) as Json }));
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+
+    // C1: a wrong password takes the same time whether the address has an account or not.
+    const timed = `smoke-timed-${stamp}@example.com`;
+    await codeSignIn(timed);
+    await givePassword(timed, password);
+    const times = async (mail: string) => {
+      const ms: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        const t = performance.now();
+        await postJson('/api/auth/login', { email: mail, password: 'wrong-Password-1' });
+        ms.push(performance.now() - t);
+      }
+      return median(ms);
+    };
+    const withAccount = await times(timed);
+    const without = await times(`smoke-untimed-${stamp}@example.com`);
+    assert.ok(without >= withAccount * 0.5, `an unknown address answers in ${without.toFixed(1)} ms, an account in ${withAccount.toFixed(1)} ms`);
+
+    // C2: « mot de passe oublié » spends the address's own budget (15 a quarter
+    // of an hour) whether it has an account or not: from three networks, then a
+    // fourth asks a code — the same answer either way.
+    const statuses = async (mail: string) => {
+      for (let n = 0; n < 3; n++) {
+        const net = someNet();
+        for (let i = 0; i < 5; i++) await postJson('/api/auth/forgot-password', { email: mail }, {}, net);
+      }
+      return (await postJson('/api/auth/email/code', { email: mail })).status;
+    };
+    assert.equal(await statuses(timed), await statuses(`smoke-unforgot-${stamp}@example.com`), 'the same answer, account or not');
+
+    // I1: linking an identity already linked is a sign-in, not a proof by code.
+    const linkedMail = `smoke-linked-${stamp}@example.com`;
+    const appleToken = `test:apple:linked-${stamp}:${linkedMail}:true`;
+    const appleAccount = (await postJson('/api/auth/oauth', { provider: 'apple', identityToken: appleToken })).json;
+    const relinked = await postJson('/api/auth/oauth/link', { provider: 'apple', identityToken: appleToken, code: '000000' });
+    assert.equal(relinked.status, 200);
+    assert.equal((await as(relinked.json.accessToken, 'POST', '/api/auth/password', { password: 'Tigre-du-Bengale-7' })).json.code, 'proof_needed', 'no code was proved');
+
+    // I2: a replayed code does not reopen an account whose sessions were closed since.
+    const replayed = `smoke-replayed-${stamp}@example.com`;
+    await knownCode(replayed, '123456');
+    const requestId = randomUUID();
+    const first = await postJson('/api/auth/email/verify', { email: replayed, code: '123456', requestId });
+    assert.equal(first.status, 201);
+    await givePassword(replayed, password);
+    const other = (await postJson('/api/auth/login', { email: replayed, password })).json;
+    assert.equal((await as(other.accessToken, 'POST', '/api/auth/sessions/close-others')).status, 200);
+    const again = await postJson('/api/auth/email/verify', { email: replayed, code: '123456', requestId });
+    assert.deepEqual([again.status, again.json.code], [400, 'expired'], 'the session it gave was closed: the replay is over');
+
+    // M1: a long run of failures never overflows the wait.
+    const stubborn = `smoke-stubborn-${stamp}@example.com`;
+    await sql`insert into login_failures (address, failures, last_failed_at) values (${stubborn}, 50, now()) on conflict (address) do update set failures = 50, last_failed_at = now()`;
+    assert.equal((await postJson('/api/auth/login', { email: stubborn, password: 'x' })).status, 429);
+    await sql`update login_failures set last_failed_at = now() - interval '3 hours' where address = ${stubborn}`;
+    assert.equal((await postJson('/api/auth/login', { email: stubborn, password: 'x' })).status, 401, 'two hours at most');
+
+    // M5: a code proved in the session proves the address: no notice about a password set since.
+    const today = `smoke-today-${stamp}@example.com`;
+    await sql`insert into users (email, password_hash) values (${today}, ${await argon2.hash(password, { type: argon2.argon2id })})`;
+    const byPassword = (await postJson('/api/auth/login', { email: today, password })).json;
+    await knownCode(today, '444444');
+    assert.equal((await as(byPassword.accessToken, 'POST', '/api/auth/proof', { code: '444444' })).status, 200);
+    assert.equal((await sql`select email_verified from users where email = ${today}`)[0].email_verified, true);
+
+    // M6: one's own old address, while its change can still be undone, is not « another account ».
+    const back = `smoke-back-${stamp}@example.com`;
+    const there = `smoke-there-${stamp}@example.com`;
+    const mover = await codeSignIn(back);
+    await knownCode(there, '555555');
+    assert.equal((await as(mover.accessToken, 'POST', '/api/auth/email/change', { newEmail: there, newCode: '555555' })).status, 200);
+    await knownCode(there, '666666');
+    assert.equal((await as(mover.accessToken, 'POST', '/api/auth/proof', { code: '666666' })).status, 200);
+    await knownCode(back, '777777');
+    const returned = await as(mover.accessToken, 'POST', '/api/auth/email/change', { newEmail: back, newCode: '777777' });
+    assert.equal(returned.status, 200, JSON.stringify(returned.json));
+
+    // M12: an address of today with capitals keeps its own account when it has a lower-case twin.
+    const [mixed] = await sql`insert into users (email, password_hash) values (${`Twin-${stamp}@Example.com`}, ${await argon2.hash('mixed-password', { type: argon2.argon2id })}) returning id`;
+    await sql`insert into users (email, password_hash) values (${`twin-${stamp}@example.com`}, ${await argon2.hash('lower-password', { type: argon2.argon2id })})`;
+    const mixedIn = await postJson('/api/auth/login', { email: `Twin-${stamp}@Example.com`, password: 'mixed-password' });
+    assert.deepEqual([mixedIn.status, mixedIn.json.userId], [200, mixed.id]);
+
+    // M13: a password the rule accepts can always sign in (128 characters, not 128 UTF-16 units).
+    const wide = `smoke-wide-${stamp}@example.com`;
+    const wideIn = await codeSignIn(wide);
+    const emoji = `Aa1${'😀'.repeat(70)}`;
+    assert.equal((await as(wideIn.accessToken, 'POST', '/api/auth/password', { password: emoji })).status, 200);
+    assert.equal((await postJson('/api/auth/login', { email: wide, password: emoji })).status, 200);
+
+    // The code before a new one still works its 10 minutes: a send by someone else does not spoil the one being typed.
+    const typing = `smoke-typing-${stamp}@example.com`;
+    await knownCode(typing, '888888');
+    assert.equal((await postJson('/api/auth/email/code', { email: typing })).status, 200);
+    assert.equal((await postJson('/api/auth/email/verify', { email: typing, code: '888888', requestId: randomUUID() })).status, 201);
+
+    for (const t of [appleAccount.accessToken, other.accessToken, mover.accessToken, wideIn.accessToken]) await as(t, 'DELETE', '/api/auth/account');
+    await sql`delete from users where email in (${timed}, ${today}, ${typing}, ${`Twin-${stamp}@Example.com`}, ${`twin-${stamp}@example.com`})`;
   }
 
   // --- every change tells the account's other phones: `sync` (I1) ---------

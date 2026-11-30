@@ -33,7 +33,8 @@ export async function reserveLoginTry(address: string): Promise<{ ok: true } | {
     where address = ${address}
       and (failures < ${FREE}
         or last_failed_at < now() - interval '24 hours'
-        or last_failed_at + least(interval '2 hours', interval '1 minute' * power(2, failures - ${FREE})) <= now())
+        -- the exponent capped: 2^7 minutes already exceeds the two hours, and a larger one overflows an interval
+        or last_failed_at + least(interval '2 hours', interval '1 minute' * power(2, least(failures - ${FREE}, 7))) <= now())
     returning failures`);
   if (reserved.length > 0) return { ok: true };
   const [row] = await db.select().from(loginFailures).where(eq(loginFailures.address, address)).limit(1);

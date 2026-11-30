@@ -55,8 +55,19 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
   bool _canResend = false;
   Timer? _resendTimer;
 
+  /// The app opened on the code's session (else, leaving drops it).
+  bool _entered = false;
+  late final AuthProvider _authRef = context.read<AuthProvider>();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _authRef; // kept for dispose, where providers can no longer be read
+  }
+
   @override
   void dispose() {
+    if (_signedIn != null && !_entered) _authRef.abandonCode();
     _resendTimer?.cancel();
     for (final c in [_email, _code, _password, _newPassword]) {
       c.dispose();
@@ -71,6 +82,8 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
   void _go(_Step step) => setState(() {
         _step = step;
         _error = null;
+        // Back at the address, a code is a plain sign-in again (review, M7).
+        if (step == _Step.address) _forgot = false;
       });
 
   /// The system back and the arrow: a step back, then the welcome screen.
@@ -112,7 +125,7 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
   String _refusal(ApiException e) => refusalText(_lang, e);
 
   bool _validAddress() {
-    if (RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_address)) return true;
+    if (isValidEmail(_address)) return true;
     setState(() => _error = _lang.t('auth.invalidEmail'));
     return false;
   }
@@ -133,6 +146,8 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
   }
 
   Future<void> _verify() async {
+    // Through already: a second tap sends nothing (review, M15).
+    if (_signedIn != null) return;
     final code = _code.text.trim();
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
       setState(() => _error = _lang.t('email.wrongCode'));
@@ -156,10 +171,7 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
     if (signIn.created) {
       await MessageDialog.show(context, message: lang.t('email.created').replaceAll('{email}', _address));
     }
-    if (signIn.passwordNotice && mounted) {
-      final notMine = await PasswordNoticeDialog.show(context);
-      if (notMine == true) await _run(() => _auth.setPassword(null));
-    }
+    if (signIn.passwordNotice && mounted) await PasswordNoticeDialog.settle(context, address: _address);
     if (!mounted) return;
     if (_forgot) {
       _go(_Step.newPassword);
@@ -170,7 +182,9 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
 
   Future<void> _enter() async {
     final signIn = _signedIn;
-    if (signIn != null) await _auth.enter(signIn);
+    if (signIn == null || _entered) return;
+    _entered = true;
+    await _auth.enter(signIn);
   }
 
   Future<void> _saveNewPassword() async {

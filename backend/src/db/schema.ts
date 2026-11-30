@@ -88,13 +88,18 @@ export const oauthAccounts = pgTable('oauth_accounts', {
 // « mot de passe oublié »). The code is kept as an HMAC (lib/codeDigest.ts),
 // 10 minutes, 5 tries. After use, the request that used it and what it
 // opened, so that the same request, its answer lost, gets the same answer
-// (case 22). The send counters live here: 5 a quarter of an hour, 10 a day.
+// (case 22). The address's send counters live here: 15 a quarter of an hour,
+// 30 a day (the limits per address and network are in index.ts).
 // The row goes 24 hours after its last send.
 export const emailCodes = pgTable('email_codes', {
   address: text('address').primaryKey(), // normalized (lib/emailAddress.ts)
   codeDigest: text('code_digest').notNull(),
   attempts: integer('attempts').notNull().default(0),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  // The code before, valid to its own expiry: a new send (perhaps someone
+  // else's) never spoils the code being typed.
+  prevCodeDigest: text('prev_code_digest'),
+  prevExpiresAt: timestamp('prev_expires_at', { withTimezone: true }),
   sentAt: timestamp('sent_at', { withTimezone: true }).defaultNow().notNull(),
   windowStart: timestamp('window_start', { withTimezone: true }).defaultNow().notNull(),
   windowSends: integer('window_sends').notNull().default(0),

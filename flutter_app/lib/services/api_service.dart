@@ -469,8 +469,45 @@ class ApiService {
       {'email': email, 'code': code, 'requestId': requestId},
       ok: const {200, 201},
     );
-    await _sessionOpened(data);
+    _holdPending(data);
     return data;
+  }
+
+  /// A session a code opened, held in memory only until the app opens on it
+  /// ([commitPending]): killed or left before, the phone keeps nothing of it.
+  Map<String, dynamic>? _pending;
+
+  void _holdPending(Map<String, dynamic> data) {
+    _pending = data;
+    _accessToken = data['accessToken'] as String;
+    _ended = false;
+    _lastEnd = null;
+  }
+
+  /// The app opens on the session a code opened: it is kept on the phone.
+  Future<void> commitPending() async {
+    final data = _pending;
+    if (data == null) return;
+    _pending = null;
+    await _sessionOpened(data);
+  }
+
+  /// The person left before the app opened: the session is closed on the
+  /// server and forgotten here.
+  Future<void> abandonPending() async {
+    if (_pending == null) return;
+    _pending = null;
+    final token = _accessToken;
+    _accessToken = null;
+    _lastProfile = null;
+    if (token == null) return;
+    try {
+      await _client
+          .post(Uri.parse('$baseUrl/api/auth/logout'), headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token', ..._languageHeader})
+          .timeout(_timeout);
+    } catch (e) {
+      debugPrint('Abandoned session not closed: ${e.runtimeType}');
+    }
   }
 
   /// Proves the account's address for this session with a code sent to it.
@@ -547,7 +584,7 @@ class ApiService {
   /// there (case 24); keeps the session. The data says `passwordNotice`.
   Future<Map<String, dynamic>> linkProvider({required String provider, required String identityToken, required String code}) async {
     final data = await _authPost('/api/auth/oauth/link', {'provider': provider, 'identityToken': identityToken, 'code': code});
-    await _sessionOpened(data);
+    _holdPending(data);
     return data;
   }
 

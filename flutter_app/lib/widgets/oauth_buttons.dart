@@ -168,9 +168,24 @@ class _OAuthButtonsState extends State<OAuthButtons> {
           .replaceAll('{provider}', provider == 'apple' ? 'Apple' : 'Google')
           .replaceAll('{masked}', taken.data['maskedEmail'] as String? ?? ''),
       submit: (code) async => signIn = await auth.linkProvider(provider: provider, identityToken: identityToken, code: code),
+      // A new code: the provider's identity asked again, with `link` (case 72).
+      resend: () async {
+        try {
+          await auth.oauthSignIn(provider: provider, identityToken: identityToken);
+        } on ApiException catch (e) {
+          if (e.code != 'email_taken' || e.data['codeSent'] == false) rethrow;
+        }
+      },
     );
-    if (!linked || signIn == null || !mounted) return;
-    if (signIn!.passwordNotice && await PasswordNoticeDialog.show(context)) await auth.setPassword(null);
+    if (!linked || signIn == null || !mounted) {
+      if (signIn != null) await auth.abandonCode();
+      return;
+    }
+    if (signIn!.passwordNotice) {
+      final email = signIn!.profile['email'] as String?;
+      if (email != null) await PasswordNoticeDialog.settle(context, address: email);
+      if (!mounted) return;
+    }
     await auth.enter(signIn!);
   }
 

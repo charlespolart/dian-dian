@@ -30,7 +30,25 @@ String refusalText(LanguageProvider lang, ApiException e) {
       return lang.t('account.address.taken');
     case 'provider_token_expired':
       return lang.t('account.proof.expired');
+    case 'proof_needed':
+      return lang.t('account.proof.needed');
+    case 'not_this_account':
+      return lang.t('account.proof.notThisAccount');
+    case 'identity_taken':
+      return lang.t('account.identityTaken');
+    case 'attach_first':
+      return lang.t('account.attachFirst');
+    case 'no_address':
+      return lang.t('account.noAddress');
     default:
+      // A body the server refused (an address it reads as invalid), a
+      // refused sign-in, or no answer at all.
+      if (e.statusCode == 400) return lang.t('auth.invalidEmail');
       return e.statusCode == 401 ? lang.t('email.wrongPassword') : lang.t('email.network');
   }
 }
+
+/// An address as the server reads one (zod's rule): checked before asking it anything.
+bool isValidEmail(String address) => RegExp(
+      r"^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$",
+    ).hasMatch(address.trim());

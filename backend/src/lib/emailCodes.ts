@@ -7,14 +7,16 @@ import { codeDigest } from './codeDigest.js';
 
 /**
  * The e-mail code (chantier 9, lot 2; rules « Identité »): 6 digits, 10
- * minutes, 5 tries, one at a time per address, kept as an HMAC. Sends are
- * capped per address: 5 a quarter of an hour, 10 a day (case 72).
+ * minutes, 5 tries, kept as an HMAC — the latest code, and the one before
+ * until its own expiry. Sends are capped per address and network in
+ * index.ts (5 a quarter of an hour, 10 a day), and per address here, to
+ * bound what an inbox receives: 15 a quarter of an hour, 30 a day (case 72).
  */
 const CODE_MS = 10 * 60 * 1000;
 const WINDOW_MS = 15 * 60 * 1000;
-const WINDOW_SENDS = 5;
+const WINDOW_SENDS = 15;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DAY_SENDS = 10;
+const DAY_SENDS = 30;
 const TRIES = 5;
 
 export type IssueResult = { ok: true; code: string } | { ok: false; retryAfter: number };
@@ -35,7 +37,11 @@ export async function issueEmailCode(address: string, now = new Date()): Promise
     if (daySends >= DAY_SENDS) return { ok: false, retryAfter: secondsLeft(dayStart, DAY_MS, now) } as const;
     if (windowSends >= WINDOW_SENDS) return { ok: false, retryAfter: secondsLeft(windowStart, WINDOW_MS, now) } as const;
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+    // The code before stays good to its expiry, unless it was used.
+    const keepPrev = !row.usedAt && row.codeDigest !== '' && row.expiresAt.getTime() > now.getTime();
     await tx.update(emailCodes).set({
+      prevCodeDigest: keepPrev ? row.codeDigest : null,
+      prevExpiresAt: keepPrev ? row.expiresAt : null,
       codeDigest: codeDigest(address, code), attempts: 0, expiresAt: new Date(now.getTime() + CODE_MS), sentAt: now,
       windowStart, windowSends: windowSends + 1, dayStart, daySends: daySends + 1,
       usedAt: null, requestId: null, userId: null, sessionId: null, created: null, passwordNotice: null,
@@ -67,7 +73,10 @@ function same(a: string, b: string): boolean {
 export async function verifyEmailCode(tx: Tx, address: string, code: string, requestId?: string, now = new Date()): Promise<VerifyResult> {
   const [row] = await tx.select().from(emailCodes).where(eq(emailCodes.address, address)).for('update');
   if (!row || !row.codeDigest) return { ok: false, code: 'expired' };
-  const matches = same(row.codeDigest, codeDigest(address, code));
+  const digest = codeDigest(address, code);
+  const matches = same(row.codeDigest, digest);
+  const matchesPrev = !row.usedAt && row.prevCodeDigest !== null && row.prevExpiresAt !== null
+    && row.prevExpiresAt.getTime() >= now.getTime() && same(row.prevCodeDigest, digest);
   if (row.usedAt) {
     const replay = matches && requestId !== undefined && row.requestId === requestId && row.userId !== null
       && now.getTime() - row.usedAt.getTime() < CODE_MS;
@@ -75,8 +84,12 @@ export async function verifyEmailCode(tx: Tx, address: string, code: string, req
       ? { ok: true, replay: true, userId: row.userId!, sessionId: row.sessionId, created: row.created === true, passwordNotice: row.passwordNotice === true }
       : { ok: false, code: 'expired' };
   }
-  if (row.expiresAt.getTime() < now.getTime()) return { ok: false, code: 'expired' };
   if (row.attempts >= TRIES) return { ok: false, code: 'code_spent' };
+  if (matchesPrev) {
+    await tx.update(emailCodes).set({ usedAt: now, requestId: requestId ?? null, prevCodeDigest: null, prevExpiresAt: null }).where(eq(emailCodes.address, address));
+    return { ok: true, replay: false };
+  }
+  if (row.expiresAt.getTime() < now.getTime()) return { ok: false, code: 'expired' };
   if (!matches) {
     const attempts = row.attempts + 1;
     await tx.update(emailCodes).set({ attempts }).where(eq(emailCodes.address, address));

@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
+import '../services/api_service.dart';
+import 'code_dialog.dart';
+import 'message_dialog.dart';
+import 'refusal_text.dart';
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
 import 'press_scale.dart';
@@ -15,6 +20,45 @@ class PasswordNoticeDialog extends StatelessWidget {
   /// True when the person says « Ce n'est pas moi qui l'ai créé ».
   static Future<bool> show(BuildContext context) async =>
       await showAppDialog<bool>(context: context, builder: (_) => PasswordNoticeDialog(lang: context.read<LanguageProvider>())) == true;
+
+  /// The notice of case 70, until it is settled: « OK », or the password
+  /// really removed. A removal that fails says why and shows the notice
+  /// again; one refused for want of a recent proof asks a code to
+  /// [address] first (review of lot 2, I3). The server says the notice once:
+  /// the person never leaves believing a stranger's password is gone.
+  static Future<void> settle(BuildContext context, {required String address}) async {
+    final lang = context.read<LanguageProvider>();
+    final auth = context.read<AuthProvider>();
+    while (true) {
+      if (!context.mounted || !await show(context)) return;
+      while (context.mounted) {
+        try {
+          await auth.setPassword(null);
+          return;
+        } on ApiException catch (e) {
+          if (e.code != 'proof_needed' || !context.mounted) {
+            if (context.mounted) await MessageDialog.show(context, message: refusalText(lang, e));
+            break;
+          }
+          try {
+            await auth.requestCode(address);
+          } catch (_) {}
+          if (!context.mounted) return;
+          final proved = await AskDialog.show(
+            context,
+            kind: AskKind.code,
+            message: lang.t('email.sent').replaceAll('{email}', address),
+            submit: auth.proveWithCode,
+            resend: () => auth.requestCode(address),
+          );
+          if (!proved) break;
+        } catch (_) {
+          if (context.mounted) await MessageDialog.show(context, message: lang.t('email.network'));
+          break;
+        }
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

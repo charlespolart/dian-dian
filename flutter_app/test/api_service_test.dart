@@ -450,7 +450,7 @@ void main() {
       );
     });
 
-    test('a code that opens an account stores its session and says what it found', () async {
+    test('a code that opens an account holds its session, kept on the phone only when the app opens (review, M8)', () async {
       final tokens = FakeTokens();
       final api = ApiService.custom(
         client: MockClient((req) async {
@@ -461,6 +461,8 @@ void main() {
       );
       final data = await api.verifyEmailCode(email: 'moi@exemple.fr', code: '123456', requestId: 'r-1');
       expect([data['created'], data['passwordNotice']], [true, false]);
+      expect([tokens.refresh, tokens.userId, api.accessToken], [null, null, 'a1'], reason: 'held in memory meanwhile');
+      await api.commitPending();
       expect([tokens.refresh, tokens.userId, api.accessToken], ['r1', 'u1', 'a1']);
     });
   });

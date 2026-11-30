@@ -36,6 +36,8 @@ class FlowServer {
       '/api/auth/email/verify' => verify(req),
       '/api/auth/login' => login(req),
       '/api/auth/password' => password(req),
+      '/api/auth/proof' => http.Response('{"proved":"code"}', 200),
+      '/api/auth/logout' => http.Response('', 204),
       _ => http.Response('{}', 401),
     };
   });
@@ -48,6 +50,7 @@ void main() {
 
   late FlowServer server;
   late AuthProvider auth;
+  late FakeStorage storage;
   late int backs;
 
   Future<void> pump(WidgetTester tester) async {
@@ -55,7 +58,7 @@ void main() {
     ignoreOverflowUnderTestFont(tester);
     backs = 0;
     server = FlowServer();
-    final storage = FakeStorage();
+    storage = FakeStorage();
     auth = AuthProvider.custom(api: ApiService.custom(client: server.client, tokens: storage, keys: storage), ws: FakeWs(), storage: storage);
     final lang = LanguageProvider();
     await lang.setLang(Language.fr);
@@ -219,5 +222,99 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(backs, 1);
+  });
+
+  testWidgets('« Ce n\'est pas moi qui l\'ai créé » that fails keeps the person on the notice, with why, until it goes through (review, I3)', (tester) async {
+    await pump(tester);
+    server.verify = (_) => FlowServer.session(notice: true);
+    var removals = 0;
+    server.password = (_) {
+      removals++;
+      if (removals == 1) throw http.ClientException('no network');
+      return http.Response(jsonEncode({'userId': 'u1', 'email': 'moi@exemple.fr', 'kind': 'attached', 'methods': ['email']}), 200);
+    };
+    await askCode(tester);
+    await typeCode(tester);
+    await tester.tap(find.text('Ce n\'est pas moi qui l\'ai créé'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connexion impossible, réessayez'), findsOneWidget);
+    expect(auth.isAuthenticated, isFalse, reason: 'not in before the password is gone');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ce compte a aussi un mot de passe : vous pouvez vous connecter avec le code ou avec lui.'), findsOneWidget, reason: 'the notice comes back');
+    await tester.tap(find.text('Ce n\'est pas moi qui l\'ai créé'));
+    await tester.pumpAndSettle();
+    expect(removals, 2);
+    expect(auth.isAuthenticated, isTrue);
+  });
+
+  testWidgets('a removal refused for want of a recent proof asks for a code, then goes through (review, I3)', (tester) async {
+    await pump(tester);
+    server.verify = (_) => FlowServer.session(notice: true);
+    var removals = 0;
+    server.password = (_) => ++removals == 1
+        ? http.Response('{"code":"proof_needed"}', 403)
+        : http.Response(jsonEncode({'userId': 'u1', 'email': 'moi@exemple.fr', 'kind': 'attached', 'methods': ['email']}), 200);
+    final proofs = <String>[];
+    await askCode(tester);
+    await typeCode(tester);
+    server.code = (req) => http.Response('{"ok":true}', 200);
+    await tester.tap(find.text('Ce n\'est pas moi qui l\'ai créé'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('code.field')), findsOneWidget, reason: 'a code to the address first');
+    await tester.enterText(find.byKey(const ValueKey('code.field')), '654321');
+    await tester.tap(find.text('Continuer').last);
+    await tester.pumpAndSettle();
+    proofs.addAll(server.requests.where((r) => r.url.path == '/api/auth/proof').map((r) => r.body));
+    expect(proofs, hasLength(1));
+    expect(removals, 2);
+    expect(auth.isAuthenticated, isTrue);
+  });
+
+  testWidgets('« Mot de passe oublié » then « Changer d\'adresse »: a plain code sign-in offers no new password (review, M7)', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Utiliser mon mot de passe'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('email.address')), 'moi@exemple.fr');
+    await tester.tap(find.text('Mot de passe oublié'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Changer d\'adresse'));
+    await tester.pumpAndSettle();
+    await askCode(tester, 'autre@exemple.fr');
+    await typeCode(tester);
+    expect(find.text('Choisissez un nouveau mot de passe.'), findsNothing);
+    expect(auth.isAuthenticated, isTrue);
+  });
+
+  testWidgets('the session a code opened is kept on the phone only once the app opens (review, M8)', (tester) async {
+    await pump(tester);
+    server.verify = (_) => FlowServer.session(created: true);
+    await askCode(tester);
+    await typeCode(tester);
+    expect(storage.values['refresh'], isNull, reason: 'killed now, the app would not land in an account it never showed');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(storage.values['refresh'], 'r1');
+  });
+
+  testWidgets('left before the app opens: the session is dropped, no token kept (review, M8)', (tester) async {
+    await pump(tester);
+    server.verify = (_) => FlowServer.session(created: true);
+    await askCode(tester);
+    await typeCode(tester);
+    await tester.pumpWidget(const SizedBox()); // the screen goes
+    await tester.pumpAndSettle();
+    expect(storage.values['refresh'], isNull);
+    expect(server.paths.last, '/api/auth/logout', reason: 'its session closed on the server');
+  });
+
+  testWidgets('a second « Continuer » after the code went through sends nothing (review, M15)', (tester) async {
+    await pump(tester);
+    await askCode(tester);
+    await typeCode(tester);
+    expect(auth.isAuthenticated, isTrue);
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
+    expect(server.paths.where((p) => p == '/api/auth/email/verify'), hasLength(1));
   });
 }

@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne } from 'drizzle-orm';
 import type { db as database } from '../db/index.js';
 import type { Tx } from './revs.js';
 import { emailChanges } from '../db/schema.js';
@@ -29,9 +29,16 @@ export function proofsFor(user: { email: string | null; emailVerified: boolean; 
   return [];
 }
 
-/** Whether [address] is the old address of a change that can still be undone. */
-export async function isHeldAddress(executor: Tx | typeof database, address: string, now = new Date()): Promise<boolean> {
+/**
+ * Whether [address] is the old address of a change that can still be
+ * undone — another account's change, when [exceptUserId] is given (one's
+ * own old address is not « another account's »).
+ */
+export async function isHeldAddress(executor: Tx | typeof database, address: string, exceptUserId?: string, now = new Date()): Promise<boolean> {
   const [held] = await executor.select({ id: emailChanges.id }).from(emailChanges)
-    .where(and(eq(emailChanges.oldEmail, address), isNull(emailChanges.usedAt), gt(emailChanges.expiresAt, now))).limit(1);
+    .where(and(
+      eq(emailChanges.oldEmail, address), isNull(emailChanges.usedAt), gt(emailChanges.expiresAt, now),
+      exceptUserId ? ne(emailChanges.userId, exceptUserId) : undefined,
+    )).limit(1);
   return held !== undefined;
 }

@@ -206,6 +206,11 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('welcome.apple')));
       await tester.pumpAndSettle();
+      // « Renvoyer le code » after 30 seconds asks Apple's identity again with `link` (review, M11).
+      await tester.pump(const Duration(seconds: 31));
+      await tester.tap(find.text('Renvoyer le code'));
+      await tester.pumpAndSettle();
+      expect(sent.where((p) => p == '/api/auth/oauth'), hasLength(3), reason: 'two taps, one resend');
       await tester.enterText(find.byKey(const ValueKey('code.field')), '123456');
       await tester.tap(find.text('Continuer'));
       await tester.pumpAndSettle();

@@ -95,10 +95,28 @@ if (process.env.NODE_ENV !== 'production') {
 // Rate limiting. IP-keyed (trust proxy is set → real client IP via Caddy's
 // X-Forwarded-For). Login/register brute-force, plus password-reset and OAuth
 // which either send email (spam/cost) or run JWKS verification (cost).
+/**
+ * A limiter's refusal, with a code and a wait the app reads (chantier 9,
+ * lot 2): `too_many_attempts` for sign-ins, `too_many_codes` for codes.
+ */
+const refusedWith = (code: string, error: string) => (req: express.Request, res: express.Response) => {
+  const resetTime = (req as express.Request & { rateLimit?: { resetTime?: Date } }).rateLimit?.resetTime;
+  const retryAfter = resetTime ? Math.max(1, Math.ceil((resetTime.getTime() - Date.now()) / 1000)) : 900;
+  res.status(429).json({ error, code, retryAfter });
+};
+
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 min
   max: 30,
-  message: { error: 'Too many attempts, try again in 15 minutes' },
+  handler: refusedWith('too_many_attempts', 'Too many attempts, try again in 15 minutes'),
+});
+// The routes of a signed-in account's proofs and of the e-mail codes have
+// their own budget, so that a crowded network's sign-ins never spend it.
+const accountLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 min
+  max: 60,
+  keyGenerator: (req) => addressKey(req.ip),
+  handler: refusedWith('too_many_attempts', 'Too many attempts, try again in 15 minutes'),
 });
 // E-mail codes, per network (chantier 9, lot 2): one budget for
 // /email/code and /forgot-password together, counted before any account is
@@ -108,7 +126,20 @@ const codeLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 min
   max: 20,
   keyGenerator: (req) => addressKey(req.ip),
-  message: { error: 'Too many codes requested', code: 'too_many_codes', retryAfter: 900 },
+  handler: refusedWith('too_many_codes', 'Too many codes requested'),
+});
+// Per address AND network: 5 a quarter of an hour, 10 a day. A stranger
+// spending them blocks only their own network's sends to that address; the
+// address's own caps (lib/emailCodes.ts) bound what its inbox receives.
+const codePairKey = (req: express.Request) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  return `${email}|${addressKey(req.ip)}`;
+};
+const codePairLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 5, keyGenerator: codePairKey, handler: refusedWith('too_many_codes', 'Too many codes requested'),
+});
+const codePairDailyLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000, max: 10, keyGenerator: codePairKey, handler: refusedWith('too_many_codes', 'Too many codes requested'),
 });
 
 // Product events are cheap but unbounded by design: cap them per IP.
@@ -142,11 +173,12 @@ app.use('/api/auth/invisible', invisibleLimiter);
 app.use('/api/auth/key', keyLimiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
-app.use('/api/auth/email/code', codeLimiter);
-app.use('/api/auth/forgot-password', codeLimiter);
-app.use('/api/auth/email/verify', authLimiter);
-app.use('/api/auth/proof', authLimiter);
-app.use('/api/auth/password', authLimiter);
+app.use('/api/auth/email/code', codeLimiter, codePairLimiter, codePairDailyLimiter);
+app.use('/api/auth/forgot-password', codeLimiter, codePairLimiter, codePairDailyLimiter);
+app.use('/api/auth/email/verify', accountLimiter);
+app.use('/api/auth/email/change', accountLimiter);
+app.use('/api/auth/proof', accountLimiter);
+app.use('/api/auth/password', accountLimiter);
 app.use('/api/auth/oauth', authLimiter); // /oauth/link included
 app.use('/api/auth', authRoutes);
 app.use('/api/pages', pagesRoutes);

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import * as argon2 from 'argon2';
 import { db } from '../db/index.js';
 import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges } from '../db/schema.js';
+import { isNull } from 'drizzle-orm';
 import { isHeldAddress, isRelayAddress, proofsFor, type ProofKind } from '../lib/addressChange.js';
 import { siteOrigin } from '../lib/siteOrigin.js';
 import { accountKind } from '../lib/accountKind.js';
@@ -197,7 +198,8 @@ router.post('/key', validate(keySchema), async (req, res) => {
 
 const loginSchema = z.object({
   email: z.string().trim().email('Invalid email').max(255),
-  password: z.string().min(1).max(128),
+  // As long as anything the password rule accepts (128 characters, up to 4 bytes each).
+  password: z.string().min(1).max(512),
 });
 
 // Creating an account by address and password is closed, for every version
@@ -254,10 +256,16 @@ router.post('/email/verify', validate(emailSchema.extend({
       const checked = await verifyEmailCode(tx, address, req.body.code, req.body.requestId);
       if (!checked.ok) return { refused: checked.code };
       if (checked.replay) {
-        // The session of the lost answer never served: it goes.
-        if (checked.sessionId) await tx.delete(sessions).where(eq(sessions.id, checked.sessionId));
+        // A lost answer: its session never served and still exists, and the
+        // address is still the account's. Once that session was closed (signed
+        // out elsewhere, a password changed, an address change undone), the
+        // replay is over: it never brings anyone back in.
+        const [lost] = checked.sessionId
+          ? await tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, checked.sessionId)).limit(1)
+          : [];
         const [user] = await tx.select().from(users).where(eq(users.id, checked.userId)).limit(1);
-        if (!user) return { refused: 'expired' as const };
+        if (!lost || !user || !user.email || normalizeEmail(user.email) !== address) return { refused: 'expired' as const };
+        await tx.delete(sessions).where(eq(sessions.id, lost.id));
         const opened = await openSession(tx, user.id, 'code');
         await recordCodeUse(tx, address, { sessionId: opened.sessionId });
         return { user, opened, created: checked.created, passwordNotice: checked.passwordNotice };
@@ -316,8 +324,12 @@ router.post('/login', validate(loginSchema), async (req, res) => {
       res.status(429).json({ error: tooManyTriesText(reserved.retryAfter), code: 'too_many_attempts', retryAfter: reserved.retryAfter });
       return;
     }
-    const user = await findUserByEmail(db, address);
-    if (!user || !(await passwordMatches(user.passwordHash, req.body.password))) {
+    // The address as typed: an account of today keeps its capitals over a lower-case twin.
+    const user = await findUserByEmail(db, req.body.email);
+    // Always checked, against a hash of nothing when there is no account:
+    // the answer takes the same time either way.
+    const matches = await passwordMatches(user?.passwordHash, req.body.password);
+    if (!user || !matches) {
       // Log IP only (no email → no PII in logs) so a brute-force is visible live.
       console.warn('auth: failed login', { ip: req.ip });
       res.status(401).json({ error: 'Invalid email or password', code: 'wrong_password' });
@@ -369,6 +381,8 @@ router.post('/proof', requireAuth, validate(z.object({
         const checked = await verifyEmailCode(tx, address, req.body.code);
         if (!checked.ok) return checked.code;
         await clearLoginFailures(tx, address);
+        // The code proves the address: an account of today's is verified now.
+        await tx.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
         return null;
       });
       if (refused) { res.status(400).json({ error: codeRefusalText[refused], code: refused }); return; }
@@ -441,6 +455,12 @@ const oauthSchema = z.object({
   link: z.boolean().optional(),
 });
 
+/** An e-mail that had to leave with a change could not: the change is undone. */
+class SendFailed extends Error {}
+
+/** A twin request created the same account first. */
+class LostRace extends Error {}
+
 /** The account an identity is linked to, if any. */
 async function linkedUser(executor: Tx | typeof db, provider: Provider, subject: string) {
   const [linked] = await executor.select({ userId: oauthAccounts.userId }).from(oauthAccounts)
@@ -489,7 +509,13 @@ router.post('/oauth', validate(oauthSchema), async (req, res) => {
       }
       const issued = await issueEmailCode(address);
       if (issued.ok) {
-        await sendCodeEmail(address, issued.code, askedLang(req) ?? 'en');
+        try {
+          await sendCodeEmail(address, issued.code, askedLang(req) ?? 'en');
+        } catch (err) {
+          console.error('Link code e-mail failed:', err);
+          res.status(503).json({ error: 'The code could not be sent', code: 'send_failed' });
+          return;
+        }
         res.status(409).json({ error: 'This address already has an account', code: 'email_taken', maskedEmail, codeSent: true });
       } else {
         res.status(409).json({ error: 'This address already has an account', code: 'email_taken', maskedEmail, codeSent: false, retryAfter: issued.retryAfter });
@@ -499,10 +525,16 @@ router.post('/oauth', validate(oauthSchema), async (req, res) => {
 
     // A new account: the address only if the provider verified it.
     const keep = address !== null && claims.emailVerified === true && !(await isHeldAddress(db, address));
+    // A twin request that won the race (its identity, or its address) leaves
+    // nothing of this one: the transaction rolls back, and the twin's account opens.
     const created = await db.transaction(async (tx) => {
       const [user] = await tx.insert(users).values({ email: keep ? address : null, passwordHash: null, emailVerified: keep }).returning();
       const [row] = await tx.insert(oauthAccounts).values({ provider, subject: claims.subject, userId: user.id }).onConflictDoNothing().returning();
-      return row ? user : null;
+      if (!row) throw new LostRace();
+      return user;
+    }).catch((err) => {
+      if (err instanceof LostRace || sqlState(err) === '23505') return null;
+      throw err;
     });
     if (!created) {
       // A twin request linked it meanwhile: that account.
@@ -538,7 +570,9 @@ router.post('/oauth/link', validate(z.object({
       if (!owner) return { refused: 'expired' as const };
       const known = await linkedUser(tx, provider, claims.subject);
       if (known && known.id !== owner.id) return { taken: true as const };
-      if (known) return { user: known, passwordNotice: false };
+      // Already linked (the same request again, its answer lost): a sign-in by
+      // the provider, which proves no code.
+      if (known) return { user: known, passwordNotice: false, provedBy: 'provider' as const };
       const checked = await verifyEmailCode(tx, address, code);
       if (!checked.ok) return { refused: checked.code };
       const [row] = await tx.insert(oauthAccounts).values({ provider, subject: claims.subject, userId: owner.id }).onConflictDoNothing().returning();
@@ -547,11 +581,11 @@ router.post('/oauth/link', validate(z.object({
       const passwordNotice = !owner.emailVerified && owner.passwordHash !== null;
       const [user] = await tx.update(users).set({ emailVerified: true }).where(eq(users.id, owner.id)).returning();
       await clearLoginFailures(tx, address);
-      return { user, passwordNotice };
+      return { user, passwordNotice, provedBy: 'code' as const };
     });
     if ('refused' in outcome) { res.status(400).json({ error: codeRefusalText[outcome.refused as CodeRefusal], code: outcome.refused }); return; }
     if ('taken' in outcome) { res.status(409).json({ error: 'This identity belongs to another account', code: 'identity_taken' }); return; }
-    res.json({ ...(await issueSession(res, outcome.user, 'code')), passwordNotice: outcome.passwordNotice });
+    res.json({ ...(await issueSession(res, outcome.user, outcome.provedBy)), passwordNotice: outcome.passwordNotice });
   } catch (err) {
     console.error('OAuth link error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -589,25 +623,36 @@ router.post('/email/change', requireAuth, validate(z.object({
       const checked = await verifyEmailCode(tx, newAddress, req.body.newCode);
       if (!checked.ok) return { refused: checked.code };
       const holder = await findUserByEmail(tx, newAddress);
-      if ((holder && holder.id !== user.id) || await isHeldAddress(tx, newAddress)) return { taken: true as const };
+      if ((holder && holder.id !== user.id) || await isHeldAddress(tx, newAddress, user.id)) return { taken: true as const };
+      // Back to one's own old address: its undo links have nothing left to undo.
+      await tx.update(emailChanges).set({ usedAt: new Date() })
+        .where(and(eq(emailChanges.userId, user.id), eq(emailChanges.oldEmail, newAddress), isNull(emailChanges.usedAt)));
       const [updated] = await tx.update(users).set({ email: newAddress, emailVerified: true }).where(eq(users.id, user.id)).returning();
       // A proof was of the old address: none holds for the new one.
       await tx.update(sessions).set({ provedAt: null, provedBy: null }).where(eq(sessions.userId, user.id));
       const old = user.email && user.emailVerified && !isRelayAddress(user.email) ? normalizeEmail(user.email) : null;
-      if (!old) return { updated, mail: null };
+      if (!old) return { updated };
       const token = crypto.randomBytes(32).toString('base64url');
       await tx.insert(emailChanges).values({
         userId: user.id, oldEmail: old, newEmail: newAddress, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + CHANGE_UNDO_MS),
       });
-      return { updated, mail: { to: old, token } };
+      // The old address's way back is sent before the change holds: no change
+      // without its undo link (a failed send undoes it all).
+      const lang = resolveLang(askedLang(req), user.language);
+      try {
+        await sendEmailChangedEmail(old, maskEmail(newAddress), `${siteOrigin()}/account/email-undo?token=${token}&lang=${lang}`, lang);
+      } catch (err) {
+        console.error('Address change e-mail failed:', err);
+        throw new SendFailed();
+      }
+      return { updated };
+    }).catch((err) => {
+      if (err instanceof SendFailed) return { sendFailed: true as const };
+      throw err;
     });
+    if ('sendFailed' in outcome) { res.status(503).json({ error: 'The undo e-mail could not be sent', code: 'send_failed' }); return; }
     if ('refused' in outcome) { res.status(400).json({ error: codeRefusalText[outcome.refused as CodeRefusal], code: outcome.refused, which: 'new' }); return; }
     if ('taken' in outcome) { res.status(409).json({ error: 'This address is used by another account', code: 'email_taken' }); return; }
-    if (outcome.mail) {
-      const lang = resolveLang(askedLang(req), user.language);
-      const link = `${siteOrigin()}/account/email-undo?token=${outcome.mail.token}&lang=${lang}`;
-      sendEmailChangedEmail(outcome.mail.to, maskEmail(newAddress), link, lang).catch((err) => console.error('Address change e-mail failed:', err));
-    }
     res.json(await profileOf(outcome.updated));
   } catch (err) {
     console.error('E-mail change error:', err);
@@ -621,12 +666,12 @@ router.post('/email/change', requireAuth, validate(z.object({
 router.post('/forgot-password', validate(emailSchema), async (req, res) => {
   try {
     const address = normalizeEmail(req.body.email);
+    // Counted for every address — a code drawn whether it has an account or
+    // not — so that the send limits say nothing; e-mailed only to an account.
+    const issued = await issueEmailCode(address);
     const user = await findUserByEmail(db, address);
-    if (user) {
-      const lang = askedLang(req) ?? 'en';
-      issueEmailCode(address)
-        .then((issued) => (issued.ok ? sendCodeEmail(address, issued.code, lang) : undefined))
-        .catch((err) => console.error('Forgot password e-mail failed:', err));
+    if (user && issued.ok) {
+      sendCodeEmail(address, issued.code, askedLang(req) ?? 'en').catch((err) => console.error('Forgot password e-mail failed:', err));
     }
     res.json({ ok: true });
   } catch (err) {

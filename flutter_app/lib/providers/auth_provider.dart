@@ -129,8 +129,15 @@ class AuthProvider extends ChangeNotifier {
   Future<CodeSignIn> verifyCode({required String email, required String code, required String requestId}) async =>
       CodeSignIn(await _api.verifyEmailCode(email: email, code: code, requestId: requestId));
 
-  /// Opens the app on the session a code opened.
-  Future<void> enter(CodeSignIn signIn) => _applySession(signIn.profile);
+  /// Opens the app on the session a code opened: only now is it kept on
+  /// the phone (review of lot 2, M8).
+  Future<void> enter(CodeSignIn signIn) async {
+    await _api.commitPending();
+    await _applySession(signIn.profile);
+  }
+
+  /// The person left before the app opened: that session goes.
+  Future<void> abandonCode() => _api.abandonPending();
 
   /// Links Apple or Google to the account of its address, with the code sent
   /// there (case 24): the app opens at [enter], once told what it found.
