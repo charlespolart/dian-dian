@@ -50,7 +50,7 @@
 
 **Files:**
 - Create: `backend/src/lib/revenuecat.ts`, `backend/src/lib/revenuecatStub.ts`, `backend/scripts/rc-probe.ts` (lit, avec la vraie clé, la forme des réponses d'un client de test et l'affiche sans données personnelles)
-- Modify: `backend/src/lib/env.ts` (`REVENUECAT_API_KEY`, `REVENUECAT_PROJECT_ID`, `REVENUECAT_STUB`), `backend/src/index.ts` (`/api/test/revenuecat`, hors production)
+- Modify: `backend/src/lib/env.ts` (`REVENUECAT_API_KEY` ; `REVENUECAT_PROJECT_ID`, par défaut `projf19b75b4`, le projet de Charles — pas un secret, donc rien à poser sur le VPS ; `REVENUECAT_STUB`), `backend/src/index.ts` (`/api/test/revenuecat`, hors production)
 - Test: `backend/src/lib/revenuecat.test.ts` (lecture des réponses : abonnement, achat à vie, partagé en famille, bac à sable ; erreurs et 429 = pas de réponse)
 
 **Interfaces:**
