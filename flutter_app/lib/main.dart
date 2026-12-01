@@ -53,6 +53,7 @@ import 'services/sync_service.dart';
 import 'services/ws_service.dart';
 import 'widgets/purchase_reply_dialog.dart';
 import 'data/purchase_replies.dart';
+import 'widgets/premium_notice_dialog.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -327,8 +328,14 @@ class _AppShellState extends State<AppShell> {
   /// What happened from another device, said once (lot 3): « 2 trackers ont
   /// été ajoutés à votre compte depuis un autre appareil. »
   void _onNotice(Map<String, dynamic> notice) {
+    if (!mounted) return;
+    // A Premium that moved, ended, or whose trackers were taken (lot 4, cases 40, 43, 44, 47).
+    if (const {'premium_moved', 'premium_ended', 'purchase_taken'}.contains(notice['kind'])) {
+      unawaited(PremiumNotices.say(context, notice));
+      return;
+    }
     final n = (notice['count'] as num?)?.toInt() ?? 0;
-    if (notice['kind'] != 'trackers_added' || n <= 0 || !mounted) return;
+    if (notice['kind'] != 'trackers_added' || n <= 0) return;
     MessageDialog.show(context, message: _count('exists.elsewhere', n));
   }
 

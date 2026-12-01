@@ -16,6 +16,7 @@ import 'refusal_text.dart';
 import 'confirm_dialog.dart';
 import 'connection_needed_dialog.dart';
 import 'message_dialog.dart';
+import 'offer_line.dart';
 import 'purchase_reply_dialog.dart';
 import '../data/purchase_replies.dart';
 import 'password_notice_dialog.dart';
@@ -70,6 +71,8 @@ class AccountSection extends StatelessWidget {
           _button(label: lang.t('identity.signIn'), onTap: () => _identity(context, IdentityDoor.signIn)),
           const SizedBox(height: 12),
         ],
+        // Case 39: an offer to take trackers back, kept after « Non, Premium seulement ».
+        const OfferLine(),
         _tile(label: lang.t('account.restore'), onTap: () => _restore(context)),
         const SizedBox(height: 12),
         if (!invisible) ...[

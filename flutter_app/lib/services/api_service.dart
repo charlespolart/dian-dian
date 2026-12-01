@@ -596,6 +596,23 @@ class ApiService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  /// The offer to take trackers back by the purchase (cases 37 to 39).
+  Future<Map<String, dynamic>> purchaseOffer() async {
+    final response = await apiFetch('/api/purchase/offer');
+    if (response.statusCode != 200) throw ApiException.of(response);
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  /// « Reprendre mes trackers » (case 38): how many were copied.
+  Future<int> takeBackTrackers(String requestId) async {
+    final data = await _signedPost('/api/purchase/take-back', {'requestId': requestId});
+    return (data['taken'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<void> declineOffer() => _signedPost('/api/purchase/offer/decline', const {});
+
+  Future<void> offerMovedSeen() => _signedPost('/api/purchase/offer/moved/seen', const {});
+
   /// « Reprendre mon Premium » (case 44): `{ok: true, premium}`, or
   /// `{ok: false, code: 'fallback', store}` when RevenueCat could not move it
   /// (the app says how to restore it), `{ok: false, code: 'not_yours'}` for

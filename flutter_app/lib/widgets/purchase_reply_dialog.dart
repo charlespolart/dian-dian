@@ -10,6 +10,7 @@ import '../providers/language_provider.dart';
 import '../providers/premium_provider.dart';
 import '../screens/after_purchase_screen.dart';
 import '../screens/identity_flow.dart';
+import '../screens/take_back_offer_screen.dart';
 import '../services/api_service.dart';
 import '../services/events_service.dart';
 import 'account_section.dart';
@@ -63,8 +64,9 @@ class PurchaseReplies {
     if (reply.afterPurchase) {
       await AfterPurchase.maybeShow(context, purchaseKey: reply.purchaseKey ?? '', track: record, onExists: AccountSection.openAccountExists);
     }
+    // Cases 33, 37: the offer to take trackers back, after the message.
     final offer = reply.offer;
-    if (offer != null && onOffer != null && context.mounted) await onOffer(context, offer);
+    if (offer != null && context.mounted) await (onOffer ?? (BuildContext c, Map<String, dynamic> o) => TakeBackOffer.show(c, o))(context, offer);
     final double = reply.double;
     if (double != null && context.mounted) await sayDouble(context, double);
   }

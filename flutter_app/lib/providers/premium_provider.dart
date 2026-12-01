@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/tracker_lock.dart';
 import '../models/page_model.dart';
 import '../services/api_service.dart';
+import '../services/offer_api.dart';
 import '../services/purchase_service.dart';
 
 /// What a restore found (cases 32 to 36): [failed] when the SDK could not
@@ -57,6 +58,9 @@ class PremiumProvider extends ChangeNotifier {
   final PurchaseService _purchaseService;
   final Future<Map<String, dynamic>> Function(String path) _verify;
   final Future<Map<String, dynamic>> Function() _takeBack;
+
+  /// The offer to take trackers back by the purchase (cases 37 to 39).
+  final OfferApi offers;
   final Duration? _retryEvery;
 
   String? _account;
@@ -96,8 +100,10 @@ class PremiumProvider extends ChangeNotifier {
     PurchaseService? purchases,
     Future<Map<String, dynamic>> Function(String path)? verify,
     Future<Map<String, dynamic>> Function()? takeBack,
+    OfferApi? offers,
     Duration? retryEvery = const Duration(minutes: 1),
   })  : _purchaseService = purchases ?? PurchaseService(),
+        offers = offers ?? ApiOffers(ApiService()),
         _verify = verify ?? ApiService().verifyPurchase,
         _takeBack = takeBack ?? ApiService().takeBackPremium,
         _retryEvery = retryEvery {

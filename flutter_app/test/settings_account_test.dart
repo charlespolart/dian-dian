@@ -23,6 +23,7 @@ import 'package:dian_dian/services/purchase_service.dart';
 import 'package:dian_dian/widgets/account_section.dart';
 
 import 'auth_fakes.dart';
+import 'fake_offers.dart';
 import 'fake_rc_sdk.dart';
 import 'helpers.dart';
 import 'sync_fakes.dart';
@@ -134,6 +135,32 @@ void main() {
     await tester.pumpAndSettle();
     return sdk;
   }
+
+  testWidgets('case 39: the settings keep the offer\'s line, with its date, and it opens the offer', (tester) async {
+    SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+    final offers = FakeOffers()
+      ..current = {'available': {'trackers': 2, 'points': 3, 'sameName': 0, 'deadline': '2028-03-03T00:00:00.000Z', 'declined': true}, 'movedToAccount': false};
+    await pump(tester, invisible: true, premium: PremiumProvider(offers: offers, retryEvery: null));
+    expect(find.text("Des trackers d'un autre téléphone sont liés à votre achat · Les reprendre"), findsOneWidget);
+    expect(find.text('à reprendre avant le 3 mars 2028'), findsOneWidget);
+    await tester.tap(find.text("Des trackers d'un autre téléphone sont liés à votre achat · Les reprendre"));
+    await tester.pumpAndSettle();
+    expect(find.text('Reprendre mes trackers'), findsOneWidget);
+  });
+
+  testWidgets('case 39, second end: the origin got an identity — said once in place of the line', (tester) async {
+    SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+    final offers = FakeOffers()..current = {'available': null, 'movedToAccount': true};
+    await pump(tester, invisible: false, premium: PremiumProvider(offers: offers, retryEvery: null));
+    expect(find.text('Les trackers liés à votre achat sont maintenant dans un compte Dian Dian. Connectez-vous-y pour les retrouver.'), findsOneWidget);
+    expect(offers.movedSeen, 1, reason: 'said once: the server forgets those offers');
+  });
+
+  testWidgets('no offer: no line', (tester) async {
+    SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+    await pump(tester, invisible: true, premium: PremiumProvider(offers: FakeOffers(), retryEvery: null));
+    expect(find.textContaining('Les reprendre'), findsNothing);
+  });
 
   testWidgets('restore, nothing found (case 35): what can and cannot be restored here', (tester) async {
     await restoreWith(tester, invisible: true, storeHas: false, verified: {'checked': true, 'premium': false, 'found': []});
