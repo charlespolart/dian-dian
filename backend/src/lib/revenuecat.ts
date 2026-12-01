@@ -41,6 +41,8 @@ export interface RcItem {
   productRcId: string;
   /** The store's product id (`premium_yearly`), when the key may read products. */
   productStoreId: string | null;
+  /** The project's app its product belongs to (`app…`), when the key may read products. */
+  appId: string | null;
   /** Premium now: a subscription RevenueCat says gives access, a purchase owned. */
   givesAccess: boolean;
   /** RevenueCat's status: `active`, `trialing`, `expired`, `in_grace_period`, … or `owned`, `refunded`. */
@@ -64,8 +66,17 @@ export type RcHoldings = { ok: true; items: RcItem[] } | RcFailure;
 export type RcLookup = { ok: true; found: RcItem | null } | RcFailure;
 export type RcWrite = { ok: true } | RcFailure;
 export type RcHistory = { ok: true; original: string | null; productStoreId: string | null } | RcFailure;
-/** The project's app of each store (`apple`, `google`): what a transfer is restricted to. */
-export type RcApps = { ok: true; byStore: Map<string, string> } | RcFailure;
+/** The project's app of each store (`apple`, `google`) that has a single one: what a transfer is restricted to. */
+export type RcApps = { ok: true; byStore: ReadonlyMap<string, string> } | RcFailure;
+/** Anything a customer has, premium or not: what a transfer may move. */
+export interface RcHeld {
+  /** RevenueCat's id; empty when it gives none. */
+  rcId: string;
+  store: string;
+  /** The app of its product, when known. */
+  appId: string | null;
+}
+export type RcEverything = { ok: true; held: RcHeld[] } | RcFailure;
 
 export interface RevenueCat {
   /** What `customerId` holds that carries premium (given access or not). Unknown customer: nothing. */
@@ -83,6 +94,8 @@ export interface RevenueCat {
   history(rcId: string, signal?: AbortSignal): Promise<RcHistory>;
   /** The project's app of each store (read once; the key needs « Project configuration: Read »). */
   apps(signal?: AbortSignal): Promise<RcApps>;
+  /** Every subscription and purchase of a customer, premium or not (what a transfer would move). */
+  everything(customerId: string, signal?: AbortSignal): Promise<RcEverything>;
   /** Moves `from`'s purchases to `to`; only those of `appIds` when given. */
   transfer(from: string, to: string, appIds?: readonly string[], signal?: AbortSignal): Promise<RcWrite>;
   /** Forgets a customer; one RevenueCat does not know is forgotten already. */
@@ -126,7 +139,9 @@ function carriesPremium(o: Record<string, unknown>): boolean {
 }
 
 /** A v2 subscription or purchase, in our terms; null when it is not one or carries no premium. */
-function toItem(o: unknown, kind: RcItem['kind'], products: Map<string, string>): RcItem | null {
+type Product = { storeIdentifier: string | null; appId: string | null };
+
+function toItem(o: unknown, kind: RcItem['kind'], products: Map<string, Product>): RcItem | null {
   if (typeof o !== 'object' || o === null) return null;
   const r = o as Record<string, unknown>;
   const rcId = str(r.id);
@@ -148,7 +163,8 @@ function toItem(o: unknown, kind: RcItem['kind'], products: Map<string, string>)
     store: storeName(r.store),
     storeId,
     productRcId,
-    productStoreId: products.get(productRcId) ?? null,
+    productStoreId: products.get(productRcId)?.storeIdentifier ?? null,
+    appId: products.get(productRcId)?.appId ?? null,
     givesAccess: kind === 'subscription' ? r.gives_access === true : status === 'owned',
     status,
     startedAt: (() => {
@@ -175,8 +191,8 @@ export function revenueCatClient(o: {
   const doFetch = o.fetch ?? fetch;
   const timeoutMs = o.timeoutMs ?? 5000;
   const base = `${HOST}/v2/projects/${encodeURIComponent(o.projectId)}`;
-  /** Store product ids learnt, and whether the key may read products at all. */
-  const products = new Map<string, string>();
+  /** Products learnt (store id, app), and whether the key may read products at all. */
+  const products = new Map<string, Product>();
   let productsForbidden = false;
 
   async function call(method: string, url: string, signal: AbortSignal | undefined, body?: unknown): Promise<Got> {
@@ -206,14 +222,19 @@ export function revenueCatClient(o: {
     }
   }
 
-  /** Every item of a list, its pages followed; null for a 404. */
+  /**
+   * Every item of a list, its pages followed; null for a 404. A list cut
+   * short (a later page missing, more pages than are read) is no answer:
+   * a caller may decide on what is NOT in it (review of 8249de3, minor 3).
+   */
   async function every(url: string, signal: AbortSignal | undefined): Promise<{ ok: true; items: unknown[] | null } | RcFailure> {
     const items: unknown[] = [];
     let next: string | null = url;
-    for (let page = 0; next !== null && page < 50; page++) {
+    for (let page = 0; next !== null; page++) {
+      if (page === 50) return { ok: false, reason: 'unreachable' };
       const got = await call('GET', next, signal);
       if (!got.ok) return got;
-      if (got.status === 404) return { ok: true, items: page === 0 ? null : items };
+      if (got.status === 404) return page === 0 ? { ok: true, items: null } : { ok: false, reason: 'unreachable' };
       if (got.status !== 200) return { ok: false, reason: 'unreachable' };
       const list = got.body as { items?: unknown; next_page?: unknown };
       if (!Array.isArray(list.items)) return { ok: false, reason: 'unreachable' };
@@ -234,24 +255,42 @@ export function revenueCatClient(o: {
         if (got.reason === 'forbidden') productsForbidden = true;
         continue; // the product stays unknown; nothing else depends on it
       }
-      const storeIdentifier = got.status === 200 ? str((got.body as { store_identifier?: unknown }).store_identifier) : null;
-      if (storeIdentifier !== null) products.set(id, storeIdentifier);
+      if (got.status !== 200) continue;
+      const body = got.body as { store_identifier?: unknown; app_id?: unknown };
+      products.set(id, { storeIdentifier: str(body.store_identifier), appId: str(body.app_id) });
     }
   }
 
-  async function holdings(customerId: string, signal?: AbortSignal): Promise<RcHoldings> {
+  /** A customer's subscriptions and purchases as RevenueCat gives them, their products learnt. */
+  async function lists(customerId: string, signal: AbortSignal | undefined): Promise<{ ok: true; subs: unknown[]; buys: unknown[] } | RcFailure> {
     const id = encodeURIComponent(customerId);
     const subs = await every(`${base}/customers/${id}/subscriptions?limit=100`, signal);
     if (!subs.ok) return subs;
     const buys = await every(`${base}/customers/${id}/purchases?limit=100`, signal);
     if (!buys.ok) return buys;
-    const raw = [...(subs.items ?? []), ...(buys.items ?? [])];
-    await learnProducts(raw, signal);
+    await learnProducts([...(subs.items ?? []), ...(buys.items ?? [])], signal);
+    return { ok: true, subs: subs.items ?? [], buys: buys.items ?? [] };
+  }
+
+  async function holdings(customerId: string, signal?: AbortSignal): Promise<RcHoldings> {
+    const got = await lists(customerId, signal);
+    if (!got.ok) return got;
     const items = [
-      ...(subs.items ?? []).map((s) => toItem(s, 'subscription', products)),
-      ...(buys.items ?? []).map((p) => toItem(p, 'purchase', products)),
+      ...got.subs.map((s) => toItem(s, 'subscription', products)),
+      ...got.buys.map((p) => toItem(p, 'purchase', products)),
     ].filter((i): i is RcItem => i !== null);
     return { ok: true, items };
+  }
+
+  async function everything(customerId: string, signal?: AbortSignal): Promise<RcEverything> {
+    const got = await lists(customerId, signal);
+    if (!got.ok) return got;
+    const held = [...got.subs, ...got.buys].map((o) => {
+      const r = (typeof o === 'object' && o !== null ? o : {}) as Record<string, unknown>;
+      const product = str(r.product_id);
+      return { rcId: str(r.id) ?? '', store: storeName(r.store), appId: (product === null ? null : products.get(product)?.appId) ?? null };
+    });
+    return { ok: true, held };
   }
 
   async function search(kind: RcItem['kind'], storeId: string, signal?: AbortSignal): Promise<RcLookup> {
@@ -289,20 +328,26 @@ export function revenueCatClient(o: {
     return { ok: true, original: str(txs[0].id), productStoreId: str(txs[txs.length - 1].product_store_identifier) };
   }
 
-  let appsKnown: Map<string, string> | null = null;
+  /**
+   * A store with two apps (an App Store app and a Mac one) names none: a
+   * transfer restricted to one of them would miss a purchase of the other.
+   * Kept once read, unless it named no app at all (asked again).
+   */
+  let appsKnown: ReadonlyMap<string, string> | null = null;
   async function apps(signal?: AbortSignal): Promise<RcApps> {
-    if (appsKnown !== null) return { ok: true, byStore: appsKnown };
+    if (appsKnown !== null) return { ok: true, byStore: new Map(appsKnown) };
     const got = await every(`${base}/apps?limit=100`, signal);
     if (!got.ok) return got;
-    const byStore = new Map<string, string>();
+    const seen = new Map<string, string[]>();
     for (const a of got.items ?? []) {
       const app = a as { id?: unknown; type?: unknown };
       const id = str(app.id);
       const store = app.type === 'app_store' || app.type === 'mac_app_store' ? 'apple' : app.type === 'play_store' ? 'google' : null;
-      if (id !== null && store !== null && !byStore.has(store)) byStore.set(store, id);
+      if (id !== null && store !== null) seen.set(store, [...(seen.get(store) ?? []), id]);
     }
-    appsKnown = byStore;
-    return { ok: true, byStore };
+    const byStore = new Map([...seen].filter(([, ids]) => ids.length === 1).map(([store, ids]) => [store, ids[0]] as [string, string]));
+    if (byStore.size > 0) appsKnown = byStore;
+    return { ok: true, byStore: new Map(byStore) };
   }
 
   async function transfer(from: string, to: string, appIds?: readonly string[], signal?: AbortSignal): Promise<RcWrite> {
@@ -319,7 +364,7 @@ export function revenueCatClient(o: {
     return { ok: false, reason: 'refused' };
   }
 
-  return { holdings, lookup, history, apps, transfer, deleteCustomer };
+  return { holdings, lookup, history, apps, everything, transfer, deleteCustomer };
 }
 
 /** The server without a key: every question is unanswered, nothing changes. */
@@ -328,6 +373,7 @@ export const revenueCatOff: RevenueCat = {
   lookup: async () => ({ ok: false, reason: 'off' }),
   history: async () => ({ ok: false, reason: 'off' }),
   apps: async () => ({ ok: false, reason: 'off' }),
+  everything: async () => ({ ok: false, reason: 'off' }),
   transfer: async () => ({ ok: false, reason: 'off' }),
   deleteCustomer: async () => ({ ok: false, reason: 'off' }),
 };

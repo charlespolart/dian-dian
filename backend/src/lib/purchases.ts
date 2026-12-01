@@ -29,7 +29,7 @@ import { countAccount } from './accountCounts.js';
 import { lockAccounts } from './joinAccounts.js';
 import { refusesTheRow } from './pgError.js';
 import { entitlingSubscription } from './premium.js';
-import { rc, type RcItem, type RcLookup } from './revenuecat.js';
+import { rc, type RcApps, type RcHeld, type RcItem, type RcLookup } from './revenuecat.js';
 import { nextRev, type Tx } from './revs.js';
 import { broadcast, notifySync } from './ws.js';
 import { originAttached } from './offers.js';
@@ -808,32 +808,64 @@ export async function followPurchases(from: string, into: string, carried: boole
   return moved.ok || !carried;
 }
 
+/** What a « Reprendre mon Premium » transfer may take: refused, or the apps it is restricted to (none: everything). */
+export type TakeBackPlan = { refuse: true } | { refuse: false; appIds?: string[] };
+
+const STORES = new Set(['apple', 'google']);
+
+/**
+ * Whether RevenueCat may move [item] back, and how, so that the account
+ * holding it loses nothing of its own (plan, point 7; review of 8249de3).
+ * The transfer is restricted to the purchase's app (its product's, else the
+ * store's single app) and refused when [held] has anything else that could
+ * be in that app — premium or not, its app unknown and its store the same or
+ * unknown. Without an app (a key that may not read them, a store with two
+ * apps) a transfer moves everything: it is asked only when the holder has
+ * nothing else at all. RevenueCat silent on the apps refuses: a failure of
+ * the moment never widens a transfer. A copy shared by Family Sharing is
+ * never moved.
+ */
+export function takeBackPlan(item: RcItem, held: readonly RcHeld[], apps: RcApps): TakeBackPlan {
+  if (item.ownership !== 'purchased') return { refuse: true };
+  if (!apps.ok && apps.reason !== 'forbidden' && apps.reason !== 'off') return { refuse: true };
+  const others = held.filter((h) => h.rcId !== item.rcId);
+  const appId = item.appId ?? (apps.ok ? apps.byStore.get(item.store) : undefined);
+  if (appId === undefined) return others.length > 0 ? { refuse: true } : { refuse: false };
+  const elsewhere = (h: RcHeld) => (h.appId !== null ? h.appId !== appId : STORES.has(h.store) && h.store !== item.store);
+  return others.some((h) => !elsewhere(h)) ? { refuse: true } : { refuse: false, appIds: [appId] };
+}
+
+let unrestrictedSaid = false;
+
 /**
  * « Reprendre mon Premium » (case 44): RevenueCat moves the purchase of
- * [row] back to [me] from whoever holds it, then [me] is reconciled (no
- * offer: this proves nothing to the store). The transfer is restricted to
- * the app of the purchase's store, and refused when the holder has another
- * purchase in that app — it would lose its own. Without the apps (a key that
- * may not read them) a transfer moves everything its holder has: it is then
- * asked only when the holder holds nothing else. `ok: false`: RevenueCat
- * refused, did not answer, or the holder has more — the app says how to
- * take it back by a restore.
+ * [row] back to [me] from whoever holds it ([takeBackPlan] says how), then
+ * [me] is reconciled (no offer: this proves nothing to the store). Taken
+ * back only once RevenueCat shows it on [me]: a transfer that moved nothing
+ * is no success. `ok: false`: RevenueCat refused, did not answer, the holder
+ * has more, or it did not move — the app says how to take it back by a
+ * restore.
  */
 export async function takeBackPremium(me: string, row: { latestTransactionId: string | null; originalTransactionId: string }): Promise<{ ok: true; premium: boolean } | { ok: false }> {
   const api = rc();
   const signal = AbortSignal.timeout(10_000);
-  const found = await api.lookup([row.latestTransactionId, row.originalTransactionId], signal);
+  const storeIds = [row.latestTransactionId, row.originalTransactionId];
+  const found = await api.lookup(storeIds, signal);
   if (!found.ok || found.found === null) return { ok: false };
   const item = found.found;
   if (item.customerId !== me) {
-    const held = await api.holdings(item.customerId, signal);
+    const held = await api.everything(item.customerId, signal);
     if (!held.ok) return { ok: false };
-    const apps = await api.apps(signal);
-    const appId = apps.ok ? apps.byStore.get(item.store) : undefined;
-    const others = held.items.filter((i) => i.rcId !== item.rcId && (appId === undefined || i.store === item.store));
-    if (others.length > 0) return { ok: false };
-    const moved = await api.transfer(item.customerId, me, appId === undefined ? undefined : [appId], signal);
+    const plan = takeBackPlan(item, held.held, await api.apps(signal));
+    if (plan.refuse) return { ok: false };
+    if (plan.appIds === undefined && !unrestrictedSaid) {
+      unrestrictedSaid = true;
+      console.warn('take-back: transfer without an app restriction (the apps are unknown; the holder holds nothing else)');
+    }
+    const moved = await api.transfer(item.customerId, me, plan.appIds, signal);
     if (!moved.ok) return { ok: false };
+    const after = await api.lookup(storeIds, signal);
+    if (!after.ok || after.found?.customerId !== me) return { ok: false };
   }
   const result = await reconcile(me, { path: 'take_back' });
   await countAccount(db, 'account.taken_back');

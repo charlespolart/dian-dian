@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide, doubleOf, type Facts, type Row } from './purchases.js';
+import { decide, doubleOf, takeBackPlan, type Facts, type Row } from './purchases.js';
 import type { RcItem, RcLookup } from './revenuecat.js';
 
 const ME = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -11,7 +11,7 @@ const FUTURE = Date.parse('2027-11-30T12:00:00Z');
 
 const item = (over: Partial<RcItem> = {}): RcItem => ({
   rcId: 'sub1', kind: 'subscription', customerId: ME, originalCustomerId: ME,
-  store: 'apple', storeId: 'T2', productRcId: 'prod1', productStoreId: 'premium_yearly',
+  store: 'apple', storeId: 'T2', productRcId: 'prod1', productStoreId: 'premium_yearly', appId: null,
   givesAccess: true, status: 'active', startedAt: new Date('2026-11-30T11:59:00Z'), endsAt: new Date(FUTURE), renews: true,
   ownership: 'purchased', environment: 'production', managementUrl: 'https://apps.apple.com/account/subscriptions',
   ...over,
@@ -182,4 +182,47 @@ test('the purchase that is one too many (case 26)', () => {
   assert.equal(doubleOf([lifetime, { ...yearly, givesAccess: false }]), null);
   // A Google subscription without its link gets the store's page.
   assert.equal(doubleOf([lifetime, { ...monthly, store: 'google', managementUrl: null }])?.cancelUrl, 'https://play.google.com/store/account/subscriptions');
+});
+
+// « Reprendre mon Premium » (case 44): what the transfer may take from the account holding the purchase
+// (focused review of 8249de3).
+const apple = item({ rcId: 'pur1', kind: 'purchase', store: 'apple', storeId: 'TA', appId: 'appA', ownership: 'purchased' });
+const own = (rcId: string, store: string, appId: string | null) => ({ rcId, store, appId });
+const appsOk = { ok: true as const, byStore: new Map([['apple', 'appA'], ['google', 'appG']]) };
+
+test('take back: restricted to the purchase\'s app; the holder\'s purchase in the other store stays', () => {
+  assert.deepEqual(takeBackPlan(apple, [own('pur1', 'apple', 'appA'), own('pur9', 'google', 'appG')], appsOk), { refuse: false, appIds: ['appA'] });
+});
+
+test('take back: refused when the holder has another purchase in that app, or one whose app is unknown in that store', () => {
+  assert.deepEqual(takeBackPlan(apple, [own('pur1', 'apple', 'appA'), own('sub2', 'apple', 'appA')], appsOk), { refuse: true });
+  assert.deepEqual(takeBackPlan(apple, [own('pur1', 'apple', 'appA'), own('sub2', 'apple', null)], appsOk), { refuse: true });
+  assert.deepEqual(takeBackPlan(apple, [own('pur1', 'apple', 'appA'), own('', 'unknown', null)], appsOk), { refuse: true }, 'an object RevenueCat gives without store');
+});
+
+test('take back: without the apps (a key that may not read them), only when the holder holds nothing else at all', () => {
+  const forbidden = { ok: false as const, reason: 'forbidden' as const };
+  const plain = { ...apple, appId: null };
+  assert.deepEqual(takeBackPlan(plain, [own('pur1', 'apple', null), own('pur9', 'google', null)], forbidden), { refuse: true });
+  assert.deepEqual(takeBackPlan(plain, [own('pur1', 'apple', null)], forbidden), { refuse: false });
+  assert.deepEqual(takeBackPlan(plain, [own('pur1', 'apple', null)], { ok: false, reason: 'off' }), { refuse: false });
+});
+
+test('take back: RevenueCat silent on the apps refuses (never a wider transfer for a failure of the moment)', () => {
+  assert.deepEqual(takeBackPlan(apple, [own('pur1', 'apple', 'appA')], { ok: false, reason: 'unreachable' }), { refuse: true });
+});
+
+test('take back: the purchase\'s own app first; a store with no single app falls back to the old rule', () => {
+  const twoApple = { ok: true as const, byStore: new Map([['google', 'appG']]) };
+  assert.deepEqual(takeBackPlan(apple, [own('pur1', 'apple', 'appA')], twoApple), { refuse: false, appIds: ['appA'] }, 'its product names its app');
+  const plain = { ...apple, appId: null };
+  assert.deepEqual(takeBackPlan(plain, [own('pur1', 'apple', null), own('pur9', 'google', 'appG')], twoApple), { refuse: true }, 'no app known for it: nothing else at all');
+});
+
+test('take back: never a purchase shared by Family Sharing', () => {
+  assert.deepEqual(takeBackPlan({ ...apple, ownership: 'family_shared' }, [own('pur1', 'apple', 'appA')], appsOk), { refuse: true });
+});
+
+test('take back: the holder\'s purchase in another app of the same store (a Mac app) stays, the transfer being restricted', () => {
+  assert.deepEqual(takeBackPlan(apple, [own('pur1', 'apple', 'appA'), own('pur5', 'apple', 'appM')], appsOk), { refuse: false, appIds: ['appA'] });
 });

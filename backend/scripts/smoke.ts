@@ -2911,12 +2911,18 @@ async function main() {
     // The holder also has a purchase in the other store's app: only this store's app moves (the key reads the apps).
     await rcSet({ mode: 'up', customers: { [holder.id]: [life(`${run}-3`, `${run}-L3`, { originalCustomerId: t.userId }), life(`${run}-9`, `${run}-L9`, { store: 'play_store' })] } });
     const [{ takenBefore }] = await sql`select coalesce(sum(count), 0)::int as "takenBefore" from sync_stats where kind = 'account.taken_back'`;
+    // RevenueCat answers the transfer but moves nothing: no « Premium repris. », nothing counted (review of 8249de3, minor 1).
+    await rcSet({ transfersIgnored: true });
+    back = await aCall('POST', '/api/purchase/take-back-premium');
+    assert.deepEqual(back.json, { ok: false, code: 'fallback', store: 'apple' }, 'a transfer that moved nothing');
+    assert.equal((await buyerOf(`${run}-3`)).user_id, holder.id);
+    await rcSet({ transfersIgnored: false });
     back = await aCall('POST', '/api/purchase/take-back-premium');
     assert.deepEqual([back.status, back.json], [200, { ok: true, premium: true }]);
     assert.equal((await buyerOf(`${run}-3`)).user_id, t.userId, 'back on the account that bought it');
     stub = await rcSet({});
     const moved = stub.calls.filter((c: Json) => c.op === 'transfer' && c.from === holder.id && c.to === t.userId);
-    assert.deepEqual(moved.map((c: Json) => c.appIds), [['appstub_apple']], 'restricted to the App Store app');
+    assert.deepEqual(moved.map((c: Json) => c.appIds), [['appstub_apple'], ['appstub_apple']], 'restricted to the App Store app (the ignored attempt, then this one)');
     assert.deepEqual(stub.customers[holder.id].map((i: Json) => i.rcId), [`${run}-9`], 'its own Play purchase stays');
     const [{ takenAfter }] = await sql`select coalesce(sum(count), 0)::int as "takenAfter" from sync_stats where kind = 'account.taken_back'`;
     assert.equal(takenAfter, takenBefore + 1);

@@ -70,13 +70,13 @@ test('holdings reads the subscriptions and purchases that carry premium, in our 
     items: [
       {
         rcId: 'sub1', kind: 'subscription', customerId: ACCOUNT, originalCustomerId: ACCOUNT,
-        store: 'apple', storeId: '2000000999', productRcId: 'prod1', productStoreId: null,
+        store: 'apple', storeId: '2000000999', productRcId: 'prod1', productStoreId: null, appId: null,
         givesAccess: true, status: 'active', startedAt: new Date(1764000000000), endsAt: new Date(1890000000000), renews: true,
         ownership: 'purchased', environment: 'production', managementUrl: 'https://apps.apple.com/account/subscriptions',
       },
       {
         rcId: 'pur1', kind: 'purchase', customerId: ACCOUNT, originalCustomerId: ACCOUNT,
-        store: 'google', storeId: 'GPA.1234-5678-9012-34567', productRcId: 'prod9', productStoreId: null,
+        store: 'google', storeId: 'GPA.1234-5678-9012-34567', productRcId: 'prod9', productStoreId: null, appId: null,
         givesAccess: true, status: 'owned', startedAt: new Date(1764000000000), endsAt: null, renews: false,
         ownership: 'purchased', environment: 'production', managementUrl: null,
       },
@@ -206,6 +206,7 @@ test('the store product id is read when the key may, once per product', async ()
   const first = await rc.holdings(ACCOUNT);
   const again = await rc.holdings(ACCOUNT);
   assert.deepEqual(first.ok && first.items.map((i) => i.productStoreId), ['premium_yearly', 'premium_yearly']);
+  assert.deepEqual(first.ok && first.items.map((i) => i.appId), ['app1', 'app1'], 'the app of its product');
   assert.deepEqual(again.ok && again.items.map((i) => i.productStoreId), ['premium_yearly', 'premium_yearly']);
   assert.equal(seen.filter((s) => s.url === `${BASE}/products/prod1`).length, 1);
 });
@@ -362,7 +363,7 @@ test('stub: a subscription\'s history is its store ids, the oldest first', async
   assert.deepEqual(await rc.history('sub1'), { ok: true, original: 'T1', productStoreId: 'premium_yearly' });
 });
 
-test('apps: the project\'s app of each store, read once (the restriction of a transfer)', async () => {
+test('apps: the project\'s single app of each store, read once (the restriction of a transfer)', async () => {
   const path = `GET ${BASE}/apps?limit=100`;
   const { rc, seen } = client({ [path]: { status: 200, body: list([
     { object: 'app', id: 'appT', type: 'test_store' },
@@ -371,8 +372,56 @@ test('apps: the project\'s app of each store, read once (the restriction of a tr
   ]) } });
   const apps = await rc.apps();
   assert.deepEqual(apps.ok && Object.fromEntries(apps.byStore), { apple: 'appA', google: 'appG' });
-  await rc.apps();
+  if (apps.ok) (apps.byStore as Map<string, string>).delete('apple'); // a caller's change is its own
+  const again = await rc.apps();
+  assert.deepEqual(again.ok && Object.fromEntries(again.byStore), { apple: 'appA', google: 'appG' });
   assert.equal(seen.filter((s) => s.url === `${BASE}/apps?limit=100`).length, 1, 'once');
+});
+
+test('apps: a store with two apps names none (the restriction would miss one); a list with none is not kept', async () => {
+  const path = `GET ${BASE}/apps?limit=100`;
+  const two = client({ [path]: { status: 200, body: list([
+    { object: 'app', id: 'appA', type: 'app_store' },
+    { object: 'app', id: 'appM', type: 'mac_app_store' },
+    { object: 'app', id: 'appG', type: 'play_store' },
+  ]) } });
+  const apps = await two.rc.apps();
+  assert.deepEqual(apps.ok && Object.fromEntries(apps.byStore), { google: 'appG' });
+  const none = client({ [path]: { status: 200, body: list([{ object: 'app', id: 'appT', type: 'test_store' }]) } });
+  await none.rc.apps();
+  await none.rc.apps();
+  assert.equal(none.seen.filter((s) => s.url === `${BASE}/apps?limit=100`).length, 2, 'asked again');
+});
+
+test('everything: every subscription and purchase of a customer, premium or not, with or without a store id', async () => {
+  const promo = { object: 'purchase', id: 'pur7', customer_id: ACCOUNT, product_id: 'prod7', status: 'owned', store: 'promotional', entitlements: premium };
+  const { rc } = client({
+    [subs(ACCOUNT)]: { status: 200, body: list([yearly, { ...yearly, id: 'sub2', entitlements: other }]) },
+    [buys(ACCOUNT)]: { status: 200, body: list([lifetime, promo]) },
+    [`GET ${BASE}/products/prod1`]: { status: 200, body: { object: 'product', id: 'prod1', store_identifier: 'premium_yearly', app_id: 'appA', type: 'subscription' } },
+  });
+  assert.deepEqual(await rc.everything(ACCOUNT), { ok: true, held: [
+    { rcId: 'sub1', store: 'apple', appId: 'appA' },
+    { rcId: 'sub2', store: 'apple', appId: 'appA' },
+    { rcId: 'pur1', store: 'google', appId: null },
+    { rcId: 'pur7', store: 'promotional', appId: null },
+  ] });
+  assert.deepEqual(await client({}).rc.everything(ACCOUNT), { ok: true, held: [] }, 'a customer RevenueCat does not know');
+  assert.deepEqual(await client({ [subs(ACCOUNT)]: { status: 503 } }).rc.everything(ACCOUNT), { ok: false, reason: 'unreachable' });
+});
+
+test('a list cut short is no answer: a later page missing, or more pages than are read', async () => {
+  const next = `/v2/projects/${PROJECT}/customers/${ACCOUNT}/purchases?starting_after=pur1`;
+  const missing = client({
+    [subs(ACCOUNT)]: { status: 200, body: list([yearly]) },
+    [buys(ACCOUNT)]: { status: 200, body: list([lifetime], next) },
+  });
+  assert.deepEqual(await missing.rc.holdings(ACCOUNT), { ok: false, reason: 'unreachable' });
+  const endless = client({
+    [subs(ACCOUNT)]: { status: 200, body: list([yearly], `/v2/projects/${PROJECT}/customers/${ACCOUNT}/subscriptions?limit=100`) },
+    [buys(ACCOUNT)]: { status: 200, body: list([]) },
+  });
+  assert.deepEqual(await endless.rc.holdings(ACCOUNT), { ok: false, reason: 'unreachable' });
 });
 
 test('apps a key may not read, or unanswered, are said', async () => {
@@ -380,11 +429,26 @@ test('apps a key may not read, or unanswered, are said', async () => {
   assert.deepEqual(await client({ [`GET ${BASE}/apps?limit=100`]: { status: 503 } }).rc.apps(), { ok: false, reason: 'unreachable' });
 });
 
-test('stub: the apps of its two stores, and the store product names, as the key reads them since 2026-12-01', async () => {
+test('stub: the apps of its two stores, and each store\'s own product, as the key reads them since 2026-12-01', async () => {
   const { stub, rc } = stubbed();
-  stub.apply({ reset: true, customers: { a: [{ rcId: 'pur1', kind: 'purchase', store: 'play_store', storeIds: ['GPA.1'], product: 'premium_lifetime' }] } });
+  stub.apply({ reset: true, customers: { a: [
+    { rcId: 'pur1', kind: 'purchase', store: 'play_store', storeIds: ['GPA.1'], product: 'premium_lifetime' },
+    { rcId: 'pur2', kind: 'purchase', store: 'app_store', storeIds: ['T1'], product: 'premium_lifetime' },
+  ] } });
   const apps = await rc.apps();
   assert.deepEqual(apps.ok && Object.fromEntries(apps.byStore), { apple: stub.appIdOf('app_store'), google: stub.appIdOf('play_store') });
   const held = await rc.holdings('a');
-  assert.equal(held.ok && held.items[0].productStoreId, 'premium_lifetime');
+  assert.deepEqual(held.ok && held.items.map((i) => [i.productStoreId, i.appId]), [['premium_lifetime', 'appstub_google'], ['premium_lifetime', 'appstub_apple']]);
+});
+
+test('stub: apps and products readable apart; a transfer it ignores answers as one RevenueCat does', async () => {
+  const { stub, rc } = stubbed();
+  stub.apply({ reset: true, appsReadable: false, customers: { a: [{ rcId: 'pur1', kind: 'purchase', store: 'app_store', storeIds: ['T1'], product: 'premium_lifetime' }] } });
+  assert.deepEqual(await rc.apps(), { ok: false, reason: 'forbidden' });
+  const held = await rc.holdings('a');
+  assert.equal(held.ok && held.items[0].productStoreId, 'premium_lifetime', 'products still readable');
+  stub.apply({ transfersIgnored: true });
+  assert.deepEqual(await rc.transfer('a', 'b', ['appstub_apple']), { ok: true });
+  assert.deepEqual(stub.state().customers.a.map((i) => i.rcId), ['pur1'], 'nothing moved');
+  assert.deepEqual(stub.apply({ reset: true }).transfersIgnored, false);
 });
