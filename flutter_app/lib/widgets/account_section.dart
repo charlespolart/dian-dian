@@ -296,7 +296,7 @@ class AccountSection extends StatelessWidget {
     if (await ConnectionNeededDialog.blockIfOffline(context)) return;
     if (!context.mounted) return;
     final lang = context.read<LanguageProvider>();
-    final restored = await context.read<PremiumProvider>().restorePurchases();
+    final restored = (await context.read<PremiumProvider>().restorePurchases()).sdkFound;
     if (context.mounted) await MessageDialog.show(context, message: lang.t(restored ? 'account.restore.found' : 'account.restore.none'));
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../data/change_sink.dart';
 import 'package:flutter/foundation.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
@@ -5,25 +7,76 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/tracker_lock.dart';
 import '../models/page_model.dart';
+import '../services/api_service.dart';
 import '../services/purchase_service.dart';
 
+/// What a restore found (cases 32 to 36): [failed] when the SDK could not
+/// restore (case 36); [sdkFound] when the store has Premium for the
+/// account; [answer] the server's verify, or null when it could not be asked.
+class RestoreAttempt {
+  final bool failed;
+  final bool sdkFound;
+  final Map<String, dynamic>? answer;
+  const RestoreAttempt({this.failed = false, this.sdkFound = false, this.answer});
+}
+
+/// What a purchase did: [bought] on the store's word; [answer] the server's
+/// verify, or null when it could not be asked (cases 28, 29, 31).
+class PurchaseAttempt {
+  final bool bought;
+  final Map<String, dynamic>? answer;
+  const PurchaseAttempt({required this.bought, this.answer});
+}
+
+/// Premium on the phone (chantier 9, lot 4): the server decides.
+///
+/// The store's « yes » (RevenueCat's SDK) only lights Premium provisionally
+/// (case 29), per account and kept on the phone, until the server answers a
+/// `verify` — never a sync read nor a profile, which may come before the
+/// webhook. A server's « no » turns it off, and the same state of the SDK
+/// never lights it again; the SDK's « no » turns nothing off. A verify that
+/// could not reach the server is kept and tried again.
 class PremiumProvider extends ChangeNotifier {
   static const _prefKey = 'is_premium';
+  static const _prefAccountKey = 'is_premium_account';
+  static const _identifiedKey = 'rc_identified';
+  static String _provisionalKey(String account) => 'premium_provisional_$account';
+  static String _refusedKey(String account) => 'premium_refused_$account';
+  static String _arrivalKey(String account) => 'premium_arrival_$account';
   static const _cursorEnabledKey = 'cursor_enabled';
   static const _cursorIdKey = 'cursor_id';
   static const maxFreeTrackers = 3;
 
-  bool _isPremium = false;
+  bool _serverPremium = false;
   bool _isVip = false;
   bool _cursorEnabled = false;
   String _cursorId = 'cat';
-  final PurchaseService _purchaseService = PurchaseService();
+  final PurchaseService _purchaseService;
+  final Future<Map<String, dynamic>> Function(String path) _verify;
+  final Duration? _retryEvery;
 
-  bool get isPremium => _isPremium || _isVip;
+  String? _account;
+  /// The SDK state lighting Premium on the store's word, for [_account].
+  String? _provisional;
+  /// The SDK state the server said no to, for [_account].
+  String? _refused;
+  /// The SDK state an arrival was verified for, for [_account] (case 31: once).
+  String? _arrivalAsked;
+  /// A verify to ask again (the server could not be reached, or RevenueCat for it).
+  String? _pending;
+  Timer? _retry;
+  late final Future<void> _ready;
+
+  bool get isPremium => _serverPremium || _provisional != null || _isVip;
+
+  /// Premium on the store's word only: a gesture the server refuses meanwhile
+  /// says « Votre achat est en cours de validation. Réessayez dans un instant. »
+  bool get isProvisional => !_serverPremium && !_isVip && _provisional != null;
+  bool get hasPendingVerify => _pending != null;
 
   /// Premium from a store purchase (not the VIP flag): a deletion's
   /// confirmation says where a subscription is cancelled (case 65).
-  bool get hasPurchase => _isPremium;
+  bool get hasPurchase => _serverPremium || _provisional != null;
   int get maxTrackers => isPremium ? 999 : maxFreeTrackers;
   bool get canUseCustomThemes => isPremium;
   bool get canUseAnimatedCursor => isPremium && _cursorEnabled;
@@ -33,46 +86,164 @@ class PremiumProvider extends ChangeNotifier {
 
   PurchaseService get purchaseService => _purchaseService;
 
-  PremiumProvider() {
-    _init();
+  /// [verify]: the server's check (`ApiService.verifyPurchase`); [retryEvery]:
+  /// how often a pending verify is asked again (null: only when told to).
+  PremiumProvider({
+    PurchaseService? purchases,
+    Future<Map<String, dynamic>> Function(String path)? verify,
+    Duration? retryEvery = const Duration(minutes: 1),
+  })  : _purchaseService = purchases ?? PurchaseService(),
+        _verify = verify ?? ApiService().verifyPurchase,
+        _retryEvery = retryEvery {
+    _ready = _init();
   }
 
   Future<void> _init() async {
     // Load cached state for instant UI on cold start.
     final prefs = await SharedPreferences.getInstance();
-    _isPremium = prefs.getBool(_prefKey) ?? false;
+    _serverPremium = prefs.getBool(_prefKey) ?? false;
     _cursorEnabled = prefs.getBool(_cursorEnabledKey) ?? false;
     _cursorId = prefs.getString(_cursorIdKey) ?? 'default';
     notifyListeners();
-
-    _purchaseService.onPremiumChanged = _onPremiumChanged;
-    await _purchaseService.init();
+    _purchaseService.onInfo = (info) => unawaited(_onInfo(info));
   }
 
-  void _onPremiumChanged(bool isPremium) {
-    _setPremiumCached(isPremium);
+  /// The session's account (from AuthProvider). RevenueCat is identified as
+  /// it once the server has it ([serverKnows]: a profile received), or at
+  /// once when it was before: never an anonymous customer.
+  Future<void> onAccount(String userId, {required bool serverKnows}) async {
+    await _ready;
+    final prefs = await SharedPreferences.getInstance();
+    if (_account != userId) {
+      _account = userId;
+      _provisional = prefs.getString(_provisionalKey(userId));
+      _refused = prefs.getString(_refusedKey(userId));
+      _arrivalAsked = prefs.getString(_arrivalKey(userId));
+      _pending = null;
+      // The cached server answer is the account's it was read for.
+      if (prefs.getString(_prefAccountKey) != userId) _serverPremium = false;
+      notifyListeners();
+    }
+    if (serverKnows || prefs.getString(_identifiedKey) == userId) {
+      await _purchaseService.identify(userId);
+      if (_purchaseService.identifiedAs == userId) await prefs.setString(_identifiedKey, userId);
+    }
   }
 
-  /// Buy a specific RC package (monthly / yearly / lifetime).
-  Future<bool> purchasePackage(Package package) async {
-    return _purchaseService.purchasePackage(package);
+  /// The account was deleted, or erased by the server: RevenueCat forgets
+  /// its customer (nothing can be bought from the welcome screen).
+  Future<void> forgetAccount() async {
+    final account = _account;
+    await _purchaseService.forget();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_identifiedKey);
+    if (account != null) {
+      for (final key in [_provisionalKey(account), _refusedKey(account), _arrivalKey(account)]) {
+        await prefs.remove(key);
+      }
+    }
+    _account = null;
+    _provisional = null;
+    _pending = null;
+    await _setServerPremium(false);
   }
 
-  /// Restore previous purchases.
-  Future<bool> restorePurchases() async {
-    return _purchaseService.restorePurchases();
+  /// What the SDK says of the account: a « yes » the server has not given
+  /// lights Premium provisionally and asks the server (an arrival without a
+  /// gesture, case 31) — once per state of the SDK; a « no » changes nothing.
+  Future<void> _onInfo(SdkInfo info) async {
+    final account = _account;
+    if (account == null || info.appUserId != account || !info.premium || info.stateKey == null) return;
+    if (_serverPremium || info.stateKey == _refused) return;
+    await _light(account, info.stateKey!);
+    if (_arrivalAsked == info.stateKey) return;
+    _arrivalAsked = info.stateKey;
+    await (await SharedPreferences.getInstance()).setString(_arrivalKey(account), info.stateKey!);
+    await _ask('arrival');
   }
 
-  /// Reconciles the cached premium flag with what the server says (the
-  /// copy on the phone, offline sync; the RevenueCat webhook keeps the server
-  /// authoritative). "Yes" from either the server or the SDK wins; "no"
-  /// needs both to agree, so a purchase the webhook has not seen yet is never
-  /// taken away. This is also what makes a lapsed subscription take effect,
-  /// and what a local backend toggles for tests (see README, "Testing
-  /// Premium locally").
+  Future<void> _light(String account, String state) async {
+    if (_provisional == state) return;
+    _provisional = state;
+    await (await SharedPreferences.getInstance()).setString(_provisionalKey(account), state);
+    notifyListeners();
+  }
+
+  /// Asks the server to check with RevenueCat; its answer is the only thing
+  /// that ends the provisional « yes ». Null when it could not be asked.
+  Future<Map<String, dynamic>?> _ask(String path) async {
+    final account = _account;
+    if (account == null) return null;
+    Map<String, dynamic> answer;
+    try {
+      answer = await _verify(path);
+    } catch (e) {
+      debugPrint('PremiumProvider verify ($path) not reached: ${e.runtimeType}');
+      _keepPending(path);
+      return null;
+    }
+    if (_account != account) return answer; // the session changed meanwhile
+    if (answer['checked'] != true) {
+      _keepPending(path);
+      return answer;
+    }
+    _pending = null;
+    _retry?.cancel();
+    final premium = answer['premium'] == true;
+    final prefs = await SharedPreferences.getInstance();
+    if (!premium && _provisional != null) {
+      _refused = _provisional;
+      await prefs.setString(_refusedKey(account), _refused!);
+    }
+    _provisional = null;
+    await prefs.remove(_provisionalKey(account));
+    await _setServerPremium(premium);
+    return answer;
+  }
+
+  void _keepPending(String path) {
+    // A restore or a purchase is a stronger question than an arrival: kept.
+    if (_pending == null || _pending == 'arrival') _pending = path;
+    final every = _retryEvery;
+    if (every == null || (_retry?.isActive ?? false)) return;
+    _retry = Timer(every, () => unawaited(retryPendingVerify()));
+  }
+
+  /// Asks again a verify that could not be answered (a sync that reached the
+  /// server, the app back in front, or the timer).
+  Future<void> retryPendingVerify() async {
+    final path = _pending;
+    if (path == null) return;
+    _pending = null;
+    await _ask(path);
+  }
+
+  /// Buy a specific RC package (monthly / yearly / lifetime): on the store's
+  /// word Premium is lit at once, then the server checks (cases 28, 29).
+  Future<PurchaseAttempt> purchasePackage(Package package) async {
+    final account = _account;
+    final info = await _purchaseService.purchasePackage(package);
+    if (info == null || account == null) return const PurchaseAttempt(bought: false);
+    if (info.premium && info.stateKey != null) await _light(account, info.stateKey!);
+    return PurchaseAttempt(bought: info.premium, answer: await _ask('purchase'));
+  }
+
+  /// « Restaurer les achats »: the SDK, then always the server (cases 32 to 36).
+  Future<RestoreAttempt> restorePurchases() async {
+    final account = _account;
+    final info = await _purchaseService.restore();
+    if (info == null || account == null) return const RestoreAttempt(failed: true);
+    if (info.premium && info.stateKey != null && info.stateKey != _refused) await _light(account, info.stateKey!);
+    return RestoreAttempt(sdkFound: info.premium, answer: await _ask('restore'));
+  }
+
+  /// What the server says in a read (the copy's sync, a profile): it sets
+  /// Premium, but never ends the store's provisional « yes » — a read can
+  /// come before the webhook; only a verify ends it.
   Future<void> applyServerPremium(bool serverPremium) async {
-    final next = serverPremium || _purchaseService.isPremiumActive;
-    if (next != _isPremium) await _setPremiumCached(next);
+    await _ready;
+    if (serverPremium != _serverPremium) await _setServerPremium(serverPremium);
+    if (_pending != null) unawaited(retryPendingVerify()); // the server answers: ask again
   }
 
   /// Set VIP status (from AuthProvider).
@@ -127,10 +298,18 @@ class PremiumProvider extends ChangeNotifier {
     SettingsSink.record('cursor', {'id': id, 'enabled': _cursorEnabled}).ignore();
   }
 
-  Future<void> _setPremiumCached(bool value) async {
-    _isPremium = value;
+  Future<void> _setServerPremium(bool value) async {
+    _serverPremium = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefKey, value);
+    final account = _account;
+    if (account != null) await prefs.setString(_prefAccountKey, account);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    super.dispose();
   }
 }

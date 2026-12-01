@@ -584,6 +584,18 @@ class ApiService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  /// Asks the server to check the account's purchases with RevenueCat
+  /// (chantier 9, lot 4): [path] `purchase`, `restore` or `arrival`. The
+  /// answer says `checked` (false: RevenueCat could not be asked, or the
+  /// budget is spent — the phone asks again later), `premium`, `found`,
+  /// `ended`, `double`, `takeBack`, `offer`. No network: throws, like any request.
+  Future<Map<String, dynamic>> verifyPurchase(String path) async {
+    final response = await apiFetch('/api/purchase/verify', method: 'POST', body: {'path': path});
+    if (response.statusCode == 429) return {'checked': false};
+    if (response.statusCode != 200) throw ApiException.of(response);
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   /// Returns the session payload (`accessToken`, `refreshToken`, `userId`, profile).
   Future<Map<String, dynamic>> login(String email, String password) async {
     final data = await _authPost('/api/auth/login', {'email': email, 'password': password});

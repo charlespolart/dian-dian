@@ -49,7 +49,6 @@ import 'widgets/undo_delete_bar.dart';
 
 import 'services/ad_service.dart';
 import 'services/api_service.dart';
-import 'services/purchase_service.dart';
 import 'services/sync_service.dart';
 import 'services/ws_service.dart';
 
@@ -68,8 +67,8 @@ void main() async {
       statusBarBrightness: Brightness.light,
     ),
   );
-  // Configure RevenueCat early so the listener is ready when providers init.
-  await PurchaseService().init();
+  // RevenueCat is configured once an account the server knows is there,
+  // under its id (PremiumProvider.onAccount): never as an anonymous customer.
   runApp(const DianDianApp());
 }
 
@@ -256,7 +255,7 @@ class _AppShellState extends State<AppShell> {
     final state = WidgetsBinding.instance.lifecycleState;
     if (state != null && state != AppLifecycleState.resumed) return;
     _outcomesOpen = true;
-    SyncOutcomesDialog.show(context, engine.takeOutcomes()).whenComplete(() {
+    SyncOutcomesDialog.show(context, engine.takeOutcomes(), validating: context.read<PremiumProvider>().isProvisional).whenComplete(() {
       _outcomesOpen = false;
       _maybeShowOutcomes(); // one that came while this one was open
     });
@@ -278,7 +277,7 @@ class _AppShellState extends State<AppShell> {
       final told = await sync.sendAbsorbed(id);
       if (told == null) continue; // not now: the copy stays for the next session
       _lateQueues.remove(id);
-      if (told.isNotEmpty && mounted) await SyncOutcomesDialog.show(context, told);
+      if (told.isNotEmpty && mounted) await SyncOutcomesDialog.show(context, told, validating: context.read<PremiumProvider>().isProvisional);
     }
     if (!mounted) return;
     if (auth.hasJoinLanding) {
@@ -529,14 +528,18 @@ class _AppShellState extends State<AppShell> {
   void _onAuthChange() async {
     final auth = context.read<AuthProvider>();
     // Sync VIP → Premium
-    context.read<PremiumProvider>().setVip(auth.isVip);
+    final premium = context.read<PremiumProvider>();
+    premium.setVip(auth.isVip);
 
-    // Identify the user with RevenueCat so purchases stick to the backend user.
-    final purchases = PurchaseService();
+    // RevenueCat knows the session's account (chantier 9, lot 4): identified
+    // once the server has it, never anonymous. Signing out leaves it on the
+    // last account (nothing can be bought outside a session); only a
+    // deletion, or an account the server erased, makes it forget the
+    // customer — else it would bring the deleted customer back.
     if (auth.isAuthenticated && auth.userId != null) {
-      purchases.logIn(auth.userId!);
-    } else if (!auth.isAuthenticated) {
-      purchases.logOut();
+      unawaited(premium.onAccount(auth.userId!, serverKnows: !auth.isOffline));
+    } else if (!auth.isAuthenticated && const {SessionEnd.deletedHere, SessionEnd.accountDeleted, SessionEnd.purged}.contains(auth.sessionEnded)) {
+      unawaited(premium.forgetAccount());
     }
 
     // The profile's settings, until the session has its copy: from then on

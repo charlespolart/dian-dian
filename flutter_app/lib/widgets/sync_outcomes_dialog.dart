@@ -24,12 +24,16 @@ class OutcomeLine {
 /// those the server refused (H12): « 2 modifications faites hors ligne
 /// n'ont pas été gardées », then one line per element with its reason.
 class SyncOutcomesDialog extends StatelessWidget {
-  const SyncOutcomesDialog({super.key, required this.outcomes});
+  const SyncOutcomesDialog({super.key, required this.outcomes, this.validating = false});
 
   final List<SyncOutcome> outcomes;
 
-  static Future<void> show(BuildContext context, List<SyncOutcome> outcomes) =>
-      showAppDialog(context: context, builder: (_) => SyncOutcomesDialog(outcomes: outcomes));
+  /// A purchase is being validated (Premium on the store's word, chantier 9,
+  /// lot 4, case 29): what the free tier refused meanwhile says so.
+  final bool validating;
+
+  static Future<void> show(BuildContext context, List<SyncOutcome> outcomes, {bool validating = false}) =>
+      showAppDialog(context: context, builder: (_) => SyncOutcomesDialog(outcomes: outcomes, validating: validating));
 
   /// The texts this file shows (every language has them, see its test).
   static const textKeys = [
@@ -40,7 +44,7 @@ class SyncOutcomesDialog extends StatelessWidget {
     'sync.pagesOrder', 'sync.keepChoice', 'sync.legendsOrder',
     'sync.setting.theme', 'sync.setting.language', 'sync.setting.cursor',
     'sync.rejected.legendLimit', 'sync.rejected.trackerLimit', 'sync.rejected.locked',
-    'sync.rejected.invalid', 'sync.rejected.invalidAccount',
+    'sync.rejected.invalid', 'sync.rejected.invalidAccount', 'sync.rejected.validating',
   ];
 
   static String _count(LanguageProvider lang, String key, int n) =>
@@ -121,7 +125,7 @@ class SyncOutcomesDialog extends StatelessWidget {
 
   /// The lines for the changes the server refused (H12): the element, and
   /// why. A refused tracker is one line: the changes made in it went with it.
-  static List<OutcomeLine> refusedLines(List<SyncOutcome> outcomes, LanguageProvider lang) {
+  static List<OutcomeLine> refusedLines(List<SyncOutcome> outcomes, LanguageProvider lang, {bool validating = false}) {
     final refusedTrackers = {for (final o in outcomes) if (o.kind == 'page.create') _pageOf(o)};
     return [
         for (final o in outcomes)
@@ -129,6 +133,8 @@ class SyncOutcomesDialog extends StatelessWidget {
           OutcomeLine(switch ((o.kind, o.reason)) {
             ('legend.create', 'legend_limit') =>
               _fill(lang.t('sync.rejected.legendLimit'), title: o.pageTitle, label: o.data['label'] as String? ?? o.legendLabel),
+            // Premium on the store's word, the server not told yet (case 29).
+            (_, 'tracker_limit' || 'locked') when validating => lang.t('sync.rejected.validating'),
             ('page.create', 'tracker_limit') => _fill(lang.t('sync.rejected.trackerLimit'), title: o.data['title'] as String? ?? o.pageTitle),
             (_, 'locked') => _fill(lang.t('sync.rejected.locked'), title: o.pageTitle, date: _dateOf(lang, o.data)),
             _ => o.pageTitle == null ? lang.t('sync.rejected.invalidAccount') : _fill(lang.t('sync.rejected.invalid'), title: o.pageTitle),
@@ -167,7 +173,7 @@ class SyncOutcomesDialog extends StatelessWidget {
           children: [
             if (notKept.isNotEmpty) ..._section(lang, _count(lang, 'sync.notKept', notKept.length), notKeptLines(notKept, lang)),
             if (notKept.isNotEmpty && refused.isNotEmpty) const SizedBox(height: 10),
-            if (refused.isNotEmpty) ..._section(lang, _count(lang, 'sync.refused', refused.length), refusedLines(refused, lang)),
+            if (refused.isNotEmpty) ..._section(lang, _count(lang, 'sync.refused', refused.length), refusedLines(refused, lang, validating: validating)),
           ],
         ),
       ),

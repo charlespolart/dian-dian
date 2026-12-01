@@ -19,7 +19,7 @@ SyncOutcome day(int d, String status, {String color = '#8CE99A', String? comment
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<void> show(WidgetTester tester, List<SyncOutcome> outcomes, {Language language = Language.fr}) async {
+  Future<void> show(WidgetTester tester, List<SyncOutcome> outcomes, {Language language = Language.fr, bool validating = false}) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
@@ -29,7 +29,7 @@ void main() {
       value: lang,
       child: MaterialApp(
         home: Builder(
-          builder: (context) => TextButton(onPressed: () => SyncOutcomesDialog.show(context, outcomes), child: const Text('open')),
+          builder: (context) => TextButton(onPressed: () => SyncOutcomesDialog.show(context, outcomes, validating: validating), child: const Text('open')),
         ),
       ),
     ));
@@ -103,6 +103,15 @@ void main() {
     expect(find.text("2 modifications n'ont pas pu être enregistrées"), findsOneWidget);
     expect(find.text("« Cinq » n'a pas été créé : les comptes gratuits sont limités à 3 trackers."), findsOneWidget);
     expect(find.textContaining('Une modification de « Cinq »'), findsNothing);
+  });
+
+  testWidgets('a purchase being validated (case 29): a gesture the free limit refused says so, never cancelled without a word', (tester) async {
+    await show(tester, [
+      const SyncOutcome(kind: 'page.create', data: {'id': 'p', 'title': 'Cinq'}, status: 'rejected', reason: 'tracker_limit', pageTitle: 'Cinq'),
+      SyncOutcome(kind: 'cell.set', data: {'pageId': 'q', 'year': DateTime.now().year, 'month': 3, 'day': 2, 'color': '#8CE99A'}, status: 'rejected', reason: 'locked', pageTitle: 'Lecture'),
+    ], validating: true);
+    expect(find.text('Votre achat est en cours de validation. Réessayez dans un instant.'), findsNWidgets(2));
+    expect(find.textContaining('limités à 3 trackers'), findsNothing);
   });
 
   test('every message text exists in the four languages', () {

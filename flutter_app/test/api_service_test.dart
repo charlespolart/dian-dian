@@ -55,6 +55,26 @@ void main() {
     expect(refreshCalls, 1);
   });
 
+  test('verifyPurchase asks the server to check with RevenueCat; a budget spent is « not checked » (lot 4)', () async {
+    final asked = <Object?>[];
+    var answer = http.Response('{"checked":true,"premium":true,"found":[]}', 200);
+    final api = ApiService.custom(
+      client: MockClient((req) async {
+        if (req.url.path == '/api/auth/refresh') return http.Response(jsonEncode({'accessToken': 'a', 'refreshToken': 'r2', 'userId': 'u1'}), 200);
+        if (req.headers['Authorization'] != 'Bearer a') return http.Response('{"error":"expired"}', 401);
+        asked.add([req.url.path, jsonDecode(req.body)]);
+        return answer;
+      }),
+      tokens: FakeTokens(refresh: 'r1'),
+    );
+    expect(await api.verifyPurchase('restore'), {'checked': true, 'premium': true, 'found': []});
+    expect(asked, [['/api/purchase/verify', {'path': 'restore'}]]);
+    answer = http.Response('{"error":"Too many checks","code":"too_many_attempts"}', 429);
+    expect(await api.verifyPurchase('arrival'), {'checked': false});
+    answer = http.Response('{"error":"Server error"}', 500);
+    expect(() => api.verifyPurchase('purchase'), throwsA(isA<ApiException>()));
+  });
+
   test('a 401 seen after someone else already rotated the token just retries (no second refresh)', () async {
     var refreshCalls = 0;
     final client = MockClient((req) async {

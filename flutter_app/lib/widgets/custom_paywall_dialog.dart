@@ -39,7 +39,7 @@ class _CustomPaywallDialogState extends State<CustomPaywallDialog> {
   static const _termsUrl = 'https://diandian.overridedev.com/terms';
   static const _privacyUrl = 'https://diandian.overridedev.com/privacy';
 
-  final PurchaseService _purchases = PurchaseService();
+  late final PurchaseService _purchases = context.read<PremiumProvider>().purchaseService;
   List<Package> _packages = [];
   Package? _selected;
   bool _loading = true;
@@ -54,16 +54,14 @@ class _CustomPaywallDialogState extends State<CustomPaywallDialog> {
 
   Future<void> _loadOfferings() async {
     setState(() => _loading = true);
-    if (!_purchases.isInitialized) {
-      await _purchases.init();
-    }
-    Offerings? offerings = _purchases.offerings;
-    if (offerings == null) {
-      try {
-        offerings = await Purchases.getOfferings();
-      } catch (e) {
-        debugPrint('CustomPaywallDialog: getOfferings failed: $e');
-      }
+    // Nothing is bought before RevenueCat knows the account (never anonymous):
+    // the offers wait for it, a few seconds at most.
+    Offerings? offerings;
+    try {
+      await _purchases.whenIdentified.timeout(const Duration(seconds: 8));
+      offerings = await _purchases.loadOfferings();
+    } catch (e) {
+      debugPrint('CustomPaywallDialog: offerings not loaded: ${e.runtimeType}');
     }
 
     if (!mounted) return;
@@ -123,7 +121,7 @@ class _CustomPaywallDialogState extends State<CustomPaywallDialog> {
       _purchasing = true;
       _error = null;
     });
-    final ok = await context.read<PremiumProvider>().purchasePackage(pkg);
+    final ok = (await context.read<PremiumProvider>().purchasePackage(pkg)).bought;
     if (!mounted) return;
     setState(() => _purchasing = false);
     if (ok) {
@@ -136,7 +134,7 @@ class _CustomPaywallDialogState extends State<CustomPaywallDialog> {
     if (await ConnectionNeededDialog.blockIfOffline(context)) return;
     if (!mounted) return;
     setState(() => _purchasing = true);
-    final ok = await context.read<PremiumProvider>().restorePurchases();
+    final ok = (await context.read<PremiumProvider>().restorePurchases()).sdkFound;
     if (!mounted) return;
     setState(() => _purchasing = false);
     if (ok) {

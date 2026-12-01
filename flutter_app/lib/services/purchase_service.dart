@@ -6,124 +6,200 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 
 import 'revenue_cat_config.dart';
 
-/// Wraps the RevenueCat SDK with a small, app-friendly API.
+/// What the SDK says of a customer: who it is, whether the `premium`
+/// entitlement is active, and a key of that state (the purchase behind it),
+/// so that a « yes » refused by the server is never taken again for the
+/// same state.
+@immutable
+class SdkInfo {
+  final String appUserId;
+  final bool premium;
+  final String? stateKey;
+  const SdkInfo({required this.appUserId, required this.premium, required this.stateKey});
+}
+
+/// The part of RevenueCat's SDK the app uses: the injection seam of the tests.
+abstract class RcSdk {
+  Future<void> configure(String appUserId);
+  Future<SdkInfo> logIn(String appUserId);
+  Future<void> logOut();
+  Future<SdkInfo> customerInfo();
+  Future<SdkInfo> purchase(Package package);
+  Future<SdkInfo> restore();
+  Future<Offerings?> offerings();
+  void listen(void Function(SdkInfo info) onInfo);
+}
+
+/// The real SDK.
+class _PurchasesSdk implements RcSdk {
+  static SdkInfo _of(CustomerInfo info, String appUserId) {
+    final premium = info.entitlements.active[RevenueCatConfig.premiumEntitlement];
+    return SdkInfo(
+      appUserId: appUserId,
+      premium: premium != null,
+      stateKey: premium == null
+          ? null
+          : '${premium.store.name}|${premium.productIdentifier}|${premium.originalPurchaseDate}|${premium.latestPurchaseDate}',
+    );
+  }
+
+  @override
+  Future<void> configure(String appUserId) async {
+    await Purchases.setLogLevel(kReleaseMode ? LogLevel.warn : LogLevel.debug);
+    await Purchases.configure(PurchasesConfiguration(RevenueCatConfig.apiKeyForPlatform()!)..appUserID = appUserId);
+  }
+
+  @override
+  Future<SdkInfo> logIn(String appUserId) async => _of((await Purchases.logIn(appUserId)).customerInfo, appUserId);
+
+  @override
+  Future<void> logOut() async {
+    if (await Purchases.isAnonymous) return;
+    await Purchases.logOut();
+  }
+
+  @override
+  Future<SdkInfo> customerInfo() async => _of(await Purchases.getCustomerInfo(), await Purchases.appUserID);
+
+  @override
+  Future<SdkInfo> purchase(Package package) async =>
+      _of((await Purchases.purchase(PurchaseParams.package(package))).customerInfo, await Purchases.appUserID);
+
+  @override
+  Future<SdkInfo> restore() async => _of(await Purchases.restorePurchases(), await Purchases.appUserID);
+
+  @override
+  Future<Offerings?> offerings() => Purchases.getOfferings();
+
+  @override
+  void listen(void Function(SdkInfo info) onInfo) {
+    Purchases.addCustomerInfoUpdateListener((info) async => onInfo(_of(info, await Purchases.appUserID)));
+  }
+}
+
+/// RevenueCat for the app (chantier 9, lot 4).
 ///
-/// Lifecycle:
-///   - [init] once at app start (configures the SDK)
-///   - [logIn] when the user signs in (associates purchases with the backend user)
-///   - [logOut] when the user signs out
-///   - [onPremiumChanged] fires whenever the `premium` entitlement flips
+/// Never an anonymous customer (principle 3): the SDK is configured only
+/// once an account the server knows is there, under that account's id
+/// ([identify]); a change of account logs in under the new one; signing out
+/// never goes back to anonymous — the SDK stays on the last account, and
+/// nothing can be bought outside a session. Only a deletion, or an account
+/// the server erased, makes the SDK forget its customer ([forget]): else it
+/// would make the deleted customer live again.
+///
+/// What the SDK says is only ever a provisional « yes » (lib/providers/
+/// premium_provider.dart): the server decides.
 class PurchaseService {
-  static final PurchaseService _instance = PurchaseService._internal();
+  static final PurchaseService _instance = PurchaseService.custom();
   factory PurchaseService() => _instance;
-  PurchaseService._internal();
 
-  bool _initialized = false;
-  bool _premiumActive = false;
+  /// The injection seam of the tests (a fake SDK).
+  PurchaseService.custom({RcSdk? sdk, bool? apiKeyAvailable})
+      : _sdk = sdk ?? _PurchasesSdk(),
+        _hasKey = apiKeyAvailable ?? RevenueCatConfig.apiKeyForPlatform() != null;
+
+  final RcSdk _sdk;
+  final bool _hasKey;
+  bool _configured = false;
+  String? _identifiedAs;
   Offerings? _offerings;
+  Completer<void> _identified = Completer<void>();
 
-  /// Called whenever the `premium` entitlement state changes.
-  void Function(bool isPremium)? onPremiumChanged;
+  /// What the SDK says of the account it is identified as: never of another customer.
+  void Function(SdkInfo info)? onInfo;
 
-  bool get isPremiumActive => _premiumActive;
-  bool get isInitialized => _initialized;
+  /// The account the SDK is identified as, or null (none yet, or forgotten).
+  String? get identifiedAs => _identifiedAs;
   Offerings? get offerings => _offerings;
   Offering? get currentOffering => _offerings?.current;
 
-  /// Configure the SDK. Safe to call multiple times — only runs once.
-  Future<void> init() async {
-    if (_initialized) return;
-    final apiKey = RevenueCatConfig.apiKeyForPlatform();
-    if (apiKey == null) return; // unsupported platform (web, etc.)
+  /// Completes once the SDK is identified as an account (the paywall waits for it).
+  Future<void> get whenIdentified => _identified.future;
 
+  /// Identifies the SDK as [userId]: configured under it the first time, a
+  /// log-in when the account changes, nothing when it is the same.
+  Future<void> identify(String userId) async {
+    if (!_hasKey || _identifiedAs == userId) return;
     try {
-      await Purchases.setLogLevel(kReleaseMode ? LogLevel.warn : LogLevel.debug);
-      await Purchases.configure(PurchasesConfiguration(apiKey));
-      _initialized = true;
-
-      Purchases.addCustomerInfoUpdateListener(_onCustomerInfoUpdate);
-
-      // Prime state from current customer + offerings.
-      await _refreshOfferings();
-      final info = await Purchases.getCustomerInfo();
-      _onCustomerInfoUpdate(info);
+      SdkInfo info;
+      if (!_configured) {
+        await _sdk.configure(userId);
+        _configured = true;
+        _sdk.listen(_heard);
+        _identifiedAs = userId;
+        info = await _sdk.customerInfo();
+      } else {
+        info = await _sdk.logIn(userId);
+        _identifiedAs = userId;
+      }
+      if (!_identified.isCompleted) _identified.complete();
+      _heard(info);
+      unawaited(_refreshOfferings());
     } catch (e) {
-      debugPrint('PurchaseService.init failed: $e');
+      debugPrint('PurchaseService.identify failed: ${e.runtimeType}');
     }
   }
 
-  /// Associate the SDK with a backend user id. Call after login.
-  /// RevenueCat merges anonymous purchases into the identified user.
-  Future<void> logIn(String userId) async {
-    if (!_initialized) return;
+  /// The account was deleted, or erased by the server: the SDK forgets its
+  /// customer and goes back to anonymous — nothing can be bought there, the
+  /// welcome screen has no paywall.
+  Future<void> forget() async {
+    if (_identifiedAs == null) return;
+    _identifiedAs = null;
+    _identified = Completer<void>();
     try {
-      final result = await Purchases.logIn(userId);
-      _onCustomerInfoUpdate(result.customerInfo);
-      await _refreshOfferings();
+      await _sdk.logOut();
     } catch (e) {
-      debugPrint('PurchaseService.logIn failed: $e');
+      debugPrint('PurchaseService.forget failed: ${e.runtimeType}');
     }
   }
 
-  /// Reset to anonymous user. Call on logout.
-  Future<void> logOut() async {
-    if (!_initialized) return;
-    try {
-      // Before any logIn the SDK user is anonymous and logOut is refused
-      // (error 22): nothing to do, and no warning in the logs.
-      if (await Purchases.isAnonymous) return;
-      final info = await Purchases.logOut();
-      _onCustomerInfoUpdate(info);
-    } catch (e) {
-      debugPrint('PurchaseService.logOut failed: $e');
-    }
+  void _heard(SdkInfo info) {
+    if (_identifiedAs == null || info.appUserId != _identifiedAs) return; // another customer's
+    onInfo?.call(info);
   }
 
-  /// Purchase a specific package. Returns true if the user is now premium.
-  Future<bool> purchasePackage(Package package) async {
-    if (!_initialized) return false;
+  /// Buys [package] for the account. Null when it was cancelled or failed;
+  /// else what the SDK says (Premium on its word, to be verified).
+  Future<SdkInfo?> purchasePackage(Package package) async {
+    if (_identifiedAs == null) return null;
     try {
-      final result = await Purchases.purchase(PurchaseParams.package(package));
-      _onCustomerInfoUpdate(result.customerInfo);
-      return _premiumActive;
+      final info = await _sdk.purchase(package);
+      _heard(info);
+      return info.appUserId == _identifiedAs ? info : null;
     } on PlatformException catch (e) {
       final code = PurchasesErrorHelper.getErrorCode(e);
-      if (code == PurchasesErrorCode.purchaseCancelledError) {
-        return false; // user cancelled, not an error
-      }
-      debugPrint('PurchaseService.purchasePackage error: ${e.message}');
-      return false;
+      if (code != PurchasesErrorCode.purchaseCancelledError) debugPrint('PurchaseService.purchasePackage error: ${e.message}');
+      return null;
     }
   }
 
-  /// Restore purchases (Apple requirement). Returns true if a premium
-  /// entitlement was found.
-  Future<bool> restorePurchases() async {
-    if (!_initialized) return false;
+  /// « Restaurer les achats » (Apple requirement): what the SDK found for the
+  /// account, or null when it failed (case 36) or no account is there.
+  Future<SdkInfo?> restore() async {
+    if (_identifiedAs == null) return null;
     try {
-      final info = await Purchases.restorePurchases();
-      _onCustomerInfoUpdate(info);
-      return _premiumActive;
+      final info = await _sdk.restore();
+      _heard(info);
+      return info.appUserId == _identifiedAs ? info : null;
     } catch (e) {
-      debugPrint('PurchaseService.restorePurchases failed: $e');
-      return false;
+      debugPrint('PurchaseService.restore failed: ${e.runtimeType}');
+      return null;
     }
   }
 
   Future<void> _refreshOfferings() async {
     try {
-      _offerings = await Purchases.getOfferings();
+      _offerings = await _sdk.offerings();
     } catch (e) {
-      debugPrint('PurchaseService._refreshOfferings failed: $e');
+      debugPrint('PurchaseService offerings failed: ${e.runtimeType}');
     }
   }
 
-  void _onCustomerInfoUpdate(CustomerInfo info) {
-    final isPremium = info.entitlements.active
-        .containsKey(RevenueCatConfig.premiumEntitlement);
-    if (isPremium != _premiumActive) {
-      _premiumActive = isPremium;
-      onPremiumChanged?.call(isPremium);
-    }
+  /// The offerings, once identified (the paywall's).
+  Future<Offerings?> loadOfferings() async {
+    if (_identifiedAs == null) return null;
+    if (_offerings == null) await _refreshOfferings();
+    return _offerings;
   }
 }

@@ -149,7 +149,7 @@ class PremiumGateDialog extends StatelessWidget {
                   if (await ConnectionNeededDialog.blockIfOffline(context)) return;
                   if (!context.mounted) return;
                   final premium = context.read<PremiumProvider>();
-                  final restored = await premium.restorePurchases();
+                  final restored = (await premium.restorePurchases()).sdkFound;
                   if (context.mounted) Navigator.of(context).pop(restored);
                 },
                 child: Text(
