@@ -19,6 +19,11 @@ class JoinLandingSayer {
   final bool Function() overFreeLimit;
   final Future<void> Function() chooseOpenTrackers;
 
+  /// What the join did with a purchase (chantier 9, lot 4): the purchase too
+  /// many (case 26), and the store's purchases synced when RevenueCat did not
+  /// follow — after the trackers, even when none was added.
+  final Future<void> Function()? sayPurchase;
+
   JoinLandingSayer({
     required this.fullCopy,
     required this.pending,
@@ -26,6 +31,7 @@ class JoinLandingSayer {
     required this.sayAdded,
     required this.overFreeLimit,
     required this.chooseOpenTrackers,
+    this.sayPurchase,
   });
 
   bool _saying = false;
@@ -35,9 +41,12 @@ class JoinLandingSayer {
     _saying = true;
     try {
       final added = take();
-      if (added <= 0) return; // nothing added: nothing to say, nothing to choose
-      await sayAdded(added);
-      if (overFreeLimit()) await chooseOpenTrackers();
+      // Nothing added: nothing to say of trackers, nothing to choose.
+      if (added > 0) {
+        await sayAdded(added);
+        if (overFreeLimit()) await chooseOpenTrackers();
+      }
+      await sayPurchase?.call();
     } finally {
       _saying = false;
     }

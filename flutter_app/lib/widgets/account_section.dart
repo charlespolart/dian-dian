@@ -16,6 +16,8 @@ import 'refusal_text.dart';
 import 'confirm_dialog.dart';
 import 'connection_needed_dialog.dart';
 import 'message_dialog.dart';
+import 'purchase_reply_dialog.dart';
+import '../data/purchase_replies.dart';
 import 'password_notice_dialog.dart';
 import 'package:uuid/uuid.dart';
 import '../screens/account_exists_screen.dart';
@@ -292,12 +294,15 @@ class AccountSection extends StatelessWidget {
     }
   }
 
+  /// « Restaurer les achats » (cases 32 to 36): always an answer.
   Future<void> _restore(BuildContext context) async {
     if (await ConnectionNeededDialog.blockIfOffline(context)) return;
     if (!context.mounted) return;
     final lang = context.read<LanguageProvider>();
-    final restored = (await context.read<PremiumProvider>().restorePurchases()).sdkFound;
-    if (context.mounted) await MessageDialog.show(context, message: lang.t(restored ? 'account.restore.found' : 'account.restore.none'));
+    final invisible = context.read<AuthProvider>().isInvisible;
+    final attempt = await context.read<PremiumProvider>().restorePurchases();
+    if (!context.mounted) return;
+    await PurchaseReplies.say(context, restoreReply(attempt, invisible: invisible, apple: PurchaseReplies.apple, t: lang.t));
   }
 
   Future<void> _closeOthers(BuildContext context) async {

@@ -193,6 +193,18 @@ void main() {
     expect([restored.failed, verify.asked], [true, <String>[]]);
   });
 
+  test('after a join RevenueCat did not follow: the store\'s purchases are synced under the account, then checked (case 25)', () async {
+    sdk.premium = true;
+    verify.answers.add({'checked': true, 'premium': true, 'found': []});
+    final p = await provider();
+    await p.onAccount('u1', serverKnows: true);
+    await settle();
+    verify.answers.add({'checked': true, 'premium': true, 'found': []});
+    await p.followPurchasesAfterJoin();
+    expect(sdk.calls, ['configure u1', 'sync']);
+    expect(verify.asked, ['arrival', 'arrival']);
+  });
+
   test('a deletion makes RevenueCat forget its customer', () async {
     final p = await provider();
     await p.onAccount('u1', serverKnows: true);

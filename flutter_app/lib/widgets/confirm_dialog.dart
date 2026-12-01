@@ -92,12 +92,15 @@ class ConfirmDialog extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              title,
-              style: AppFonts.pixel(fontSize: 16, color: AppColors.title),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
+            // No title: the message alone (a purchase's answer, chantier 9, lot 4).
+            if (title.isNotEmpty) ...[
+              Text(
+                title,
+                style: AppFonts.pixel(fontSize: 16, color: AppColors.title),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+            ],
             Text(
               message,
               style: AppFonts.dot(fontSize: 14, color: AppColors.text),

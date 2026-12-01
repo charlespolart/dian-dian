@@ -32,6 +32,29 @@ void main() {
       );
     });
 
+    test('what the join did with a purchase is said after the trackers, even when none was added (case 26, lot 4)', () async {
+      fullCopy = true;
+      sayer = JoinLandingSayer(
+        fullCopy: () => fullCopy,
+        pending: () => pending != null,
+        take: () {
+          final added = pending;
+          pending = null;
+          return added!;
+        },
+        sayAdded: (n) async => said.add('added $n'),
+        overFreeLimit: () => overLimit,
+        chooseOpenTrackers: () async => said.add('choose'),
+        sayPurchase: () async => said.add('purchase'),
+      );
+      await sayer.maybeSay();
+      expect(said, ['added 2', 'choose', 'purchase']);
+      said.clear();
+      pending = 0;
+      await sayer.maybeSay();
+      expect(said, ['purchase']);
+    });
+
     test('waits for the account joined to be read in full: nothing said before, then said once', () async {
       await sayer.maybeSay();
       expect(said, isEmpty);

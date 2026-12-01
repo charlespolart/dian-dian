@@ -51,6 +51,8 @@ import 'services/ad_service.dart';
 import 'services/api_service.dart';
 import 'services/sync_service.dart';
 import 'services/ws_service.dart';
+import 'widgets/purchase_reply_dialog.dart';
+import 'data/purchase_replies.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -219,6 +221,12 @@ class _AppShellState extends State<AppShell> {
       ..onNotice = _onNotice;
     _sync.engine.addListener(_onEngine);
     _lifecycle = AppLifecycleListener(onResume: _maybeShowOutcomes);
+    // Premium the store brought without a gesture, confirmed (case 31, second path).
+    context.read<PremiumProvider>().onArrival = (answer) {
+      if (!mounted) return;
+      final reply = arrivalReply(answer, invisible: _auth.isInvisible, apple: PurchaseReplies.apple, t: context.read<LanguageProvider>().t);
+      if (reply != null) unawaited(PurchaseReplies.say(context, reply));
+    };
   }
 
   late final AuthProvider _auth;
@@ -292,14 +300,29 @@ class _AppShellState extends State<AppShell> {
   late final JoinLandingSayer _landingSayer = JoinLandingSayer(
     fullCopy: () => mounted && context.read<SyncService>().activated != null,
     pending: () => mounted && context.read<AuthProvider>().hasJoinLanding,
-    take: () => context.read<AuthProvider>().takeJoinLanding()!.added,
+    take: () {
+      final landing = context.read<AuthProvider>().takeJoinLanding()!;
+      _joinPurchase = landing;
+      return landing.added;
+    },
     sayAdded: (n) => MessageDialog.show(context, message: _count('exists.joined', n)),
     overFreeLimit: () =>
         mounted && !context.read<PremiumProvider>().isPremium && context.read<PagesProvider>().pages.length > PremiumProvider.maxFreeTrackers,
     chooseOpenTrackers: () async {
       if (mounted) await KeepTrackersDialog.show(context, maxTrackers: PremiumProvider.maxFreeTrackers);
     },
+    sayPurchase: () async {
+      final landing = _joinPurchase;
+      _joinPurchase = null;
+      if (landing == null || !mounted) return;
+      if (!landing.purchaseFollowed) unawaited(context.read<PremiumProvider>().followPurchasesAfterJoin());
+      final double = landing.double;
+      if (double != null) await PurchaseReplies.sayDouble(context, double);
+    },
   );
+
+  /// What a join said of its purchase, said after its trackers (lot 4).
+  JoinLanding? _joinPurchase;
 
   /// What happened from another device, said once (lot 3): « 2 trackers ont
   /// été ajoutés à votre compte depuis un autre appareil. »

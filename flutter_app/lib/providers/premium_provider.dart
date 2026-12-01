@@ -25,7 +25,10 @@ class RestoreAttempt {
 class PurchaseAttempt {
   final bool bought;
   final Map<String, dynamic>? answer;
-  const PurchaseAttempt({required this.bought, this.answer});
+
+  /// The store's state of the purchase (once-per-purchase key while the server has not answered).
+  final String? stateKey;
+  const PurchaseAttempt({required this.bought, this.answer, this.stateKey});
 }
 
 /// Premium on the phone (chantier 9, lot 4): the server decides.
@@ -53,6 +56,7 @@ class PremiumProvider extends ChangeNotifier {
   String _cursorId = 'cat';
   final PurchaseService _purchaseService;
   final Future<Map<String, dynamic>> Function(String path) _verify;
+  final Future<Map<String, dynamic>> Function() _takeBack;
   final Duration? _retryEvery;
 
   String? _account;
@@ -91,9 +95,11 @@ class PremiumProvider extends ChangeNotifier {
   PremiumProvider({
     PurchaseService? purchases,
     Future<Map<String, dynamic>> Function(String path)? verify,
+    Future<Map<String, dynamic>> Function()? takeBack,
     Duration? retryEvery = const Duration(minutes: 1),
   })  : _purchaseService = purchases ?? PurchaseService(),
         _verify = verify ?? ApiService().verifyPurchase,
+        _takeBack = takeBack ?? ApiService().takeBackPremium,
         _retryEvery = retryEvery {
     _ready = _init();
   }
@@ -159,7 +165,8 @@ class PremiumProvider extends ChangeNotifier {
     if (_arrivalAsked == info.stateKey) return;
     _arrivalAsked = info.stateKey;
     await (await SharedPreferences.getInstance()).setString(_arrivalKey(account), info.stateKey!);
-    await _ask('arrival');
+    final answer = await _ask('arrival');
+    if (answer != null && answer['checked'] == true) onArrival?.call(answer);
   }
 
   Future<void> _light(String account, String state) async {
@@ -225,7 +232,7 @@ class PremiumProvider extends ChangeNotifier {
     final info = await _purchaseService.purchasePackage(package);
     if (info == null || account == null) return const PurchaseAttempt(bought: false);
     if (info.premium && info.stateKey != null) await _light(account, info.stateKey!);
-    return PurchaseAttempt(bought: info.premium, answer: await _ask('purchase'));
+    return PurchaseAttempt(bought: info.premium, answer: await _ask('purchase'), stateKey: info.stateKey);
   }
 
   /// « Restaurer les achats »: the SDK, then always the server (cases 32 to 36).
@@ -236,6 +243,31 @@ class PremiumProvider extends ChangeNotifier {
     if (info.premium && info.stateKey != null && info.stateKey != _refused) await _light(account, info.stateKey!);
     return RestoreAttempt(sdkFound: info.premium, answer: await _ask('restore'));
   }
+
+  /// A join RevenueCat did not follow (case 25): once identified as the
+  /// account the phone arrived on, the store's purchases go to RevenueCat
+  /// under it, then the server checks.
+  Future<void> followPurchasesAfterJoin() async {
+    try {
+      await _purchaseService.whenIdentified.timeout(const Duration(seconds: 10));
+    } catch (_) {
+      return; // not identified: the next arrival does it
+    }
+    await _purchaseService.syncPurchases();
+    await _ask('arrival');
+  }
+
+  /// « Reprendre mon Premium » (case 44): the server moves the purchase back;
+  /// its answer is the server's word on Premium.
+  Future<Map<String, dynamic>> takeBackPremium() async {
+    final answer = await _takeBack();
+    if (answer['ok'] == true) await _setServerPremium(answer['premium'] == true);
+    return answer;
+  }
+
+  /// Premium the store brought without a gesture and the server confirmed
+  /// (case 31, second path): the shell says it.
+  void Function(Map<String, dynamic> answer)? onArrival;
 
   /// What the server says in a read (the copy's sync, a profile): it sets
   /// Premium, but never ends the store's provisional « yes » — a read can

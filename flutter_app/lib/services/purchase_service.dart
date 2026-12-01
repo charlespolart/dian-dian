@@ -27,6 +27,9 @@ abstract class RcSdk {
   Future<SdkInfo> purchase(Package package);
   Future<SdkInfo> restore();
   Future<Offerings?> offerings();
+
+  /// The store's purchases sent to RevenueCat without a dialog (after a join it did not follow).
+  Future<SdkInfo> syncPurchases();
   void listen(void Function(SdkInfo info) onInfo);
 }
 
@@ -70,6 +73,12 @@ class _PurchasesSdk implements RcSdk {
 
   @override
   Future<Offerings?> offerings() => Purchases.getOfferings();
+
+  @override
+  Future<SdkInfo> syncPurchases() async {
+    await Purchases.syncPurchases();
+    return _of(await Purchases.getCustomerInfo(), await Purchases.appUserID);
+  }
 
   @override
   void listen(void Function(SdkInfo info) onInfo) {
@@ -185,6 +194,17 @@ class PurchaseService {
     } catch (e) {
       debugPrint('PurchaseService.restore failed: ${e.runtimeType}');
       return null;
+    }
+  }
+
+  /// The store's purchases, sent to RevenueCat under the account without a
+  /// dialog (after a join RevenueCat did not follow, case 25).
+  Future<void> syncPurchases() async {
+    if (_identifiedAs == null) return;
+    try {
+      _heard(await _sdk.syncPurchases());
+    } catch (e) {
+      debugPrint('PurchaseService.syncPurchases failed: ${e.runtimeType}');
     }
   }
 

@@ -19,9 +19,11 @@ import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/screens/identity_flow.dart';
+import 'package:dian_dian/services/purchase_service.dart';
 import 'package:dian_dian/widgets/account_section.dart';
 
 import 'auth_fakes.dart';
+import 'fake_rc_sdk.dart';
 import 'helpers.dart';
 import 'sync_fakes.dart';
 
@@ -43,6 +45,7 @@ void main() {
     http.Response Function()? delete,
     List<String> methods = const ['email', 'password'],
     http.Response Function(http.Request)? other,
+    PremiumProvider? premium,
   }) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3.0;
@@ -95,7 +98,7 @@ void main() {
         ChangeNotifierProvider.value(value: auth),
         ChangeNotifierProvider.value(value: pages),
         ChangeNotifierProvider.value(value: cells),
-        ChangeNotifierProvider(create: (_) => PremiumProvider()),
+        ChangeNotifierProvider(create: (_) => premium ?? PremiumProvider()),
       ],
       child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: AccountSection(onLogout: () async => logouts++)))),
     ));
@@ -113,6 +116,72 @@ void main() {
     expect(find.text('Déconnecter mes autres appareils'), findsNothing);
     expect(find.text('Supprimer mes données'), findsOneWidget);
     expect(find.text('Restaurer les achats'), findsOneWidget);
+  });
+
+  /// « Restaurer les achats » with the store saying [storeHas], and the server answering [verified].
+  Future<FakeSdk> restoreWith(WidgetTester tester, {required bool invisible, required bool storeHas, required Object verified}) async {
+    // French from the start: the providers below read the preferences in their own time.
+    SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+    final sdk = FakeSdk()..premium = storeHas;
+    final premium = PremiumProvider(
+      purchases: PurchaseService.custom(sdk: sdk, apiKeyAvailable: true),
+      verify: (path) async => verified is Exception ? throw verified : verified as Map<String, dynamic>,
+      retryEvery: null,
+    );
+    await pump(tester, invisible: invisible, premium: premium);
+    await premium.onAccount('u1', serverKnows: true);
+    await tester.tap(find.text('Restaurer les achats'));
+    await tester.pumpAndSettle();
+    return sdk;
+  }
+
+  testWidgets('restore, nothing found (case 35): what can and cannot be restored here', (tester) async {
+    await restoreWith(tester, invisible: true, storeHas: false, verified: {'checked': true, 'premium': false, 'found': []});
+    expect(find.textContaining('Aucun achat en cours trouvé avec ce compte'), findsOneWidget);
+  });
+
+  testWidgets('restore, it was on an attached account (case 34): said, with « J\'ai déjà un compte »', (tester) async {
+    await restoreWith(tester, invisible: true, storeHas: true, verified: {
+      'checked': true, 'premium': true,
+      'found': [{'rcId': 'p', 'store': 'apple', 'product': 'x', 'cameFrom': 'attached', 'alreadyOwned': true}],
+    });
+    expect(find.text('Premium restauré. Cet achat était lié à un compte Dian Dian : connectez-vous-y pour retrouver ses trackers.'), findsOneWidget);
+    expect(find.text("J'ai déjà un compte"), findsWidgets);
+  });
+
+  testWidgets('restore that the store could not make (case 36)', (tester) async {
+    SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+    final sdk = FakeSdk();
+    final premium = PremiumProvider(purchases: PurchaseService.custom(sdk: sdk, apiKeyAvailable: true), verify: (_) async => {'checked': false}, retryEvery: null);
+    await pump(tester, invisible: true, premium: premium); // no onAccount: the SDK is not there
+    await tester.tap(find.text('Restaurer les achats'));
+    await tester.pumpAndSettle();
+    expect(find.text('Restauration impossible, réessayez.'), findsOneWidget);
+  });
+
+  testWidgets('restore on an attached account whose purchase went elsewhere (35 → 44): « Reprendre mon Premium » takes it back', (tester) async {
+    SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+    var asked = 0;
+    final sdk = FakeSdk();
+    final premium = PremiumProvider(
+      purchases: PurchaseService.custom(sdk: sdk, apiKeyAvailable: true),
+      verify: (_) async => {'checked': true, 'premium': false, 'found': [], 'takeBack': {'store': 'apple'}},
+      takeBack: () async {
+        asked++;
+        return {'ok': true, 'premium': true};
+      },
+      retryEvery: null,
+    );
+    await pump(tester, invisible: false, premium: premium);
+    await premium.onAccount('u1', serverKnows: true);
+    await tester.tap(find.text('Restaurer les achats'));
+    await tester.pumpAndSettle();
+    expect(find.text('Votre Premium a été restauré sur un autre appareil.'), findsOneWidget);
+    await tester.tap(find.text('Reprendre mon Premium'));
+    await tester.pumpAndSettle();
+    expect(asked, 1);
+    expect(find.text('Premium repris.'), findsOneWidget);
+    expect(premium.isPremium, isTrue);
   });
 
   testWidgets('an invisible account: « Créer mon compte » and « J\'ai déjà un compte » open their door (case 10, lot 3)', (tester) async {

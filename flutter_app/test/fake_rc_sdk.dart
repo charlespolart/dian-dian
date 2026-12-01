@@ -47,6 +47,12 @@ class FakeSdk implements RcSdk {
   Future<Offerings?> offerings() async => null;
 
   @override
+  Future<SdkInfo> syncPurchases() async {
+    calls.add('sync');
+    return info;
+  }
+
+  @override
   void listen(void Function(SdkInfo info) onInfo) => listener = onInfo;
 
   /// The SDK tells of a change for the customer it is on (a purchase made elsewhere, a restore).

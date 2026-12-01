@@ -15,6 +15,9 @@ import 'connection_needed_dialog.dart';
 import 'custom_paywall_dialog.dart';
 import 'keep_trackers_dialog.dart';
 import 'press_scale.dart';
+import '../data/purchase_replies.dart';
+import '../providers/auth_provider.dart';
+import 'purchase_reply_dialog.dart';
 
 /// Dialog shown when a free user tries to access a premium feature.
 /// Shows what premium includes, then opens the RevenueCat paywall on upgrade.
@@ -149,8 +152,12 @@ class PremiumGateDialog extends StatelessWidget {
                   if (await ConnectionNeededDialog.blockIfOffline(context)) return;
                   if (!context.mounted) return;
                   final premium = context.read<PremiumProvider>();
-                  final restored = (await premium.restorePurchases()).sdkFound;
-                  if (context.mounted) Navigator.of(context).pop(restored);
+                  final attempt = await premium.restorePurchases();
+                  if (!context.mounted) return;
+                  final reply = restoreReply(attempt, invisible: context.read<AuthProvider>().isInvisible, apple: PurchaseReplies.apple, t: lang.t);
+                  final navigator = Navigator.of(context);
+                  navigator.pop(attempt.sdkFound);
+                  if (navigator.mounted) await PurchaseReplies.say(navigator.context, reply);
                 },
                 child: Text(
                   lang.t('premium.restore'),

@@ -596,6 +596,17 @@ class ApiService {
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
+  /// « Reprendre mon Premium » (case 44): `{ok: true, premium}`, or
+  /// `{ok: false, code: 'fallback', store}` when RevenueCat could not move it
+  /// (the app says how to restore it), `{ok: false, code: 'not_yours'}` for
+  /// an account that did not buy it.
+  Future<Map<String, dynamic>> takeBackPremium() async {
+    final response = await apiFetch('/api/purchase/take-back-premium', method: 'POST', body: const {});
+    if (response.statusCode == 403) return {'ok': false, 'code': 'not_yours'};
+    if (response.statusCode != 200) throw ApiException.of(response);
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   /// Returns the session payload (`accessToken`, `refreshToken`, `userId`, profile).
   Future<Map<String, dynamic>> login(String email, String password) async {
     final data = await _authPost('/api/auth/login', {'email': email, 'password': password});

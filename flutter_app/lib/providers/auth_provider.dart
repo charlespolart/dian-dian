@@ -272,7 +272,11 @@ class AuthProvider extends ChangeNotifier {
     (await SharedPreferences.getInstance()).remove(_joinPendingKey);
     // The key goes once the server has answered: an identity opens it now.
     if (from != null) await _storage.forgetAccount(from);
-    _joinLanding = JoinLanding(added: (data['added'] as num?)?.toInt() ?? 0);
+    _joinLanding = JoinLanding(
+      added: (data['added'] as num?)?.toInt() ?? 0,
+      purchaseFollowed: data['purchaseFollowed'] != false,
+      double: data['double'] is Map ? Map<String, dynamic>.from(data['double'] as Map) : null,
+    );
     await _applySession(data);
   }
 
@@ -565,5 +569,12 @@ class IdentityProof {
 class JoinLanding {
   /// Trackers of this phone added to the account (case 18).
   final int added;
-  const JoinLanding({required this.added});
+
+  /// Lot 4: false when the absorbed account carried a purchase RevenueCat did
+  /// not move — the phone syncs its store purchases under the account (case 25).
+  final bool purchaseFollowed;
+
+  /// The purchase too many, when the account now has two (case 26).
+  final Map<String, dynamic>? double;
+  const JoinLanding({required this.added, this.purchaseFollowed = true, this.double});
 }

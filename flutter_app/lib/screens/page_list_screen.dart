@@ -34,6 +34,10 @@ import '../theme/motion.dart';
 import '../widgets/appear.dart';
 import '../widgets/morph_anchors.dart';
 import '../widgets/grid_geometry.dart';
+import '../providers/auth_provider.dart';
+import 'identity_flow.dart';
+import '../widgets/account_section.dart';
+import '../widgets/no_account_premium_line.dart';
 
 enum ListEntrance { cascade, none }
 
@@ -397,6 +401,20 @@ class _PageListScreenState extends State<PageListScreen> {
                     ),
                   ],
                 ),
+              ),
+
+              // Case 13 (chantier 9, lot 4): a payer without an account.
+              Builder(
+                builder: (context) {
+                  final auth = context.watch<AuthProvider?>();
+                  return NoAccountPremiumLine(
+                    invisible: auth != null && auth.isAuthenticated && auth.isInvisible,
+                    paid: context.watch<PremiumProvider>().hasPurchase,
+                    onCreate: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => const IdentityFlowScreen(door: IdentityDoor.create, onExists: AccountSection.openAccountExists),
+                    )),
+                  );
+                },
               ),
 
               // Page grid

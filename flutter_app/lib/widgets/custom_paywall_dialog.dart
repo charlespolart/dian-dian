@@ -10,6 +10,9 @@ import 'app_dialog.dart';
 import 'in_app_web_page.dart';
 import 'press_scale.dart';
 import 'connection_needed_dialog.dart';
+import '../data/purchase_replies.dart';
+import '../providers/auth_provider.dart';
+import 'purchase_reply_dialog.dart';
 
 /// Pixel-art paywall that uses RevenueCat under the hood for offerings,
 /// purchases, and restore — but renders the UI in Dian Dian's own style.
@@ -121,11 +124,20 @@ class _CustomPaywallDialogState extends State<CustomPaywallDialog> {
       _purchasing = true;
       _error = null;
     });
-    final ok = (await context.read<PremiumProvider>().purchasePackage(pkg)).bought;
+    final attempt = await context.read<PremiumProvider>().purchasePackage(pkg);
     if (!mounted) return;
     setState(() => _purchasing = false);
-    if (ok) {
-      Navigator.of(context).pop(true);
+    final reply = purchaseReply(
+      attempt,
+      invisible: context.read<AuthProvider>().isInvisible,
+      apple: PurchaseReplies.apple,
+      t: context.read<LanguageProvider>().t,
+    );
+    if (reply != null) {
+      // The answer is said once the paywall has closed (cases 12, 28, 31).
+      final navigator = Navigator.of(context);
+      navigator.pop(true);
+      await PurchaseReplies.say(navigator.context, reply);
     }
   }
 
@@ -134,12 +146,14 @@ class _CustomPaywallDialogState extends State<CustomPaywallDialog> {
     if (await ConnectionNeededDialog.blockIfOffline(context)) return;
     if (!mounted) return;
     setState(() => _purchasing = true);
-    final ok = (await context.read<PremiumProvider>().restorePurchases()).sdkFound;
+    final attempt = await context.read<PremiumProvider>().restorePurchases();
     if (!mounted) return;
     setState(() => _purchasing = false);
-    if (ok) {
-      Navigator.of(context).pop(true);
-    }
+    // Always an answer (cases 32 to 36); the paywall closes when Premium came.
+    final reply = restoreReply(attempt, invisible: context.read<AuthProvider>().isInvisible, apple: PurchaseReplies.apple, t: context.read<LanguageProvider>().t);
+    final navigator = Navigator.of(context);
+    if (attempt.sdkFound) navigator.pop(true);
+    await PurchaseReplies.say(attempt.sdkFound ? navigator.context : context, reply);
   }
 
   void _openLegalUrl(String base, String title) {
