@@ -261,7 +261,15 @@ Comparé à `master` (app 1.4.0). Détail : `docs/CONFIRMATION.md`, points 8
 
 ### Trouvé pendant le chantier 0 (2026-11-25), pour ce chantier
 
-En refaisant le webhook RevenueCat (`docs/superpowers/plans/2026-11-25-purchase-measurement.md`), cinq points côté app ou achat sont restés ouverts ; ils se traitent avec la refonte du paywall :
+En refaisant le webhook RevenueCat (`docs/superpowers/plans/2026-11-25-purchase-measurement.md`), cinq points côté app ou achat sont restés ouverts. Les quatre premiers sont réglés par le chantier 9, lot 4 (2026-12-01, `docs/superpowers/plans/2026-11-30-account-later-lot4.md`) ; le cinquième reste tel quel :
+
+- **Réglé (1)** : le SDK n'est plus configuré en client anonyme ; il l'est sous l'identifiant du compte une fois que le serveur a le compte (`PurchaseService.identify`), et un changement de compte se fait par `logIn` — plus de course entre `init()` et `logIn`.
+- **Réglé (2)** : un `TRANSFER`, même depuis un identifiant anonyme, fait demander au serveur ce que porte chaque compte nommé (`reconcile`, `backend/src/lib/purchases.ts`) ; l'app vérifie aussi après chaque achat, restauration, et quand le SDK annonce un achat que le serveur n'a pas.
+- **Réglé (3)** : un `CANCELLATION` sans date de fin, ou à une date passée, arrête l'achat tout de suite, remboursé quand la raison est `CUSTOMER_SUPPORT` (un achat à vie remboursé ne reste plus Premium).
+- **Réglé (4)** : une fin absente ne vaut « à vie » que pour `NON_RENEWING_PURCHASE` ; tout autre événement sans fin fait interroger RevenueCat.
+- **Tel quel (5)** : la mémoire des événements déjà appliqués part avec le compte (voir ci-dessous).
+
+Le texte d'origine des cinq points :
 
 - **`PurchaseService.logIn` ne fait rien si le SDK n'est pas encore initialisé** (`purchase_service.dart`), et `_onAuthChange` l'appelle dès la restauration de la session. Si l'appel arrive avant la fin de `init()`, la session reste anonyme pour RevenueCat jusqu'au prochain changement d'authentification : un achat fait à ce moment-là part sous un identifiant anonyme, que le serveur ne rattache à personne. À faire : `logIn` attend `init()`. Lu dans le code, pas reproduit.
 - **Un achat arrivé par un identifiant anonyme** (cas ci-dessus, ou reçu traité pendant que l'app est déconnectée) ne rejoint le compte, côté serveur, qu'au prochain événement d'achat à son nom ; pour un achat à vie il n'y en a pas. Le remède sûr est de demander l'état du client à RevenueCat (API REST) quand un transfert arrive, ce que sa documentation recommande. À décider ici.

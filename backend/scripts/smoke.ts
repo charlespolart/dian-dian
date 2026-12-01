@@ -1793,8 +1793,8 @@ async function main() {
 
     // The privacy policy says what the site counts and where to object, in its four languages.
     for (const [lang, title, tag, updated] of [
-      ['en', 'Website Audience Measurement', 'campaign tag', 'November 27, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '27 novembre 2026'],
-      ['zh-CN', '网站访问统计', '推广标记', '2026年11月27日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年11月27日'],
+      ['en', 'Website Audience Measurement', 'campaign tag', 'December 1, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '1 décembre 2026'],
+      ['zh-CN', '网站访问统计', '推广标记', '2026年12月1日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月1日'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       assert.ok(policy.includes(title), `the ${lang} policy has its audience section`);
@@ -1803,6 +1803,21 @@ async function main() {
       assert.ok(policy.includes(`href="/privacy/audience?lang=${lang}"`), `the ${lang} policy links to the opt-out page`);
       assert.ok(policy.includes('dd_noaudience'), `the ${lang} policy names the opt-out cookie`);
       assert.ok(policy.includes('IP Geolocation by DB-IP'), `the ${lang} policy credits the country database`);
+    }
+    // Chantier 9, lot 4: the server asks RevenueCat; the memory of the accounts
+    // that carried a purchase, and taking trackers back; the erasures at 12
+    // months and 30 days; RevenueCat's customer deleted — in the four languages,
+    // and on the deletion page.
+    for (const [lang, ...phrases] of [
+      ['fr', 'Notre serveur lui demande aussi quels achats porte votre compte', 'Achat fait sans compte', "que l'app n'a pas rouvert depuis 12 mois", 'après 30 jours', "nous demandons à RevenueCat d'effacer"],
+      ['en', 'Our server also asks it which purchases your account holds', 'Purchase made without an account', 'that the app has not opened for 12 months', 'after 30 days', 'we ask RevenueCat to delete'],
+      ['zh-CN', '我们的服务器也会向它查询您的账户持有哪些购买', '未使用账户进行的购买', '12 个月未打开应用', '30 天', '我们会要求 RevenueCat 删除'],
+      ['zh-TW', '我們的伺服器也會向它查詢您的帳戶持有哪些購買', '未使用帳戶進行的購買', '12 個月未開啟應用程式', '30 天', '我們會要求 RevenueCat 刪除'],
+    ]) {
+      const policy = await (await site(`/privacy?lang=${lang}`)).text();
+      for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
+      const deletion = await (await site(`/delete-account?lang=${lang}`)).text();
+      assert.ok(deletion.includes(phrases[4]), `the ${lang} deletion page says RevenueCat is asked to delete its customer`);
     }
     const frPolicy = await (await site('/privacy?lang=fr')).text();
     assert.ok(frPolicy.includes("aucun outil d'analyse tiers") && !frPolicy.includes("outil d'analyse ou script"), 'the policy no longer says there is no analytics tool at all, only no third-party one');
@@ -1833,7 +1848,7 @@ async function main() {
     // policy says no less than the code and the register.
     const policySays: Record<string, Record<string, string>> = {
       'sign-in with Apple or Google keeps the address and an identifier only': { en: 'we keep only your email address', fr: 'nous ne gardons que votre adresse e-mail', 'zh-CN': '我们只保存您的电子邮箱', 'zh-TW': '我們只儲存您的電子郵件' },
-      'what a purchase record holds': { en: "the store's transaction identifier", fr: "l'identifiant de la transaction chez le store", 'zh-CN': '商店的交易标识符', 'zh-TW': '商店的交易識別碼' },
+      'what a purchase record holds': { en: "the store's and RevenueCat's identifiers of the purchase", fr: "les identifiants de l'achat chez le store et chez RevenueCat", 'zh-CN': '该购买在商店和 RevenueCat 的标识符', 'zh-TW': '該購買在商店和 RevenueCat 的識別碼' },
       'a refused session token is logged too': { en: 'a sign-in or a session token is refused', fr: 'une connexion ou un jeton de session est refusé', 'zh-CN': '登录或会话令牌被拒绝', 'zh-TW': '登入或工作階段權杖被拒絕' },
       'RevenueCat receives device information': { en: 'technical information about your device', fr: 'des informations techniques sur votre appareil', 'zh-CN': '您设备的技术信息', 'zh-TW': '您裝置的技術資訊' },
       'the full copy of the account kept on the phone (offline sync)': { en: 'a full copy of your account', fr: 'une copie complète de votre compte', 'zh-CN': '您账户的完整副本', 'zh-TW': '您帳戶的完整副本' },
@@ -1858,7 +1873,7 @@ async function main() {
       'two accounts become one': { en: 'the two become one', fr: "les deux n'en font plus qu'un", 'zh-CN': '两个账户会合二为一', 'zh-TW': '兩個帳戶會合而為一' },
       'an absorbed account keeps only its identifier and the absorbing one\'s': { en: 'we keep only its identifier and that of the account that took it in, 24 months', fr: "nous ne gardons que son identifiant et celui du compte qui l'a absorbé, 24 mois", 'zh-CN': '我们只保留它的标识符和吸收它的账户的标识符，保留 24 个月', 'zh-TW': '我們只保留它的識別碼和吸收它的帳戶的識別碼，保留 24 個月' },
       'the invitation shown is remembered': { en: 'so that it is never shown again', fr: 'pour ne jamais la remontrer', 'zh-CN': '以便不再重复显示', 'zh-TW': '以便不再重複顯示' },
-      'accounts are counted with no identifier': { en: 'with no identifier at all, how many accounts were created', fr: 'sans aucun identifiant, combien de comptes ont été créés', 'zh-CN': '不含任何标识符：创建、关联、合并或删除了多少账户', 'zh-TW': '不含任何識別碼：建立、連結、合併或刪除了多少帳戶' },
+      'accounts are counted with no identifier': { en: 'with no identifier at all, how many accounts were created', fr: 'sans aucun identifiant, combien de comptes ont été créés', 'zh-CN': '不含任何标识符：创建、关联、合并、删除或清除了多少账户', 'zh-TW': '不含任何識別碼：建立、連結、合併、刪除或清除了多少帳戶' },
       'a proof of identity is kept 15 minutes': { en: '15 minutes, erased an hour later', fr: '15 minutes, effacée une heure après', 'zh-CN': '15 分钟，一小时后删除', 'zh-TW': '15 分鐘，一小時後刪除' },
       'a session closed by a join is remembered too': { en: 'joined with another one or given a sign-in from another device', fr: 'réuni avec un autre ou reçoit un identifiant depuis un autre appareil', 'zh-CN': '与另一个账户合并或在另一台设备上获得登录方式', 'zh-TW': '與另一個帳戶合併或在另一台裝置上獲得登入方式' },
       'a note of trackers added elsewhere is kept 90 days': { en: 'trackers were added from another device, 90 days', fr: 'des trackers ont été ajoutés depuis un autre appareil, 90 jours', 'zh-CN': '另一台设备加入了追踪器”的通知，90 天', 'zh-TW': '另一台裝置加入了追蹤器」的通知，90 天' },

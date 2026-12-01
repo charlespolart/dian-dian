@@ -49,7 +49,7 @@ propres traitements).
 | Vultr (Vultr Holdings LLC, États-Unis) | sous-traitant : le serveur | tout ce que le serveur traite, base comprise | centre de Paris, France | avenant de traitement (DPA) à demander par ticket, **pas encore demandé** ; clauses contractuelles types d'après sa documentation ; inscription au Data Privacy Framework non confirmée | `docs.vultr.com/support/platform/compliance/does-vultr-offer-a-data-processing-addendum`, `…/are-vultr-services-gdpr-compliant` |
 | Cloudflare (Cloudflare, Inc., États-Unis) | sous-traitant : stockage R2 des sauvegardes ; acheminement des e-mails reçus à l'adresse de contact | les sauvegardes, chiffrées avant de quitter le serveur et illisibles sans une clé que Cloudflare n'a pas ; les messages écrits à l'adresse de contact, le temps de les faire suivre (sa documentation décrit un journal d'activité de l'acheminement ; elle ne dit pas si le contenu est gardé, ni combien de temps) | R2 : juridiction Union européenne (le point d'accès du dépôt est en `.eu.r2.cloudflarestorage.com`) | DPA inclus dans ses conditions ; inscrit au Data Privacy Framework, clauses contractuelles types en second | `cloudflare.com/dpa`, `cloudflare.com/trust-hub/gdpr` |
 | Resend (Resend, Inc., États-Unis) | sous-traitant : envoi des e-mails | l'adresse du destinataire, l'objet et le corps de chaque e-mail (fiches 5 et 6), gardés 30 jours | États-Unis | DPA en vigueur pour tout compte ; clauses contractuelles types, et inscription au Data Privacy Framework | `resend.com/legal/dpa`, `resend.com/security/gdpr` |
-| RevenueCat (RevenueCat, Inc., États-Unis) | sous-traitant : état des achats | l'identifiant du compte (un UUID), les reçus d'achat des stores, des informations techniques sur l'appareil ; jamais l'adresse e-mail (fiche 4) | États-Unis | DPA inclus dans ses conditions (version en vigueur depuis août 2026) ; clauses contractuelles types ; le Data Privacy Framework n'y est pas mentionné. Une demande d'effacement est à notre charge : le DPA ne décrit aucun moyen | `revenuecat.com/dpa`, `revenuecat.com/gdpr` |
+| RevenueCat (RevenueCat, Inc., États-Unis) | sous-traitant : état des achats | l'identifiant du compte (un UUID), les reçus d'achat des stores, des informations techniques sur l'appareil ; jamais l'adresse e-mail (fiche 4). Depuis le chantier 9, lot 4, le serveur l'interroge aussi (clé secrète d'API v2, « Customer information » en lecture et écriture, gardée sur le serveur seul) : ce que porte un compte, qui porte un achat, déplacer un achat, effacer un client | États-Unis | DPA inclus dans ses conditions (version en vigueur depuis août 2026) ; clauses contractuelles types ; le Data Privacy Framework n'y est pas mentionné. Une demande d'effacement est à notre charge : le DPA ne décrit aucun moyen ; le serveur la fait par l'API à chaque suppression ou effacement d'un compte | `revenuecat.com/dpa`, `revenuecat.com/gdpr` |
 | Apple | responsable de ses propres traitements : « Se connecter avec Apple », App Store (vente et encaissement) | de nous : rien. Apple sait que la personne se connecte à Dian Dian ou y achète | — | ses propres conditions | `apple.com/legal/privacy` |
 | Google | responsable de ses propres traitements : connexion Google, Google Play (vente et encaissement), AdMob (publicité, fiche 9) | de notre serveur : rien. Par son SDK publicitaire dans l'app : des identifiants de l'appareil et des données d'usage, selon ses règles | — | pour AdMob, « Google Ads Controller-Controller Data Protection Terms » | `support.google.com/admob/answer/9035987`, `business.safety.google/adscontrollerterms` |
 | Microsoft (boîte Outlook de l'éditeur) | fournisseur de la boîte où arrivent les messages de contact | les messages de contact et leurs réponses | à relever par Charles | à relever par Charles | aucune : su par l'éditeur, pas par le code |
@@ -83,7 +83,8 @@ mois.
 - **Effacement** : dans l'app (Réglages, « Supprimer le compte »), immédiat
   et en cascade sur toutes les tables (`backend/src/routes/auth.ts:272`) ; à
   la main pour qui n'a plus accès à l'app. Ce qui reste ensuite est dit dans
-  les fiches 4 (RevenueCat) et 11 (sauvegardes, 30 jours).
+  les fiches 4 (Apple et Google) et 11 (sauvegardes, 30 jours) ; le client
+  RevenueCat du compte est effacé par l'API, après la suppression.
 - **Accès et copie** : à la main. Les lignes du compte sont lues dans la base
   par `psql` et envoyées à la personne. Aucun script n'existe : il n'y a
   encore eu aucune demande.
@@ -357,7 +358,8 @@ mois : `backend/scripts/prod-purchases.sql`).
 | `purchase_offers` | Les offres de reprendre des trackers par l'achat (chantier 9, lot 4, cas 37 à 41) : le compte qui détient ou a détenu l'achat, le compte invisible d'origine qui l'a porté, quand l'offre a été faite, refusée, et quand le compte d'origine a reçu une identité. Aucun contenu de tracker : la copie se fait au moment où la personne l'accepte. L'offre suit le compte qui l'a reçue (attaché ou absorbé) ; elle part avec lui, et avec le compte d'origine quand il est supprimé ou effacé. |
 | `subscription_events` | Chaque événement que RevenueCat nous envoie, tel qu'il arrive : type, environnement (réel ou bac à sable), store, produit, période d'essai ou non, prix en dollars et dans la devise de l'achat, pays du store, raisons d'annulation et d'expiration, identifiant de transaction, dates. Du reste de l'événement, les champs qui disent de qui il s'agit sont retirés avant l'écriture (`app_user_id`, `original_app_user_id`, `aliases`, `transferred_from`, `transferred_to`, `subscriber_attributes` : `rcEvent.ts`). |
 | Ce que nous n'avons jamais | Un moyen de paiement, un nom, une adresse de facturation : Apple et Google vendent et encaissent. |
-| Ce que RevenueCat reçoit de l'app | L'identifiant du compte (`Purchases.logIn`, `purchase_service.dart:60`) et les reçus des stores. L'app ne lui donne ni adresse e-mail ni aucun autre attribut. |
+| Ce que RevenueCat reçoit de l'app | L'identifiant du compte, une fois que le serveur a le compte (`PurchaseService.identify` : le SDK n'est jamais configuré en client anonyme, chantier 9, lot 4), et les reçus des stores. L'app ne lui donne ni adresse e-mail ni aucun autre attribut. |
+| Ce que le serveur demande à RevenueCat | Par l'API v2 et sa clé secrète (`backend/src/lib/revenuecat.ts`) : les achats d'un compte, le client qui porte un achat (par ses identifiants de transaction), l'historique d'un abonnement, le déplacement des achats d'un client vers un autre (jonction de comptes, « Reprendre mon Premium »), l'effacement d'un client. Rien n'est gardé de ses réponses que les lignes de `subscriptions` et `purchase_carriers`. |
 
 **Destinataires.** L'éditeur ; RevenueCat (sous-traitant) ; Apple et Google,
 qui sont à l'origine de ces données.
@@ -370,10 +372,13 @@ disent, avec le fait qu'un abonnement continue de se renouveler après la
 suppression du compte) : le mois en cours et les 12 précédents
 (`retention.ts`, purge au démarrage puis toutes les heures).
 
-**Écart.** Supprimer un compte n'efface pas le client correspondant chez
-RevenueCat, qui garde l'identifiant du compte et l'historique d'achat. À
-construire dans le chantier 9, qui donne au serveur la clé d'API de
-RevenueCat.
+**Effacement chez RevenueCat.** Depuis le chantier 9, lot 4, supprimer un
+compte, ou l'effacement automatique d'un compte invisible (fiche 2), demande
+à RevenueCat d'effacer le client correspondant, après la suppression
+(meilleur effort : un refus ou une absence de réponse est écrit au journal,
+sans identifiant). Un compte absorbé par un autre n'est pas effacé chez
+RevenueCat : ses achats y passent au compte qui reste. Apple et Google
+gardent leur historique selon leurs règles.
 
 ## Fiche 5 — E-mails de service
 
@@ -652,7 +657,6 @@ Lus sur le serveur de production, sans rien y changer.
 | Écart | Fiche | Ce qui le règle | Qui |
 |---|---|---|---|
 | L'app affiche de la publicité sans demander de consentement | 9 | le chantier « consentement publicitaire », dans la release unique | Fable, puis Charles pour les essais sur appareil |
-| Supprimer un compte n'efface pas le client chez RevenueCat | 4 | une demande d'effacement à RevenueCat à chaque suppression, dans le chantier 9 | Fable |
 | Les journaux n'ont pas de durée maximale tant que la release n'est pas déployée | 10 | le déploiement de la release unique (6 mois au plus ensuite) | Charles, en déployant |
 | L'avenant de traitement de Vultr n'est pas demandé | « Sous-traitants » | un ticket chez Vultr | Charles |
 | Ce que Cloudflare garde d'un e-mail qu'il achemine n'est pas établi | « Sous-traitants » | lire son avenant de traitement, ou lui poser la question | Fable, au prochain passage sur ce registre |

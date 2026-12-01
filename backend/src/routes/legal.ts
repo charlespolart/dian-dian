@@ -166,7 +166,7 @@ export function layout(title: string, content: string, lang: Lang): string {
 
 // The day the policy's text last changed, written out in each language. One
 // date for the four: change it with the text, nowhere else.
-export const PRIVACY_UPDATED = '2026-11-27';
+export const PRIVACY_UPDATED = '2026-12-01';
 const updatedOn = (locale: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${PRIVACY_UPDATED}T00:00:00Z`));
 
 // What it says is what docs/REGISTRE.md records: a change to one is a change
@@ -184,10 +184,11 @@ const privacy: Record<Lang, string> = {
       <li><strong>Address and password:</strong> an address is proved by a 6-digit code sent to it, which opens its account or creates it; a password is optional. To limit guessing, we count failed sign-ins per address, whether or not it has an account. When the address of an account changes, its old, proved address receives a link that can undo it for 7 days.</li>
       <li><strong>Joining accounts:</strong> when you join an account from a phone without one, or take an address that belongs to another of your accounts, the two become one: the trackers, the purchases and their events, and the ways to sign in of one move to the other. Of the account that disappears, we keep only its identifier and that of the account that took it in, 24 months, so that a phone still holding its copy sends it to the right place.</li>
       <li><strong>Invitation:</strong> which invitation to create an account was shown (after 3, then 7 colored days), so that it is never shown again.</li>
-      <li><strong>Account counts:</strong> every week, with no identifier at all, how many accounts were created, attached, joined or deleted, and how many sign-in codes were never typed.</li>
+      <li><strong>Account counts:</strong> every week, with no identifier at all, how many accounts were created, attached, joined, deleted or erased, how many sign-in codes were never typed, how many purchases were made without an account and how many Premium were taken back.</li>
       <li><strong>Tracker content:</strong> the trackers, colored days, legend entries and comments you create. You choose what you write in them.</li>
       <li><strong>Settings:</strong> the theme, language and cursor you chose.</li>
-      <li><strong>Purchases:</strong> the plan you bought, the store, the dates, the price and the store's country, whether it was a trial or a test purchase, why a subscription ended, and the store's transaction identifier. We never have access to your payment information.</li>
+      <li><strong>Purchases:</strong> the plan you bought, the store, the dates, the price and the store's country, whether it was a trial or a test purchase, why a subscription ended, the store's and RevenueCat's identifiers of the purchase, and the account it was bought under. We never have access to your payment information.</li>
+      <li><strong>Purchase made without an account:</strong> we remember which accounts without an address carried each purchase, and which account made it. If that purchase then arrives on another phone (by restoring the purchases of the same Apple or Google account), that phone can take a copy of the trackers of those accounts without an address; it can neither change nor erase them. This memory goes with the account without an address, and when it gets an address or an Apple or Google sign-in. A purchase shared through Apple's Family Sharing never gives one.</li>
       <li><strong>Product events:</strong> see section 7.</li>
       <li><strong>Technical data:</strong> your IP address is used to limit abuse (counted in memory for 15 minutes) and is written to the server's log when a sign-in or a session token is refused.</li>
       <li><strong>Messages:</strong> what you write to us through the contact form or by email.</li>
@@ -206,7 +207,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Vultr:</strong> the server, in France.</li>
       <li><strong>Cloudflare:</strong> the backups of the database, encrypted before they leave our server and stored in the European Union; and the forwarding of the emails you write to us.</li>
       <li><strong>Resend:</strong> the sending of our emails. Resend receives your address and the content of the email, and keeps them 30 days.</li>
-      <li><strong>RevenueCat:</strong> keeping track of purchases. RevenueCat receives your account's identifier, your purchase receipts and technical information about your device, never your email address.</li>
+      <li><strong>RevenueCat:</strong> keeping track of purchases. RevenueCat receives your account's identifier, your purchase receipts and technical information about your device, never your email address. Our server also asks it which purchases your account holds, to give you Premium, to move it when you restore a purchase on another account, or to give it back to you; when your account is deleted or erased, we ask RevenueCat to delete its customer.</li>
       <li><strong>Microsoft:</strong> the mailbox where the messages you write to us arrive.</li>
     </ul>
     <p>Resend and RevenueCat are in the United States: these transfers are covered by the European Commission's standard contractual clauses.</p>
@@ -240,6 +241,7 @@ const privacy: Record<Lang, string> = {
     <h2>10. Data Retention &amp; Deletion</h2>
     <ul>
       <li><strong>Account and content:</strong> as long as your account exists. You can <strong>delete your account and all data</strong> at any time from the app ("Delete my data" for an account created without an address, "Delete my account and my data" otherwise); the deletion is immediate. After it, the identifier of a deleted account (nothing else) is kept 24 months, so that a key or a copy restored on a phone does not bring it back.</li>
+      <li><strong>Account without an address, unused:</strong> an account created without an address or an Apple or Google sign-in, that the app has not opened for 12 months, is erased with its trackers; with not a single coloured day, after 30 days. The delay runs from the later of its last opening and the end of the last purchase it carried, and never while such a purchase runs.</li>
       <li><strong>Backups:</strong> 30 days. A deleted account is therefore gone from the backups 30 days later.</li>
       <li><strong>Offline sync:</strong> the changes a phone sends, with our answer, 90 days (so that a change sent twice is never applied twice); the trace of a deleted tracker, legend or day (its identifier, none of its content), 24 months; both go with your account. When an account is deleted, joined with another one or given a sign-in from another device, when its password is changed or its other devices are logged out, a fingerprint of the closed sessions' tokens, with the reason and linked to no account, is kept 548 days so that those phones learn why.</li>
       <li><strong>Sign-in codes:</strong> the address, the fingerprint of the code and its tries, kept 24 hours after the last one sent; failed sign-ins per address, 24 hours after the last one; an address change and its undo link, 7 days.</li>
@@ -248,7 +250,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Website audience measurement:</strong> daily counts for 25 months at most, then monthly totals only.</li>
       <li><strong>Server log:</strong> the IP address of a refused sign-in or session token stays there 6 months at most.</li>
       <li><strong>Messages you write to us:</strong> 3 years at most after the last exchange.</li>
-      <li><strong>Purchases:</strong> as long as your account exists. A store subscription keeps renewing until you cancel it with Apple or Google, even after your account is deleted: the purchase events that then reach us are kept 13 months at most, linked to no account. Apple, Google and RevenueCat keep their own record of your purchases, under their own rules.</li>
+      <li><strong>Purchases:</strong> as long as your account exists. A store subscription keeps renewing until you cancel it with Apple or Google, even after your account is deleted: the purchase events that then reach us are kept 13 months at most, linked to no account. Apple and Google keep their own record of your purchases, under their own rules; when your account is deleted or erased, we ask RevenueCat to delete its customer.</li>
     </ul>
     <h2>11. Your Rights</h2>
     <p>You can access your data, have it corrected or deleted, receive a copy of it, have its processing restricted, and object to the processing based on our legitimate interest (sections 6 and 7). Write to us at <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>: we answer within one month. If our answer does not satisfy you, you can lodge a complaint with the French data protection authority, the <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a>, or with the authority of your country.</p>
@@ -268,10 +270,11 @@ const privacy: Record<Lang, string> = {
       <li><strong>Adresse et mot de passe :</strong> une adresse est prouvée par un code à 6 chiffres qui lui est envoyé, qui ouvre son compte ou le crée ; le mot de passe est facultatif. Pour limiter les essais au hasard, nous comptons les connexions échouées par adresse, qu'elle ait un compte ou non. Quand l'adresse d'un compte change, son ancienne adresse prouvée reçoit un lien qui permet de l'annuler pendant 7 jours.</li>
       <li><strong>Réunir des comptes :</strong> quand vous rejoignez un compte depuis un téléphone sans compte, ou que vous prenez une adresse qui appartient à un autre de vos comptes, les deux n'en font plus qu'un : les trackers, les achats et leurs événements, et les façons de se connecter de l'un passent sur l'autre. Du compte qui disparaît, nous ne gardons que son identifiant et celui du compte qui l'a absorbé, 24 mois, pour qu'un téléphone qui en garde la copie l'envoie au bon endroit.</li>
       <li><strong>Invitation :</strong> laquelle des invitations à créer un compte a été montrée (après 3, puis 7 jours coloriés), pour ne jamais la remontrer.</li>
-      <li><strong>Comptage des comptes :</strong> chaque semaine, sans aucun identifiant, combien de comptes ont été créés, rattachés, réunis ou supprimés, et combien de codes de connexion n'ont jamais été saisis.</li>
+      <li><strong>Comptage des comptes :</strong> chaque semaine, sans aucun identifiant, combien de comptes ont été créés, rattachés, réunis, supprimés ou effacés, combien de codes de connexion n'ont jamais été saisis, combien d'achats ont été faits sans compte et combien de Premium ont été repris.</li>
       <li><strong>Contenu de vos trackers :</strong> les trackers, les jours coloriés, les légendes et les commentaires que vous créez. Vous choisissez ce que vous y notez.</li>
       <li><strong>Réglages :</strong> le thème, la langue et le curseur choisis.</li>
-      <li><strong>Achats :</strong> la formule achetée, le store, les dates, le prix et le pays du store, s'il s'agissait d'un essai ou d'un achat de test, pourquoi un abonnement a pris fin, et l'identifiant de la transaction chez le store. Nous n'avons jamais accès à votre moyen de paiement.</li>
+      <li><strong>Achats :</strong> la formule achetée, le store, les dates, le prix et le pays du store, s'il s'agissait d'un essai ou d'un achat de test, pourquoi un abonnement a pris fin, les identifiants de l'achat chez le store et chez RevenueCat, et le compte sous lequel il a été fait. Nous n'avons jamais accès à votre moyen de paiement.</li>
+      <li><strong>Achat fait sans compte :</strong> nous retenons quels comptes sans adresse ont porté chaque achat, et quel compte l'a fait. Si cet achat arrive ensuite sur un autre téléphone (en restaurant les achats du même compte Apple ou Google), celui-ci peut prendre une copie des trackers de ces comptes sans adresse ; il ne peut ni les modifier ni les effacer. Ce souvenir part avec le compte sans adresse, et quand il reçoit une adresse ou une connexion Apple ou Google. Un achat partagé par le Partage familial d'Apple n'en donne jamais.</li>
       <li><strong>Événements produit :</strong> voir la section 7.</li>
       <li><strong>Données techniques :</strong> votre adresse IP sert à limiter les abus (elle est comptée en mémoire pendant 15 minutes) et est écrite dans le journal du serveur quand une connexion ou un jeton de session est refusé.</li>
       <li><strong>Messages :</strong> ce que vous nous écrivez par le formulaire de contact ou par e-mail.</li>
@@ -290,7 +293,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Vultr :</strong> le serveur, en France.</li>
       <li><strong>Cloudflare :</strong> les sauvegardes de la base, chiffrées avant de quitter notre serveur et stockées dans l'Union européenne ; et l'acheminement des e-mails que vous nous écrivez.</li>
       <li><strong>Resend :</strong> l'envoi de nos e-mails. Resend reçoit votre adresse et le contenu de l'e-mail, et les garde 30 jours.</li>
-      <li><strong>RevenueCat :</strong> le suivi des achats. RevenueCat reçoit l'identifiant de votre compte, vos reçus d'achat et des informations techniques sur votre appareil, jamais votre adresse e-mail.</li>
+      <li><strong>RevenueCat :</strong> le suivi des achats. RevenueCat reçoit l'identifiant de votre compte, vos reçus d'achat et des informations techniques sur votre appareil, jamais votre adresse e-mail. Notre serveur lui demande aussi quels achats porte votre compte, pour vous donner Premium, le déplacer quand vous restaurez un achat sur un autre compte, ou vous le rendre ; quand votre compte est supprimé ou effacé, nous demandons à RevenueCat d'effacer le client correspondant.</li>
       <li><strong>Microsoft :</strong> la boîte où arrivent les messages que vous nous écrivez.</li>
     </ul>
     <p>Resend et RevenueCat sont aux États-Unis : ces transferts sont encadrés par les clauses contractuelles types de la Commission européenne.</p>
@@ -324,6 +327,7 @@ const privacy: Record<Lang, string> = {
     <h2>10. Conservation et suppression</h2>
     <ul>
       <li><strong>Compte et contenu :</strong> tant que votre compte existe. Vous pouvez <strong>supprimer votre compte et toutes vos données</strong> à tout moment depuis l'application (« Supprimer mes données » pour un compte créé sans adresse, « Supprimer mon compte et mes données » sinon) ; la suppression est immédiate. Ensuite, l'identifiant d'un compte supprimé (rien d'autre) est gardé 24 mois, pour qu'une clé ou une copie restaurée sur un téléphone ne le fasse pas revivre.</li>
+      <li><strong>Compte sans adresse inutilisé :</strong> un compte créé sans adresse ni connexion Apple ou Google, que l'app n'a pas rouvert depuis 12 mois, est effacé avec ses trackers ; sans un seul jour colorié, après 30 jours. Le délai part du plus tardif de sa dernière ouverture et de la fin du dernier achat qu'il a porté, et ne court jamais tant qu'un tel achat est en cours.</li>
       <li><strong>Sauvegardes :</strong> 30 jours. Un compte supprimé a donc disparu des sauvegardes 30 jours plus tard.</li>
       <li><strong>Synchronisation hors ligne :</strong> les modifications qu'un téléphone envoie, avec notre réponse, 90 jours (pour qu'une modification envoyée deux fois ne soit jamais appliquée deux fois) ; la trace d'un tracker, d'une légende ou d'un jour supprimés (son identifiant, rien de son contenu), 24 mois ; les deux partent avec votre compte. À la suppression d'un compte, quand il est réuni avec un autre ou reçoit un identifiant depuis un autre appareil, quand son mot de passe change ou que ses autres appareils sont déconnectés, une empreinte des jetons des sessions fermées, avec la raison et sans lien avec un compte, est gardée 548 jours pour que ces téléphones sachent pourquoi.</li>
       <li><strong>Codes de connexion :</strong> l'adresse, l'empreinte du code et ses essais, gardés 24 heures après le dernier envoi ; les connexions échouées par adresse, 24 heures après la dernière ; un changement d'adresse et son lien d'annulation, 7 jours.</li>
@@ -332,7 +336,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Mesure d'audience du site :</strong> les comptes par jour pendant 25 mois au plus, puis seulement des totaux par mois.</li>
       <li><strong>Journal du serveur :</strong> l'adresse IP d'une connexion ou d'un jeton de session refusés y reste 6 mois au plus.</li>
       <li><strong>Messages que vous nous écrivez :</strong> 3 ans au plus après le dernier échange.</li>
-      <li><strong>Achats :</strong> tant que votre compte existe. Un abonnement continue de se renouveler tant que vous ne l'annulez pas chez Apple ou Google, même après la suppression de votre compte : les événements d'achat qui nous parviennent alors sont gardés 13 mois au plus, sans lien avec un compte. Apple, Google et RevenueCat gardent leur propre historique de vos achats, selon leurs règles.</li>
+      <li><strong>Achats :</strong> tant que votre compte existe. Un abonnement continue de se renouveler tant que vous ne l'annulez pas chez Apple ou Google, même après la suppression de votre compte : les événements d'achat qui nous parviennent alors sont gardés 13 mois au plus, sans lien avec un compte. Apple et Google gardent leur propre historique de vos achats, selon leurs règles ; quand votre compte est supprimé ou effacé, nous demandons à RevenueCat d'effacer le client correspondant.</li>
     </ul>
     <h2>11. Vos droits</h2>
     <p>Vous pouvez accéder à vos données, les faire corriger ou effacer, en recevoir une copie, en faire limiter le traitement, et vous opposer aux traitements fondés sur notre intérêt légitime (sections 6 et 7). Écrivez-nous à <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a> : nous répondons sous un mois. Si notre réponse ne vous convient pas, vous pouvez saisir la <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a> ou l'autorité de protection des données de votre pays.</p>
@@ -352,10 +356,11 @@ const privacy: Record<Lang, string> = {
       <li><strong>邮箱与密码：</strong>邮箱通过发送到该邮箱的 6 位验证码证明，该验证码会打开或创建对应账户；密码是可选的。为限制随意猜测，我们会记录每个邮箱的登录失败次数，无论该邮箱是否有账户。账户更换邮箱时，旧的已验证邮箱会收到一封 7 天内可撤销该更改的链接。</li>
       <li><strong>合并账户：</strong>当你在没有账户的手机上加入一个账户，或使用一个属于你另一个账户的邮箱时，两个账户会合二为一：一个账户的追踪器、购买记录及其事件、登录方式都会转到另一个账户。对于消失的账户，我们只保留它的标识符和吸收它的账户的标识符，保留 24 个月，以便仍保有其副本的手机把它发送到正确的地方。</li>
       <li><strong>邀请：</strong>已显示过哪一次创建账户的邀请（在 3 个、然后 7 个上色日之后），以便不再重复显示。</li>
-      <li><strong>账户计数：</strong>每周统计，不含任何标识符：创建、关联、合并或删除了多少账户，以及多少登录验证码从未被输入。</li>
+      <li><strong>账户计数：</strong>每周统计，不含任何标识符：创建、关联、合并、删除或清除了多少账户，多少登录验证码从未被输入，多少购买是在没有账户的情况下进行的，以及多少高级版被取回。</li>
       <li><strong>追踪器内容：</strong>您创建的追踪器、上色的日期、图例和备注。记录什么由您决定。</li>
       <li><strong>设置：</strong>您选择的主题、语言和光标。</li>
-      <li><strong>购买：</strong>所购方案、应用商店、日期、价格和商店所在的国家/地区，是否为试用或测试购买，订阅结束的原因，以及商店的交易标识符。我们无法获取您的支付信息。</li>
+      <li><strong>购买：</strong>所购方案、应用商店、日期、价格和商店所在的国家/地区，是否为试用或测试购买，订阅结束的原因，该购买在商店和 RevenueCat 的标识符，以及进行购买的账户。我们无法获取您的支付信息。</li>
+      <li><strong>未使用账户进行的购买：</strong>我们会记住哪些没有地址的账户承载过每一笔购买，以及由哪个账户进行了购买。如果这笔购买之后出现在另一部手机上（通过恢复同一 Apple 或 Google 账号的购买），那部手机可以获取这些没有地址的账户中追踪器的副本，但不能修改或删除它们。这份记录会随没有地址的账户一同删除，也会在该账户获得地址或 Apple、Google 登录方式时删除。通过 Apple 家人共享分享的购买绝不会提供副本。</li>
       <li><strong>产品事件：</strong>见第 7 节。</li>
       <li><strong>技术数据：</strong>您的 IP 地址用于限制滥用（在内存中统计 15 分钟），并在登录或会话令牌被拒绝时写入服务器日志。</li>
       <li><strong>消息：</strong>您通过联系表单或电子邮件写给我们的内容。</li>
@@ -374,7 +379,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Vultr：</strong>服务器，位于法国。</li>
       <li><strong>Cloudflare：</strong>数据库备份（离开我们的服务器前已加密，存储在欧盟境内）；以及转发您写给我们的电子邮件。</li>
       <li><strong>Resend：</strong>发送我们的电子邮件。Resend 会收到您的邮箱地址和邮件内容，并保留 30 天。</li>
-      <li><strong>RevenueCat：</strong>跟踪购买状态。RevenueCat 会收到您的账户标识符、购买凭证以及您设备的技术信息，绝不会收到您的电子邮箱。</li>
+      <li><strong>RevenueCat：</strong>跟踪购买状态。RevenueCat 会收到您的账户标识符、购买凭证以及您设备的技术信息，绝不会收到您的电子邮箱。我们的服务器也会向它查询您的账户持有哪些购买，以便为您开通高级版、在您于另一个账户恢复购买时转移它，或把它还给您；当您的账户被删除或清除时，我们会要求 RevenueCat 删除对应的客户记录。</li>
       <li><strong>Microsoft：</strong>接收您写给我们的消息的邮箱。</li>
     </ul>
     <p>Resend 和 RevenueCat 位于美国：这些数据传输受欧盟委员会标准合同条款的约束。</p>
@@ -408,6 +413,7 @@ const privacy: Record<Lang, string> = {
     <h2>10. 数据保留与删除</h2>
     <ul>
       <li><strong>账户和内容：</strong>账户存在期间一直保留。您可以随时从应用中<strong>删除账户和所有数据</strong>（未使用邮箱创建的账户为“删除我的数据”，其他为“删除我的账号和数据”），删除立即生效。删除后，已删除账户的标识符（仅此而已）保留 24 个月，以免手机上的密钥或恢复的副本让它重新出现。</li>
+      <li><strong>未使用的无地址账户：</strong>在没有地址也没有 Apple 或 Google 登录方式的情况下创建的账户，如果 12 个月未打开应用，会连同其追踪器一起被清除；如果一个着色的日子都没有，则在 30 天后清除。期限从最后一次打开和它承载过的最后一笔购买结束这两者中较晚的那天开始计算，只要这样的购买仍在进行中就不会开始计算。</li>
       <li><strong>备份：</strong>30 天。因此，已删除的账户会在 30 天后从备份中消失。</li>
       <li><strong>离线同步：</strong>手机发送的更改及我们的答复保留 90 天（以免同一更改被应用两次）；已删除的追踪器、图例或日期的痕迹（仅其标识符，不含任何内容）保留 24 个月；两者都会随账户一起删除。账户删除、与另一个账户合并或在另一台设备上获得登录方式、密码更改或其他设备被退出时，被关闭会话的令牌指纹连同原因（不与任何账户关联）保留 548 天，以便这些手机得知原因。</li>
       <li><strong>登录验证码：</strong>邮箱、验证码的指纹及其尝试次数，在最后一次发送后保留 24 小时；每个邮箱的登录失败次数，在最后一次失败后保留 24 小时；邮箱更改及其撤销链接，保留 7 天。</li>
@@ -416,7 +422,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>网站访问统计：</strong>每日统计最多保留 25 个月，之后仅保留每月总数。</li>
       <li><strong>服务器日志：</strong>登录或会话令牌被拒绝时记录的 IP 地址最多保留 6 个月。</li>
       <li><strong>您写给我们的消息：</strong>最后一次往来后最多 3 年。</li>
-      <li><strong>购买：</strong>账户存在期间一直保留。即使您删除了账户，应用商店的订阅仍会续订，直到您在 Apple 或 Google 处取消：届时我们收到的购买事件最多保留 13 个月，不与任何账户关联。Apple、Google 和 RevenueCat 会按各自的规则保留它们自己的购买记录。</li>
+      <li><strong>购买：</strong>账户存在期间一直保留。即使您删除了账户，应用商店的订阅仍会续订，直到您在 Apple 或 Google 处取消：届时我们收到的购买事件最多保留 13 个月，不与任何账户关联。Apple 和 Google 会按各自的规则保留它们自己的购买记录；当您的账户被删除或清除时，我们会要求 RevenueCat 删除对应的客户记录。</li>
     </ul>
     <h2>11. 您的权利</h2>
     <p>您可以查阅、更正或删除您的数据，获取其副本，要求限制处理，并反对基于我们正当利益的处理（第 6 节和第 7 节）。请写信至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>：我们会在一个月内答复。如果您对我们的答复不满意，可以向法国数据保护机构 <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a> 或您所在国家/地区的数据保护机构投诉。</p>
@@ -436,10 +442,11 @@ const privacy: Record<Lang, string> = {
       <li><strong>電子郵件與密碼：</strong>電子郵件透過寄到該電子郵件的 6 位數驗證碼證明，該驗證碼會開啟或建立對應帳戶；密碼是選填的。為限制隨意猜測，我們會記錄每個電子郵件的登入失敗次數，無論該電子郵件是否有帳戶。帳戶更換電子郵件時，舊的已驗證電子郵件會收到一封 7 天內可撤銷該變更的連結。</li>
       <li><strong>合併帳戶：</strong>當你在沒有帳戶的手機上加入一個帳戶，或使用一個屬於你另一個帳戶的電子郵件時，兩個帳戶會合而為一：一個帳戶的追蹤器、購買記錄及其事件、登入方式都會轉到另一個帳戶。對於消失的帳戶，我們只保留它的識別碼和吸收它的帳戶的識別碼，保留 24 個月，以便仍保有其副本的手機把它傳送到正確的地方。</li>
       <li><strong>邀請：</strong>已顯示過哪一次建立帳戶的邀請（在 3 個、然後 7 個上色日之後），以便不再重複顯示。</li>
-      <li><strong>帳戶計數：</strong>每週統計，不含任何識別碼：建立、連結、合併或刪除了多少帳戶，以及多少登入驗證碼從未被輸入。</li>
+      <li><strong>帳戶計數：</strong>每週統計，不含任何識別碼：建立、連結、合併、刪除或清除了多少帳戶，多少登入驗證碼從未被輸入，多少購買是在沒有帳戶的情況下進行的，以及多少進階版被取回。</li>
       <li><strong>追蹤器內容：</strong>您建立的追蹤器、上色的日期、圖例和備註。記錄什麼由您決定。</li>
       <li><strong>設定：</strong>您選擇的主題、語言和游標。</li>
-      <li><strong>購買：</strong>所購方案、應用程式商店、日期、價格和商店所在的國家/地區，是否為試用或測試購買，訂閱結束的原因，以及商店的交易識別碼。我們無法取得您的付款資訊。</li>
+      <li><strong>購買：</strong>所購方案、應用程式商店、日期、價格和商店所在的國家/地區，是否為試用或測試購買，訂閱結束的原因，該購買在商店和 RevenueCat 的識別碼，以及進行購買的帳戶。我們無法取得您的付款資訊。</li>
+      <li><strong>未使用帳戶進行的購買：</strong>我們會記住哪些沒有地址的帳戶承載過每一筆購買，以及由哪個帳戶進行了購買。如果這筆購買之後出現在另一支手機上（透過恢復同一 Apple 或 Google 帳號的購買），那支手機可以取得這些沒有地址的帳戶中追蹤器的副本，但不能修改或刪除它們。這份紀錄會隨沒有地址的帳戶一同刪除，也會在該帳戶取得地址或 Apple、Google 登入方式時刪除。透過 Apple 家人共享分享的購買絕不會提供副本。</li>
       <li><strong>產品事件：</strong>見第 7 節。</li>
       <li><strong>技術資料：</strong>您的 IP 位址用於限制濫用（在記憶體中統計 15 分鐘），並在登入或工作階段權杖被拒絕時寫入伺服器日誌。</li>
       <li><strong>訊息：</strong>您透過聯絡表單或電子郵件寫給我們的內容。</li>
@@ -458,7 +465,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Vultr：</strong>伺服器，位於法國。</li>
       <li><strong>Cloudflare：</strong>資料庫備份（離開我們的伺服器前已加密，儲存在歐盟境內）；以及轉寄您寫給我們的電子郵件。</li>
       <li><strong>Resend：</strong>寄送我們的電子郵件。Resend 會收到您的郵件地址和郵件內容，並保留 30 天。</li>
-      <li><strong>RevenueCat：</strong>追蹤購買狀態。RevenueCat 會收到您的帳戶識別碼、購買憑證以及您裝置的技術資訊，絕不會收到您的電子郵件。</li>
+      <li><strong>RevenueCat：</strong>追蹤購買狀態。RevenueCat 會收到您的帳戶識別碼、購買憑證以及您裝置的技術資訊，絕不會收到您的電子郵件。我們的伺服器也會向它查詢您的帳戶持有哪些購買，以便為您開通進階版、在您於另一個帳戶恢復購買時轉移它，或把它還給您；當您的帳戶被刪除或清除時，我們會要求 RevenueCat 刪除對應的客戶紀錄。</li>
       <li><strong>Microsoft：</strong>接收您寫給我們的訊息的信箱。</li>
     </ul>
     <p>Resend 和 RevenueCat 位於美國：這些資料傳輸受歐盟執委會標準契約條款的約束。</p>
@@ -492,6 +499,7 @@ const privacy: Record<Lang, string> = {
     <h2>10. 資料保留與刪除</h2>
     <ul>
       <li><strong>帳戶和內容：</strong>帳戶存在期間一直保留。您可以隨時從應用程式中<strong>刪除帳戶和所有資料</strong>（未使用電子郵件建立的帳戶為「刪除我的資料」，其他為「刪除我的帳號和資料」），刪除立即生效。刪除後，已刪除帳戶的識別碼（僅此而已）保留 24 個月，以免手機上的金鑰或還原的副本讓它重新出現。</li>
+      <li><strong>未使用的無地址帳戶：</strong>在沒有地址也沒有 Apple 或 Google 登入方式的情況下建立的帳戶，如果 12 個月未開啟應用程式，會連同其追蹤器一起被清除；如果一個著色的日子都沒有，則在 30 天後清除。期限從最後一次開啟和它承載過的最後一筆購買結束這兩者中較晚的那天開始計算，只要這樣的購買仍在進行中就不會開始計算。</li>
       <li><strong>備份：</strong>30 天。因此，已刪除的帳戶會在 30 天後從備份中消失。</li>
       <li><strong>離線同步：</strong>手機傳送的變更及我們的答覆保留 90 天（以免同一變更被套用兩次）；已刪除的追蹤器、圖例或日期的痕跡（僅其識別碼，不含任何內容）保留 24 個月；兩者都會隨帳戶一起刪除。帳戶刪除、與另一個帳戶合併或在另一台裝置上獲得登入方式、密碼變更或其他裝置被登出時，被關閉工作階段的權杖指紋連同原因（不與任何帳戶關聯）保留 548 天，以便這些手機得知原因。</li>
       <li><strong>登入驗證碼：</strong>電子郵件、驗證碼的指紋及其嘗試次數，在最後一次寄送後保留 24 小時；每個電子郵件的登入失敗次數，在最後一次失敗後保留 24 小時；電子郵件變更及其撤銷連結，保留 7 天。</li>
@@ -500,7 +508,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>網站流量統計：</strong>每日統計最多保留 25 個月，之後僅保留每月總數。</li>
       <li><strong>伺服器日誌：</strong>登入或工作階段權杖被拒絕時記錄的 IP 位址最多保留 6 個月。</li>
       <li><strong>您寫給我們的訊息：</strong>最後一次往來後最多 3 年。</li>
-      <li><strong>購買：</strong>帳戶存在期間一直保留。即使您刪除了帳戶，應用程式商店的訂閱仍會續訂，直到您在 Apple 或 Google 處取消：屆時我們收到的購買事件最多保留 13 個月，不與任何帳戶關聯。Apple、Google 和 RevenueCat 會按各自的規則保留它們自己的購買紀錄。</li>
+      <li><strong>購買：</strong>帳戶存在期間一直保留。即使您刪除了帳戶，應用程式商店的訂閱仍會續訂，直到您在 Apple 或 Google 處取消：屆時我們收到的購買事件最多保留 13 個月，不與任何帳戶關聯。Apple 和 Google 會按各自的規則保留它們自己的購買紀錄；當您的帳戶被刪除或清除時，我們會要求 RevenueCat 刪除對應的客戶紀錄。</li>
     </ul>
     <h2>11. 您的權利</h2>
     <p>您可以查閱、更正或刪除您的資料，取得其副本，要求限制處理，並反對基於我們正當利益的處理（第 6 節和第 7 節）。請寫信至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>：我們會在一個月內答覆。如果您對我們的答覆不滿意，可以向法國資料保護機關 <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a> 或您所在國家/地區的資料保護機關申訴。</p>
@@ -969,7 +977,7 @@ const deleteAccount: Record<Lang, string> = {
     <ul>
       <li><strong>Backups:</strong> the encrypted backups of our database are kept 30 days. Your data is gone from them 30 days after the deletion.</li>
       <li><strong>Server log:</strong> it may hold the IP address of a refused sign-in or session token for 6 months at most. That line does not name your account.</li>
-      <li><strong>Purchases:</strong> the record of your purchases stays with Apple or Google, and with RevenueCat, the service that keeps track of purchases for us (under your account's identifier, never your email address), under their own rules.</li>
+      <li><strong>Purchases:</strong> the record of your purchases stays with Apple or Google, under their own rules; we ask RevenueCat to delete its customer, the service that keeps track of purchases for us (under your account's identifier, never your email address).</li>
       <li><strong>Purchase events:</strong> if a subscription keeps renewing after the deletion, the events the store sends us are kept 13 months at most, linked to no account.</li>
       <li><strong>Emails:</strong> the emails we sent you (reset codes, the deletion confirmation) stay 30 days with Resend, our email service.</li>
     </ul>
@@ -1005,7 +1013,7 @@ const deleteAccount: Record<Lang, string> = {
     <ul>
       <li><strong>Sauvegardes :</strong> les sauvegardes chiffrées de notre base sont gardées 30 jours. Vos données en ont disparu 30 jours après la suppression.</li>
       <li><strong>Journal du serveur :</strong> il peut garder l'adresse IP d'une connexion ou d'un jeton de session refusés 6 mois au plus. Cette ligne ne nomme pas votre compte.</li>
-      <li><strong>Achats :</strong> l'historique de vos achats reste chez Apple ou Google, et chez RevenueCat, le service qui suit les achats pour nous (sous l'identifiant de votre compte, jamais votre adresse e-mail), selon leurs propres règles.</li>
+      <li><strong>Achats :</strong> l'historique de vos achats reste chez Apple ou Google, selon leurs propres règles ; nous demandons à RevenueCat d'effacer le client correspondant, chez ce service qui suit les achats pour nous (sous l'identifiant de votre compte, jamais votre adresse e-mail).</li>
       <li><strong>Événements d'achat :</strong> si un abonnement continue de se renouveler après la suppression, les événements que le store nous envoie sont gardés 13 mois au plus, sans lien avec un compte.</li>
       <li><strong>E-mails :</strong> les e-mails que nous vous avons envoyés (codes de réinitialisation, confirmation de suppression) restent 30 jours chez Resend, notre service d'envoi.</li>
     </ul>
@@ -1041,7 +1049,7 @@ const deleteAccount: Record<Lang, string> = {
     <ul>
       <li><strong>备份：</strong>数据库的加密备份保留 30 天。删除 30 天后，您的数据将从备份中消失。</li>
       <li><strong>服务器日志：</strong>可能会保留登录或会话令牌被拒绝时的 IP 地址，最多 6 个月。该记录不会指明您的账户。</li>
-      <li><strong>购买：</strong>您的购买记录由 Apple 或 Google，以及代我们跟踪购买状态的服务 RevenueCat（仅使用您的账户标识符，绝不使用您的电子邮箱）按各自的规则保留。</li>
+      <li><strong>购买：</strong>您的购买记录由 Apple 或 Google 按各自的规则保留；我们会要求 RevenueCat 删除对应的客户记录（这是代我们跟踪购买状态的服务，仅使用您的账户标识符，绝不使用您的电子邮箱）。</li>
       <li><strong>购买事件：</strong>如果删除后订阅仍在续订，应用商店发给我们的事件最多保留 13 个月，不与任何账户关联。</li>
       <li><strong>电子邮件：</strong>我们发给您的电子邮件（重置验证码、删除确认）会在我们的邮件服务 Resend 处保留 30 天。</li>
     </ul>
@@ -1077,7 +1085,7 @@ const deleteAccount: Record<Lang, string> = {
     <ul>
       <li><strong>備份：</strong>資料庫的加密備份保留 30 天。刪除 30 天後，您的資料將從備份中消失。</li>
       <li><strong>伺服器日誌：</strong>可能會保留登入或工作階段權杖被拒絕時的 IP 位址，最多 6 個月。該紀錄不會指明您的帳戶。</li>
-      <li><strong>購買：</strong>您的購買紀錄由 Apple 或 Google，以及代我們追蹤購買狀態的服務 RevenueCat（僅使用您的帳戶識別碼，絕不使用您的電子郵件）按各自的規則保留。</li>
+      <li><strong>購買：</strong>您的購買紀錄由 Apple 或 Google 按各自的規則保留；我們會要求 RevenueCat 刪除對應的客戶紀錄（這是代我們追蹤購買狀態的服務，僅使用您的帳戶識別碼，絕不使用您的電子郵件）。</li>
       <li><strong>購買事件：</strong>如果刪除後訂閱仍在續訂，應用程式商店寄給我們的事件最多保留 13 個月，不與任何帳戶關聯。</li>
       <li><strong>電子郵件：</strong>我們寄給您的電子郵件（重設驗證碼、刪除確認）會在我們的郵件服務 Resend 處保留 30 天。</li>
     </ul>

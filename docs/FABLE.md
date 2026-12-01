@@ -220,6 +220,32 @@ La liste à faire à la fin :
   ses arguments ; l'invitation : `flutter test
   integration_test/invitation_app_test.dart -d <id>` (trousseau du
   simulateur vidé, app désinstallée).
+- chantier 9, lot 4 (Premium sans compte), en bac à sable (TestFlight,
+  piste de test Play), avec les réglages RevenueCat ci-dessous faits :
+  un achat sans compte attaché (l'écran du cas 12 une seule fois, la
+  ligne du cas 13 dans la liste) ; « Restaurer les achats » sur un autre
+  téléphone du même compte Apple (Premium déplacé : le premier téléphone
+  dit le cas 43 tout de suite s'il est ouvert, sinon à l'ouverture), puis
+  l'offre « Reprendre mes trackers » (une copie, rien d'effacé ; le
+  téléphone d'origine dit le cas 40) et « Non, Premium seulement » (la
+  ligne reste dans les réglages) ; un compte attaché qui a acheté, son
+  achat restauré sur un téléphone sans compte, puis « Reprendre mon
+  Premium » depuis un Android du même compte (cas 44) ; toucher une offre
+  déjà achetée (« rien n'a été débité ») ; l'achat à vie restauré après
+  la suppression du compte qui l'avait fait ; un remboursement de test
+  (Premium prend fin, cas 47) et la fin d'un abonnement de test ;
+  « J'ai déjà un compte » depuis un téléphone qui a un achat, vers un
+  compte déjà Premium (cas 26 : celui de trop et le lien pour le
+  résilier) ; le partage familial d'Apple (Premium, jamais d'offre de
+  reprise) ; sur Android, une première ouverture sans aucun geste quand
+  le compte Google a déjà l'achat (second chemin du cas 31) ; un compte
+  supprimé : son client disparaît de RevenueCat. Après chaque essai,
+  vérifier dans les journaux du serveur qu'aucune ligne « RevenueCat
+  customer … not deleted » ni « Purchase reconcile: … kept » inattendue
+  n'apparaît.
+  Simulateur (sans achat) : `integration_test/welcome_app_test.dart` et
+  `join_app_test.dart` passent avec le lot 4 ; un chemin du lot 4 au
+  simulateur demande le serveur local avec `REVENUECAT_STUB=on` sur :3001.
 
 ## Vérifier
 
@@ -255,6 +281,15 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
    `/api/sync` et des numéros. Retirer l'app ne demande rien au serveur.
 
 ## Au déploiement de la release (chantier 9)
+
+- Chantier 9, lot 4 : la clé RevenueCat (`REVENUECAT_API_KEY`, « Customer
+  information : Read & write ») est déjà dans `/srv/dian-dian/.env` ; ne
+  jamais y poser `REVENUECAT_STUB` (le serveur refuserait de démarrer).
+  Juste après le déploiement, une fois : `docker compose exec backend node
+  dist/scripts/rcBackfill.js --dry-run` (il dit combien d'achats
+  d'aujourd'hui RevenueCat reconnaît), puis sans `--dry-run` ; le relancer
+  s'il dit « unanswered ». Au démarrage le serveur dit une fois s'il n'a
+  pas de clé.
 
 - Les e-mails partent en production d'eux-mêmes (`EMAIL_SEND` vaut
   `NODE_ENV=production`) ; ne jamais poser `OAUTH_TEST_TOKENS` sur le VPS
@@ -294,6 +329,15 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   Yearly).
 - Google Play : bannière d'essai à vérifier sur un téléphone, abonnement à
   renommer « Dian Dian Premium », délai de grâce, packages RevenueCat.
+- Chantier 9, lot 4, dans RevenueCat avant les essais en bac à sable : le
+  réglage de restauration « Transfer to new App User ID » (Project
+  settings → General), l'achat à vie Android non consommable (ci-dessous),
+  le partage familial d'Apple activé pour les produits qui l'ont dans App
+  Store Connect. Facultatif : ajouter « Project configuration : Read only »
+  à la clé du serveur — il lit alors le nom des produits (statistiques) et
+  peut limiter un « Reprendre mon Premium » à l'app du store (aujourd'hui
+  refusé, avec la phrase de repli, quand le compte qui tient l'achat en a
+  un autre).
 - Vérifier dans RevenueCat que l'achat à vie Android est déclaré
   « non-consumable » : sinon le SDK le consomme, Google le laisse racheter et
   « Restaurer » ne le retrouve plus (trouvé par la recherche du 2026-11-25,
