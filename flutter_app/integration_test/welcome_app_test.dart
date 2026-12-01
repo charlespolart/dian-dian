@@ -59,5 +59,8 @@ void main() {
     expect(find.text('Mood'), findsWidgets, reason: 'the tracker opens');
 
     await http.delete(Uri.parse('$base/api/auth/account'), headers: {'Authorization': 'Bearer $token'});
+    // The last sound runs to its end: a player still ticking when the tree
+    // goes is reported as a failure of the test.
+    await settleFor(tester, const Duration(seconds: 3));
   });
 }
