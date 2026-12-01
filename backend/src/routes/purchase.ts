@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { touchLastSeen } from '../lib/sessions.js';
+import { declineOffers, forgetMovedOffers, makeOffers, offerSummary, originMoved, takeBackTrackers } from '../lib/offers.js';
+import { broadcast, notifySync } from '../lib/ws.js';
+import { z } from 'zod';
 import { timingSafeEqual } from 'node:crypto';
 import { db } from '../db/index.js';
 import { deletedAccounts, subscriptions, subscriptionEvents, users } from '../db/schema.js';
@@ -77,9 +80,75 @@ router.post('/verify', requireAuth, verifyLimiter, async (req, res) => {
     const takeBack = path === 'restore' && result.found.length === 0 && !(await invisibleAmong(db, [userId])).has(userId)
       ? await boughtElsewhere(userId)
       : null;
-    res.json({ checked: true, premium: result.premium, found: result.found, ended: result.ended, double: result.double, takeBack });
+    // Cases 33, 37: a purchase found through the store may bring back the
+    // trackers of the invisible accounts that carried it.
+    let offer = null;
+    if (result.found.length > 0) {
+      await makeOffers(userId);
+      offer = await offerSummary(db, userId);
+    }
+    res.json({ checked: true, premium: result.premium, found: result.found, ended: result.ended, double: result.double, takeBack, offer });
   } catch (err) {
     console.error('Purchase verify error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// The offer to take trackers back by the purchase (cases 37 to 41,
+// lib/offers.ts): what can be taken now (`available`, null when nothing —
+// the settings line, case 39), and whether an origin got an identity since
+// (`movedToAccount`, said once, then `POST /offer/moved/seen`).
+// ---------------------------------------------------------------------------
+router.get('/offer', requireAuth, async (req, res) => {
+  try {
+    const userId = req.userId!;
+    res.json({ available: await offerSummary(db, userId), movedToAccount: await originMoved(db, userId) });
+  } catch (err) {
+    console.error('Offer error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+router.post('/offer/decline', requireAuth, async (req, res) => {
+  try {
+    await declineOffers(req.userId!);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Offer decline error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+router.post('/offer/moved/seen', requireAuth, async (req, res) => {
+  try {
+    await forgetMovedOffers(req.userId!);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Offer moved error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// « Reprendre mes trackers » (case 38): a copy, all or nothing; the same
+// request again gets the same answer.
+router.post('/take-back', requireAuth, async (req, res) => {
+  const parsed = z.object({ requestId: z.string().uuid() }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'requestId is required' });
+    return;
+  }
+  try {
+    const userId = req.userId!;
+    const result = await takeBackTrackers(userId, parsed.data.requestId, req.sessionId ?? null);
+    if (result.rev !== undefined) {
+      notifySync(userId, result.rev);
+      broadcast(userId, 'trackers:added', { count: result.taken });
+      for (const told of result.told ?? []) notifySync(told.userId, told.rev);
+    }
+    res.json({ taken: result.taken });
+  } catch (err) {
+    console.error('Take back error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

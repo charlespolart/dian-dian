@@ -41,6 +41,22 @@ export function keptSince(now: Date, months: number): Date {
 }
 
 /**
+ * When an invisible account is erased (chantier 9, cases 61 and 62), and the
+ * date an offer of its trackers says (case 39): the later of its last
+ * contact and the end of the last purchase it carried, plus 12 months — 30
+ * days when it has not a single point. Never while a purchase it carried
+ * runs (null). A 12-month date that does not exist (a 29 February) rolls
+ * over to the next day: never earlier.
+ */
+export function invisibleErasureAt(a: { lastSeenAt: Date; carriedEndedAt: Date | null; carriesRunning: boolean; hasPoint: boolean }): Date | null {
+  if (a.carriesRunning) return null;
+  const from = a.carriedEndedAt !== null && a.carriedEndedAt > a.lastSeenAt ? a.carriedEndedAt : a.lastSeenAt;
+  if (!a.hasPoint) return new Date(from.getTime() + 30 * 24 * 60 * 60 * 1000);
+  return new Date(Date.UTC(from.getUTCFullYear() + 1, from.getUTCMonth(), from.getUTCDate(),
+    from.getUTCHours(), from.getUTCMinutes(), from.getUTCSeconds(), from.getUTCMilliseconds()));
+}
+
+/**
  * Deletes the product events created before their limit, and the purchase
  * events with no account received before theirs. A purchase event of an
  * account is never deleted here, whatever its age. Returns how many rows of

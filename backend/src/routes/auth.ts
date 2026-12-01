@@ -31,6 +31,7 @@ import { env } from '../lib/env.js';
 import { hasActiveSubscription } from '../lib/premium.js';
 import { followPurchases, onIdentity, reconcile, type Double } from '../lib/purchases.js';
 import { rc } from '../lib/revenuecat.js';
+import { dropOffersOf } from '../lib/offers.js';
 import { nextRev } from '../lib/revs.js';
 import { eq, sql } from 'drizzle-orm';
 import crypto from 'crypto';
@@ -1346,6 +1347,7 @@ router.delete('/account', requireAuth, async (req, res) => {
     // it at its next request or renewal and erases its copy (H24, case 50).
     const closing = await db.transaction(async (tx) => {
       const ended = await closeSessions(tx, req.userId!, { reason: 'account_deleted' });
+      await dropOffersOf(tx, req.userId!); // the offers of its trackers go with it (case 39)
       await tx.delete(users).where(eq(users.id, req.userId!));
       // Remembered 24 months, by its id only: its key, or a copy of its data
       // restored on a phone, never brings it back (chantier 9).

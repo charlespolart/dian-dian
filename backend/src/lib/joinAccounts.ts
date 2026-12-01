@@ -27,6 +27,7 @@ import { closeSessions } from './closeSessions.js';
 import { hasActiveSubscription, isUnlimited, maxFreeTrackers } from './premium.js';
 import type { Tx } from './revs.js';
 import { holdPurchase } from './purchases.js';
+import { offersFollow } from './offers.js';
 
 type Executor = Tx | typeof database;
 
@@ -75,8 +76,27 @@ export function hasNoPoint(trackers: TrackerContent[]): boolean {
   return trackers.every((t) => t.cells.length === 0);
 }
 
+/**
+ * Taking back by the purchase (cases 37, 38): the trackers of the origins to
+ * copy into an account that has [account], by the rule of doubles of a join
+ * — none identical to one of the account, two identical among them counted
+ * once, and an origin without a single point brings nothing. `sameName`:
+ * how many bear the name of one of the account (both are kept, and said).
+ */
+export function toTakeBack<T extends TrackerContent>(origins: T[][], account: TrackerContent[]): { trackers: T[]; sameName: number } {
+  const trackers: T[] = [];
+  for (const origin of origins) {
+    if (hasNoPoint(origin)) continue;
+    for (const t of origin) {
+      if (account.some((a) => sameTracker(a, t)) || trackers.some((k) => sameTracker(k, t))) continue;
+      trackers.push(t);
+    }
+  }
+  return { trackers, sameName: trackers.filter((t) => account.some((a) => a.title === t.title)).length };
+}
+
 /** Every tracker of [userId], in its order, with its legends and days. */
-async function trackersOf(ex: Executor, userId: string): Promise<Tracker[]> {
+export async function trackersOf(ex: Executor, userId: string): Promise<Tracker[]> {
   const rows = await ex.select({ id: pages.id, title: pages.title, palette: pages.palette, position: pages.position })
     .from(pages).where(eq(pages.userId, userId)).orderBy(asc(pages.position), asc(pages.createdAt));
   if (rows.length === 0) return [];
@@ -238,6 +258,7 @@ export async function joinAccounts(
     .set({ boughtBy: reason === 'merged' ? into : sql`case when ${subscriptions.boughtSessionId} = ${provingSessionId}::uuid then ${into}::uuid else null end` })
     .where(eq(subscriptions.boughtBy, from));
   await tx.update(subscriptionEvents).set({ userId: into }).where(eq(subscriptionEvents.userId, from));
+  await offersFollow(tx, from, into); // offers to take trackers back follow too (chantier 9, lot 4)
   if (!staying.eventsOptOut) await tx.update(events).set({ userId: into }).where(eq(events.userId, from));
   // Linked here now: an address change undone takes back what came with it (case 77).
   await tx.update(oauthAccounts).set({ userId: into, createdAt: sql`now()` }).where(eq(oauthAccounts.userId, from));

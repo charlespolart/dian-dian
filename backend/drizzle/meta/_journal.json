@@ -267,6 +267,13 @@
       "when": 1796047281608,
       "tag": "0037_purchase_carriers",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796133082004,
+      "tag": "0038_purchase_offers",
+      "breakpoints": true
     }
   ]
 }

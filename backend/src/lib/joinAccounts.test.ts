@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hasNoPoint, replaceable, sameTracker, type TrackerContent } from './joinAccounts.js';
+import { hasNoPoint, replaceable, sameTracker, toTakeBack, type TrackerContent } from './joinAccounts.js';
 
 const tracker = (over: Partial<TrackerContent> = {}): TrackerContent => ({
   title: 'Humeur',
@@ -35,4 +35,20 @@ test('case 77: only an account with nothing to lose is replaced — no point, no
   assert.equal(replaceable({ hasPoint: false, hasPurchase: false }), true);
   assert.equal(replaceable({ hasPoint: true, hasPurchase: false }), false);
   assert.equal(replaceable({ hasPoint: false, hasPurchase: true }), false);
+});
+
+// Taking back by the purchase (cases 37, 38): the same rule of doubles as a join.
+test('take back: only what the account does not have, two identical among the origins once, an origin without a point brings nothing', () => {
+  const mine = [tracker()];
+  const otherPhone = [tracker(), tracker({ title: 'Lecture' }), tracker({ title: 'Humeur', cells: [tracker().cells[0]] })];
+  const sameAgain = [tracker({ title: 'Lecture' })];
+  const empty = [tracker({ title: 'Vide', cells: [] })];
+  const { trackers, sameName } = toTakeBack([otherPhone, sameAgain, empty], mine);
+  assert.deepEqual(trackers.map((t) => t.title), ['Lecture', 'Humeur'], 'the identical one left out, Lecture once, the empty phone nothing');
+  assert.equal(sameName, 1, 'Humeur bears the name of a tracker the account has: both kept, and said');
+});
+
+test('take back: nothing to take when everything is here already', () => {
+  assert.deepEqual(toTakeBack([[tracker()]], [tracker()]).trackers, []);
+  assert.deepEqual(toTakeBack([], [tracker()]).trackers, []);
 });

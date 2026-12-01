@@ -2879,6 +2879,127 @@ async function main() {
     await rcSet({ reset: true });
   }
 
+  // --- taking trackers back by the purchase (chantier 9, lot 4, task 6, cases 37 to 41)
+  if (webhookSecret && sql) {
+    const rcSet = async (change: Record<string, unknown>) => {
+      const res = await fetch(`${BASE}/api/test/revenuecat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+      assert.equal(res.status, 200, 'the server runs with the RevenueCat stub (REVENUECAT_STUB=on)');
+    };
+    const as = (token: string) => async (method: string, path: string, body?: unknown) => {
+      const res = await fetch(`${BASE}${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': someNet() }, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { status: res.status, json: await res.json().catch(() => null) as Json };
+    };
+    const addTrackerTo = async (userId: string, title: string, days: [number, string][]) => {
+      const [{ rev }] = await sql`update users set rev = rev + 1 where id = ${userId} returning rev`;
+      const [page] = await sql`insert into pages (user_id, title, position, rev, edit_rev, content_rev) values (${userId}, ${title}, ${rev}, ${rev}, ${rev}, ${rev}) returning id`;
+      await sql`insert into legends (page_id, color, label, position, rev, edit_rev) values (${page.id}, '#AAAAAA', 'Oui', 0, ${rev}, ${rev})`;
+      for (const [day, color] of days) await sql`insert into cells (page_id, year, month, day, color, rev, edit_rev) values (${page.id}, 2026, 1, ${day}, ${color}, ${rev}, ${rev})`;
+      return page.id as string;
+    };
+    const seenBy = async (c: ReturnType<typeof as>) => {
+      await c('PATCH', '/api/auth/settings', { theme: 'defaultTheme' });
+      return (await c('GET', '/api/sync?since=0')).json.rev as number;
+    };
+    const run = `tb-${Date.now()}`;
+    const life = (rcId: string, more: Record<string, unknown> = {}) => ({ rcId, kind: 'purchase', store: 'app_store', storeIds: [`${rcId}-L`], product: 'premium_lifetime', ...more });
+    await rcSet({ reset: true });
+
+    // A phone without an account bought Premium and has trackers; a new phone restores the purchase (case 33).
+    const o = await newInvisible();
+    const oCall = as(o.json.accessToken);
+    await addTrackerTo(o.id, 'Sport', [[1, '#AAAAAA'], [2, '#AAAAAA']]);
+    await addTrackerTo(o.id, 'Lecture', [[3, '#AAAAAA']]);
+    await addTrackerTo(o.id, 'Humeur', [[4, '#AAAAAA']]);
+    await rcSet({ customers: { [o.id]: [life(`${run}-1`)] } });
+    assert.equal((await oCall('POST', '/api/purchase/verify', { path: 'purchase' })).json.premium, true);
+    const oSeen = await seenBy(oCall);
+    const n = await newInvisible();
+    const nCall = as(n.json.accessToken);
+    await addTrackerTo(n.id, 'Sport', [[1, '#AAAAAA'], [2, '#AAAAAA']]); // identical: not proposed
+    await addTrackerTo(n.id, 'Humeur', [[9, '#AAAAAA']]); // same name, not the same tracker: proposed, and said
+    const nOther = as((await postJson('/api/auth/key', { id: n.id, key: n.key })).json.accessToken as string);
+    const nSeen = await seenBy(nOther);
+    await rcSet({ customers: { [o.id]: [], [n.id]: [life(`${run}-1`, { originalCustomerId: o.id })] } });
+    let v = (await nCall('POST', '/api/purchase/verify', { path: 'restore' })).json;
+    assert.deepEqual(v.offer, { trackers: 2, points: 2, sameName: 1, deadline: null, declined: false }, 'Lecture and the other Humeur');
+    assert.deepEqual((await nCall('GET', '/api/purchase/offer')).json, { available: { trackers: 2, points: 2, sameName: 1, deadline: null, declined: false }, movedToAccount: false });
+
+    // « Non, Premium seulement » (case 39): nothing copied, the offer stays.
+    assert.equal((await nCall('POST', '/api/purchase/offer/decline')).status, 200);
+    assert.equal((await nCall('GET', '/api/purchase/offer')).json.available.declined, true);
+
+    // « Reprendre mes trackers » (case 38): a copy after the account's own, once; both sides told once (case 40).
+    const requestId = randomUUID();
+    let taken = await nCall('POST', '/api/purchase/take-back', { requestId });
+    assert.deepEqual([taken.status, taken.json.taken], [200, 2], JSON.stringify(taken.json));
+    const nTitles = (await sql`select title, id from pages where user_id = ${n.id} order by position`).map((r) => r.title);
+    assert.deepEqual(nTitles, ['Sport', 'Humeur', 'Lecture', 'Humeur'], 'after the account\'s own');
+    assert.equal((await sql`select count(*)::int as n from pages where user_id = ${o.id}`)[0].n, 3, 'the origin keeps its own, unchanged');
+    const [copy] = await sql`select p.id, count(c.*)::int as points from pages p join cells c on c.page_id = p.id where p.user_id = ${n.id} and p.title = 'Lecture' group by p.id`;
+    assert.equal(copy.points, 1, 'with its points');
+    assert.equal((await sql`select 1 from pages where id = ${copy.id} and user_id = ${o.id}`).length, 0, 'a copy, under new ids');
+    taken = await nCall('POST', '/api/purchase/take-back', { requestId });
+    assert.deepEqual([taken.status, taken.json.taken], [200, 2], 'the same request again: the same answer');
+    assert.equal((await sql`select count(*)::int as n from pages where user_id = ${n.id}`)[0].n, 4, 'and no second copy');
+    assert.deepEqual((await nOther('GET', `/api/sync?since=${nSeen}`)).json.notices, [{ kind: 'trackers_added', count: 2 }], 'the account\'s other phone, once');
+    assert.deepEqual((await oCall('GET', `/api/sync?since=${oSeen}`)).json.notices.map((x: Json) => [x.kind, x.data]), [
+      ['premium_moved', { to: 'invisible', store: 'apple', canTakeBack: false }],
+      ['purchase_taken', { store: 'apple' }],
+    ], 'the origin phone: its Premium went, and a copy of its trackers was taken (case 40)');
+
+    // Nothing left to take; the origin phone goes on, and the offer comes back with what is new.
+    assert.equal((await nCall('GET', '/api/purchase/offer')).json.available, null);
+    await addTrackerTo(o.id, 'Nouveau', [[5, '#AAAAAA']]);
+    assert.equal((await nCall('GET', '/api/purchase/offer')).json.available.trackers, 1);
+
+    // The purchase ends: the offer stays, dated by the origin's erasure (case 39, 47).
+    await sql`update users set last_seen_at = '2026-10-01T00:00:00Z' where id = ${o.id}`;
+    assert.equal(await webhook({ app_user_id: n.id, environment: 'PRODUCTION', store: 'APP_STORE', product_id: 'premium_lifetime', event_timestamp_ms: Date.parse('2026-11-30T00:00:00Z'), type: 'CANCELLATION', id: `${run}-refund`, cancel_reason: 'CUSTOMER_SUPPORT', original_transaction_id: `${run}-1-L`, transaction_id: `${run}-1-L`, expiration_at_ms: Date.parse('2026-11-30T00:00:00Z') }), 200);
+    assert.equal((await nCall('GET', '/api/purchase/offer')).json.available.deadline, '2027-11-30T00:00:00.000Z');
+
+    // A purchase shared by Family Sharing never offers anything.
+    const o2 = await newInvisible();
+    await addTrackerTo(o2.id, 'Famille', [[1, '#AAAAAA']]);
+    await rcSet({ customers: { [o2.id]: [life(`${run}-2`, { ownership: 'family_shared' })] } });
+    await as(o2.json.accessToken)('POST', '/api/purchase/verify', { path: 'purchase' });
+    const n2 = await newInvisible();
+    await rcSet({ customers: { [o2.id]: [], [n2.id]: [life(`${run}-2`, { ownership: 'family_shared', originalCustomerId: o2.id })] } });
+    v = (await as(n2.json.accessToken)('POST', '/api/purchase/verify', { path: 'restore' })).json;
+    assert.deepEqual([v.premium, v.offer], [true, null]);
+
+    // The offer follows a join of the account that has it.
+    const tMail = `smoke-${run}-t@example.com`;
+    const t = await codeSignIn(tMail);
+    await knownCode(tMail, '123456');
+    const proof = (await nCall('POST', '/api/auth/identity/prove', { email: tMail, code: '123456', requestId: randomUUID() })).json;
+    assert.equal((await nCall('POST', '/api/auth/join', { token: proof.token, requestId: randomUUID(), key: n.key })).status, 200);
+    const tCall = as(t.accessToken);
+    assert.equal((await tCall('GET', '/api/purchase/offer')).json.available.trackers, 1, 'the line stays after joining (case 39)');
+
+    // The origin gets an identity: its trackers open only through it now, said once (case 39).
+    await knownCode(`smoke-${run}-o@example.com`, '123456');
+    const oProof = (await oCall('POST', '/api/auth/identity/prove', { email: `smoke-${run}-o@example.com`, code: '123456', requestId: randomUUID() })).json;
+    assert.equal((await oCall('POST', '/api/auth/attach', { token: oProof.token })).status, 200);
+    assert.deepEqual((await tCall('GET', '/api/purchase/offer')).json, { available: null, movedToAccount: true });
+    assert.deepEqual((await tCall('POST', '/api/purchase/take-back', { requestId: randomUUID() })).json.taken, 0, 'nothing of it any more');
+    assert.equal((await tCall('POST', '/api/purchase/offer/moved/seen')).status, 200);
+    assert.deepEqual((await tCall('GET', '/api/purchase/offer')).json, { available: null, movedToAccount: false });
+
+    // An origin deleted takes its offer with it.
+    const o3 = await newInvisible();
+    await addTrackerTo(o3.id, 'Trois', [[1, '#AAAAAA']]);
+    await rcSet({ customers: { [o3.id]: [life(`${run}-3`)] } });
+    await as(o3.json.accessToken)('POST', '/api/purchase/verify', { path: 'purchase' });
+    await rcSet({ customers: { [o3.id]: [], [t.userId]: [life(`${run}-3`, { originalCustomerId: o3.id })] } });
+    assert.equal((await tCall('POST', '/api/purchase/verify', { path: 'restore' })).json.offer.trackers, 1);
+    assert.equal((await as(o3.json.accessToken)('DELETE', '/api/auth/account')).status, 200);
+    assert.equal((await tCall('GET', '/api/purchase/offer')).json.available, null);
+    assert.equal((await sql`select count(*)::int as n from purchase_offers where origin_user_id = ${o3.id}`)[0].n, 0);
+
+    await sql`delete from users where id in ${sql([o.id, o2.id, n2.id, t.userId])}`;
+    await rcSet({ reset: true });
+  }
+
   // --- who holds which purchase: the reconciliation (chantier 9, lot 4) ------
   // Run here, in the suite's process, against a RevenueCat stub of its own
   // and the server's database: what it writes is what the server would.

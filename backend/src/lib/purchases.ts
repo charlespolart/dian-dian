@@ -32,6 +32,7 @@ import { entitlingSubscription } from './premium.js';
 import { rc, type RcItem, type RcLookup } from './revenuecat.js';
 import { nextRev, type Tx } from './revs.js';
 import { broadcast, notifySync } from './ws.js';
+import { originAttached } from './offers.js';
 
 type Executor = Tx | typeof db;
 
@@ -752,6 +753,7 @@ export async function learnRcId(original: string, latest: string | null, { dryRu
  */
 export async function onIdentity(tx: Tx, userId: string, sessionId: string | null): Promise<void> {
   await tx.delete(purchaseCarriers).where(eq(purchaseCarriers.userId, userId));
+  await originAttached(tx, userId); // its trackers open only through it now (case 39)
   await tx.update(subscriptions).set({ boughtBy: null })
     .where(and(eq(subscriptions.boughtBy, userId), sql`${subscriptions.boughtSessionId} is distinct from ${sessionId}::uuid`));
 }

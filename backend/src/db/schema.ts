@@ -80,6 +80,25 @@ export const deletedAccounts = pgTable('deleted_accounts', {
   index('deleted_accounts_merged_into_idx').on(t.mergedInto),
 ]);
 
+// Offers to take back trackers by the purchase (chantier 9, lot 4, cases 37
+// to 41): [userId] holds, or held, a purchase that the invisible account
+// [originUserId] carried, and may copy its trackers. Kept when declined (the
+// settings line, case 39) and after the purchase ends; it follows the
+// account it was made to when that account is attached or absorbed (a join
+// moves it). No foreign key to the origin: when the origin gets an identity
+// the offer says so once (`origin_attached_at`); when it is deleted or
+// erased the offer goes with it.
+export const purchaseOffers = pgTable('purchase_offers', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  originUserId: uuid('origin_user_id').notNull(),
+  madeAt: timestamp('made_at', { withTimezone: true }).defaultNow().notNull(),
+  declinedAt: timestamp('declined_at', { withTimezone: true }),
+  originAttachedAt: timestamp('origin_attached_at', { withTimezone: true }),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.originUserId] }),
+  index('purchase_offers_origin_idx').on(t.originUserId),
+]);
+
 // What happened to an account from another device, for its other phones to
 // say once (chantier 9, lot 3: « 2 trackers ont été ajoutés à votre compte
 // depuis un autre appareil »). GET /api/sync gives the notices above the
