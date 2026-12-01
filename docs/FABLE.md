@@ -341,11 +341,10 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   réglage de restauration « Transfer to new App User ID » (Project
   settings → General), l'achat à vie Android non consommable (ci-dessous),
   le partage familial d'Apple activé pour les produits qui l'ont dans App
-  Store Connect. Facultatif : ajouter « Project configuration : Read only »
-  à la clé du serveur — il lit alors le nom des produits (statistiques) et
-  peut limiter un « Reprendre mon Premium » à l'app du store (aujourd'hui
-  refusé, avec la phrase de repli, quand le compte qui tient l'achat en a
-  un autre).
+  Store Connect. Fait par Charles le 2026-12-01 : « Transfer to new App
+  User ID » vérifié (sans réglage séparé pour le bac à sable), et la clé du
+  serveur a reçu « Project configuration : Read only » — il lit le nom des
+  produits et limite un « Reprendre mon Premium » à l'app du store.
 - Vérifier dans RevenueCat que l'achat à vie Android est déclaré
   « non-consumable » : sinon le SDK le consomme, Google le laisse racheter et
   « Restaurer » ne le retrouve plus (trouvé par la recherche du 2026-11-25,

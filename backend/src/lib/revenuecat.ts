@@ -18,8 +18,9 @@ import { createRcStub, type RcStub, type StubChange } from './revenuecatStub.js'
  * search that finds nothing is a 200 with no items; the search by a store
  * transaction id finds a subscription by an earlier period's id too; items
  * carry their entitlements inline (`lookup_key`); the key reads customers,
- * transfers and deletes, but may not read products (403) — the store
- * product id then stays unknown.
+ * transfers and deletes; since 2026-12-01 (Charles) it also reads products
+ * (the store product id) and apps (a transfer restricted to one store's
+ * app) — without that right both stay unknown and the callers do without.
  * Docs: https://www.revenuecat.com/docs/api-v2
  */
 
@@ -63,6 +64,8 @@ export type RcHoldings = { ok: true; items: RcItem[] } | RcFailure;
 export type RcLookup = { ok: true; found: RcItem | null } | RcFailure;
 export type RcWrite = { ok: true } | RcFailure;
 export type RcHistory = { ok: true; original: string | null; productStoreId: string | null } | RcFailure;
+/** The project's app of each store (`apple`, `google`): what a transfer is restricted to. */
+export type RcApps = { ok: true; byStore: Map<string, string> } | RcFailure;
 
 export interface RevenueCat {
   /** What `customerId` holds that carries premium (given access or not). Unknown customer: nothing. */
@@ -78,6 +81,8 @@ export interface RevenueCat {
    * latest. Nothing for a subscription RevenueCat does not know.
    */
   history(rcId: string, signal?: AbortSignal): Promise<RcHistory>;
+  /** The project's app of each store (read once; the key needs « Project configuration: Read »). */
+  apps(signal?: AbortSignal): Promise<RcApps>;
   /** Moves `from`'s purchases to `to`; only those of `appIds` when given. */
   transfer(from: string, to: string, appIds?: readonly string[], signal?: AbortSignal): Promise<RcWrite>;
   /** Forgets a customer; one RevenueCat does not know is forgotten already. */
@@ -284,6 +289,22 @@ export function revenueCatClient(o: {
     return { ok: true, original: str(txs[0].id), productStoreId: str(txs[txs.length - 1].product_store_identifier) };
   }
 
+  let appsKnown: Map<string, string> | null = null;
+  async function apps(signal?: AbortSignal): Promise<RcApps> {
+    if (appsKnown !== null) return { ok: true, byStore: appsKnown };
+    const got = await every(`${base}/apps?limit=100`, signal);
+    if (!got.ok) return got;
+    const byStore = new Map<string, string>();
+    for (const a of got.items ?? []) {
+      const app = a as { id?: unknown; type?: unknown };
+      const id = str(app.id);
+      const store = app.type === 'app_store' || app.type === 'mac_app_store' ? 'apple' : app.type === 'play_store' ? 'google' : null;
+      if (id !== null && store !== null && !byStore.has(store)) byStore.set(store, id);
+    }
+    appsKnown = byStore;
+    return { ok: true, byStore };
+  }
+
   async function transfer(from: string, to: string, appIds?: readonly string[], signal?: AbortSignal): Promise<RcWrite> {
     const body = appIds === undefined ? { target_customer_id: to } : { target_customer_id: to, app_ids: [...appIds] };
     const got = await call('POST', `${base}/customers/${encodeURIComponent(from)}/actions/transfer`, signal, body);
@@ -298,7 +319,7 @@ export function revenueCatClient(o: {
     return { ok: false, reason: 'refused' };
   }
 
-  return { holdings, lookup, history, transfer, deleteCustomer };
+  return { holdings, lookup, history, apps, transfer, deleteCustomer };
 }
 
 /** The server without a key: every question is unanswered, nothing changes. */
@@ -306,6 +327,7 @@ export const revenueCatOff: RevenueCat = {
   holdings: async () => ({ ok: false, reason: 'off' }),
   lookup: async () => ({ ok: false, reason: 'off' }),
   history: async () => ({ ok: false, reason: 'off' }),
+  apps: async () => ({ ok: false, reason: 'off' }),
   transfer: async () => ({ ok: false, reason: 'off' }),
   deleteCustomer: async () => ({ ok: false, reason: 'off' }),
 };

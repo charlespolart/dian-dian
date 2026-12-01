@@ -63,7 +63,8 @@ const APP_IDS: Record<StubItem['store'], string> = { app_store: 'appstub_apple',
 const premium = { object: 'list', items: [{ object: 'entitlement', id: 'entlstub', lookup_key: 'premium', display_name: 'Premium', state: 'active' }], next_page: null, url: '' };
 
 export function createRcStub() {
-  const state: StubState = { mode: 'up', delayMs: 0, productsReadable: false, customers: {}, calls: [] };
+  // The production key reads products and apps since 2026-12-01: so does the stub, unless told otherwise.
+  const state: StubState = { mode: 'up', delayMs: 0, productsReadable: true, customers: {}, calls: [] };
 
   /** The item as RevenueCat's API v2 shows it. */
   function render(item: StubItem, customerId: string): Record<string, unknown> {
@@ -133,6 +134,10 @@ export function createRcStub() {
       const startedAt = held.startedAt ?? Date.now();
       return list(held.storeIds.map((id, n) => ({ object: 'transaction', id, product_store_identifier: held.product, purchased_at: startedAt + n * 1000 })));
     }
+    if (method === 'GET' && parts[0] === 'apps' && parts.length === 1) {
+      if (!state.productsReadable) return json(403, { object: 'error', type: 'authorization_error', message: 'The API key needs at least the project_configuration:apps:read permission defined', retryable: false });
+      return list([{ object: 'app', id: 'appstub_test', type: 'test_store' }, ...Object.entries(APP_IDS).map(([type, id]) => ({ object: 'app', id, type }))]);
+    }
     if (method === 'GET' && parts[0] === 'products' && parts.length === 2) {
       if (!state.productsReadable) return json(403, { object: 'error', type: 'authorization_error', message: 'The API key needs at least the project_configuration:products:read permission defined', retryable: false });
       return json(200, { object: 'product', id: parts[1], store_identifier: parts[1].replace(/^prod_/, ''), type: 'subscription' });
@@ -166,7 +171,7 @@ export function createRcStub() {
     if (change.reset) {
       state.mode = 'up';
       state.delayMs = 0;
-      state.productsReadable = false;
+      state.productsReadable = true;
       state.customers = {};
       state.calls = [];
     }

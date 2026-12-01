@@ -2671,7 +2671,7 @@ async function main() {
     await sql`update users set last_seen_at = now() - interval '2 hours' where id = ${v1.id}`;
     v = await v1Call('POST', '/api/purchase/verify', { path: 'purchase' });
     assert.equal(v.status, 200, JSON.stringify(v.json));
-    assert.deepEqual([v.json.checked, v.json.premium, v.json.found, v.json.ended, v.json.double], [true, true, [{ rcId: `${run}-1`, store: 'apple', product: 'prod_premium_lifetime', cameFrom: 'none', alreadyOwned: false }], [], null]);
+    assert.deepEqual([v.json.checked, v.json.premium, v.json.found, v.json.ended, v.json.double], [true, true, [{ rcId: `${run}-1`, store: 'apple', product: 'premium_lifetime', cameFrom: 'none', alreadyOwned: false }], [], null]);
     const [bought] = await sql`select bought_by, bought_session_id from subscriptions where rc_id = ${`${run}-1`}`;
     const sidOf = (token: string) => (JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as { sid: string }).sid;
     assert.deepEqual([bought.bought_by, bought.bought_session_id], [v1.id, sidOf(v1.json.accessToken)]);
@@ -2908,13 +2908,16 @@ async function main() {
     await rcSet({ mode: 'down' });
     back = await aCall('POST', '/api/purchase/take-back-premium');
     assert.deepEqual(back.json, { ok: false, code: 'fallback', store: 'apple' }, 'RevenueCat silent: the phrase');
-    await rcSet({ mode: 'up', customers: { [holder.id]: [life(`${run}-3`, `${run}-L3`, { originalCustomerId: t.userId })] } });
+    // The holder also has a purchase in the other store's app: only this store's app moves (the key reads the apps).
+    await rcSet({ mode: 'up', customers: { [holder.id]: [life(`${run}-3`, `${run}-L3`, { originalCustomerId: t.userId }), life(`${run}-9`, `${run}-L9`, { store: 'play_store' })] } });
     const [{ takenBefore }] = await sql`select coalesce(sum(count), 0)::int as "takenBefore" from sync_stats where kind = 'account.taken_back'`;
     back = await aCall('POST', '/api/purchase/take-back-premium');
     assert.deepEqual([back.status, back.json], [200, { ok: true, premium: true }]);
     assert.equal((await buyerOf(`${run}-3`)).user_id, t.userId, 'back on the account that bought it');
     stub = await rcSet({});
-    assert.ok(stub.calls.some((c: Json) => c.op === 'transfer' && c.from === holder.id && c.to === t.userId));
+    const moved = stub.calls.filter((c: Json) => c.op === 'transfer' && c.from === holder.id && c.to === t.userId);
+    assert.deepEqual(moved.map((c: Json) => c.appIds), [['appstub_apple']], 'restricted to the App Store app');
+    assert.deepEqual(stub.customers[holder.id].map((i: Json) => i.rcId), [`${run}-9`], 'its own Play purchase stays');
     const [{ takenAfter }] = await sql`select coalesce(sum(count), 0)::int as "takenAfter" from sync_stats where kind = 'account.taken_back'`;
     assert.equal(takenAfter, takenBefore + 1);
 

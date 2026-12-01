@@ -361,3 +361,30 @@ test('stub: a subscription\'s history is its store ids, the oldest first', async
   stub.apply({ reset: true, customers: { a: [{ rcId: 'sub1', kind: 'subscription', store: 'app_store', storeIds: ['T1', 'T2'], product: 'premium_yearly', endsAt: 1890000000000 }] } });
   assert.deepEqual(await rc.history('sub1'), { ok: true, original: 'T1', productStoreId: 'premium_yearly' });
 });
+
+test('apps: the project\'s app of each store, read once (the restriction of a transfer)', async () => {
+  const path = `GET ${BASE}/apps?limit=100`;
+  const { rc, seen } = client({ [path]: { status: 200, body: list([
+    { object: 'app', id: 'appT', type: 'test_store' },
+    { object: 'app', id: 'appA', type: 'app_store' },
+    { object: 'app', id: 'appG', type: 'play_store' },
+  ]) } });
+  const apps = await rc.apps();
+  assert.deepEqual(apps.ok && Object.fromEntries(apps.byStore), { apple: 'appA', google: 'appG' });
+  await rc.apps();
+  assert.equal(seen.filter((s) => s.url === `${BASE}/apps?limit=100`).length, 1, 'once');
+});
+
+test('apps a key may not read, or unanswered, are said', async () => {
+  assert.deepEqual(await client({ [`GET ${BASE}/apps?limit=100`]: { status: 403, body: error('authorization_error') } }).rc.apps(), { ok: false, reason: 'forbidden' });
+  assert.deepEqual(await client({ [`GET ${BASE}/apps?limit=100`]: { status: 503 } }).rc.apps(), { ok: false, reason: 'unreachable' });
+});
+
+test('stub: the apps of its two stores, and the store product names, as the key reads them since 2026-12-01', async () => {
+  const { stub, rc } = stubbed();
+  stub.apply({ reset: true, customers: { a: [{ rcId: 'pur1', kind: 'purchase', store: 'play_store', storeIds: ['GPA.1'], product: 'premium_lifetime' }] } });
+  const apps = await rc.apps();
+  assert.deepEqual(apps.ok && Object.fromEntries(apps.byStore), { apple: stub.appIdOf('app_store'), google: stub.appIdOf('play_store') });
+  const held = await rc.holdings('a');
+  assert.equal(held.ok && held.items[0].productStoreId, 'premium_lifetime');
+});

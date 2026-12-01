@@ -811,11 +811,13 @@ export async function followPurchases(from: string, into: string, carried: boole
 /**
  * « Reprendre mon Premium » (case 44): RevenueCat moves the purchase of
  * [row] back to [me] from whoever holds it, then [me] is reconciled (no
- * offer: this proves nothing to the store). Without the app ids (the key may
- * not read them) a transfer moves everything its holder has: it is asked
- * only when the holder holds nothing else, or the holder would lose its own.
- * `ok: false`: RevenueCat refused, did not answer, or the holder has more —
- * the app says how to take it back by a restore.
+ * offer: this proves nothing to the store). The transfer is restricted to
+ * the app of the purchase's store, and refused when the holder has another
+ * purchase in that app — it would lose its own. Without the apps (a key that
+ * may not read them) a transfer moves everything its holder has: it is then
+ * asked only when the holder holds nothing else. `ok: false`: RevenueCat
+ * refused, did not answer, or the holder has more — the app says how to
+ * take it back by a restore.
  */
 export async function takeBackPremium(me: string, row: { latestTransactionId: string | null; originalTransactionId: string }): Promise<{ ok: true; premium: boolean } | { ok: false }> {
   const api = rc();
@@ -825,8 +827,12 @@ export async function takeBackPremium(me: string, row: { latestTransactionId: st
   const item = found.found;
   if (item.customerId !== me) {
     const held = await api.holdings(item.customerId, signal);
-    if (!held.ok || held.items.some((i) => i.rcId !== item.rcId)) return { ok: false };
-    const moved = await api.transfer(item.customerId, me, undefined, signal);
+    if (!held.ok) return { ok: false };
+    const apps = await api.apps(signal);
+    const appId = apps.ok ? apps.byStore.get(item.store) : undefined;
+    const others = held.items.filter((i) => i.rcId !== item.rcId && (appId === undefined || i.store === item.store));
+    if (others.length > 0) return { ok: false };
+    const moved = await api.transfer(item.customerId, me, appId === undefined ? undefined : [appId], signal);
     if (!moved.ok) return { ok: false };
   }
   const result = await reconcile(me, { path: 'take_back' });
