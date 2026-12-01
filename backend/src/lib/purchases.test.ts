@@ -19,7 +19,7 @@ const item = (over: Partial<RcItem> = {}): RcItem => ({
 
 const row = (over: Partial<Row> = {}): Row => ({
   id: 'r1', userId: ME, rcId: 'sub1', originalTransactionId: 'T1', latestTransactionId: 'T2', store: 'apple',
-  active: true, expiresAt: FUTURE, ownership: 'purchased', boughtBy: ME, boughtSessionId: null,
+  active: true, expiresAt: FUTURE, ownership: 'purchased', boughtBy: ME, boughtSessionId: null, previousUserId: null, heldSince: null,
   version: '2026-11-30 10:00:00.123456+00', createdAt: '2026-11-01 10:00:00+00',
   ...over,
 });
@@ -81,6 +81,15 @@ test('a purchase RevenueCat gives the account, held by another of ours, moves he
   const d = decide(facts({ held: [item({ originalCustomerId: OTHER, startedAt: new Date('2026-01-01T00:00:00Z') })], rows: [row({ userId: OTHER })] }));
   assert.deepEqual(d.ops.map((o) => [o.op, o.op === 'take' ? o.row.userId : null]), [['take', OTHER]]);
   assert.deepEqual(d.found, [{ rcId: 'sub1', store: 'apple', product: 'premium_yearly', cameFrom: 'attached', alreadyOwned: true }]);
+});
+
+test('a purchase the webhook moved here a moment ago still says where it was (case 34; review of lot 4, minor 4)', () => {
+  const justMoved = row({ previousUserId: OTHER, heldSince: NOW.getTime() - 60_000 });
+  assert.deepEqual(decide(facts({ held: [item()], rows: [justMoved] })).found.map((f) => [f.cameFrom, f.alreadyOwned]), [['attached', true]]);
+  const longAgo = row({ previousUserId: OTHER, heldSince: NOW.getTime() - 2 * 60 * 60 * 1000 });
+  assert.deepEqual(decide(facts({ held: [item()], rows: [longAgo] })).found.map((f) => f.cameFrom), ['here'], 'held here for hours: here');
+  const gone = row({ previousUserId: 'aaaaaaaa-0000-4000-8000-000000000009', heldSince: NOW.getTime() - 60_000 });
+  assert.deepEqual(decide(facts({ held: [item()], rows: [gone] })).found.map((f) => f.cameFrom), ['here'], 'an account that no longer exists says nothing');
 });
 
 test('already owned (case 31): moved from elsewhere, bought under another customer, or bought more than an hour ago', () => {

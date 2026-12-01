@@ -205,6 +205,32 @@ void main() {
     expect(verify.asked, ['arrival', 'arrival']);
   });
 
+  test('nothing is bought, restored or synced under another account\'s customer; RevenueCat is identified again at the next read (review of lot 4, I4)', () async {
+    final p = await provider();
+    await p.onAccount('u1', serverKnows: true);
+    sdk.failLogIn = true;
+    await p.onAccount('u2', serverKnows: true);
+    expect(p.purchaseService.identifiedAs, 'u1', reason: 'the log-in failed: still on u1');
+    expect(await p.ensureIdentified(), isFalse);
+    final refused = await p.restorePurchases();
+    expect(refused.failed, isTrue, reason: 'never a restore that would move u2\'s store purchases to u1');
+    await p.followPurchasesAfterJoin();
+    expect(sdk.calls.where((c) => c == 'restore' || c == 'sync'), isEmpty);
+    sdk.failLogIn = false;
+    await p.applyServerPremium(false); // the server answers: identified again
+    expect(p.purchaseService.identifiedAs, 'u2');
+    expect(await p.ensureIdentified(), isTrue);
+    verify.answers.add({'checked': true, 'premium': false, 'found': []});
+    final restored = await p.restorePurchases();
+    expect([restored.failed, sdk.calls.last], [false, 'restore']);
+  });
+
+  test('the first launch after an update keeps the cached Premium for the account (review of lot 4, minor 3)', () async {
+    final p = await provider(prefs: {'is_premium': true});
+    await p.onAccount('u1', serverKnows: false);
+    expect(p.isPremium, isTrue, reason: 'apps 1.4.0 kept no account with the cache: it is this one');
+  });
+
   test('a deletion makes RevenueCat forget its customer', () async {
     final p = await provider();
     await p.onAccount('u1', serverKnows: true);

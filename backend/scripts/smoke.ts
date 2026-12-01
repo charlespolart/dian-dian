@@ -2587,8 +2587,11 @@ async function main() {
     assert.equal(row.expires_at?.getTime(), year, 'with the end RevenueCat gives, never none');
 
     // A lifetime refunded: the cancellation itself ends it.
+    const [{ beforeLife }] = await sql`select coalesce(sum(count), 0)::int as "beforeLife" from sync_stats where kind = 'purchase.by_invisible'`;
     assert.equal(await webhook({ ...base, type: 'NON_RENEWING_PURCHASE', id: `${run}-l1`, product_id: 'premium_lifetime', original_transaction_id: `${run}-L1`, transaction_id: `${run}-L1`, expiration_at_ms: null }), 200);
     assert.equal((await rowBy(`${run}-L1`)).expires_at, null, 'a lifetime');
+    const [{ lifetimes }] = await sql`select coalesce(sum(count), 0)::int as lifetimes from sync_stats where kind = 'purchase.by_invisible'`;
+    assert.equal(lifetimes, beforeLife + 1, 'a lifetime bought without an account is counted too (review of lot 4, minor 7)');
     assert.equal(await webhook({ ...base, type: 'CANCELLATION', id: `${run}-l2`, product_id: 'premium_lifetime', cancel_reason: 'CUSTOMER_SUPPORT', original_transaction_id: `${run}-L1`, transaction_id: `${run}-L1`, expiration_at_ms: null }), 200);
     row = await rowBy(`${run}-L1`);
     assert.deepEqual([row.active, row.ended_at !== null], [false, true], 'a lifetime refunded is over');
@@ -2675,6 +2678,20 @@ async function main() {
     const [seen] = await sql`select last_seen_at > now() - interval '1 minute' as recent from users where id = ${v1.id}`;
     assert.equal(seen.recent, true, 'verify is a contact of the app');
 
+    // The webhook first, then the phone's verify: the session that reported it is kept all the same (review of lot 4, I2).
+    const wf = await newInvisible();
+    await rcSet({ customers: { [wf.id]: [life(`${run}-wf`, `${run}-LWF`)] } });
+    assert.equal(await webhook({
+      app_user_id: wf.id, environment: 'PRODUCTION', store: 'APP_STORE', product_id: 'premium_lifetime', event_timestamp_ms: Date.now(),
+      type: 'NON_RENEWING_PURCHASE', id: `${run}-wf-buy`, original_transaction_id: `${run}-LWF`, transaction_id: `${run}-LWF`, expiration_at_ms: null,
+    }), 200);
+    const [early] = await sql`select rc_id, bought_by, bought_session_id from subscriptions where original_transaction_id = ${`${run}-LWF`}`;
+    assert.deepEqual([early.rc_id, early.bought_by, early.bought_session_id], [`${run}-wf`, wf.id, null], 'in step already: no op will run');
+    assert.equal((await as(wf.json.accessToken)('POST', '/api/purchase/verify', { path: 'purchase' })).json.premium, true);
+    const [later] = await sql`select bought_session_id from subscriptions where original_transaction_id = ${`${run}-LWF`}`;
+    assert.equal(later.bought_session_id, sidOf(wf.json.accessToken));
+    await sql`delete from users where id = ${wf.id}`;
+
     // Restored on another phone without an account (case 43): the first one is told live, then by its next sync.
     const socket = new WebSocket(`${BASE.replace(/^http/, 'ws')}/ws`);
     const heard: Json[] = [];
@@ -2760,12 +2777,32 @@ async function main() {
     v = await v4Call('POST', '/api/purchase/verify', { path: 'restore' });
     assert.deepEqual(v.json.double, { store: 'apple', product: 'premium_monthly', cancelUrl: 'https://apps.apple.com/account/subscriptions' });
 
+    // A purchase event moving a purchase while the phone that held it verifies: both answer,
+    // whatever order their locks come in (review of lot 4, minor 1).
+    const vA = await newInvisible();
+    const vB = await newInvisible();
+    for (let round = 0; round < 8; round++) {
+      const holderNow = round % 2 === 0 ? vA : vB;
+      const named = round % 2 === 0 ? vB : vA;
+      await rcSet({ delayMs: 0, customers: { [holderNow.id]: [{ rcId: `${run}-race`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-RACE`], product: 'premium_yearly', endsAt: year }], [named.id]: [] } });
+      const answers = await Promise.all([
+        webhook({ ...ev, app_user_id: named.id, type: 'RENEWAL', id: `${run}-race-${round}`, original_transaction_id: `${run}-RACE`, transaction_id: `${run}-RACE-${round}`, expiration_at_ms: year }),
+        as(holderNow.json.accessToken)('POST', '/api/purchase/verify', { path: 'restore' }).then((x) => x.status),
+      ]);
+      assert.deepEqual(answers, [200, 200], `round ${round}`);
+    }
+    await sql`delete from users where id in ${sql([vA.id, vB.id])}`;
+
     // Per account, a budget.
     let limited = 0;
     for (let i = 0; i < 40 && limited === 0; i++) if ((await v4Call('POST', '/api/purchase/verify', { path: 'arrival' })).status === 429) limited = i;
     assert.ok(limited > 0, 'verify has a budget per account');
 
-    await sql`delete from users where id in ${sql([v1.id, v2.id, v3.id, v4.id, v5.id, v6.id, a1.userId])}`;
+    // An account deleted is no buyer any more of a purchase another account holds (review of lot 4, minor 9).
+    assert.equal((await sql`select bought_by from subscriptions where rc_id = ${`${run}-1`}`)[0].bought_by, v1.id);
+    assert.equal((await v1Call('DELETE', '/api/auth/account')).status, 200);
+    assert.equal((await sql`select bought_by from subscriptions where rc_id = ${`${run}-1`}`)[0].bought_by, null);
+    await sql`delete from users where id in ${sql([v2.id, v3.id, v4.id, v5.id, v6.id, a1.userId])}`;
     await sql`delete from subscription_events where rc_event_id like ${`${run}-%`}`;
     await rcSet({ reset: true });
   }
@@ -2886,6 +2923,21 @@ async function main() {
     await as(holder.json.accessToken)('POST', '/api/purchase/verify', { path: 'restore' });
     const restored = (await aCall('POST', '/api/purchase/verify', { path: 'restore' })).json;
     assert.deepEqual([restored.found, restored.takeBack], [[], { store: 'apple' }]);
+
+    // A restore racing the TRANSFER webhook: the webhook moved it first, the restore still says
+    // where it was — on an attached account (case 34; review of lot 4, minor 4).
+    const racer = await newInvisible();
+    stub = await rcSet({});
+    await rcSet({ customers: { [holder.id]: [], [racer.id]: [life(`${run}-3`, `${run}-L3`, { originalCustomerId: t.userId })] } });
+    assert.equal((await as(holder.json.accessToken)('POST', '/api/purchase/verify', { path: 'arrival' })).status, 200);
+    await rcSet({ customers: { [racer.id]: [], [t.userId]: [life(`${run}-3`, `${run}-L3`)] } });
+    await aCall('POST', '/api/purchase/verify', { path: 'restore' });
+    await rcSet({ customers: { [t.userId]: [], [racer.id]: [life(`${run}-3`, `${run}-L3`, { originalCustomerId: t.userId })] } });
+    assert.equal(await webhook({ type: 'TRANSFER', id: `${run}-race`, event_timestamp_ms: Date.now(), environment: 'PRODUCTION', transferred_from: [t.userId], transferred_to: [racer.id] }), 200);
+    assert.equal((await buyerOf(`${run}-3`)).user_id, racer.id, 'the webhook moved it first');
+    const raced = (await as(racer.json.accessToken)('POST', '/api/purchase/verify', { path: 'restore' })).json;
+    assert.deepEqual(raced.found.map((f: Json) => f.cameFrom), ['attached']);
+    await sql`delete from users where id = ${racer.id}`;
 
     // A deletion asked for forgets the RevenueCat customer; an account absorbed is never forgotten there.
     assert.equal((await as(holder.json.accessToken)('DELETE', '/api/auth/account')).status, 200);
@@ -3044,6 +3096,12 @@ async function main() {
     assert.deepEqual((await carriersOf(`${run}-L1`)).map((c) => c.user_id), [a.id], 'an invisible account that carries it is remembered');
     rec = await reconcile(a.id, { path: 'restore' });
     assert.equal((await rowOf(`${run}-life`)).updated_at.getTime(), life.updated_at.getTime(), 'in step: nothing is written again');
+    // The purchase script's last check lists rows changed with no event kept: a row the
+    // reconciliation wrote is not one of those (review of lot 4, minor 7).
+    const script = readFileSync(new URL('./prod-purchases.sql', import.meta.url), 'utf8');
+    const lastCheck = script.slice(script.lastIndexOf('SELECT s.original_transaction_id AS transaction'));
+    const listed = (await sql.unsafe(lastCheck.replace(/;\s*$/, ''))).map((r) => r.transaction);
+    assert.ok(!listed.includes(`${run}-L1`), 'a purchase the reconciliation created is no missing webhook event');
     assert.deepEqual(rec.found.map((f) => f.cameFrom), ['here']);
 
     // Restored on another phone without an account: it moves there (case 45), both carried it.
@@ -3164,8 +3222,20 @@ async function main() {
     const kRows = await sql`select user_id from subscriptions where original_transaction_id in ${sql([`${run}-K1`, `${run}-K2`])}`;
     assert.deepEqual(kRows.map((x) => x.user_id), [k.id, k.id]);
 
+    // A subscription that lapsed weeks ago is said to have ended then, not today (review of lot 4, minor 5).
+    const lapsedAt = Date.now() - 21 * 24 * 60 * 60 * 1000;
+    const en = await newInvisible();
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, latest_transaction_id, expires_at, active, rc_id)
+      values (${en.id}, 'apple', 'premium_monthly', ${`${run}-EN`}, ${`${run}-EN`}, ${new Date(year)}, true, ${`${run}-en`})`;
+    stub.apply({ customers: { [en.id]: [{ rcId: `${run}-en`, kind: 'subscription', store: 'app_store', storeIds: [`${run}-EN`], product: 'premium_monthly', endsAt: lapsedAt, givesAccess: false }] } });
+    await reconcile(en.id, { path: 'restore' });
+    const [lapsed] = await sql`select active, ended_at from subscriptions where rc_id = ${`${run}-en`}`;
+    assert.deepEqual([lapsed.active, lapsed.ended_at.getTime()], [false, lapsedAt]);
+    const [endNotice] = await sql`select data from account_notices where user_id = ${en.id} and kind = 'premium_ended'`;
+    assert.equal(endNotice.data.at, new Date(lapsedAt).toISOString());
+
     // The suite's accounts go; RevenueCat's stub forgets them.
-    await sql`delete from users where id in ${sql([a.id, b.id, c.id, d.id, e.id, g.id, h.id, k.id, l.id])}`;
+    await sql`delete from users where id in ${sql([a.id, b.id, c.id, d.id, e.id, g.id, h.id, k.id, l.id, en.id])}`;
     stub.apply({ reset: true });
   }
 
@@ -3206,8 +3276,10 @@ async function main() {
       const [row] = await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, active, ended_at) values (${holder.id}, 'apple', 'premium_yearly', ${tx}, false, ${at}) returning id`;
       await sql`insert into purchase_carriers (user_id, original_transaction_id, subscription_id) values (${carrier}, ${tx}, ${row.id})`;
     }
-    // An offer of the old account's trackers goes with it.
+    // An offer of the old account's trackers goes with it, and so does it as the buyer of a purchase held elsewhere.
     await sql`insert into purchase_offers (user_id, origin_user_id) values (${holder.id}, ${old.id})`;
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, active, ended_at, bought_by)
+      values (${holder.id}, 'apple', 'premium_yearly', ${`${run}-ob`}, false, ${months(20)}, ${old.id})`;
     stub.apply({ reset: true });
     await eraseInvisibleAccounts(new Date());
     assert.deepEqual(
@@ -3232,7 +3304,25 @@ async function main() {
     await eraseInvisibleAccounts(new Date());
     assert.deepEqual([await exists(goneRunning.id), await exists(goneUnknown.id)], [true, false], 'running elsewhere: kept; unknown to RevenueCat: erased');
     assert.equal((await sql`select count(*)::int as n from purchase_offers where origin_user_id = ${old.id}`)[0].n, 0, 'its offer went with it');
+    assert.equal((await sql`select bought_by from subscriptions where original_transaction_id = ${`${run}-ob`}`)[0].bought_by, null, 'no buyer any more');
     assert.ok(stub.state().calls.some((c) => c.op === 'delete' && c.id === old.id), 'its RevenueCat customer is forgotten');
+
+    // Over several batches: every due account is reached, each candidate looked at once (review of lot 4, I1).
+    const due = await Promise.all([1, 2, 3].map(async () => {
+      const x = await newInvisible();
+      await lastSeen(x.id, ago(40));
+      return x.id;
+    }));
+    const notDue = await newInvisible(); await withPoint(notDue.id); await lastSeen(notDue.id, months(6));
+    const [{ eligible }] = await sql`select count(*)::int as eligible from users u
+      where u.email is null and u.password_hash is null and not exists (select 1 from oauth_accounts o where o.user_id = u.id)
+        and (u.last_seen_at < now() - interval '12 months'
+             or (u.last_seen_at < now() - interval '30 days' and not exists (select 1 from cells c join pages p on p.id = c.page_id where p.user_id = u.id)))`;
+    const pass = await eraseInvisibleAccounts(new Date(), { batch: 1 });
+    assert.deepEqual(await Promise.all(due.map(exists)), [false, false, false], 'every due account, whatever the batch');
+    assert.equal(await exists(notDue.id), true, 'an account with points unseen for 6 months is not even a candidate');
+    assert.ok(pass.looked <= eligible, `each candidate once: looked ${pass.looked}, eligible ${eligible}`);
+    await sql`delete from users where id = ${notDue.id}`;
 
     // The phone that comes back is told `purged`, and keeps its copy (its return is lot 5).
     const byKey = await postJson('/api/auth/key', { id: old.id, key: old.key });

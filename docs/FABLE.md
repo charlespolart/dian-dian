@@ -239,7 +239,15 @@ La liste à faire à la fin :
   résilier) ; le partage familial d'Apple (Premium, jamais d'offre de
   reprise) ; sur Android, une première ouverture sans aucun geste quand
   le compte Google a déjà l'achat (second chemin du cas 31) ; un compte
-  supprimé : son client disparaît de RevenueCat. Après chaque essai,
+  supprimé : son client disparaît de RevenueCat ; après la relecture du
+  lot 4 : un paiement refusé avec délai de grâce (Premium reste jusqu'à la
+  fin du délai), un passage du mensuel à l'annuel (une seule ligne
+  d'achat, Premium jamais coupé), un achat dont le webhook arrive avant la
+  vérification de l'app puis « Créer mon compte » depuis le même téléphone
+  et la perte de cet achat ailleurs (le bouton « Reprendre mon Premium »
+  est là), une restauration qui croise le webhook de transfert (« Cet
+  achat était lié à un compte Dian Dian… »), et juste après un achat, si
+  l'API de RevenueCat tarde, Premium revient par la synchro. Après chaque essai,
   vérifier dans les journaux du serveur qu'aucune ligne « RevenueCat
   customer … not deleted » ni « Purchase reconcile: … kept » inattendue
   n'apparaît.

@@ -61,8 +61,9 @@ class _CustomPaywallDialogState extends State<CustomPaywallDialog> {
     // the offers wait for it, a few seconds at most.
     Offerings? offerings;
     try {
-      await _purchases.whenIdentified.timeout(const Duration(seconds: 8));
-      offerings = await _purchases.loadOfferings();
+      // Identified as this session's account, never the previous one's (review of lot 4, I4).
+      final ready = await context.read<PremiumProvider>().ensureIdentified().timeout(const Duration(seconds: 8));
+      if (ready) offerings = await _purchases.loadOfferings();
     } catch (e) {
       debugPrint('CustomPaywallDialog: offerings not loaded: ${e.runtimeType}');
     }

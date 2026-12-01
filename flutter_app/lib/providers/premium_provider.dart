@@ -64,6 +64,8 @@ class PremiumProvider extends ChangeNotifier {
   final Duration? _retryEvery;
 
   String? _account;
+  /// Whether RevenueCat may be identified as [_account] (the server has it, or it was before).
+  bool _mayIdentify = false;
   /// The SDK state lighting Premium on the store's word, for [_account].
   String? _provisional;
   /// The SDK state the server said no to, for [_account].
@@ -132,14 +134,33 @@ class PremiumProvider extends ChangeNotifier {
       _refused = prefs.getString(_refusedKey(userId));
       _arrivalAsked = prefs.getString(_arrivalKey(userId));
       _pending = null;
-      // The cached server answer is the account's it was read for.
-      if (prefs.getString(_prefAccountKey) != userId) _serverPremium = false;
+      // The cached server answer is the account's it was read for; an app
+      // 1.4.0 kept none with it: it is this one (review of lot 4, minor 3).
+      final cachedFor = prefs.getString(_prefAccountKey);
+      if (cachedFor == null) {
+        await prefs.setString(_prefAccountKey, userId);
+      } else if (cachedFor != userId) {
+        _serverPremium = false;
+      }
       notifyListeners();
     }
-    if (serverKnows || prefs.getString(_identifiedKey) == userId) {
-      await _purchaseService.identify(userId);
-      if (_purchaseService.identifiedAs == userId) await prefs.setString(_identifiedKey, userId);
-    }
+    _mayIdentify = serverKnows || prefs.getString(_identifiedKey) == userId;
+    await ensureIdentified();
+  }
+
+  /// RevenueCat identified as the session's account, asked again when it is
+  /// not (a log-in that failed on a change of account): true when it is.
+  /// Nothing is bought, restored or synced otherwise — it would land on the
+  /// previous account's customer (review of lot 4, I4).
+  Future<bool> ensureIdentified() async {
+    final account = _account;
+    if (account == null) return false;
+    if (_purchaseService.identifiedAs == account) return true;
+    if (!_mayIdentify) return false;
+    await _purchaseService.identify(account);
+    if (_purchaseService.identifiedAs != account || _account != account) return false;
+    await (await SharedPreferences.getInstance()).setString(_identifiedKey, account);
+    return true;
   }
 
   /// The account was deleted, or erased by the server: RevenueCat forgets
@@ -235,6 +256,7 @@ class PremiumProvider extends ChangeNotifier {
   /// word Premium is lit at once, then the server checks (cases 28, 29).
   Future<PurchaseAttempt> purchasePackage(Package package) async {
     final account = _account;
+    if (!await ensureIdentified()) return const PurchaseAttempt(bought: false);
     final info = await _purchaseService.purchasePackage(package);
     if (info == null || account == null) return const PurchaseAttempt(bought: false);
     if (info.premium && info.stateKey != null) await _light(account, info.stateKey!);
@@ -244,6 +266,7 @@ class PremiumProvider extends ChangeNotifier {
   /// « Restaurer les achats »: the SDK, then always the server (cases 32 to 36).
   Future<RestoreAttempt> restorePurchases() async {
     final account = _account;
+    if (!await ensureIdentified()) return const RestoreAttempt(failed: true);
     final info = await _purchaseService.restore();
     if (info == null || account == null) return const RestoreAttempt(failed: true);
     if (info.premium && info.stateKey != null && info.stateKey != _refused) await _light(account, info.stateKey!);
@@ -254,11 +277,7 @@ class PremiumProvider extends ChangeNotifier {
   /// account the phone arrived on, the store's purchases go to RevenueCat
   /// under it, then the server checks.
   Future<void> followPurchasesAfterJoin() async {
-    try {
-      await _purchaseService.whenIdentified.timeout(const Duration(seconds: 10));
-    } catch (_) {
-      return; // not identified: the next arrival does it
-    }
+    if (!await ensureIdentified()) return; // not identified: the next arrival does it
     await _purchaseService.syncPurchases();
     await _ask('arrival');
   }
@@ -281,6 +300,8 @@ class PremiumProvider extends ChangeNotifier {
   Future<void> applyServerPremium(bool serverPremium) async {
     await _ready;
     if (serverPremium != _serverPremium) await _setServerPremium(serverPremium);
+    // The server answers: a log-in that failed is tried again.
+    if (_account != null && _purchaseService.identifiedAs != _account) await ensureIdentified();
     if (_pending != null) unawaited(retryPendingVerify()); // the server answers: ask again
   }
 

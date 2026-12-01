@@ -11,8 +11,9 @@ import { requireAuth } from '../middleware/auth.js';
 import { env } from '../lib/env.js';
 import { entitlingSubscription } from '../lib/premium.js';
 import { refusesTheRow } from '../lib/pgError.js';
+import { lockAccounts } from '../lib/joinAccounts.js';
 import { countAccount } from '../lib/accountCounts.js';
-import { announcePremium, boughtElsewhere, holdPurchase, invisibleAmong, learnRcId, PremiumWatch, reconcile, relinkCarriers, takeBackPremium, type Announce } from '../lib/purchases.js';
+import { announcePremium, boughtElsewhere, rememberBuyerSession, holdPurchase, invisibleAmong, learnRcId, PremiumWatch, reconcile, relinkCarriers, takeBackPremium, type Announce } from '../lib/purchases.js';
 import { entitlementAction, parseRcEvent, rcEventAccountIds, subscriptionEventRow, type EntitlementAction, type RcEvent } from '../lib/rcEvent.js';
 import { eq, and, inArray, lt, sql } from 'drizzle-orm';
 
@@ -74,6 +75,10 @@ router.post('/verify', requireAuth, verifyLimiter, async (req, res) => {
     if (!result.checked) {
       res.json({ checked: false });
       return;
+    }
+    // The session that reported a new purchase of this account (case 44), even when the webhook came first.
+    if (req.sessionId && (path === 'purchase' || path === 'arrival')) {
+      await rememberBuyerSession(userId, req.sessionId, result.found.filter((f) => !f.alreadyOwned).map((f) => f.rcId));
     }
     // Case 35: a restore that finds nothing, on an attached account whose own
     // purchase went elsewhere, says so — with « Reprendre mon Premium » (case 44).
@@ -246,7 +251,7 @@ router.post('/webhook', async (req, res) => {
     if (action.kind === 'transfer') {
       announcePremium(await transferEvent(event, action, userId));
     } else {
-      announcePremium(await keepAndApply(event, (handle) => applyEntitlement(handle, event, action, userId), userId));
+      announcePremium(await keepAndApply(event, (handle) => applyEntitlement(handle, event, action, userId), userId, await accountsOf(action, userId)));
       await afterEvent(action, userId);
     }
     res.json({ ok: true });
@@ -299,13 +304,26 @@ class EventNotKept extends Error {
 /// To replay an event by hand (RevenueCat's dashboard can send one again),
 /// delete its row first (`rc_event_id`): while the row is there, the event
 /// counts as applied.
-async function keepAndApply(event: RcEvent, apply: (handle: Db) => Promise<Announce[]>, userId: string | null): Promise<Announce[]> {
+/// The accounts an event may change: the present holder of its purchase,
+/// and the account it names. Locked first, in the order of their ids, as
+/// the reconciliation and a join do (review of lot 4, minor 1).
+async function accountsOf(action: EntitlementAction, userId: string | null): Promise<string[]> {
+  if (action.kind !== 'upsert' && action.kind !== 'deactivate' && action.kind !== 'extend') return [];
+  const [row] = await db.select({ userId: subscriptions.userId }).from(subscriptions).where(eq(subscriptions.originalTransactionId, action.txId));
+  return [...new Set([...(row ? [row.userId] : []), ...(userId !== null ? [userId] : [])])];
+}
+
+/// [lock]: the accounts locked before anything is written — the event's row
+/// included, whose foreign key takes a lock on its account — so that the
+/// webhook never waits in a circle with a reconciliation or a join.
+async function keepAndApply(event: RcEvent, apply: (handle: Db) => Promise<Announce[]>, userId: string | null, lock: string[] = []): Promise<Announce[]> {
   const row = subscriptionEventRow(event, new Date());
   // No id of its own: nothing tells a second delivery from a new event.
   if (row === null) return apply(db);
 
   try {
     return await db.transaction(async (tx) => {
+      if (lock.length > 0) await lockAccounts(tx, lock);
       const kept = await tx.insert(subscriptionEvents)
         .values({ ...row, userId })
         .onConflictDoNothing({ target: subscriptionEvents.rcEventId })
@@ -369,12 +387,12 @@ async function transferEvent(event: RcEvent, action: Extract<EntitlementAction, 
           action.store === null ? undefined : eq(subscriptions.store, action.store),
         ));
       for (const row of moving) {
-        await holdPurchase(handle, row, userId);
+        await holdPurchase(handle, row, userId, 'webhook');
         if (row.active) watch.lose(from, { kind: 'premium_moved', data: { to: kindOf(userId), store: row.store, canTakeBack: kindOf(from) === 'attached' && row.boughtBy === from } });
       }
     }
     return (await watch.finish(handle)).announce;
-  }, userId);
+  }, userId, userId === null ? [] : [userId, ...unsettled.keys()]);
 }
 
 /** The accounts among [ids] that exist, in their order. */
@@ -428,6 +446,7 @@ async function applyEntitlement(handle: Db, event: RcEvent, action: EntitlementA
           active: false,
           endedAt: at,
           latestTransactionId: action.latestTxId ?? sql`${subscriptions.latestTransactionId}`,
+          changedBy: 'webhook',
           updatedAt: new Date(),
         })
         .where(eq(subscriptions.originalTransactionId, action.txId));
@@ -439,7 +458,7 @@ async function applyEntitlement(handle: Db, event: RcEvent, action: EntitlementA
       // `expires_at` is null, which `lt` does not match). A subscription an
       // EXPIRATION has closed stays closed: nothing here reopens it.
       await handle.update(subscriptions)
-        .set({ expiresAt: action.until, updatedAt: new Date() })
+        .set({ expiresAt: action.until, changedBy: 'webhook', updatedAt: new Date() })
         .where(and(
           eq(subscriptions.originalTransactionId, action.txId),
           lt(subscriptions.expiresAt, action.until),
@@ -473,6 +492,7 @@ async function upsertSubscription(handle: Db, event: RcEvent, a: Extract<Entitle
     expiresAt: a.expiresAt,
     ownership: a.ownership,
     endedAt: null,
+    changedBy: 'webhook',
     updatedAt: new Date(),
   };
   if (userId === null) {
@@ -500,9 +520,10 @@ async function upsertSubscription(handle: Db, event: RcEvent, a: Extract<Entitle
     })
     .returning({ id: subscriptions.id, originalTransactionId: subscriptions.originalTransactionId, rcId: subscriptions.rcId, inserted: sql<boolean>`xmax = 0` });
   if (row.inserted) await relinkCarriers(handle, row);
-  await holdPurchase(handle, row, userId);
-  // Production only, as the purchase script compares it with the purchases it keeps.
-  if (event.type === 'INITIAL_PURCHASE' && event.environment === 'PRODUCTION' && (await invisibleAmong(handle, [userId])).size > 0) {
+  await holdPurchase(handle, row, userId, 'webhook');
+  // A purchase (a subscription's first, or a lifetime), production only, as
+  // the purchase script compares it with the purchases it keeps.
+  if (a.bought && event.environment === 'PRODUCTION' && (await invisibleAmong(handle, [userId])).size > 0) {
     await countAccount(handle, 'purchase.by_invisible');
   }
 }

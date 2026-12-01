@@ -126,28 +126,46 @@ class PurchaseService {
   Future<void> get whenIdentified => _identified.future;
 
   /// Identifies the SDK as [userId]: configured under it the first time, a
-  /// log-in when the account changes, nothing when it is the same.
-  Future<void> identify(String userId) async {
-    if (!_hasKey || _identifiedAs == userId) return;
+  /// log-in when the account changes, nothing when it is the same. A log-in
+  /// that fails leaves the SDK on the previous account: [identifiedAs] says
+  /// so, and nothing is bought there (PremiumProvider.ensureIdentified). Two
+  /// calls for one account at once share one identification.
+  Future<void> identify(String userId) {
+    if (!_hasKey || _identifiedAs == userId) return Future.value();
+    if (_identifyingAs == userId && _identifying != null) return _identifying!;
+    _identifyingAs = userId;
+    return _identifying = _identify(userId).whenComplete(() {
+      if (_identifyingAs == userId) {
+        _identifying = null;
+        _identifyingAs = null;
+      }
+    });
+  }
+
+  Future<void> _identify(String userId) async {
+    SdkInfo? info;
     try {
-      SdkInfo info;
       if (!_configured) {
         await _sdk.configure(userId);
         _configured = true;
         _sdk.listen(_heard);
         _identifiedAs = userId;
+        if (!_identified.isCompleted) _identified.complete();
         info = await _sdk.customerInfo();
       } else {
         info = await _sdk.logIn(userId);
         _identifiedAs = userId;
+        if (!_identified.isCompleted) _identified.complete();
       }
-      if (!_identified.isCompleted) _identified.complete();
-      _heard(info);
-      unawaited(_refreshOfferings());
     } catch (e) {
       debugPrint('PurchaseService.identify failed: ${e.runtimeType}');
     }
+    if (info != null) _heard(info);
+    if (_identifiedAs == userId) unawaited(_refreshOfferings());
   }
+
+  Future<void>? _identifying;
+  String? _identifyingAs;
 
   /// The account was deleted, or erased by the server: the SDK forgets its
   /// customer and goes back to anonymous — nothing can be bought there, the

@@ -213,16 +213,18 @@ export function entitlementAction(event: RcEvent): EntitlementAction {
     case 'EXPIRATION':
       return { kind: 'deactivate', txId, latestTxId, refunded: false, at: date(event.expiration_at_ms) ?? sentAt };
 
-    // A cancellation whose period runs on only stops the renewal: access
-    // ends at the EXPIRATION that follows. One with no end (a lifetime) or
-    // an end already past (RevenueCat dates a refund a moment around the
-    // event) is over now: a refund when the store's support gave the money
-    // back (PRICING, point 3: nothing says an EXPIRATION follows).
+    // A cancellation only stops the renewal: access ends at the EXPIRATION
+    // that follows — a billing error included, whose grace period may run on
+    // (review of lot 4, I3). Over now: one with no end at all (a lifetime),
+    // and a refund (`CUSTOMER_SUPPORT`) whose end is already past (RevenueCat
+    // dates it a moment around the event) — nothing says an EXPIRATION
+    // follows a refund (PRICING, point 3).
     case 'CANCELLATION': {
       const end = date(event.expiration_at_ms);
       const now = sentAt?.getTime() ?? Date.now();
-      if (end !== null && end.getTime() > now + REFUND_SLACK_MS) return NONE;
-      return { kind: 'deactivate', txId, latestTxId, refunded: event.cancel_reason === 'CUSTOMER_SUPPORT', at: end ?? sentAt };
+      const refunded = event.cancel_reason === 'CUSTOMER_SUPPORT';
+      if (end !== null && (!refunded || end.getTime() > now + REFUND_SLACK_MS)) return NONE;
+      return { kind: 'deactivate', txId, latestTxId, refunded, at: end ?? sentAt };
     }
 
     // A payment failed. With a grace period (set in the store), the customer

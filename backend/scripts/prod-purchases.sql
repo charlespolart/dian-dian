@@ -223,6 +223,8 @@ SELECT s.original_transaction_id AS transaction,
        s.updated_at
 FROM subscriptions s
 WHERE s.updated_at >= (SELECT min(received_at) FROM subscription_events)
+  -- Since lot 4 the reconciliation and a join change rows too, with no event: only the webhook's changes are checked.
+  AND coalesce(s.changed_by, 'webhook') = 'webhook'
   AND NOT EXISTS (
     SELECT 1 FROM subscription_events se
     WHERE se.received_at BETWEEN s.updated_at - interval '5 minutes' AND s.updated_at + interval '5 minutes'

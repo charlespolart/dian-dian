@@ -50,6 +50,9 @@ export interface Row {
   ownership: string;
   boughtBy: string | null;
   boughtSessionId: string | null;
+  /** The account that held it before, and since when (ms) the present one does. */
+  previousUserId: string | null;
+  heldSince: number | null;
   /** `updated_at` as PostgreSQL wrote it: compared in SQL under the lock. */
   version: string;
   createdAt: string;
@@ -170,8 +173,16 @@ export function decide(f: Facts): Decision {
         boughtBy: ownerOf(item.originalCustomerId),
       });
     } else {
-      const holder = before.some((r) => r.userId === f.me) ? f.me : row.userId;
+      const here = before.find((r) => r.userId === f.me);
+      const holder = here !== undefined ? f.me : row.userId;
       cameFrom = holder === f.me ? 'here' : (f.kinds.get(holder) ?? 'attached');
+      // Moved here a moment ago (the TRANSFER webhook comes before a
+      // restore's verify): it still says where it was (case 34).
+      const previous = here?.previousUserId ?? null;
+      if (cameFrom === 'here' && previous !== null && previous !== f.me && f.kinds.has(previous)
+          && here!.heldSince !== null && f.now.getTime() - here!.heldSince < HOUR) {
+        cameFrom = f.kinds.get(previous)!;
+      }
       if (!inStep(row, item, f.me) || before.length > 1) ops.push({ op: 'take', row, item });
     }
     const boughtElsewhere = ownerOf(item.originalCustomerId) !== f.me;
@@ -279,8 +290,17 @@ export async function holdPurchase(
   tx: Executor,
   row: { id: string; originalTransactionId: string; rcId: string | null },
   userId: string,
+  by: 'webhook' | 'reconcile' | 'join',
 ): Promise<void> {
-  await tx.update(subscriptions).set({ userId, updatedAt: new Date() }).where(eq(subscriptions.id, row.id));
+  // Who held it before, and since when this account does (case 34, minor 4).
+  await tx.execute(sql`
+    update ${subscriptions} set
+      previous_user_id = case when user_id <> ${userId}::uuid then user_id else previous_user_id end,
+      held_since = case when user_id <> ${userId}::uuid then now() else coalesce(held_since, now()) end,
+      user_id = ${userId}::uuid,
+      changed_by = ${by},
+      updated_at = now()
+    where id = ${row.id}`);
   if ((await invisibleAmong(tx, [userId])).size === 0) return;
   await tx.insert(purchaseCarriers)
     .values({ userId, originalTransactionId: row.originalTransactionId, subscriptionId: row.id, rcId: row.rcId })
@@ -376,14 +396,17 @@ const rowColumns = {
   ownership: subscriptions.ownership,
   boughtBy: subscriptions.boughtBy,
   boughtSessionId: subscriptions.boughtSessionId,
+  previousUserId: subscriptions.previousUserId,
+  heldSince: subscriptions.heldSince,
   version: sql<string>`${subscriptions.updatedAt}::text`,
   createdAt: sql<string>`${subscriptions.createdAt}::text`,
 };
 
 type DbRow = { [K in keyof typeof rowColumns]: unknown };
 const toRow = (r: DbRow): Row => ({
-  ...(r as Omit<Row, 'expiresAt'>),
+  ...(r as Omit<Row, 'expiresAt' | 'heldSince'>),
   expiresAt: r.expiresAt instanceof Date ? r.expiresAt.getTime() : null,
+  heldSince: r.heldSince instanceof Date ? r.heldSince.getTime() : null,
 });
 
 async function rowsWhere(ex: Executor, cond: ReturnType<typeof or>): Promise<Row[]> {
@@ -469,7 +492,10 @@ async function gather(me: string, signal: AbortSignal): Promise<Facts | null> {
     me,
   ];
   const owners = await ownersOf(db, customers);
-  const kinds = await kindsOf(db, [...[...rows.values()].map((r) => r.userId), ...[...owners.values()].filter((v): v is string => v !== null)]);
+  // The accounts that held a row before, when they still exist (case 34, minor 4).
+  const previous = [...new Set([...rows.values()].map((r) => r.previousUserId).filter((v): v is string => v !== null))];
+  const stillThere = previous.length === 0 ? [] : (await db.select({ id: users.id }).from(users).where(inArray(users.id, previous))).map((u) => u.id);
+  const kinds = await kindsOf(db, [...[...rows.values()].map((r) => r.userId), ...[...owners.values()].filter((v): v is string => v !== null), ...stillThere]);
   return { me, held: items, originals, rows: [...rows.values()], lookups, owners, kinds, now: new Date() };
 }
 
@@ -513,6 +539,16 @@ function rowsOf(ops: Op[]): Row[] {
   return [...rows.values()];
 }
 
+/**
+ * When a purchase RevenueCat says gives no access any more ended: its end
+ * when that is past (a subscription that lapsed weeks ago), else now (a
+ * refund, or no date) — review of lot 4, minor 5.
+ */
+function endOf(item: RcItem): Date {
+  const now = new Date();
+  return item.endsAt !== null && item.endsAt < now ? item.endsAt : now;
+}
+
 /** The state of [item] written on a row. */
 const stateOf = (item: RcItem) => ({
   active: item.givesAccess,
@@ -521,7 +557,8 @@ const stateOf = (item: RcItem) => ({
   rcId: item.rcId,
   ownership: item.ownership,
   ...(item.productStoreId !== null ? { productId: item.productStoreId } : {}),
-  endedAt: item.givesAccess ? null : new Date(),
+  endedAt: item.givesAccess ? null : endOf(item),
+  changedBy: 'reconcile',
   updatedAt: new Date(),
 });
 
@@ -554,9 +591,10 @@ export async function mergeRows(tx: Tx, keepId: string, dropId: string, rcId: st
     endedAt: now.endedAt,
     boughtBy: keep.boughtBy ?? drop.boughtBy,
     boughtSessionId: keep.boughtSessionId ?? drop.boughtSessionId,
+    changedBy: 'reconcile',
     updatedAt: new Date(),
   }).where(eq(subscriptions.id, keep.id));
-  await holdPurchase(tx, { id: keep.id, originalTransactionId: keep.originalTransactionId, rcId: rcId }, now.userId);
+  await holdPurchase(tx, { id: keep.id, originalTransactionId: keep.originalTransactionId, rcId: rcId }, now.userId, 'reconcile');
 }
 
 async function applyOp(tx: Tx, o: Op, me: string, path: ReconcilePath, sessionId: string | null): Promise<void> {
@@ -577,7 +615,7 @@ async function applyOp(tx: Tx, o: Op, me: string, path: ReconcilePath, sessionId
       if (!made) throw new Changed(); // made meanwhile, by the webhook or another reconciliation
       const row = { id: made.id, originalTransactionId: o.original, rcId: o.item.rcId };
       await relinkCarriers(tx, row);
-      await holdPurchase(tx, row, me);
+      await holdPurchase(tx, row, me, 'reconcile');
       return;
     }
     case 'take': {
@@ -585,20 +623,20 @@ async function applyOp(tx: Tx, o: Op, me: string, path: ReconcilePath, sessionId
         ...stateOf(o.item),
         ...(path === 'purchase' && sessionId !== null && o.row.boughtBy === me && o.row.boughtSessionId === null ? { boughtSessionId: sessionId } : {}),
       }).where(eq(subscriptions.id, o.row.id));
-      await holdPurchase(tx, { id: o.row.id, originalTransactionId: o.row.originalTransactionId, rcId: o.item.rcId }, me);
+      await holdPurchase(tx, { id: o.row.id, originalTransactionId: o.row.originalTransactionId, rcId: o.item.rcId }, me, 'reconcile');
       return;
     }
     case 'move':
       await tx.update(subscriptions).set(stateOf(o.item)).where(eq(subscriptions.id, o.row.id));
-      await holdPurchase(tx, { id: o.row.id, originalTransactionId: o.row.originalTransactionId, rcId: o.item.rcId }, o.to);
+      await holdPurchase(tx, { id: o.row.id, originalTransactionId: o.row.originalTransactionId, rcId: o.item.rcId }, o.to, 'reconcile');
       return;
     case 'end':
       await tx.update(subscriptions).set({
-        active: false, endedAt: new Date(), rcId: o.item.rcId, latestTransactionId: o.item.storeId, updatedAt: new Date(),
+        active: false, endedAt: endOf(o.item), rcId: o.item.rcId, latestTransactionId: o.item.storeId, changedBy: 'reconcile', updatedAt: new Date(),
       }).where(eq(subscriptions.id, o.row.id));
       return;
     case 'learn':
-      await tx.update(subscriptions).set({ rcId: o.item.rcId, latestTransactionId: o.item.storeId, updatedAt: new Date() })
+      await tx.update(subscriptions).set({ rcId: o.item.rcId, latestTransactionId: o.item.storeId, changedBy: 'reconcile', updatedAt: new Date() })
         .where(eq(subscriptions.id, o.row.id));
       return;
     default: {
@@ -634,7 +672,6 @@ async function apply(me: string, f: Facts, d: Decision, path: ReconcilePath, ses
 
     const watch = await PremiumWatch.start(tx, touched.filter((id) => present.has(id)));
     const kindOf = (id: string) => f.kinds.get(id) ?? 'attached';
-    const now = new Date().toISOString();
     /** The open row an op takes from an account, said to it once committed (cases 43, 44, 47). */
     const noteLoss = (o: Op) => {
       if (o.op === 'take' && o.row.userId !== me && o.row.active) {
@@ -642,7 +679,7 @@ async function apply(me: string, f: Facts, d: Decision, path: ReconcilePath, ses
       } else if (o.op === 'move' && o.row.active) {
         watch.lose(me, { kind: 'premium_moved', data: { to: kindOf(o.to), store: o.row.store, canTakeBack: kindOf(me) === 'attached' && o.row.boughtBy === me } });
       } else if (o.op === 'end' && o.row.active) {
-        watch.lose(o.row.userId, { kind: 'premium_ended', data: { at: now, refunded: o.refunded } });
+        watch.lose(o.row.userId, { kind: 'premium_ended', data: { at: endOf(o.item).toISOString(), refunded: o.refunded } });
       }
     };
     for (const o of ops) {
@@ -803,4 +840,25 @@ export async function boughtElsewhere(me: string): Promise<{ store: string } | n
     .where(and(eq(subscriptions.boughtBy, me), sql`${subscriptions.userId} <> ${me}`, eq(subscriptions.active, true)))
     .orderBy(sql`${subscriptions.updatedAt} desc`).limit(1);
   return row ?? null;
+}
+
+/**
+ * The session that reported a purchase [me] bought (case 44), kept whatever
+ * order things came in: the webhook may have put the row in step before the
+ * phone's verify, so that no op ran (review of lot 4, I2). Only purchases
+ * the store did not have before ([rcIds]: found, not `alreadyOwned`), bought
+ * under [me], with no session yet.
+ */
+export async function rememberBuyerSession(me: string, sessionId: string, rcIds: string[]): Promise<void> {
+  if (rcIds.length === 0) return;
+  await db.update(subscriptions).set({ boughtSessionId: sessionId })
+    .where(and(inArray(subscriptions.rcId, rcIds), eq(subscriptions.boughtBy, me), eq(subscriptions.userId, me), isNull(subscriptions.boughtSessionId)));
+}
+
+/**
+ * An account deleted or erased is no buyer any more of a purchase another
+ * account holds (review of lot 4, minor 9): its id goes with it.
+ */
+export async function forgetBuyer(tx: Tx, userId: string): Promise<void> {
+  await tx.update(subscriptions).set({ boughtBy: null }).where(eq(subscriptions.boughtBy, userId));
 }

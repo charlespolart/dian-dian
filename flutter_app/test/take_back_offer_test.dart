@@ -72,6 +72,15 @@ void main() {
     expect(offers.takes.toSet(), hasLength(1), reason: 'one request: never copied twice');
   });
 
+  testWidgets('nothing left when accepted (taken from another phone meanwhile): no « 0 trackers repris. » (review of lot 4, minor 11)', (tester) async {
+    final (offers, _) = await open(tester);
+    offers.takeAnswer = 0;
+    await tester.tap(find.text('Reprendre mes trackers'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('repris'), findsNothing);
+    expect(find.text('Reprendre mes trackers'), findsNothing, reason: 'the offer closed');
+  });
+
   testWidgets('case 39: « Non, Premium seulement » copies nothing and keeps the offer for the settings', (tester) async {
     final (offers, events) = await open(tester);
     await tester.tap(find.text('Non, Premium seulement'));

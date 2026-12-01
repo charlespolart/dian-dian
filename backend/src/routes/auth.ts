@@ -29,7 +29,7 @@ import { verifyIdentity, ProviderTokenExpired, type Provider } from '../lib/iden
 import { maskEmail } from '../lib/maskEmail.js';
 import { env } from '../lib/env.js';
 import { hasActiveSubscription } from '../lib/premium.js';
-import { followPurchases, onIdentity, reconcile, type Double } from '../lib/purchases.js';
+import { followPurchases, forgetBuyer, onIdentity, reconcile, type Double } from '../lib/purchases.js';
 import { rc } from '../lib/revenuecat.js';
 import { dropOffersOf } from '../lib/offers.js';
 import { nextRev } from '../lib/revs.js';
@@ -1348,6 +1348,7 @@ router.delete('/account', requireAuth, async (req, res) => {
     const closing = await db.transaction(async (tx) => {
       const ended = await closeSessions(tx, req.userId!, { reason: 'account_deleted' });
       await dropOffersOf(tx, req.userId!); // the offers of its trackers go with it (case 39)
+      await forgetBuyer(tx, req.userId!); // no buyer any more of a purchase held elsewhere
       await tx.delete(users).where(eq(users.id, req.userId!));
       // Remembered 24 months, by its id only: its key, or a copy of its data
       // restored on a phone, never brings it back (chantier 9).

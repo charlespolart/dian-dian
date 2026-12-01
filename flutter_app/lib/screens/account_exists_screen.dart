@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -13,6 +15,7 @@ import '../widgets/keep_trackers_dialog.dart';
 import '../widgets/message_dialog.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/refusal_text.dart';
+import '../widgets/purchase_reply_dialog.dart';
 
 /// « Ce compte existe déjà » (chantier 9, lot 3, cases 15 to 22): shown
 /// before any join, even of an empty phone — never a silent switch. The
@@ -141,7 +144,8 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
   /// « Réunir » done: the trackers arrive by the next read; « Adresse
   /// changée. », the count, then the choice of the open trackers when the
   /// free account is over the limit (rule « Limite gratuite »).
-  Future<void> _merged(int added) async {
+  Future<void> _merged(JoinLanding landing) async {
+    final added = landing.added;
     final sync = context.read<SyncService?>();
     if (sync != null) await sync.revalidate();
     if (!mounted) return;
@@ -156,6 +160,11 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     if (added > 0 && premium != null && pages != null && !premium.isPremium && pages.pages.length > PremiumProvider.maxFreeTrackers) {
       await KeepTrackersDialog.show(context, maxTrackers: PremiumProvider.maxFreeTrackers);
     }
+    // What the merge did with a purchase (lot 4): the store's purchases
+    // synced when RevenueCat did not follow, the one too many said (case 26).
+    if (!landing.purchaseFollowed && premium != null) unawaited(premium.followPurchasesAfterJoin());
+    final double = landing.double;
+    if (double != null && mounted) await PurchaseReplies.sayDouble(context, double);
     if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
   }
 

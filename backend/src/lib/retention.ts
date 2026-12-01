@@ -4,12 +4,13 @@
  * offline sync's answers to changes 90 days, its deletion traces 24 months.
  * Rows that belong to an account otherwise go with the account.
  */
-import { and, asc, eq, gt, isNull, lt, max, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, max, sql } from 'drizzle-orm';
 import { db as database } from '../db/index.js';
 import { deletions, endedSessions, events, subscriptionEvents, syncMutations, users, deletedAccounts } from '../db/schema.js';
 import { countAccount } from './accountCounts.js';
 import { closeSessions } from './closeSessions.js';
 import { dropOffersOf } from './offers.js';
+import { forgetBuyer } from './purchases.js';
 import { rc } from './revenuecat.js';
 import type { Tx } from './revs.js';
 
@@ -185,9 +186,10 @@ export function erasureAt(f: ErasureFacts, gone: { running: boolean; ended: Date
   return invisibleErasureAt({ lastSeenAt: f.lastSeenAt, carriedEndedAt: ended, carriesRunning: false, hasPoint: f.hasPoint });
 }
 
-/** How many accounts a run looks at, at most: the next run goes on. */
+/** Candidates are read by batches of this many. */
 const ERASURE_BATCH = 50;
-const ERASURE_RUN_MAX = 1000;
+/** A run stops after this long; the next one goes on (the candidates come in the order of their id). */
+const ERASURE_RUN_MS = 5 * 60 * 1000;
 
 /**
  * Erases the invisible accounts whose date has come (cases 61, 62): the
@@ -200,26 +202,34 @@ const ERASURE_RUN_MAX = 1000;
  * go, it is remembered as `purged`, counted (`account.purged.12m` /
  * `.30d`), and RevenueCat forgets its customer. An account with an identity
  * is never chosen.
+ *
+ * Candidates: invisible accounts whose last contact is older than 12
+ * months, or than 30 days without a point (the date can only be later),
+ * read by their id so that each is looked at once a run, however many are
+ * not due yet (review of lot 4, I1).
  */
-export async function eraseInvisibleAccounts(now: Date): Promise<{ erased: number; looked: number }> {
+export async function eraseInvisibleAccounts(now: Date, { batch = ERASURE_BATCH, budgetMs = ERASURE_RUN_MS } = {}): Promise<{ erased: number; looked: number }> {
   const db = database;
+  const stopAt = Date.now() + budgetMs;
   let erased = 0;
   let looked = 0;
-  let after: { at: Date; id: string } | null = null;
-  while (looked < ERASURE_RUN_MAX) {
-    const batch: { id: string; lastSeenAt: Date }[] = await db.select({ id: users.id, lastSeenAt: users.lastSeenAt }).from(users)
+  let after: string | null = null;
+  while (Date.now() < stopAt) {
+    const rows: { id: string }[] = await db.select({ id: users.id }).from(users)
       .where(and(
         isNull(users.email),
         isNull(users.passwordHash),
         sql`not exists (select 1 from oauth_accounts o where o.user_id = ${users.id})`,
-        lt(users.lastSeenAt, new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)),
-        after === null ? undefined : or(gt(users.lastSeenAt, after.at), and(eq(users.lastSeenAt, after.at), gt(users.id, after.id))),
+        sql`(${users.lastSeenAt} < ${now.toISOString()}::timestamptz - interval '12 months'
+             or (${users.lastSeenAt} < ${now.toISOString()}::timestamptz - interval '30 days'
+                 and not exists (select 1 from cells c join pages p on p.id = c.page_id where p.user_id = ${users.id})))`,
+        after === null ? undefined : gt(users.id, after),
       ))
-      .orderBy(asc(users.lastSeenAt), asc(users.id))
-      .limit(ERASURE_BATCH);
-    if (batch.length === 0) break;
-    after = { at: batch[batch.length - 1].lastSeenAt, id: batch[batch.length - 1].id };
-    for (const { id } of batch) {
+      .orderBy(asc(users.id))
+      .limit(batch);
+    if (rows.length === 0) break;
+    after = rows[rows.length - 1].id;
+    for (const { id } of rows) {
       looked++;
       const f = await erasureFacts(db, id);
       if (!f || !f.invisible || f.running) continue;
@@ -244,6 +254,7 @@ async function eraseOne(id: string, verdict: { running: boolean; ended: Date | n
     if (at === null || at > now) return null;
     const closing = await closeSessions(tx, id, { reason: 'purged' });
     await dropOffersOf(tx, id);
+    await forgetBuyer(tx, id);
     await tx.delete(users).where(eq(users.id, id));
     await tx.insert(deletedAccounts).values({ userId: id, reason: 'purged' }).onConflictDoNothing();
     await countAccount(tx, f.hasPoint ? 'account.purged.12m' : 'account.purged.30d', now);

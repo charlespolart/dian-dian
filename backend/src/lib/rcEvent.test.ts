@@ -232,8 +232,14 @@ test('a refund ends the purchase now (a lifetime has no end; a subscription\'s e
   assert.deepEqual(entitlementAction(of('CANCELLATION', { cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: at - 5000 })),
     { kind: 'deactivate', txId: 'TX-1', latestTxId: 'TX-1', refunded: true, at: new Date(at - 5000) });
   assert.equal(entitlementAction(of('CANCELLATION', { cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: at + 30_000 })).kind, 'deactivate', 'RevenueCat dates it a moment after the event');
-  assert.deepEqual(entitlementAction(of('CANCELLATION', { cancel_reason: 'BILLING_ERROR', expiration_at_ms: at - 5000 })),
-    { kind: 'deactivate', txId: 'TX-1', latestTxId: 'TX-1', refunded: false, at: new Date(at - 5000) }, 'ended for another reason');
+  assert.deepEqual(entitlementAction(of('CANCELLATION', { cancel_reason: 'CUSTOMER_SUPPORT', expiration_at_ms: null, product_id: 'premium_yearly' })).kind, 'deactivate', 'no end at all: over now');
+});
+
+test('a cancellation for a billing error, or any reason but a refund, ends nothing: a grace period may run, the EXPIRATION says when it is over (review of lot 4, I3)', () => {
+  const at = 1764000000000;
+  for (const reason of ['BILLING_ERROR', 'UNSUBSCRIBE', 'DEVELOPER_INITIATED', 'PRICE_INCREASE', 'UNKNOWN']) {
+    assert.deepEqual(entitlementAction(of('CANCELLATION', { cancel_reason: reason, expiration_at_ms: at - 5000 })), { kind: 'none' }, reason);
+  }
 });
 
 test('a cancellation whose period runs on only stops the renewal: nothing changes', () => {

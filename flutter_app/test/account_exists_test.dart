@@ -35,6 +35,7 @@ void main() {
   late Map<String, dynamic> summary;
   late http.Response Function(http.Request) join;
   late int mergeAdded;
+  Map<String, dynamic>? mergeDouble;
   late FakeWs ws;
 
   Map<String, dynamic> preview({
@@ -55,6 +56,7 @@ void main() {
     readies = 0;
     summary = preview();
     mergeAdded = 0;
+    mergeDouble = null;
     ws = FakeWs();
     join = (_) => http.Response(jsonEncode({'accessToken': 'aA', 'refreshToken': 'rA', 'userId': 'A', 'email': 'moi@exemple.fr', 'kind': 'attached', 'methods': ['email'], 'added': 2}), 200);
     final storage = FakeStorage()
@@ -70,7 +72,7 @@ void main() {
             '/api/auth/refresh' => http.Response(jsonEncode({'accessToken': 'aB', 'refreshToken': 'rB2', 'userId': 'B', 'email': null, 'kind': 'invisible', 'methods': []}), 200),
             '/api/auth/join/preview' => http.Response(jsonEncode(summary), 200),
             '/api/auth/join' => join(req),
-            '/api/auth/merge' => http.Response(jsonEncode({'userId': 'B', 'email': 'nouveau@exemple.fr', 'kind': 'attached', 'methods': ['email'], 'added': mergeAdded}), 200),
+            '/api/auth/merge' => http.Response(jsonEncode({'userId': 'B', 'email': 'nouveau@exemple.fr', 'kind': 'attached', 'methods': ['email'], 'added': mergeAdded, 'purchaseFollowed': true, 'double': mergeDouble}), 200),
             _ => http.Response('{}', 404),
           };
         }),
@@ -218,6 +220,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(KeepTrackersDialog), findsNothing);
     expect(find.text('Adresse changée.'), findsOneWidget);
+  });
+
+  testWidgets('« Réunir » that left two purchases on the account: the one too many is said, with where to cancel it (case 26; review of lot 4, minor 10)', (tester) async {
+    await pump(tester, merge: true);
+    mergeDouble = {'store': 'apple', 'product': 'premium_monthly', 'cancelUrl': 'https://apps.apple.com/account/subscriptions'};
+    summary = {...preview(added: 0), 'merge': true};
+    await open(tester);
+    await tester.tap(find.text('Réunir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK')); // « Adresse changée. »
+    await tester.pumpAndSettle();
+    expect(find.text("Votre compte a maintenant deux achats Premium. Un seul suffit : résiliez l'abonnement mensuel pris dans l'App Store."), findsOneWidget);
   });
 
   testWidgets('« Réunir » that went over the free limit: the choice of the open trackers (rule « Limite gratuite »)', (tester) async {

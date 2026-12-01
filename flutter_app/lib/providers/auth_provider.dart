@@ -162,12 +162,18 @@ class AuthProvider extends ChangeNotifier {
     return profile['replaced'] == true;
   }
 
-  /// « Réunir » (case 77): returns how many trackers joined this account.
-  Future<int> merge(String token, {required String requestId}) async {
+  /// « Réunir » (case 77): how many trackers joined this account, and what
+  /// it did with a purchase (lot 4: the one too many, case 26; whether
+  /// RevenueCat followed).
+  Future<JoinLanding> merge(String token, {required String requestId}) async {
     final profile = await _api.merge(token, requestId: requestId);
     _applyProfile(profile);
     notifyListeners();
-    return (profile['added'] as num?)?.toInt() ?? 0;
+    return JoinLanding(
+      added: (profile['added'] as num?)?.toInt() ?? 0,
+      purchaseFollowed: profile['purchaseFollowed'] != false,
+      double: profile['double'] is Map ? Map<String, dynamic>.from(profile['double'] as Map) : null,
+    );
   }
 
   /// The highest invitation threshold already shown, as the server said it.

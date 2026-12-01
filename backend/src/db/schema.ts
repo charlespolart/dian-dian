@@ -283,6 +283,16 @@ export const subscriptions = pgTable('subscriptions', {
   // of an invisible account that carried it count from the later of this
   // and its last contact (case 61).
   endedAt: timestamp('ended_at', { withTimezone: true }),
+  // The account that held it before the present one, and since when the
+  // present one holds it (review of lot 4, minor 4): a restore that comes
+  // just after the TRANSFER webhook moved it still says where it was (case
+  // 34). No foreign key: that account may be gone.
+  previousUserId: uuid('previous_user_id'),
+  heldSince: timestamp('held_since', { withTimezone: true }),
+  // What changed the row last: 'webhook', 'reconcile' or 'join' (the
+  // purchase script's check of webhook events not kept reads only the
+  // webhook's changes).
+  changedBy: text('changed_by'),
 }, (t) => [
   index('subscriptions_user_id_idx').on(t.userId),
   index('subscriptions_latest_transaction_id_idx').on(t.latestTransactionId),

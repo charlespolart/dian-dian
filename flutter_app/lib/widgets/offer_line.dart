@@ -61,27 +61,29 @@ class _OfferLineState extends State<OfferLine> {
     final lang = context.watch<LanguageProvider>();
     final available = _available;
     final style = AppFonts.dot(fontSize: 13, color: AppColors.text);
-    if (available != null) {
-      final deadline = available['deadline'] is String ? DateTime.tryParse(available['deadline'] as String)?.toLocal() : null;
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: PressScale(
-          behavior: HitTestBehavior.opaque,
-          onTap: _open,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(lang.t('offer.line'), style: style),
-              if (deadline != null)
-                Text(lang.t('offer.line.deadline').replaceAll('{date}', lang.shortDate(deadline)), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
-            ],
+    final deadline = available != null && available['deadline'] is String ? DateTime.tryParse(available['deadline'] as String)?.toLocal() : null;
+    // Both can be true: one origin got an account, another still offers (review of lot 4, minor 6).
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_moved) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(lang.t('offer.moved'), style: style)),
+        if (available != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: PressScale(
+              behavior: HitTestBehavior.opaque,
+              onTap: _open,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(lang.t('offer.line'), style: style),
+                  if (deadline != null)
+                    Text(lang.t('offer.line.deadline').replaceAll('{date}', lang.shortDate(deadline)), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+                ],
+              ),
+            ),
           ),
-        ),
-      );
-    }
-    if (_moved) {
-      return Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(lang.t('offer.moved'), style: style));
-    }
-    return const SizedBox.shrink();
+      ],
+    );
   }
 }

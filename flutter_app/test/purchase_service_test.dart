@@ -56,6 +56,28 @@ void main() {
     expect([found?.appUserId, found?.premium, found?.stateKey], ['u1', true, 's1']);
   });
 
+  test('the paywall\'s wait ends once configured, even if reading the customer fails (review of lot 4, minor 2)', () async {
+    sdk.failCustomerInfo = true;
+    await purchases.identify('u1');
+    expect(purchases.identifiedAs, 'u1');
+    await purchases.whenIdentified.timeout(const Duration(milliseconds: 100));
+  });
+
+  test('two identifications at once configure once, and listen once', () async {
+    await Future.wait([purchases.identify('u1'), purchases.identify('u1')]);
+    expect([sdk.calls, sdk.listens], [['configure u1'], 1]);
+  });
+
+  test('a failed log-in on a change of account leaves the SDK on the previous one, said so', () async {
+    await purchases.identify('u1');
+    sdk.failLogIn = true;
+    await purchases.identify('u2');
+    expect(purchases.identifiedAs, 'u1');
+    sdk.failLogIn = false;
+    await purchases.identify('u2');
+    expect(purchases.identifiedAs, 'u2');
+  });
+
   test('without a key for the platform, nothing is ever configured', () async {
     final none = PurchaseService.custom(sdk: sdk, apiKeyAvailable: false);
     await none.identify('u1');

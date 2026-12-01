@@ -253,7 +253,7 @@ export async function joinAccounts(
   // 44); for a merge (case 77) the absorbed account was attached already.
   const bought = await tx.select({ id: subscriptions.id, originalTransactionId: subscriptions.originalTransactionId, rcId: subscriptions.rcId })
     .from(subscriptions).where(eq(subscriptions.userId, from));
-  for (const row of bought) await holdPurchase(tx, row, into);
+  for (const row of bought) await holdPurchase(tx, row, into, 'join');
   await tx.update(subscriptions)
     .set({ boughtBy: reason === 'merged' ? into : sql`case when ${subscriptions.boughtSessionId} = ${provingSessionId}::uuid then ${into}::uuid else null end` })
     .where(eq(subscriptions.boughtBy, from));

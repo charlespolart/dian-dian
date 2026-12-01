@@ -31,7 +31,8 @@ class TakeBackOffer extends StatefulWidget {
     final record = track ?? (String e) => unawaited(EventsService().track(e));
     record('offer.shown');
     final taken = await showAppDialog<int>(context: context, builder: (_) => TakeBackOffer(offer: offer, offers: api, track: record));
-    if (taken == null || !context.mounted) return false;
+    // 0: taken from another phone of the account meanwhile — nothing to say (review of lot 4, minor 11).
+    if (taken == null || taken == 0 || !context.mounted) return false;
     final lang = context.read<LanguageProvider>();
     await MessageDialog.show(context, message: taken == 1 ? lang.t('offer.taken.one') : lang.t('offer.taken.other').replaceAll('{n}', '$taken'));
     return true;

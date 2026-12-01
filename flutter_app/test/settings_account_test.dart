@@ -156,6 +156,15 @@ void main() {
     expect(offers.movedSeen, 1, reason: 'said once: the server forgets those offers');
   });
 
+  testWidgets('both at once: the end of one origin is said, and the line of another still offered (review of lot 4, minor 6)', (tester) async {
+    SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+    final offers = FakeOffers()
+      ..current = {'available': {'trackers': 1, 'points': 1, 'sameName': 0, 'deadline': null, 'declined': false}, 'movedToAccount': true};
+    await pump(tester, invisible: true, premium: PremiumProvider(offers: offers, retryEvery: null));
+    expect(find.text('Les trackers liés à votre achat sont maintenant dans un compte Dian Dian. Connectez-vous-y pour les retrouver.'), findsOneWidget);
+    expect(find.text("Des trackers d'un autre téléphone sont liés à votre achat · Les reprendre"), findsOneWidget);
+  });
+
   testWidgets('no offer: no line', (tester) async {
     SharedPreferences.setMockInitialValues({'app_language': 'fr'});
     await pump(tester, invisible: true, premium: PremiumProvider(offers: FakeOffers(), retryEvery: null));

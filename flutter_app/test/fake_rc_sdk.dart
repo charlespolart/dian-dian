@@ -9,6 +9,13 @@ class FakeSdk implements RcSdk {
   bool premium = false;
   String state = 's1';
   void Function(SdkInfo)? listener;
+  var listens = 0;
+
+  /// RevenueCat unreachable for a log-in (an account switch that fails).
+  bool failLogIn = false;
+
+  /// Reading the customer fails (right after configure).
+  bool failCustomerInfo = false;
 
   SdkInfo get info => SdkInfo(appUserId: user ?? r'$RCAnonymousID:x', premium: premium, stateKey: premium ? state : null);
 
@@ -21,6 +28,7 @@ class FakeSdk implements RcSdk {
   @override
   Future<SdkInfo> logIn(String appUserId) async {
     calls.add('logIn $appUserId');
+    if (failLogIn) throw Exception('RevenueCat unreachable');
     user = appUserId;
     return info;
   }
@@ -32,7 +40,10 @@ class FakeSdk implements RcSdk {
   }
 
   @override
-  Future<SdkInfo> customerInfo() async => info;
+  Future<SdkInfo> customerInfo() async {
+    if (failCustomerInfo) throw Exception('RevenueCat unreachable');
+    return info;
+  }
 
   @override
   Future<SdkInfo> restore() async {
@@ -53,7 +64,10 @@ class FakeSdk implements RcSdk {
   }
 
   @override
-  void listen(void Function(SdkInfo info) onInfo) => listener = onInfo;
+  void listen(void Function(SdkInfo info) onInfo) {
+    listens++;
+    listener = onInfo;
+  }
 
   /// The SDK tells of a change for the customer it is on (a purchase made elsewhere, a restore).
   void tell({bool? premium, String? state}) {
