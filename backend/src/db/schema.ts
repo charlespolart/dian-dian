@@ -67,10 +67,11 @@ export const accountKeys = pgTable('account_keys', {
 // What the server remembers of an account that is gone (chantier 9): its id
 // and why, nothing else, 24 months — a key or a phone's copy that comes back
 // is told the account was deleted instead of bringing it back to life.
-// 'deleted' (asked for), 'joined' or 'merged' (absorbed, lot 3); a later lot adds 'purged'.
+// 'deleted' (asked for), 'joined' or 'merged' (absorbed, lot 3), 'purged'
+// (an invisible account erased after 12 months, or 30 days without a point: lot 4).
 export const deletedAccounts = pgTable('deleted_accounts', {
   userId: uuid('user_id').primaryKey(),
-  reason: text('reason').notNull(), // 'deleted' | 'joined' | 'merged' | …
+  reason: text('reason').notNull(), // 'deleted' | 'joined' | 'merged' | 'purged'
   // An account absorbed by another (chantier 9, lot 3): that one. No foreign
   // key — it may itself be absorbed later, and its row is then flattened.
   mergedInto: uuid('merged_into'),

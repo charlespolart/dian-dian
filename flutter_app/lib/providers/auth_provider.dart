@@ -428,6 +428,7 @@ class AuthProvider extends ChangeNotifier {
         case RefreshOutcome.identityAdded:
         case RefreshOutcome.joined:
         case RefreshOutcome.merged:
+        case RefreshOutcome.purged:
           _endedUserId = storedUserId;
           _isAuthenticated = false;
           _isOffline = false;

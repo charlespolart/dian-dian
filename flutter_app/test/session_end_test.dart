@@ -121,6 +121,11 @@ void main() {
     expect(find.text('Reconnectez-vous.'), findsOneWidget);
   });
 
+  testWidgets('the account erased by the server (cases 7, 61): « Les trackers liés à cet appareil ont été effacés après 12 mois sans ouverture de l\'app. »', (tester) async {
+    await run(tester, (context) => SessionDialogs.sessionEnded(context, SessionEnd.purged, pending: 0));
+    expect(find.text('Les trackers liés à cet appareil ont été effacés après 12 mois sans ouverture de l\'app.'), findsOneWidget);
+  });
+
   testWidgets('H25: signing in to another account warns that the waiting changes will be lost, and lets go back', (tester) async {
     bool? go;
     await run(tester, (context) async => go = await SessionDialogs.confirmOtherAccount(context, pending: 4));

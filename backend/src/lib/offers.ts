@@ -20,7 +20,7 @@ import { db } from '../db/index.js';
 import { accountNotices, cells, legends, pages, purchaseOffers, syncMutations } from '../db/schema.js';
 import { lockAccounts, toTakeBack, trackersOf } from './joinAccounts.js';
 import { invisibleAmong } from './purchases.js';
-import { invisibleErasureAt } from './retention.js';
+import { erasureAt, erasureFacts } from './retention.js';
 import { nextRev, type Tx } from './revs.js';
 
 type Executor = Tx | typeof db;
@@ -59,26 +59,10 @@ async function liveOffers(ex: Executor, me: string): Promise<{ originUserId: str
   return offers.filter((o) => invisible.has(o.originUserId));
 }
 
-/** When [origin] would be erased (lib/retention.ts), from what it carried; null while a purchase it carried may run. */
+/** When [origin] would be erased (lib/retention.ts); null while a purchase it carried may run. Never asks RevenueCat. */
 async function erasureOf(ex: Executor, origin: string): Promise<Date | null> {
-  const [row] = await ex.execute<{ last_seen_at: Date; has_point: boolean; running: boolean; gone_row: boolean; ended: Date | null }>(sql`
-    select u.last_seen_at,
-      exists (select 1 from cells c join pages p on p.id = c.page_id where p.user_id = u.id) as has_point,
-      exists (select 1 from purchase_carriers pc join subscriptions s on s.id = pc.subscription_id
-              where pc.user_id = u.id and s.active and (s.expires_at is null or s.expires_at > now())) as running,
-      exists (select 1 from purchase_carriers pc where pc.user_id = u.id and pc.subscription_id is null) as gone_row,
-      (select max(coalesce(s.ended_at, s.expires_at)) from purchase_carriers pc join subscriptions s on s.id = pc.subscription_id
-       where pc.user_id = u.id) as ended
-    from users u where u.id = ${origin}`);
-  if (!row) return null;
-  const at = (v: Date | string | null) => (v === null ? null : new Date(v));
-  return invisibleErasureAt({
-    lastSeenAt: at(row.last_seen_at)!,
-    carriedEndedAt: at(row.ended),
-    // A purchase whose row went with the account that held it last may run still: no date said.
-    carriesRunning: row.running || row.gone_row,
-    hasPoint: row.has_point,
-  });
+  const f = await erasureFacts(ex, origin);
+  return f === null ? null : erasureAt(f, 'unknown');
 }
 
 /** What [me] can take back now, or null when nothing. */

@@ -501,7 +501,8 @@ async function upsertSubscription(handle: Db, event: RcEvent, a: Extract<Entitle
     .returning({ id: subscriptions.id, originalTransactionId: subscriptions.originalTransactionId, rcId: subscriptions.rcId, inserted: sql<boolean>`xmax = 0` });
   if (row.inserted) await relinkCarriers(handle, row);
   await holdPurchase(handle, row, userId);
-  if (event.type === 'INITIAL_PURCHASE' && (await invisibleAmong(handle, [userId])).size > 0) {
+  // Production only, as the purchase script compares it with the purchases it keeps.
+  if (event.type === 'INITIAL_PURCHASE' && event.environment === 'PRODUCTION' && (await invisibleAmong(handle, [userId])).size > 0) {
     await countAccount(handle, 'purchase.by_invisible');
   }
 }

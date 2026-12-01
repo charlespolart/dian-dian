@@ -12,7 +12,10 @@
 -- account.joined.<age>.<paid|free> (age d0, d1_2, d3_6, d7_29, d30plus days
 -- since the invisible account was created), account.merged,
 -- account.replaced, account.deleted, account.codes_never_entered (counted
--- at the purge, one row per address: addresses per day, not single codes).
+-- at the purge, one row per address: addresses per day, not single codes),
+-- account.purged.12m / .30d (invisible accounts erased after 12 months
+-- without the app, or 30 days without a point: lot 4), account.taken_back
+-- (« Reprendre mon Premium », lot 4).
 
 \pset format aligned
 SET default_transaction_read_only = on;

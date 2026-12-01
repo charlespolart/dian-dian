@@ -27,6 +27,7 @@ enum RefreshOutcome {
   identityAdded,
   joined,
   merged,
+  purged,
   offline;
 
   /// How the session ends on this outcome; null when it does not.
@@ -38,6 +39,7 @@ enum RefreshOutcome {
         RefreshOutcome.identityAdded => SessionEnd.identityAdded,
         RefreshOutcome.joined => SessionEnd.joined,
         RefreshOutcome.merged => SessionEnd.merged,
+        RefreshOutcome.purged => SessionEnd.purged,
         RefreshOutcome.ok || RefreshOutcome.offline => null,
       };
 }
@@ -75,7 +77,13 @@ enum SessionEnd {
 
   /// The account was merged into another by an address change (case 77):
   /// sign in again — the copy and its queue go to that account.
-  merged;
+  merged,
+
+  /// The invisible account was erased by the server after 12 months without
+  /// the app (30 days without a point, cases 61 and 62, lot 4): the copy is
+  /// kept, hidden — its return to the server is lot 5 — never erased as for
+  /// a deletion.
+  purged;
 
   /// Whether the phone keeps the account's copy for the reconnection:
   /// every end but a deletion (H25).
@@ -194,6 +202,7 @@ class ApiService {
       case RefreshOutcome.identityAdded:
       case RefreshOutcome.joined:
       case RefreshOutcome.merged:
+      case RefreshOutcome.purged:
         await _endSession(outcome.end!);
         return response;
     }
@@ -323,6 +332,8 @@ class ApiService {
       case RefreshOutcome.identityAdded:
       case RefreshOutcome.joined:
       case RefreshOutcome.merged:
+      // Erased by the server (lot 4): the key opens nothing any more either.
+      case RefreshOutcome.purged:
         return outcome;
       case RefreshOutcome.invalid:
       case RefreshOutcome.passwordChanged:
@@ -362,7 +373,7 @@ class ApiService {
       if (code == 'account_deleted') return RefreshOutcome.accountDeleted;
       // An identity given elsewhere, or the account absorbed: the key is spent (lot 3).
       final spent = _refusalOf(code);
-      if (spent == RefreshOutcome.identityAdded || spent == RefreshOutcome.joined || spent == RefreshOutcome.merged) return spent!;
+      if (spent == RefreshOutcome.identityAdded || spent == RefreshOutcome.joined || spent == RefreshOutcome.merged || spent == RefreshOutcome.purged) return spent!;
       debugPrint('Key session not opened (${response.statusCode} $code): kept for later');
       return RefreshOutcome.offline;
     } catch (e) {
@@ -425,6 +436,7 @@ class ApiService {
         'identity_added' => RefreshOutcome.identityAdded,
         'joined' => RefreshOutcome.joined,
         'merged' => RefreshOutcome.merged,
+        'purged' => RefreshOutcome.purged,
         _ => null,
       };
 

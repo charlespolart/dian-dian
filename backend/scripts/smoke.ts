@@ -2545,6 +2545,9 @@ async function main() {
     assert.deepEqual((await sql`select user_id from purchase_carriers where original_transaction_id = ${`${run}-A1`}`).map((c) => c.user_id), [buyer.id]);
     const [{ after }] = await sql`select coalesce(sum(count), 0)::int as after from sync_stats where kind = 'purchase.by_invisible'`;
     assert.equal(after, before + 1, 'a purchase by an invisible account is counted');
+    assert.equal(await webhook({ ...base, environment: 'SANDBOX', type: 'INITIAL_PURCHASE', id: `${run}-sb`, original_transaction_id: `${run}-SB`, transaction_id: `${run}-SB`, expiration_at_ms: year }), 200);
+    const [{ sandbox }] = await sql`select coalesce(sum(count), 0)::int as sandbox from sync_stats where kind = 'purchase.by_invisible'`;
+    assert.equal(sandbox, after, 'a sandbox purchase is not counted (the purchase script reads production)');
     // A renewal: its own transaction becomes the latest.
     assert.equal(await webhook({ ...base, type: 'RENEWAL', id: `${run}-a2`, original_transaction_id: `${run}-A1`, transaction_id: `${run}-A2`, expiration_at_ms: year + 1000 }), 200);
     assert.equal((await rowBy(`${run}-A1`)).latest_transaction_id, `${run}-A2`);
@@ -3148,6 +3151,84 @@ async function main() {
 
     // The suite's accounts go; RevenueCat's stub forgets them.
     await sql`delete from users where id in ${sql([a.id, b.id, c.id, d.id, e.id, g.id, h.id, k.id, l.id])}`;
+    stub.apply({ reset: true });
+  }
+
+  // --- automatic erasures of invisible accounts (chantier 9, lot 4, task 7, cases 61, 62)
+  if (sql) {
+    const { startRevenueCat, rcStub } = await import('../src/lib/revenuecat.js');
+    const { eraseInvisibleAccounts } = await import('../src/lib/retention.js');
+    startRevenueCat({ key: '', projectId: 'projsmoke', stub: true, nodeEnv: 'test' });
+    const stub = rcStub()!;
+    const run = `er-${Date.now()}`;
+    const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const months = (n: number) => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() - n); return d; };
+    const exists = async (id: string) => (await sql`select 1 from users where id = ${id}`).length === 1;
+    const withPoint = async (id: string) => {
+      const [page] = await sql`insert into pages (user_id, title) values (${id}, 'Ancien') returning id`;
+      await sql`insert into cells (page_id, year, month, day, color) values (${page.id}, 2025, 1, 1, '#AAAAAA')`;
+    };
+    const lastSeen = (id: string, at: Date) => sql`update users set last_seen_at = ${at} where id = ${id}`;
+    const counted = async (kind: string) => (await sql`select coalesce(sum(count), 0)::int as n from sync_stats where kind = ${kind}`)[0].n as number;
+    const before12 = await counted('account.purged.12m');
+    const before30 = await counted('account.purged.30d');
+
+    const old = await newInvisible(); await withPoint(old.id); await lastSeen(old.id, months(13));
+    const recent = await newInvisible(); await withPoint(recent.id); await lastSeen(recent.id, months(11));
+    const empty = await newInvisible(); await lastSeen(empty.id, ago(31));
+    const emptyRecent = await newInvisible(); await lastSeen(emptyRecent.id, ago(29));
+    const attached = await codeSignIn(`smoke-${run}@example.com`);
+    await lastSeen(attached.userId, months(30));
+    // A carrier whose purchase runs elsewhere: the one who pays is never erased.
+    const payer = await newInvisible(); await withPoint(payer.id); await lastSeen(payer.id, months(30));
+    const holder = await newInvisible();
+    const [running] = await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, active) values (${holder.id}, 'apple', 'premium_lifetime', ${`${run}-run`}, true) returning id`;
+    await sql`insert into purchase_carriers (user_id, original_transaction_id, subscription_id) values (${payer.id}, ${`${run}-run`}, ${running.id})`;
+    // Carriers of a purchase that ended 11 and 13 months ago.
+    const endedRecently = await newInvisible(); await withPoint(endedRecently.id); await lastSeen(endedRecently.id, months(30));
+    const endedLongAgo = await newInvisible(); await withPoint(endedLongAgo.id); await lastSeen(endedLongAgo.id, months(30));
+    for (const [carrier, at, tx] of [[endedRecently.id, months(11), `${run}-e11`], [endedLongAgo.id, months(13), `${run}-e13`]] as const) {
+      const [row] = await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, active, ended_at) values (${holder.id}, 'apple', 'premium_yearly', ${tx}, false, ${at}) returning id`;
+      await sql`insert into purchase_carriers (user_id, original_transaction_id, subscription_id) values (${carrier}, ${tx}, ${row.id})`;
+    }
+    // An offer of the old account's trackers goes with it.
+    await sql`insert into purchase_offers (user_id, origin_user_id) values (${holder.id}, ${old.id})`;
+    stub.apply({ reset: true });
+    await eraseInvisibleAccounts(new Date());
+    assert.deepEqual(
+      await Promise.all([old, recent, empty, emptyRecent, payer, endedRecently, endedLongAgo].map((a) => exists(a.id))),
+      [false, true, false, true, true, true, false],
+    );
+    assert.equal(await exists(attached.userId), true, 'an attached account is never chosen');
+    assert.deepEqual((await sql`select reason from deleted_accounts where user_id = ${old.id}`).map((r) => r.reason), ['purged']);
+    // Other accounts of this database may have come due too: at least these.
+    assert.ok(await counted('account.purged.12m') >= before12 + 2, 'counted, 12 months');
+    assert.ok(await counted('account.purged.30d') >= before30 + 1, 'counted, 30 days without a point');
+
+    // Carriers whose purchase's row went with the account that held it: RevenueCat is asked.
+    const goneRunning = await newInvisible(); await withPoint(goneRunning.id); await lastSeen(goneRunning.id, months(30));
+    const goneUnknown = await newInvisible(); await withPoint(goneUnknown.id); await lastSeen(goneUnknown.id, months(30));
+    await sql`insert into purchase_carriers (user_id, original_transaction_id, subscription_id, rc_id) values (${goneRunning.id}, ${`${run}-gr`}, null, ${`${run}-gr`}), (${goneUnknown.id}, ${`${run}-gu`}, null, ${`${run}-gu`})`;
+    stub.apply({ customers: { '$RCAnonymousID:er': [{ rcId: `${run}-gr`, kind: 'purchase', store: 'app_store', storeIds: [`${run}-gr`], product: 'premium_lifetime' }] } });
+    stub.apply({ mode: 'down' });
+    await eraseInvisibleAccounts(new Date());
+    assert.deepEqual([await exists(goneRunning.id), await exists(goneUnknown.id)], [true, true], 'RevenueCat silent: kept for this pass');
+    stub.apply({ mode: 'up' });
+    await eraseInvisibleAccounts(new Date());
+    assert.deepEqual([await exists(goneRunning.id), await exists(goneUnknown.id)], [true, false], 'running elsewhere: kept; unknown to RevenueCat: erased');
+    assert.equal((await sql`select count(*)::int as n from purchase_offers where origin_user_id = ${old.id}`)[0].n, 0, 'its offer went with it');
+    assert.ok(stub.state().calls.some((c) => c.op === 'delete' && c.id === old.id), 'its RevenueCat customer is forgotten');
+
+    // The phone that comes back is told `purged`, and keeps its copy (its return is lot 5).
+    const byKey = await postJson('/api/auth/key', { id: old.id, key: old.key });
+    assert.deepEqual([byKey.status, byKey.json.code], [401, 'purged']);
+    assert.equal((await postJson('/api/auth/invisible', { id: old.id, key: old.key })).json.code, 'purged');
+    const renewed = await postJson('/api/auth/refresh', { refreshToken: old.json.refreshToken });
+    assert.deepEqual([renewed.status, renewed.json.code], [401, 'purged']);
+    const read = await fetch(`${BASE}/api/sync?since=0`, { headers: { Authorization: `Bearer ${old.json.accessToken}` } });
+    assert.deepEqual([read.status, ((await read.json()) as Json).code], [401, 'purged']);
+
+    await sql`delete from users where id in ${sql([recent.id, emptyRecent.id, attached.userId, payer.id, endedRecently.id, goneRunning.id, holder.id])}`;
     stub.apply({ reset: true });
   }
 

@@ -9,7 +9,11 @@
  * account.joined.<age>.<paid|free> (an invisible account that got an
  * identity later, by attaching it or joining an account: how old it was,
  * and whether it had bought), account.merged, account.replaced (case 77),
- * account.deleted, account.codes_never_entered (addresses, per day).
+ * account.deleted, account.codes_never_entered (addresses, per day);
+ * lot 4: account.purged.12m / .30d (invisible accounts erased, cases 61 and
+ * 62), account.taken_back (case 44), purchase.by_invisible (a purchase made
+ * by an invisible account), purchase.kept_unresolved (rows a reconciliation
+ * kept because RevenueCat could not find them or did not answer).
  */
 import { sql } from 'drizzle-orm';
 import type { db as database } from '../db/index.js';

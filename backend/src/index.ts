@@ -13,7 +13,7 @@ import { purgeEmailCodes } from './lib/emailCodes.js';
 import { purgeLoginFailures } from './lib/loginLimit.js';
 import { env } from './lib/env.js';
 import { db } from './db/index.js';
-import { RETENTION_PURGE_EVERY_MS, runRetentionPurge } from './lib/retention.js';
+import { RETENTION_PURGE_EVERY_MS, runInvisibleErasures, runRetentionPurge } from './lib/retention.js';
 import { setupWebSocket } from './lib/ws.js';
 import { purgeEmptySessions } from './lib/sessions.js';
 import { addressKey } from './lib/addressKey.js';
@@ -248,6 +248,12 @@ setInterval(purgeExpiredTokens, 60 * 60 * 1000).unref();
 // fails is logged and the next one tries again.
 void runRetentionPurge(db, new Date());
 setInterval(() => { void runRetentionPurge(db, new Date()); }, RETENTION_PURGE_EVERY_MS).unref();
+
+// Invisible accounts the app has not opened for 12 months (30 days without a
+// point) are erased (chantier 9, cases 61 and 62): a minute after boot, then
+// daily. A run that fails is logged; the next one goes on.
+setTimeout(() => { void runInvisibleErasures(new Date()); }, 60 * 1000).unref();
+setInterval(() => { void runInvisibleErasures(new Date()); }, 24 * 60 * 60 * 1000).unref();
 
 // Readiness — actually proves the DB is reachable. /api/health returning 200
 // says nothing about Postgres, so a green healthcheck can hide a dead DB

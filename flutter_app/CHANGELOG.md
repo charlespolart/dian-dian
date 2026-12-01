@@ -39,6 +39,7 @@ count of the tagged commit (same on iOS and Android).
 - The invitation to create an account after the 3rd, then the 7th coloured day, once per threshold whatever the device, never with another proposal in the same opening; case 77 in the settings: an empty account at the new address is replaced, one with data offers « Réunir ».
 - Fixed: deleting the account from this phone could erase its copy while the session was still closing it (a `database_closed` error).
 - After the review of lot 3: a join whose answer was lost while the app runs lands on the account when the old session says `joined`; an account whose creation was refused for the limit is born with its proof (case 6); a late queue brings back only the trackers the account lacks; the invitation never shows over another screen; proof refusals have their own words; « Réessayer » after a lost « Créer mon compte ».
+- Premium without an account (chantier 9, lot 4; needs the backend of the same release). An invisible account erased by the server (12 months without the app, 30 days without a point) ends its session with `purged`: the phone keeps its copy, hidden (its return to the server comes with lot 5), and says « Les trackers liés à cet appareil ont été effacés après 12 mois sans ouverture de l'app. »
 - Texts of all the above in French, English, simplified and traditional Chinese.
 
 ### Changed

@@ -376,7 +376,9 @@ void main() {
 
     // Chantier 9, lot 3: an identity given from another device, or the account
     // absorbed by another: the key no longer opens it, the copy is kept.
-    for (final (code, end) in [('identity_added', SessionEnd.identityAdded), ('joined', SessionEnd.joined), ('merged', SessionEnd.merged)]) {
+    // Lot 4: `purged`, the invisible account erased by the server (cases 61, 62): the copy is kept, hidden
+    // (its return to the server is lot 5) — never erased as for a deletion.
+    for (final (code, end) in [('identity_added', SessionEnd.identityAdded), ('joined', SessionEnd.joined), ('merged', SessionEnd.merged), ('purged', SessionEnd.purged)]) {
       test('a session ended with `$code`: never reopened by the key, the copy kept', () async {
         final a = api((req) async => switch (req.url.path) {
               '/api/auth/key' => http.Response(session('a2'), 200),

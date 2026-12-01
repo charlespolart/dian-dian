@@ -154,6 +154,29 @@ WHERE type IN ('CANCELLATION', 'EXPIRATION', 'BILLING_ISSUE')
 GROUP BY 1, 2, 3, 4
 ORDER BY 1, 5 DESC;
 
+\echo === Achats sans compte attaché (chantier 9, lot 4), par semaine : achats faits par un compte invisible, sur tous les achats ===
+\echo (par_invisible : compté à l achat, table sync_stats ; achats : INITIAL_PURCHASE et NON_RENEWING_PURCHASE de production gardés ci-dessus.)
+WITH e AS (
+  SELECT se.* FROM subscription_events se JOIN users u ON u.id = se.user_id
+  WHERE se.environment = 'PRODUCTION'
+    AND NOT (u.vip OR coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')),
+weeks AS (
+  SELECT date_trunc('week', event_at)::date AS semaine, count(*) AS achats FROM e
+  WHERE type IN ('INITIAL_PURCHASE', 'NON_RENEWING_PURCHASE') GROUP BY 1)
+SELECT coalesce(w.semaine, s.week) AS semaine, coalesce(w.achats, 0) AS achats, coalesce(s.count, 0) AS par_invisible
+FROM weeks w FULL JOIN (SELECT week, count FROM sync_stats WHERE kind = 'purchase.by_invisible') s ON s.week = w.semaine
+ORDER BY 1;
+
+\echo === Achats en cours, selon que le compte qui les tient a une identité aujourd hui ===
+\echo (table subscriptions, l état présent : bac à sable compris, VIP exclus.)
+SELECT CASE WHEN u.email IS NULL AND u.password_hash IS NULL AND NOT EXISTS (SELECT 1 FROM oauth_accounts o WHERE o.user_id = u.id)
+            THEN 'sans compte (invisible)' ELSE 'compte attaché' END AS compte,
+       s.store, s.ownership AS possession, count(*) AS achats
+FROM subscriptions s JOIN users u ON u.id = s.user_id
+WHERE s.active AND (s.expires_at IS NULL OR s.expires_at > now()) AND NOT u.vip
+GROUP BY 1, 2, 3
+ORDER BY 1, 2, 3;
+
 \echo === Gardé et laissé de côté par les sections ci-dessus, avec les montants (rien ne devrait être laissé par erreur) ===
 \echo (positifs_usd et negatifs_usd : la somme des montants de tous les types d événements, pas seulement des ventes.)
 WITH sorted AS (
