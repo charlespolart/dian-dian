@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../data/network_gate.dart';
+import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import 'message_dialog.dart';
 
@@ -25,6 +26,17 @@ class ConnectionNeededDialog {
   /// nothing is begun halfway. [message] replaces the general one (the
   /// welcome screen's, chantier 9 case 5).
   static Future<bool> blockIfOffline(BuildContext context, {String? message}) async {
+    // Open on a copy restored without its key (case 85): the gesture needs
+    // an account on the server — the copy becomes one now if the server
+    // answers; else the gesture waits, as without a network.
+    final auth = Provider.of<AuthProvider?>(context, listen: false);
+    if (auth != null && auth.copyOnly) {
+      await auth.settleCopy(now: true);
+      if (auth.copyOnly) {
+        if (context.mounted) await (message == null ? showForGesture(context) : MessageDialog.show(context, message: message));
+        return true;
+      }
+    }
     if (!await NetworkGate.isOffline()) return false;
     if (context.mounted) await (message == null ? showForGesture(context) : MessageDialog.show(context, message: message));
     return true;

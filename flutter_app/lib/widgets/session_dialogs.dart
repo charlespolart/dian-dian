@@ -21,6 +21,7 @@ class SessionDialogs {
     'session.otherAccount.title.one', 'session.otherAccount.title.other', 'session.otherAccount.body', 'session.otherAccount.continue',
     'session.identityAdded.title', 'session.identityAdded.signIn', 'session.merged.title', 'session.purged.body',
     'session.notFound.body',
+    'copy.restored', 'copy.restored.undated', 'copy.restored.next', 'copy.ofAccount', 'copy.deleted', 'copy.deleted.undated',
   ];
 
   static String _n(LanguageProvider lang, String key, int n) =>
@@ -49,7 +50,8 @@ class SessionDialogs {
   /// back without a word (chantier 9, case 7). A deleted account's changes
   /// are lost (H24, case 50); the others wait for the reconnection (H25,
   /// cases 51 and 52).
-  static Future<void> sessionEnded(BuildContext context, SessionEnd end, {required int pending}) {
+  /// [deletedAt]: for [SessionEnd.copyDeleted], when the data was deleted on request (case 86).
+  static Future<void> sessionEnded(BuildContext context, SessionEnd end, {required int pending, DateTime? deletedAt}) {
     final lang = context.read<LanguageProvider>();
     // « Reconnectez-vous » and what waits for it.
     String reconnect(String zeroKey) => pending == 0 ? lang.t(zeroKey) : _n(lang, 'session.closed.body', pending);
@@ -101,6 +103,15 @@ class SessionDialogs {
       // refuses its key, and the phone has nothing of it to bring back.
       case SessionEnd.notFound:
         return MessageDialog.show(context, message: lang.t('session.notFound.body'));
+      // Case 85: the copy the phone was open on is an account's; it waits, hidden, for that sign-in.
+      case SessionEnd.copyOfAccount:
+        return MessageDialog.show(context, message: lang.t('copy.ofAccount'), button: lang.t('session.identityAdded.signIn'));
+      // Case 86: data deleted on request never comes back; the copy is erased.
+      case SessionEnd.copyDeleted:
+        return MessageDialog.show(
+          context,
+          message: deletedAt == null ? lang.t('copy.deleted.undated') : lang.t('copy.deleted').replaceAll('{date}', lang.shortDate(deletedAt.toLocal())),
+        );
       // Case 77: its address went to another account, which absorbed it.
       case SessionEnd.merged:
         return MessageDialog.show(
@@ -110,6 +121,15 @@ class SessionDialogs {
           button: lang.t('session.reconnect'),
         );
     }
+  }
+
+  /// Case 85, said once: the trackers come from a backup — as they were at
+  /// [at] — and what was done since on another device is not there; with
+  /// what brings the rest back.
+  static Future<void> copyRestored(BuildContext context, {DateTime? at}) {
+    final lang = context.read<LanguageProvider>();
+    final first = at == null ? lang.t('copy.restored.undated') : lang.t('copy.restored').replaceAll('{date}', lang.shortDate(at.toLocal()));
+    return MessageDialog.show(context, message: '$first\n\n${lang.t('copy.restored.next')}');
   }
 
   /// H25: signing in to another account while the copy of a closed session

@@ -8,6 +8,7 @@ import '../models/cell_model.dart';
 import '../models/legend_model.dart';
 import '../models/page_model.dart';
 import '../models/year_cells.dart';
+import 'copy_rekey.dart';
 import 'mutation.dart';
 
 /// Everything the screens read, as the phone holds it.
@@ -239,6 +240,102 @@ class LocalStore {
       final upTo = Sqflite.firstIntValue(await txn.rawQuery('SELECT MAX(seq) FROM queue')) ?? 0;
       return (body: body, upTo: upTo);
     });
+  }
+
+  /// Makes [newUserId]'s copy on this phone from [source]'s, once the
+  /// server has made that account of the copy sent ([exportCopy], under
+  /// [ids]): the same trackers, legends and days under the new ids, so that
+  /// nothing leaves the screen, and the full copy asked back — there every
+  /// element was born at number 1. The gestures queued after [upTo] (made
+  /// while the copy was on its way) follow under the new ids, as they are.
+  /// [keepOrigin]: the original still exists — its copy stays on the phone,
+  /// hidden, with its queue, and the new one remembers it and what each of
+  /// its trackers copies (the return to the original); otherwise the old
+  /// copy is erased: it became this account. Returns when the old copy last
+  /// heard the server (« à jour au 12 mars »).
+  static Future<DateTime?> cloneAs({
+    required String source,
+    required String newUserId,
+    required CopyIds ids,
+    required int upTo,
+    required bool keepOrigin,
+    DatabaseFactory? factory,
+    String? dir,
+  }) async {
+    final f = factory ?? databaseFactory;
+    final from = await open(source, factory: f, dir: dir);
+    await deleteFor(newUserId, factory: f, dir: dir); // a try the app was killed in
+    final to = await open(newUserId, factory: f, dir: dir);
+    String page(Object? id) => ids.pages[id] ?? id as String;
+    String legend(Object? id) => ids.legends[id] ?? id as String;
+    final DateTime? at;
+    try {
+      at = await from.lastSyncAt();
+      final pages = await from._db.query('pages');
+      final legends = await from._db.query('legends');
+      final cells = await from._db.query('cells');
+      final settings = await from._db.query('settings');
+      final queued = await from._db.query('queue', where: 'seq > ?', whereArgs: [upTo], orderBy: 'seq');
+      final held = await from._db.query('pending_delete');
+      await to._db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final r in pages) {
+          batch.insert('pages', {...r, 'id': page(r['id']), 'rev': 0, 'edit_rev': 0, 'content_rev': 0, 'legends_order_rev': 0});
+        }
+        for (final r in legends) {
+          batch.insert('legends', {...r, 'id': legend(r['id']), 'page_id': page(r['page_id']), 'rev': 0, 'edit_rev': 0});
+        }
+        for (final r in cells) {
+          batch.insert('cells', {...r, 'page_id': page(r['page_id']), 'rev': 0, 'edit_rev': 0});
+        }
+        for (final r in settings) {
+          batch.insert('settings', {...r, 'rev': 0});
+        }
+        for (final r in held) {
+          batch.insert('pending_delete', {...r, 'page_id': page(r['page_id'])});
+        }
+        for (final r in queued) {
+          final kind = r['kind'] as String;
+          final data = ids.rekey(kind, (jsonDecode(r['data'] as String) as Map).cast<String, dynamic>());
+          batch.insert('queue', {
+            'id': r['id'], 'kind': kind, 'element': _elementOf(kind, data), 'page_id': r['page_id'] == null ? null : page(r['page_id']),
+            'base': null, 'data': jsonEncode(data), 'waited': 0, 'sent': 0, 'page_title': r['page_title'], 'legend_label': r['legend_label'],
+          });
+        }
+        await batch.commit(noResult: true);
+        await _setMeta(txn, 'full_copy', '1');
+        await _setMeta(txn, 'needs_full', '1');
+        await _setMeta(txn, 'last_rev', '0');
+        if (at != null) await _setMeta(txn, 'last_sync_at', '${at.millisecondsSinceEpoch}');
+        if (keepOrigin) {
+          await _setMeta(txn, 'origin_account', source);
+          await _setMeta(txn, 'origin_map', jsonEncode(ids.origins()));
+        }
+      });
+    } finally {
+      await from.close();
+      await to.close();
+    }
+    if (!keepOrigin) await deleteFor(source, factory: f, dir: dir);
+    return at;
+  }
+
+  /// The account this copy was made from, while it still exists (an account
+  /// made from a copy, lot 5); null for any other copy.
+  Future<String?> originAccount() => _metaOf(_db, 'origin_account');
+
+  /// For such a copy: each tracker's and legend's id → the one it copies.
+  Future<({Map<String, String> pages, Map<String, String> legends})?> originIds() async {
+    final raw = await _metaOf(_db, 'origin_map');
+    if (raw == null) return null;
+    final map = (jsonDecode(raw) as Map).cast<String, dynamic>();
+    return (pages: Map<String, String>.from(map['pages'] as Map? ?? const {}), legends: Map<String, String>.from(map['legends'] as Map? ?? const {}));
+  }
+
+  /// Its original is gone, or the account has an identity now: it is no
+  /// copy of anything any more.
+  Future<void> forgetOrigin() async {
+    await _db.delete('meta', where: "key IN ('origin_account', 'origin_map')");
   }
 
   /// The server made an account of the copy sent ([exportCopy]): there,

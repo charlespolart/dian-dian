@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and before (chantier 9, lot 5, case 88). An include list is
+     the whole rule: only the phone's copy of the trackers (its databases)
+     and the app's preferences are backed up. The secure storage is NOT in
+     it, so it never is: what decrypts it stays on the device, and a
+     restored one makes the storage plugin fail and erase everything. -->
+<full-backup-content>
+    <include domain="database" path="." />
+    <include domain="sharedpref" path="FlutterSharedPreferences.xml" />
+</full-backup-content>

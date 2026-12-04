@@ -62,7 +62,11 @@ LaunchPlan launchPlan({
       return Enter(storedUserId);
     }
   }
-  if (marker != null && copies.contains(marker) && !ended.containsKey(marker)) {
+  final markerEnd = marker == null ? null : ended[marker];
+  // A copy whose account has an identity now was said so (case 85): the
+  // welcome screen with it — the copy is never shown again unasked.
+  if (marker != null && markerEnd != null) return Welcome(found: found, ended: (userId: marker, end: markerEnd));
+  if (marker != null && copies.contains(marker)) {
     // The copy of the current account is here. With its key (the phone's
     // entry, or the one the keychain copied): the same account goes on.
     if (hasKey(marker)) return Enter(marker);

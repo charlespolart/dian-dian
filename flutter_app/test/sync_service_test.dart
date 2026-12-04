@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:dian_dian/data/change_sink.dart';
+import 'package:dian_dian/data/copy_rekey.dart';
+import 'package:dian_dian/data/local_store.dart';
 import 'package:dian_dian/data/network_gate.dart';
 import 'package:dian_dian/data/tracker_lock.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
@@ -31,6 +33,8 @@ Map<String, dynamic> snapshot({String userId = 'u1', int year = 2026, bool? acti
         'cells': {'s': [[1, 1, '#AAAAAA']]},
       },
     };
+
+var ids0 = 0;
 
 void main() {
   // No binding on purpose: SyncService is built with observeLifecycle: false.
@@ -133,6 +137,51 @@ void main() {
     await settle(sync);
     expect(server.pulls, greaterThan(pullsBefore), reason: 'it reads the account as the server now has it');
     expect(pages.pages.map((p) => p.title), ['Sport']);
+  });
+
+  test('an account made from a copy keeps its original\'s copy on the phone, hidden: never « another account\'s » to erase (lot 5)', () async {
+    server
+      ..addPage('a', title: 'Sport')
+      ..addCell('a', 2026, 1, 1, '#AAAAAA');
+    final sync = await started(userId: 'origin');
+    final sent = await sync.copyFor('origin');
+    await sync.clear(keepCopy: true);
+    final ids = CopyIds.empty()..cover(sent!.body, () => 'new-${ids0++}');
+    final at = await sync.cloneAs(source: 'origin', newUserId: 'provisional', ids: ids, upTo: sent.upTo, keepOrigin: true);
+    expect(at, isNotNull, reason: 'when the copy last heard the server');
+    // A stranger's copy is still one; the original's is not.
+    final stranger = await started(userId: 'stranger');
+    await stranger.clear(keepCopy: true);
+    final again = build();
+    expect((await again.copiesOfOtherAccounts('provisional')).keys, ['stranger']);
+    expect((await again.copiesOfOtherAccounts('stranger')).keys, unorderedEquals(['origin', 'provisional']));
+  });
+
+  test('deleting the data of an account made from a copy erases its original\'s copy too (case 65: « de cet appareil »)', () async {
+    server.addPage('a', title: 'Sport');
+    final first = await started(userId: 'origin');
+    final sent = await first.copyFor('origin');
+    await first.clear(keepCopy: true);
+    final ids = CopyIds.empty()..cover(sent!.body, () => 'new-${ids0++}');
+    await first.cloneAs(source: 'origin', newUserId: 'provisional', ids: ids, upTo: sent.upTo, keepOrigin: true);
+    final sync = build();
+    await sync.start(userId: 'provisional', year: 2026);
+    await sync.clear(); // the account was deleted
+    expect(await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: dir.path), isEmpty);
+  });
+
+  test('its original is gone: the account is no copy of anything any more, and that copy leaves the phone', () async {
+    server.addPage('a', title: 'Sport');
+    final first = await started(userId: 'origin');
+    final sent = await first.copyFor('origin');
+    await first.clear(keepCopy: true);
+    final ids = CopyIds.empty()..cover(sent!.body, () => 'new-${ids0++}');
+    await first.cloneAs(source: 'origin', newUserId: 'provisional', ids: ids, upTo: sent.upTo, keepOrigin: true);
+    final sync = build();
+    await sync.start(userId: 'provisional', year: 2026);
+    expect(await sync.originOf('provisional'), 'origin');
+    await sync.dropOrigin('provisional');
+    expect([await sync.originOf('provisional'), await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: dir.path)], [null, ['provisional']]);
   });
 
   test('a fresh phone shows the full copy after the first sync: every year, legends, activated', () async {

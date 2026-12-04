@@ -78,6 +78,10 @@ void main() {
         reason: 'its own key is not offered again, another account\'s is');
   });
 
+  test('a copy whose account has an identity now was said so: the welcome screen with it, the copy never shown again unasked', () {
+    expect(plan(copies: {m}, marker: m, ended: {m: SessionEnd.copyOfAccount}), 'welcome ended $m copyOfAccount');
+  });
+
   test('keys found on the welcome screen: every account\'s but the one that ended', () {
     expect(plan(keys: [key(s), key(z, device: false, synced: true)]), 'welcome $s,$z');
   });

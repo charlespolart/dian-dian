@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../data/copy_rekey.dart';
 import 'key_store.dart';
 import 'keychain_keys.dart';
 import 'storage_service.dart';
@@ -100,17 +101,26 @@ enum SessionEnd {
 
   /// The server does not know the account, or refuses its key, and the
   /// phone has no copy to bring back (lot 5): case 7's last sentence.
-  notFound;
+  notFound,
+
+  /// The phone was open on a copy restored without its key, and the
+  /// account it comes from has an identity now (case 85): the copy is not
+  /// shown — sign in to it; it waits, hidden, with what it had queued.
+  copyOfAccount,
+
+  /// …or that account's data was deleted on request (case 86): never
+  /// brought back; the copy is erased from the phone.
+  copyDeleted;
 
   /// Whether the phone keeps the account's copy for the reconnection:
   /// every end but a deletion (H25) — and an erasure by the server, which
   /// only ends a session when the phone had no copy to bring back (lot 5).
-  bool get keepsCopy => this != SessionEnd.accountDeleted && this != SessionEnd.deletedHere && this != SessionEnd.purged;
+  bool get keepsCopy => !const {SessionEnd.accountDeleted, SessionEnd.deletedHere, SessionEnd.purged, SessionEnd.copyDeleted}.contains(this);
 
   /// An end that no later launch will undo by itself (lot 5): the app
   /// remembers it and opens on the welcome screen with its message, rather
   /// than showing the copy at each launch before taking it away.
-  bool get isFinal => const {SessionEnd.identityAdded, SessionEnd.joined, SessionEnd.merged, SessionEnd.notFound}.contains(this);
+  bool get isFinal => const {SessionEnd.identityAdded, SessionEnd.joined, SessionEnd.merged, SessionEnd.notFound, SessionEnd.copyOfAccount}.contains(this);
 }
 
 class RestoreResult {
@@ -203,6 +213,7 @@ class ApiService {
     Map<String, String>? headers,
   }) async {
     final usedToken = _accessToken;
+    if (withoutSession) throw const ApiUnreachable();
     final response = await _send(path, method: method, body: body, headers: headers);
     if (response.statusCode != 401) return response;
 
@@ -248,6 +259,11 @@ class ApiService {
   /// Raised each time a renewal changes the account this phone is in, or
   /// makes it again on the server (lot 5).
   int _accountEpoch = 0;
+
+  /// The app is open on a copy restored without its key (case 85): there
+  /// is no session, and none to renew — every request waits, as offline,
+  /// until the copy has become an account ([sendCopy]).
+  bool withoutSession = false;
 
   /// Deletes the account and its data (cases 65 and 66). True when it is
   /// gone, and the session has ended as [SessionEnd.deletedHere]; false when
@@ -506,6 +522,41 @@ class ApiService {
       debugPrint('Copy return failed (transient): ${e.runtimeType}');
       return RefreshOutcome.offline;
     }
+  }
+
+  /// Makes the new account's copy on the phone from the copy sent
+  /// (LocalStore.cloneAs); returns when that copy last heard the server.
+  Future<DateTime?> Function({required String source, required String newUserId, required CopyIds ids, required int upTo, required bool keepOrigin})? cloneCopy;
+
+  /// The original of the account [userId] was made from is gone: its copy
+  /// leaves the phone (SyncService.dropOrigin).
+  Future<void> Function(String userId)? onOriginGone;
+
+  /// Sends a copy to become an account (`POST /api/auth/copy`: the body
+  /// with the account's id, key and origin). On 200 or 201 the session is
+  /// kept and the phone has one again; any other answer comes back with
+  /// its status and code. Throws when the server could not be reached.
+  Future<({int status, Map<String, dynamic> data})> sendCopy(Map<String, dynamic> body) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/auth/copy'),
+          headers: {'Content-Type': 'application/json', ..._clientHeaders},
+          body: jsonEncode(body),
+        )
+        .timeout(_copyTimeout);
+    Map<String, dynamic> data = const {};
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) data = decoded;
+    } catch (_) {
+      // not JSON (a proxy's page): the status says enough
+    }
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      withoutSession = false;
+      await _storeSession(data);
+      _lastProfile = data;
+    }
+    return (status: response.statusCode, data: data);
   }
 
   /// A whole copy may weigh megabytes on a slow network.

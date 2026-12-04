@@ -35,6 +35,11 @@ class FakeStorage implements StorageService {
   /// The keychain cannot be read (phone locked): every key read throws.
   bool locked = false;
 
+  /// Whether this phone has a keychain Apple synchronizes (an iPhone).
+  bool usesSynced = false;
+  @override
+  bool get usesSyncedKeys => usesSynced;
+
   @override
   Future<List<KeyEntry>> keysOnPhone() async {
     if (locked) throw const KeychainUnavailable();

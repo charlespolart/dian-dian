@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:sqflite/sqflite.dart';
@@ -7,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../data/change_sink.dart';
 import '../data/connectivity.dart';
+import '../data/copy_rekey.dart';
 import '../data/local_store.dart';
 import '../data/mutation.dart';
 import '../data/network_gate.dart';
@@ -102,6 +104,8 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     // lost comes back from, and starts it again once taken (lot 5).
     _api.copyOf = copyFor;
     _api.onCopyReturned = copyReturned;
+    _api.cloneCopy = cloneAs;
+    _api.onOriginGone = dropOrigin;
     _ws.onReconnected = () => revalidate();
     _removeWsListener = _ws.addListener((message) {
       if (message.event == 'sync') revalidate();
@@ -223,6 +227,9 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     await Future.wait(_recording.toList());
     await _reloads;
     final pending = store == null ? 0 : await store.pendingCount();
+    // An account made from a copy: when it goes, its original's copy goes
+    // with it (case 65: « de cet appareil »).
+    final origin = keepCopy || store == null ? null : await store.originAccount();
     await store?.close();
     if (identical(NetworkGate.serverReachable, _reachServerTearOff)) NetworkGate.serverReachable = null;
     if (identical(NetworkGate.serverUnreachableNow, _unreachableNowTearOff)) NetworkGate.serverUnreachableNow = null;
@@ -231,6 +238,7 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     _cells.clear();
     if (!keepCopy && userId != null) {
       await LocalStore.deleteFor(userId, factory: _databaseFactory, dir: _databaseDir);
+      if (origin != null) await LocalStore.deleteFor(origin, factory: _databaseFactory, dir: _databaseDir);
     }
     await _snapshots.delete();
     return pending;
@@ -388,12 +396,64 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     }
   }
 
+  /// Makes [newUserId]'s copy on the phone from [source]'s, once the server
+  /// made that account of the copy sent ([LocalStore.cloneAs]). Returns
+  /// when that copy last heard the server — or, for one that never said,
+  /// when its file was last written (« à jour au 12 mars », case 85).
+  Future<DateTime?> cloneAs({required String source, required String newUserId, required CopyIds ids, required int upTo, required bool keepOrigin}) async {
+    DateTime? written;
+    try {
+      written = await File(await LocalStore.pathFor(source, factory: _databaseFactory, dir: _databaseDir)).lastModified();
+    } catch (_) {
+      // no file to date: the copy says when, or nobody does
+    }
+    final at = await LocalStore.cloneAs(source: source, newUserId: newUserId, ids: ids, upTo: upTo, keepOrigin: keepOrigin, factory: _databaseFactory, dir: _databaseDir);
+    return at ?? written;
+  }
+
+  /// The account [userId]'s copy was made from, while that one still
+  /// exists (an account made from a copy); null otherwise.
+  Future<String?> originOf(String userId) async {
+    final open = _userId == userId ? _store : null;
+    if (open != null) return open.originAccount();
+    if (!(await LocalStore.accountsOnPhone(factory: _databaseFactory, dir: _databaseDir)).contains(userId)) return null;
+    final store = await LocalStore.open(userId, factory: _databaseFactory, dir: _databaseDir);
+    try {
+      return await store.originAccount();
+    } finally {
+      await store.close();
+    }
+  }
+
+  /// The original of [userId] is gone (deleted, erased, unknown): this
+  /// account is no copy of anything any more, and the original's copy
+  /// leaves the phone — there is nothing left to return to.
+  Future<void> dropOrigin(String userId) async {
+    final origin = await originOf(userId);
+    if (origin == null) return;
+    final open = _userId == userId ? _store : null;
+    if (open != null) {
+      await open.forgetOrigin();
+    } else {
+      final store = await LocalStore.open(userId, factory: _databaseFactory, dir: _databaseDir);
+      try {
+        await store.forgetOrigin();
+      } finally {
+        await store.close();
+      }
+    }
+    await LocalStore.deleteFor(origin, factory: _databaseFactory, dir: _databaseDir);
+  }
+
   /// The copies other accounts left on this phone (closed sessions, H25),
-  /// with how many changes each still waits to send.
+  /// with how many changes each still waits to send. The copy [userId]'s
+  /// own was made from is not one of them: it stays, hidden, for the return
+  /// to that original (lot 5).
   Future<Map<String, int>> copiesOfOtherAccounts(String userId) async {
     final copies = <String, int>{};
+    final origin = await originOf(userId);
     for (final other in await LocalStore.accountsOnPhone(factory: _databaseFactory, dir: _databaseDir)) {
-      if (other == userId) continue;
+      if (other == userId || other == origin) continue;
       final store = await LocalStore.open(other, factory: _databaseFactory, dir: _databaseDir);
       try {
         copies[other] = await store.pendingCount();

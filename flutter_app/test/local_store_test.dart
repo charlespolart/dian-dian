@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:dian_dian/data/copy_rekey.dart';
 import 'package:dian_dian/data/local_store.dart';
 import 'package:dian_dian/data/mutation.dart';
 
@@ -103,6 +104,48 @@ void main() {
     expect(await s.lastRev(), 0);
     expect(await s.needsFullCopy(), isTrue);
     expect((await s.load()).cells[p1]![2026]!.get(3, 2)!.color, '#BBBBBB', reason: 'nothing leaves the screen');
+  });
+
+  test('a copy becomes another account\'s on the phone: the same trackers under new ids, what each copies remembered, gestures made meanwhile kept (lot 5)', () async {
+    final dir = Directory.systemTemp.createTempSync('dian_clone_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final f = databaseFactoryFfiNoIsolate;
+    final origin = await LocalStore.open('origin', factory: f, dir: dir.path);
+    await origin.applyServer(seed());
+    await origin.record('cell.set', day(2), offline: true); // in the copy sent
+    final sent = await origin.exportCopy();
+    await origin.record('cell.set', day(3), offline: true); // made while the copy was on its way
+    await origin.close();
+    var n = 0;
+    final ids = CopyIds.empty()..cover(sent.body, () => 'new-${++n}');
+
+    final at = await LocalStore.cloneAs(source: 'origin', newUserId: 'provisional', ids: ids, upTo: sent.upTo, keepOrigin: true, factory: f, dir: dir.path);
+    expect(DateTime.now().difference(at!).inSeconds, lessThan(5), reason: 'when the copy last heard the server: « à jour au … »');
+    final clone = await LocalStore.open('provisional', factory: f, dir: dir.path);
+    final copy = await clone.load();
+    final page = ids.pages[p1]!;
+    expect(copy.pages.map((p) => [p.id, p.title]), [[page, 'Mood']]);
+    expect(copy.legends[page]!.map((l) => [l.id, l.label]), [[ids.legends[l1], 'Good']]);
+    expect([1, 2, 3].map((d) => copy.cells[page]![2026]!.get(3, d)?.color), ['#AAAAAA', '#BBBBBB', '#BBBBBB'], reason: 'nothing leaves the screen');
+    expect([await clone.hasFullCopy(), await clone.needsFullCopy(), await clone.lastRev()], [true, true, 0], reason: 'it then reads the account as the server has it');
+    expect((await clone.pending()).map((m) => [m.kind, m.data['pageId'], m.data['day'], m.base, m.waited]), [
+      ['cell.set', page, 3, null, false],
+    ], reason: 'what the copy sent held is in the account; a gesture made meanwhile goes as it is');
+    expect(await clone.originAccount(), 'origin');
+    final origins = await clone.originIds();
+    expect([origins!.pages, origins.legends], [{page: p1}, {ids.legends[l1]: l1}]);
+    await clone.close();
+    expect(await LocalStore.accountsOnPhone(factory: f, dir: dir.path), unorderedEquals(['origin', 'provisional']), reason: 'the original\'s copy stays, hidden, for the return');
+    final kept = await LocalStore.open('origin', factory: f, dir: dir.path);
+    expect(await kept.pendingCount(), 2, reason: '…with its queue, untouched');
+    await kept.close();
+
+    // A copy whose original is gone becomes the new account: nothing of the old one stays.
+    await LocalStore.cloneAs(source: 'origin', newUserId: 'fresh', ids: ids, upTo: sent.upTo, keepOrigin: false, factory: f, dir: dir.path);
+    expect(await LocalStore.accountsOnPhone(factory: f, dir: dir.path), unorderedEquals(['provisional', 'fresh']));
+    final fresh = await LocalStore.open('fresh', factory: f, dir: dir.path);
+    expect([await fresh.originAccount(), await fresh.originIds()], [null, null]);
+    await fresh.close();
   });
 
   test('a change and its entry in the queue are written together, or not at all', () async {

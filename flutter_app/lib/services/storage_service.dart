@@ -74,6 +74,10 @@ class StorageService implements TokenStore, KeyStore {
   @override
   Future<List<KeyEntry>> keysOnPhone() => _keys.onPhone();
 
+  /// Whether this phone has a keychain Apple synchronizes, in use: a key
+  /// may still arrive from another device of the person.
+  bool get usesSyncedKeys => _keys.usesSynced;
+
   @override
   Future<void> writeSynced(String userId, String key) => _keys.writeSynced(userId, key);
 

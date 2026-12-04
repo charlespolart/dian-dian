@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/connectivity.dart';
+import '../data/copy_rekey.dart';
 import '../data/found_keys.dart';
 import '../data/launch_plan.dart';
 import '../data/local_store.dart';
@@ -59,7 +61,7 @@ class AuthProvider extends ChangeNotifier {
   /// Which settings form shows (case 10): the server's word; until it has
   /// answered in this launch, an account whose key is on this phone is
   /// invisible (keys go when an identity is attached), any other attached.
-  bool get isInvisible => _kind == null ? _hasKey : _kind == 'invisible';
+  bool get isInvisible => _kind == null ? (_hasKey || _copyOnly) : _kind == 'invisible';
   bool _hasKey = false;
 
   /// « Supprimer mes données » / « Supprimer mon compte et mes données »
@@ -114,14 +116,24 @@ class AuthProvider extends ChangeNotifier {
 
   Map<String, dynamic>? get serverSettings => _serverSettings;
 
-  AuthProvider() : this.custom(api: ApiService(), ws: WsService(), storage: StorageService());
+  AuthProvider() : this.custom(api: ApiService(), ws: WsService(), storage: StorageService(), network: DeviceNetwork());
+
+  StreamSubscription<void>? _networkChanges;
 
   /// The seam for tests: a fake server, live channel and secure storage.
-  AuthProvider.custom({required ApiService api, required WsService ws, required StorageService storage, Future<Set<String>> Function()? copiesOnPhone})
-      : _api = api,
+  AuthProvider.custom({
+    required ApiService api,
+    required WsService ws,
+    required StorageService storage,
+    Future<Set<String>> Function()? copiesOnPhone,
+    NetworkWatcher? network,
+  })  : _api = api,
         _ws = ws,
         _storage = storage,
         _copies = copiesOnPhone ?? (() async => (await LocalStore.accountsOnPhone()).toSet()) {
+    // A copy open without its key asks what became of its account as soon
+    // as the network is there (case 85).
+    _networkChanges = network?.onChange.listen((_) => unawaited(settleCopy()));
     _api.onSessionEnded = _onSessionEnded;
     _api.onTokensRefreshed = _onTokensRefreshed;
     _api.onOwnJoin = _ownJoin;
@@ -477,6 +489,195 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------------------------------------------------------------------------
+  // A copy restored without its key (chantier 9, lot 5, cases 85, 86, 88)
+  // ---------------------------------------------------------------------------
+
+  /// The app is open on a copy that came without its key (an iPhone
+  /// restored from iCloud, an Android restored or copied): its trackers are
+  /// shown and written to, but there is no session yet. The copy never
+  /// becomes an account without the server saying what became of the one it
+  /// comes from ([settleCopy]).
+  bool get copyOnly => _copyOnly;
+  bool _copyOnly = false;
+  bool _settling = false;
+
+  /// Case 85, to say once: these trackers come from a backup, as they were
+  /// at [CopyNotice.at].
+  CopyNotice? takeCopyNotice() {
+    final notice = _copyNotice;
+    _copyNotice = null;
+    return notice;
+  }
+
+  CopyNotice? _copyNotice;
+
+  /// Case 86: when the data this copy held was deleted on request.
+  DateTime? get copyDeletedAt => _copyDeletedAt;
+  DateTime? _copyDeletedAt;
+
+  static const _copyPendingKey = 'copy_pending';
+  static String _copyWaitKey(String origin) => 'copy_waiting_$origin';
+
+  /// How long an iPhone waits for the key the keychain may still copy,
+  /// before making a provisional account of the copy.
+  static const keyWait = Duration(minutes: 10);
+
+  /// What a copy open without its key becomes, once the server can say
+  /// what its account is now — asked at launch, at each return to the
+  /// foreground and when the network comes back; nothing is decided
+  /// without that answer. [now]: a gesture needs an account on the server
+  /// (buying, restoring, creating an account) — an iPhone no longer waits
+  /// for the key.
+  Future<void> settleCopy({bool now = false}) async {
+    if (!_copyOnly || _settling) return;
+    _settling = true;
+    try {
+      await _settleCopy(now);
+    } catch (e) {
+      debugPrint('AuthProvider: the copy is not settled yet: ${e.runtimeType}');
+    } finally {
+      _settling = false;
+    }
+  }
+
+  Future<void> _settleCopy(bool now) async {
+    final origin = _userId;
+    if (origin == null) return;
+    final prefs = await SharedPreferences.getInstance();
+
+    // Its key arrived (the keychain copied it): the same account goes on, on
+    // this phone too (case 84) — a copy with its key is no restored copy.
+    final entry = (await _storage.keysOnPhone()).where((k) => k.userId == origin).firstOrNull;
+    if (entry != null) {
+      if (!entry.device) await _storage.setInvisibleKey(origin, entry.key);
+      await _storage.markInvisibleCreated(origin);
+      await _storage.deleteRefreshToken();
+      await _storage.setUserId(origin);
+      await prefs.remove(_copyWaitKey(origin));
+      _copyOnly = false;
+      _api.withoutSession = false;
+      _hasKey = true;
+      await _confirmSession(origin);
+      return;
+    }
+
+    // A copy already sent whose answer never came: the same copy again.
+    if (prefs.getString(_copyPendingKey) != null) {
+      await _sendCopy(origin);
+      return;
+    }
+
+    final fate = await _api.copyStatus(origin);
+    if (fate == null || !_copyOnly) return; // the server cannot be asked: nothing on a guess
+    switch (fate['state']) {
+      case 'attached':
+        _endCopy(SessionEnd.copyOfAccount);
+      case 'deleted':
+        _copyDeletedAt = DateTime.tryParse(fate['at'] as String? ?? '');
+        _endCopy(SessionEnd.copyDeleted);
+      case 'invisible':
+        // On an iPhone the key most often arrives shortly after a restore:
+        // the copy waits for it, rather than say « une sauvegarde » and then
+        // have to return to the original.
+        if (_storage.usesSyncedKeys && !now) {
+          final since = prefs.getInt(_copyWaitKey(origin));
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          if (since == null) {
+            await prefs.setInt(_copyWaitKey(origin), nowMs);
+            return;
+          }
+          if (nowMs - since < keyWait.inMilliseconds) return;
+        }
+        await _sendCopy(origin, said: true);
+      case 'purged' || 'unknown':
+        await _sendCopy(origin, said: false);
+    }
+  }
+
+  /// Sends the copy of [origin] to become an account (`POST /api/auth/copy`).
+  /// The account's id, its key and the new ids of its trackers are kept on
+  /// the phone BEFORE the copy leaves: a lost answer is asked again as the
+  /// same copy — never an empty account made in its place.
+  Future<void> _sendCopy(String origin, {bool? said}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_copyPendingKey);
+    final pending = raw == null
+        ? <String, dynamic>{'origin': origin, 'id': const Uuid().v4(), 'ids': <String, dynamic>{}, 'said': said ?? false}
+        : (jsonDecode(raw) as Map).cast<String, dynamic>();
+    if (pending['origin'] != origin) {
+      await prefs.remove(_copyPendingKey); // another copy's: not this one
+      return;
+    }
+    final id = pending['id'] as String;
+    var key = await _storage.invisibleKey(id);
+    if (key == null) {
+      final random = Random.secure();
+      key = base64Url.encode(List<int>.generate(32, (_) => random.nextInt(256))).replaceAll('=', '');
+      await _storage.setInvisibleKey(id, key);
+      if (await _storage.invisibleKey(id) != key) throw StateError('The account key could not be kept on this phone');
+    }
+    final export = await _api.copyOf?.call(origin);
+    if (export == null) return;
+    final ids = CopyIds.fromJson((pending['ids'] as Map).cast<String, dynamic>())..cover(export.body, () => const Uuid().v4());
+    pending['ids'] = ids.toJson();
+    pending['firstUpTo'] ??= export.upTo;
+    await prefs.setString(_copyPendingKey, jsonEncode(pending));
+
+    final answer = await _api.sendCopy({'id': id, 'key': key, 'origin': origin, ...ids.rekeyBody(export.body)});
+    final data = answer.data;
+    if (answer.status == 200 || answer.status == 201) {
+      // Made now: what the body held is in the account. It existed already
+      // (an earlier try the server did answer): every gesture since the
+      // first try follows.
+      final upTo = answer.status == 201 ? export.upTo : (pending['firstUpTo'] as num).toInt();
+      final keepOrigin = data['copyOf'] != null;
+      final at = await _api.cloneCopy?.call(source: origin, newUserId: id, ids: ids, upTo: upTo, keepOrigin: keepOrigin);
+      await _storage.markInvisibleCreated(id);
+      await _storage.setUserId(id);
+      await prefs.remove(_copyPendingKey);
+      await prefs.remove(_copyWaitKey(origin));
+      _copyOnly = false;
+      if (pending['said'] == true) _copyNotice = CopyNotice(at);
+      await _applySession(data);
+      _hasKey = true;
+      notifyListeners();
+      return;
+    }
+    switch (data['code']) {
+      case 'deleted':
+        _copyDeletedAt = DateTime.tryParse(data['at'] as String? ?? '');
+        await _dropPendingCopy(prefs, id);
+        _endCopy(SessionEnd.copyDeleted);
+      case 'attached':
+        await _dropPendingCopy(prefs, id);
+        _endCopy(SessionEnd.copyOfAccount);
+      case 'ids_taken':
+        // An id of its trackers is in use: new ones at the next try.
+        pending['ids'] = <String, dynamic>{};
+        await prefs.setString(_copyPendingKey, jsonEncode(pending));
+      case 'taken':
+        // The account's id is another's: another one at the next try.
+        await _dropPendingCopy(prefs, id);
+      default:
+        debugPrint('AuthProvider: the copy was not taken (${answer.status}): kept for later');
+    }
+  }
+
+  Future<void> _dropPendingCopy(SharedPreferences prefs, String id) async {
+    await prefs.remove(_copyPendingKey);
+    await _storage.forgetAccount(id);
+  }
+
+  /// The copy the app was open on is not to be shown (an account's, case
+  /// 85) or to be kept (deleted on request, case 86): back to the welcome
+  /// screen, saying why.
+  void _endCopy(SessionEnd end) {
+    _copyOnly = false;
+    _api.withoutSession = false;
+    _onSessionEnded(end);
+  }
+
   /// Whether its account was joined by the key into another (case 55): to
   /// say once, « Vos trackers ont été réunis avec ceux d'un autre de vos
   /// appareils. ».
@@ -494,6 +695,10 @@ class AuthProvider extends ChangeNotifier {
   Future<void> onForeground() async {
     if (_undecided) {
       await tryRestoreSession();
+      return;
+    }
+    if (_copyOnly) {
+      await settleCopy();
       return;
     }
     try {
@@ -531,6 +736,9 @@ class AuthProvider extends ChangeNotifier {
           _syncedChecked = true;
           return;
         }
+        // Its original is gone: nothing left to return to — that copy
+        // leaves the phone, and this account is an ordinary one.
+        if (const {'deleted', 'purged', 'unknown'}.contains(fate['state'])) await _api.onOriginGone?.call(id);
       }
       _syncedChecked = true;
       if ((await _storage.keysOnPhone()).any((k) => k.userId == id && k.synced)) return;
@@ -562,25 +770,47 @@ class AuthProvider extends ChangeNotifier {
       debugPrint('AuthProvider: keychain unreadable: ${e.runtimeType}');
       keys = null;
     }
-    final endName = storedUserId == null ? null : prefs.getString(_endKey(storedUserId));
-    final end = SessionEnd.values.where((e) => e.name == endName).firstOrNull;
+    final marker = prefs.getString(_markerKey);
+    SessionEnd? endOf(String? id) {
+      final name = id == null ? null : prefs.getString(_endKey(id));
+      return SessionEnd.values.where((e) => e.name == name).firstOrNull;
+    }
+
     final plan = launchPlan(
       storedUserId: storedUserId,
       hasToken: refreshToken != null,
       keys: keys,
       copies: keys == null ? const {} : await _copies(),
-      marker: prefs.getString(_markerKey),
-      ended: {if (storedUserId != null && end != null) storedUserId: end},
+      marker: marker,
+      ended: {
+        if (endOf(storedUserId) != null) storedUserId!: endOf(storedUserId)!,
+        if (endOf(marker) != null) marker!: endOf(marker)!,
+      },
     );
     _undecided = plan is Undecided;
     if (plan is Undecided) {
       notifyListeners();
       return;
     }
-    // A copy restored without its key (case 85) opens on the copy in task
-    // 7; until then, the welcome screen as before.
-    if (plan is! Enter) {
-      final welcome = plan is Welcome ? plan : const Welcome();
+    // A copy restored without its key (case 85): the app opens on the copy
+    // — there is no session — and asks what became of its account.
+    if (plan is RestoredCopy) {
+      _copyOnly = true;
+      _api.withoutSession = true;
+      _found = otherKeys(keys!, current: plan.userId);
+      _hasKey = false;
+      _userId = plan.userId;
+      _email = null;
+      _kind = null;
+      _isAuthenticated = true;
+      _isOffline = true;
+      _isLoading = false;
+      notifyListeners();
+      unawaited(settleCopy());
+      return;
+    }
+    if (plan is Welcome) {
+      final welcome = plan;
       _found = welcome.found;
       _isAuthenticated = false;
       _isOffline = false;
@@ -597,6 +827,7 @@ class AuthProvider extends ChangeNotifier {
 
     // Enter: the app paints the account's copy right away (0 round-trips).
     // The refresh below then confirms it (profile, tokens) or ends it.
+    plan as Enter;
     final entry = keys!.where((k) => k.userId == plan.userId).firstOrNull;
     if (plan.userId != storedUserId) {
       // Its copy and its key are here, but no session yet (the key came by
@@ -617,6 +848,12 @@ class AuthProvider extends ChangeNotifier {
     _isLoading = false;
     notifyListeners();
 
+    await _confirmSession(storedUserId);
+  }
+
+  /// The server confirms the session of [storedUserId] the app entered
+  /// (profile, tokens) or ends it.
+  Future<void> _confirmSession(String? storedUserId) async {
     try {
       final result = await _api.tryRestoreSession();
       // This phone's own join, whose answer never came: it lands there now.
@@ -756,6 +993,7 @@ class AuthProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    unawaited(_networkChanges?.cancel());
     _api.onSessionEnded = null;
     _api.onTokensRefreshed = null;
     _stopListening();
@@ -796,4 +1034,11 @@ class JoinLanding {
   /// The purchase too many, when the account now has two (case 26).
   final Map<String, dynamic>? double;
   const JoinLanding({required this.added, this.purchaseFollowed = true, this.double});
+}
+
+/// Case 85, said once: the trackers come from a backup, as they were at
+/// [at] (null when the copy never said when it last heard the server).
+class CopyNotice {
+  final DateTime? at;
+  const CopyNotice(this.at);
 }

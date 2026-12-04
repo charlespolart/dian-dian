@@ -13,6 +13,10 @@ import 'sync_fakes.dart';
 
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
 
+/// What the preferences keep from one launch of a test to the next.
+Map<String, Object> kept = {};
+Future<Map<String, Object>> prefsNow() async => kept;
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -305,8 +309,8 @@ void main() {
     });
   });
 
-  test('a deletion (elsewhere or here) and an erasure with no copy left end with the copy forgotten; every other end keeps it for the reconnection', () {
-    expect(SessionEnd.values.where((e) => !e.keepsCopy), [SessionEnd.accountDeleted, SessionEnd.deletedHere, SessionEnd.purged]);
+  test('a deletion (elsewhere, here, or of the data a restored copy held) and an erasure with no copy left end with the copy forgotten; every other end keeps it', () {
+    expect(SessionEnd.values.where((e) => !e.keepsCopy), [SessionEnd.accountDeleted, SessionEnd.deletedHere, SessionEnd.purged, SessionEnd.copyDeleted]);
   });
 
   group('the launch follows what the phone holds (chantier 9, lot 5)', () {
@@ -467,6 +471,209 @@ void main() {
       expect([storage.values['user'], storage.values['key:u2'], storage.values['key:u1']], ['u2', key, null]);
       expect((await SharedPreferences.getInstance()).getString('current_account'), 'u2');
       expect([auth.takeKeysMerged(), auth.takeKeysMerged()], [true, false]);
+    });
+  });
+
+  group('a copy restored without its key (chantier 9, lot 5, case 85)', () {
+    const origin = 'aaaaaaaa-0000-4000-8000-00000000000a';
+    final uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$');
+    late List<http.Request> asked;
+    late List<Map<String, dynamic>> copies; // the bodies POST /api/auth/copy received
+    late List<Map<String, Object?>> clones;
+    late Map<String, List<http.Response>> answers; // path → answers in turn (the last repeats); none: no network
+    late FakeStorage storage;
+
+    Map<String, dynamic> export({List<String> pages = const ['p1']}) => {
+          'pages': [
+            for (final id in pages)
+              {'id': id, 'title': 'T-$id', 'palette': null, 'keepFree': false, 'legends': [{'id': 'l-$id', 'color': '#AAAAAA', 'label': 'Oui'}], 'cells': [[2026, 3, 1, '#AAAAAA', null, 5]]},
+          ],
+          'settings': {'theme': 'ocean'},
+        };
+
+    http.Response session(Map<String, dynamic> body, {int status = 201, String? copyOf = origin, bool provisional = true}) => http.Response(
+        jsonEncode({'accessToken': 'a', 'refreshToken': 'r', 'userId': body['id'], 'kind': 'invisible', 'methods': <String>[], 'email': null, 'copyOf': copyOf, 'provisional': provisional}), status);
+
+    /// The app starts on a phone that holds the copy of [origin], its mark, and nothing in its secure storage.
+    Future<AuthProvider> launch({bool synced = false, int upTo = 4}) async {
+      SharedPreferences.setMockInitialValues({'current_account': origin, ...await prefsNow()});
+      storage.usesSynced = synced;
+      asked = [];
+      api = ApiService.custom(
+        client: MockClient((req) async {
+          asked.add(req);
+          final list = answers[req.url.path];
+          if (list == null) throw http.ClientException('no network');
+          final answer = list.length > 1 ? list.removeAt(0) : list.first;
+          if (req.url.path == '/api/auth/copy') {
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            copies.add(body);
+            if (answer.statusCode == 299) return session(body); // « made as sent »
+            if (answer.statusCode == 298) return session(body, status: 200); // « it existed already »
+            if (answer.statusCode == 297) return session(body, copyOf: null, provisional: false);
+          }
+          if (answer.statusCode == 599) throw http.ClientException('answer lost');
+          return answer;
+        }),
+        tokens: storage,
+        keys: storage,
+      );
+      api.copyOf = (userId) async => userId == origin ? (body: export(), upTo: upTo) : null;
+      api.cloneCopy = ({required source, required newUserId, required ids, required upTo, required keepOrigin}) async {
+        clones.add({'source': source, 'newUserId': newUserId, 'pages': Map.of(ids.pages), 'upTo': upTo, 'keepOrigin': keepOrigin});
+        return DateTime(2026, 3, 12);
+      };
+      final auth = AuthProvider.custom(api: api, ws: FakeWs(), storage: storage, copiesOnPhone: () async => {origin});
+      await settle();
+      return auth;
+    }
+
+    setUp(() {
+      storage = FakeStorage();
+      copies = [];
+      clones = [];
+      answers = {};
+      kept = {};
+    });
+    final made = http.Response('', 299);
+    final existed = http.Response('', 298);
+    final madeFresh = http.Response('', 297);
+    final lost = http.Response('', 599);
+    http.Response fate(Map<String, dynamic> f) => http.Response(jsonEncode(f), 200);
+
+    test('the app opens on the copy, without a session: nothing is renewed, requests wait as offline', () async {
+      final auth = await launch();
+      expect([auth.isAuthenticated, auth.userId, auth.copyOnly, auth.isOffline, auth.isInvisible], [true, origin, true, true, true]);
+      expect(asked.map((r) => r.url.path), ['/api/auth/copy/status'], reason: 'only what became of its account is asked');
+      await expectLater(api.apiFetch('/api/sync?since=0'), throwsA(isA<ApiUnreachable>()));
+      expect(asked.length, 1, reason: 'no request leaves without a session');
+    });
+
+    test('its account still exists, invisible: a provisional account is made of the copy — new ids, the original remembered — and it is said once', () async {
+      answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [made]};
+      final auth = await launch();
+      final sent = copies.single;
+      expect([sent['origin'], sent['id'] != origin, uuid.hasMatch(sent['id'] as String), (sent['key'] as String).length], [origin, true, true, 43]);
+      final page = (sent['pages'] as List).single as Map;
+      expect([page['origin'], page['id'] != 'p1', (page['legends'] as List).single['id'] != 'l-p1', page['title']], ['p1', true, true, 'T-p1']);
+      expect([auth.isAuthenticated, auth.userId, auth.copyOnly, auth.isOffline], [true, sent['id'], false, false]);
+      expect([storage.values['user'], storage.values['key:${sent['id']}'], storage.values['created:${sent['id']}']], [sent['id'], sent['key'], 'yes']);
+      expect(clones, [{'source': origin, 'newUserId': sent['id'], 'pages': {'p1': page['id']}, 'upTo': 4, 'keepOrigin': true}]);
+      final prefs = await SharedPreferences.getInstance();
+      expect([prefs.getString('current_account'), prefs.getString('copy_pending')], [sent['id'], null]);
+      expect(storage.values.keys.where((k) => k.startsWith('synced:')), isEmpty, reason: 'a provisional account has no synchronized entry');
+      final notice = auth.takeCopyNotice();
+      expect([notice?.at, auth.takeCopyNotice()], [DateTime(2026, 3, 12), null], reason: '« à jour au 12 mars », once');
+    });
+
+    test('its account has an identity now: the copy is not shown — sign in; remembered for the next launches', () async {
+      answers = {'/api/auth/copy/status': [fate({'state': 'attached'})]};
+      var auth = await launch();
+      expect([auth.isAuthenticated, auth.copyOnly, auth.sessionEnded, auth.endedUserId], [false, false, SessionEnd.copyOfAccount, origin]);
+      expect([copies, SessionEnd.copyOfAccount.keepsCopy], [isEmpty, true], reason: 'the copy waits for that sign-in, hidden');
+      kept = {'account_end_$origin': 'copyOfAccount'};
+      answers = {};
+      auth = await launch();
+      expect([auth.isAuthenticated, auth.sessionEnded, auth.endedUserId], [false, SessionEnd.copyOfAccount, origin]);
+      expect(asked, isEmpty, reason: 'not shown again, not asked again');
+    });
+
+    test('case 86: its data was deleted on request — never brought back; the copy is erased and the date said', () async {
+      answers = {'/api/auth/copy/status': [fate({'state': 'deleted', 'at': '2026-03-03T10:00:00.000Z'})]};
+      final auth = await launch();
+      expect([auth.isAuthenticated, auth.sessionEnded, SessionEnd.copyDeleted.keepsCopy], [false, SessionEnd.copyDeleted, false]);
+      expect(auth.copyDeletedAt, DateTime.utc(2026, 3, 3, 10));
+      expect([copies, (await SharedPreferences.getInstance()).getString('current_account')], [isEmpty, null]);
+    });
+
+    test('its account was erased by the server, or never known: the copy becomes an account again, without a word', () async {
+      for (final state in ['purged', 'unknown']) {
+        copies.clear();
+        clones.clear();
+        answers = {'/api/auth/copy/status': [fate({'state': state})], '/api/auth/copy': [madeFresh]};
+        storage = FakeStorage();
+        final auth = await launch();
+        expect([auth.isAuthenticated, auth.copyOnly, auth.userId], [true, false, copies.single['id']], reason: state);
+        expect([clones.single['keepOrigin'], auth.takeCopyNotice()], [false, null], reason: 'nothing of the old account stays, nothing is said (case 7)');
+      }
+    });
+
+    test('without a network nothing is decided: the copy stays open; once the server answers, the account is made', () async {
+      final auth = await launch();
+      expect([auth.copyOnly, copies], [true, isEmpty]);
+      answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [made]};
+      await auth.settleCopy();
+      expect([auth.copyOnly, copies.length], [false, 1]);
+    });
+
+    test('an answer lost: the same copy again — same account, same key, same ids — never an empty account in its place', () async {
+      answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [lost, existed]};
+      final auth = await launch(upTo: 4);
+      expect([auth.copyOnly, copies.length], [true, 1], reason: 'not answered: still on the copy');
+      expect(asked.map((r) => r.url.path), isNot(contains('/api/auth/invisible')));
+      api.copyOf = (userId) async => (body: export(pages: ['p1', 'p2']), upTo: 9); // a tracker made meanwhile
+      await auth.settleCopy();
+      expect(copies.length, 2);
+      expect([copies[1]['id'], copies[1]['key']], [copies[0]['id'], copies[0]['key']]);
+      expect(((copies[1]['pages'] as List).first as Map)['id'], ((copies[0]['pages'] as List).first as Map)['id'], reason: 'a tracker keeps the id it was first given');
+      expect([auth.copyOnly, auth.userId, clones.single['upTo']], [false, copies[0]['id'], 4],
+          reason: 'the account existed already: every gesture made since the first try follows');
+      expect(asked.where((r) => r.url.path == '/api/auth/copy/status').length, 1, reason: 'a copy already sent is not asked about again');
+    });
+
+    test('on an iPhone the key most often arrives just after a restore: the provisional account waits 10 minutes for it', () async {
+      answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [made]};
+      final auth = await launch(synced: true);
+      expect([auth.copyOnly, copies], [true, isEmpty], reason: 'not yet');
+      await auth.settleCopy();
+      expect(copies, isEmpty, reason: 'still within its 10 minutes');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('copy_waiting_$origin', DateTime.now().millisecondsSinceEpoch - 11 * 60 * 1000);
+      await auth.settleCopy();
+      expect([auth.copyOnly, copies.length], [false, 1]);
+    });
+
+    test('…unless a gesture needs an account on the server now', () async {
+      answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [made]};
+      final auth = await launch(synced: true);
+      await auth.settleCopy(now: true);
+      expect([auth.copyOnly, copies.length], [false, 1]);
+    });
+
+    test('the key arrives meanwhile (the keychain copied it): the same account goes on, no provisional one (case 84)', () async {
+      answers = {
+        '/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})],
+        '/api/auth/key': [http.Response(jsonEncode({'accessToken': 'a', 'refreshToken': 'r', 'userId': origin, 'kind': 'invisible', 'methods': <String>[], 'email': null, 'copyOf': null}), 200)],
+      };
+      final auth = await launch(synced: true);
+      storage.values['synced:$origin'] = 'KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK';
+      await auth.onForeground();
+      await settle();
+      expect([auth.isAuthenticated, auth.copyOnly, auth.userId, auth.isOffline], [true, false, origin, false]);
+      expect([copies, storage.values['user'], storage.values['key:$origin']], [isEmpty, origin, 'KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK']);
+    });
+
+    test('the server refuses the copy after all: deleted meanwhile, or attached; an id in use is given again', () async {
+      answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [http.Response('{"error":"x","code":"deleted","at":"2026-03-03T10:00:00.000Z"}', 409)]};
+      var auth = await launch();
+      expect([auth.sessionEnded, auth.copyDeletedAt], [SessionEnd.copyDeleted, DateTime.utc(2026, 3, 3, 10)]);
+      expect(storage.values.keys.where((k) => k.startsWith('key:')), isEmpty, reason: 'the key made for it is not kept');
+
+      storage = FakeStorage();
+      copies.clear();
+      answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [http.Response('{"error":"x","code":"attached"}', 409)]};
+      auth = await launch();
+      expect(auth.sessionEnded, SessionEnd.copyOfAccount);
+
+      storage = FakeStorage();
+      copies.clear();
+      answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [http.Response('{"error":"x","code":"ids_taken"}', 409), made]};
+      auth = await launch();
+      expect(auth.copyOnly, isTrue);
+      await auth.settleCopy();
+      expect([auth.copyOnly, copies.length], [false, 2]);
+      expect(((copies[1]['pages'] as List).first as Map)['id'], isNot(((copies[0]['pages'] as List).first as Map)['id']), reason: 'new ids for its trackers');
+      expect(copies[1]['id'], copies[0]['id'], reason: 'the same account');
     });
   });
 }

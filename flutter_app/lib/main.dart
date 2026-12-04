@@ -296,6 +296,10 @@ class _AppShellState extends State<AppShell> {
       if (told.isNotEmpty && mounted) await SyncOutcomesDialog.show(context, told, validating: context.read<PremiumProvider>().isProvisional);
     }
     if (!mounted) return;
+    // Case 85, once: the account was made of a copy that came from a backup.
+    final restored = auth.takeCopyNotice();
+    if (restored != null) await SessionDialogs.copyRestored(context, at: restored.at);
+    if (!mounted) return;
     if (auth.hasJoinLanding) {
       await _landingSayer.maybeSay();
       return;
@@ -690,7 +694,7 @@ class _AppShellState extends State<AppShell> {
       final end = auth.sessionEnded;
       context.read<SyncService>().clear(keepCopy: end?.keepsCopy ?? false).then((pending) {
         if (end != null && mounted) {
-          SessionDialogs.sessionEnded(context, end, pending: pending);
+          SessionDialogs.sessionEnded(context, end, pending: pending, deletedAt: auth.copyDeletedAt);
         }
       });
       _clearLastTracker();

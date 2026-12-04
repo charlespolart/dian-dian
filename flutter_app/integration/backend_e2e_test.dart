@@ -9,6 +9,9 @@
 // sans compte », chantier 9; no account is created by address and password
 // since lot 2), drives two phones (two copies) through real HTTP, and
 // deletes the account at the end.
+// A test outside test/ (it needs a running backend): the preferences' test
+// double is used on purpose.
+// ignore_for_file: invalid_use_of_visible_for_testing_member
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -19,7 +22,11 @@ import 'package:http/http.dart' as http;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:dian_dian/data/connectivity.dart';
+import 'package:dian_dian/data/local_store.dart';
+import 'package:dian_dian/providers/auth_provider.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
 import 'package:dian_dian/providers/legends_provider.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
@@ -28,6 +35,8 @@ import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/snapshot_store.dart';
 import 'package:dian_dian/services/sync_service.dart';
 import 'package:dian_dian/services/key_store.dart';
+
+import '../test/auth_fakes.dart';
 import 'package:dian_dian/services/keychain_keys.dart';
 import 'package:dian_dian/services/token_store.dart';
 import 'package:dian_dian/services/ws_service.dart';
@@ -265,6 +274,80 @@ void main() {
     await phone.sync.clear();
     await other.sync.clear();
     expect((await accountApi.apiFetch('/api/auth/account', method: 'DELETE')).statusCode, 200);
+    dir.deleteSync(recursive: true);
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  // Chantier 9, lot 5, case 85: a phone restored from a backup has the copy
+  // of an invisible account and not its key. The server says that account
+  // still exists: a provisional account is made of the copy — the original
+  // is never touched, and each goes on apart.
+  test('real backend: a copy restored without its key becomes a provisional account, apart from its original', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = Directory.systemTemp.createTempSync('dian_e2e_copy_');
+    final year = DateTime.now().year;
+    final random = Random.secure();
+
+    // The old phone: an invisible account with a tracker and two days.
+    final origin = const Uuid().v4();
+    final oldKeys = MemoryKeys()..keys[origin] = base64Url.encode(List<int>.generate(32, (_) => random.nextInt(256))).replaceAll('=', '');
+    final oldApi = ApiService.custom(client: _FromItsOwnNetwork(), tokens: MemoryTokens()..userId = origin, keys: oldKeys);
+    expect((await oldApi.tryRestoreSession()).outcome, RefreshOutcome.ok);
+    final oldDir = (Directory('${dir.path}/old')..createSync()).path;
+    final old = Phone(oldApi, oldDir);
+    await old.sync.start(userId: origin, year: year);
+    await old.sync.firstSync;
+    final sport = await old.pages.createPage('Sport');
+    old.cells.setContext(pageId: sport!.id, year: year);
+    old.legends.setPageId(sport.id);
+    await old.legends.createLegend('#FF0000', 'Oui');
+    await old.cells.setCell(1, 1, '#FF0000');
+    await old.cells.setCell(1, 2, '#FF0000', comment: 'avant la sauvegarde');
+    await old.settle();
+
+    // The new phone: the backup brought the copy and the mark of its account — not the secure storage.
+    final newDir = (Directory('${dir.path}/new')..createSync()).path;
+    File('$oldDir/dian_$origin.db').copySync('$newDir/dian_$origin.db');
+    SharedPreferences.setMockInitialValues({'current_account': origin});
+    final storage = FakeStorage();
+    final api = ApiService.custom(client: _FromItsOwnNetwork(), tokens: storage, keys: storage);
+    final phone = Phone(api, newDir); // the copies are its own: it gives the one to send, and makes the new one
+    final auth = AuthProvider.custom(api: api, ws: WsService(), storage: storage, copiesOnPhone: () async => (await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: newDir)).toSet());
+    for (var i = 0; i < 100 && (auth.isLoading || auth.copyOnly); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect([auth.isAuthenticated, auth.copyOnly, auth.userId != origin, auth.isInvisible], [true, false, true, true]);
+    final provisional = auth.userId!;
+    expect(auth.takeCopyNotice()?.at, isNotNull, reason: '« à jour au … », said once');
+    expect(await phone.sync.originOf(provisional), origin, reason: 'it remembers the account its copy came from');
+    expect(await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: newDir), unorderedEquals([origin, provisional]));
+
+    // The provisional account holds the same trackers, under ids of its own; the server says what it is.
+    await phone.sync.start(userId: provisional, year: year);
+    await phone.sync.firstSync;
+    expect(phone.pages.pages.map((p) => p.title), ['Sport']);
+    final copied = phone.pages.pages.single.id;
+    expect(copied, isNot(sport.id));
+    expect(phone.cells.cellsFor(copied, year)!.get(1, 2)!.comment, 'avant la sauvegarde');
+    expect(phone.legends.legendsFor(copied).single.label, 'Oui');
+    final me = jsonDecode((await api.apiFetch('/api/auth/me')).body) as Map<String, dynamic>;
+    expect([me['kind'], me['copyOf']], ['invisible', origin]);
+    expect(phone.sync.engine.value!.pendingCount, 0);
+
+    // Each goes on apart: what the new phone colours is not on the old one, and the reverse.
+    phone.cells.setContext(pageId: copied, year: year);
+    await phone.cells.setCell(1, 3, '#FF0000');
+    await phone.settle();
+    await old.cells.setCell(1, 4, '#FF0000');
+    await old.settle();
+    await phone.settle();
+    expect([old.cells.cellsFor(sport.id, year)!.get(1, 3), phone.cells.cellsFor(copied, year)!.get(1, 4)], [null, null]);
+    expect(phone.cells.cellsFor(copied, year)!.get(1, 3)?.color, '#FF0000');
+
+    // Cleanup: both accounts.
+    await old.sync.clear();
+    await phone.sync.clear();
+    expect((await api.apiFetch('/api/auth/account', method: 'DELETE')).statusCode, 200);
+    expect((await oldApi.apiFetch('/api/auth/account', method: 'DELETE')).statusCode, 200);
     dir.deleteSync(recursive: true);
   }, timeout: const Timeout(Duration(seconds: 60)));
 }

@@ -87,6 +87,7 @@ class _FoundTrackersLinesState extends State<FoundTrackersLines> {
         : switch (ended) {
             SessionEnd.merged => lang.t('session.merged.title'),
             SessionEnd.notFound => lang.t('session.notFound.body'),
+            SessionEnd.copyOfAccount => lang.t('copy.ofAccount'),
             _ => lang.t('session.identityAdded.title'),
           };
     if (lines.isEmpty && endedText == null) return const SizedBox.shrink();
