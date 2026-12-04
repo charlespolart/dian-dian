@@ -254,6 +254,85 @@ La liste à faire à la fin :
   Simulateur (sans achat) : `integration_test/welcome_app_test.dart` et
   `join_app_test.dart` passent avec le lot 4 ; un chemin du lot 4 au
   simulateur demande le serveur local avec `REVENUECAT_STUB=on` sur :3001.
+- chantier 9, lot 5 (la clé qui suit, la copie qui revient). Rien de ce
+  qui suit ne se voit sur un simulateur : il faut deux appareils Apple sur
+  le même compte iCloud, et deux Android. Ce sont les essais de la spec,
+  « À vérifier pendant la construction », et ils décident du repli
+  ci-dessous.
+  Le trousseau iCloud : un compte sans compte sur un iPhone, trousseau
+  activé, puis l'app installée sur un iPad du même compte iCloud — l'écran
+  d'accueil dit qu'il a trouvé des trackers (cas 80), « Les retrouver
+  ici » les ouvre, les deux appareils se synchronisent ; noter le délai
+  d'arrivée de la clé sur l'iPad et sur un second iPhone. Une clé écrite
+  trousseau iCloud éteint part-elle quand on l'allume ensuite. Sur un
+  appareil qui a déjà des trackers sans compte, la clé de l'autre arrive
+  ensuite : la fenêtre du cas 82, « Les retrouver ici » (l'écran « Ce
+  compte existe déjà », par la clé), puis les deux appareils sur le même
+  compte ; « Plus tard », et la ligne reste dans « Mes données » (cas 81).
+  Se déconnecter d'iCloud en gardant puis en effaçant les données : ce que
+  devient l'entrée synchronisée.
+  Changer d'iPhone : un transfert direct (la copie et la clé arrivent :
+  l'app entre sans rien demander, cas 84) ; une restauration iCloud sur un
+  autre iPhone, trousseau activé (la clé synchronisée arrive : pareil) et
+  trousseau éteint (la copie seule : après dix minutes, le compte
+  provisoire et son message, cas 85) ; puis le premier iPhone rallumé :
+  « Les retrouver ici » depuis l'un réunit, sans tracker en double, ce qui
+  a été fait des deux côtés. Une sauvegarde chiffrée sur ordinateur. Le
+  transfert qui télécharge depuis iCloud, et la restauration avec la
+  protection avancée des données. Désinstaller puis réinstaller : la clé
+  est-elle encore là sur les iOS d'aujourd'hui (cas 87).
+  Android : avec la sauvegarde Google activée, restaurer sur un autre
+  téléphone (la copie arrive sans la clé : les trackers reviennent, cas
+  88 ; vérifier que l'app ne repart pas vide et que le stockage sécurisé
+  n'a pas été restauré), puis un transfert direct par câble, puis une
+  réinstallation sur le même téléphone ; les mêmes, sauvegarde coupée
+  (l'écran d'accueil). Un compte supprimé par « Supprimer mes données »
+  puis restauré d'une sauvegarde : « Ces trackers ont été supprimés à
+  votre demande… » et rien ne revient (cas 86).
+  Deux appareils sur un compte sans compte (cas 55) : « Supprimer mes
+  données » sur l'un dit que l'autre sera effacé aussi ; « Créer mon
+  compte » sur l'un prévient, et l'autre dit « Ce compte a maintenant un
+  identifiant… » avec ses deux boutons — « Continuer sans compte avec les
+  trackers de cet appareil », puis plus tard « J'ai déjà un compte » : pas
+  de tracker en double.
+  « Mes données » (cas 79) sur un iPhone, un iPad et un Android, sans
+  compte puis avec : les phrases de « Si je change de téléphone », « Mes
+  appareils », et « Sur le serveur » en mode avion.
+  Simulateur : `flutter test integration_test/keychain_probe_test.dart -d
+  <id>` (ce que fait vraiment le paquet du trousseau) et
+  `integration_test/lot5_app_test.dart` (une clé dans le trousseau sans
+  copie, une copie sans clé).
+
+## Le repli du trousseau synchronisé (chantier 9, lot 5)
+
+La spec le prévoit : si le trousseau iCloud se révèle trop peu fiable aux
+essais ci-dessus, seule l'entrée propre à l'appareil est gardée. C'est une
+constante, `KeychainKeys.syncedEntry` dans
+`flutter_app/lib/services/keychain_keys.dart` : à `false`, l'entrée
+synchronisée n'est plus ni écrite ni lue, les cas 81 à 83 sortent, le cas
+80 ne garde que sa première forme (cas 87 et 90), et les cas 84 à 88
+tiennent sans le reste. Rien d'autre à changer ; les tests du module
+couvrent les deux valeurs. Les entrées déjà synchronisées par une version
+sortie resteraient dans le trousseau des personnes, sans effet.
+
+Ce que le lot 5 laisse, à savoir avant de sortir :
+- **Le risque connu du cas 90 s'élargit.** Qui a la clé d'un compte sans
+  compte l'ouvre, et rien ne ferme de loin la session d'un tel appareil
+  (un téléphone cédé sans être effacé). Réunir deux comptes par la clé
+  donne au compte qui reste les clés des deux : tout appareil qui a eu
+  l'une ou l'autre l'ouvre. Écrit dans `docs/REGISTRE.md` (fiche 2), pas
+  dans la politique publique ; créer un compte retire toutes les clés.
+- Un compte **attaché** dont le jeton est resté dans le trousseau d'un
+  iPhone après une réinstallation se rouvre comme aujourd'hui : la spec
+  ne le change pas.
+- Des choix de Fable que Charles peut reprendre : un compte né d'une
+  copie cesse d'être provisoire quand l'original n'a pas été rouvert
+  depuis 30 jours (`COPY_IDLE_DAYS`) ; l'iPhone attend dix minutes la clé
+  du trousseau avant de faire d'une copie un compte provisoire
+  (`AuthProvider.keyWait`) ; au plus 10 copies par heure et par adresse IP
+  (`COPIES_PER_HOUR`) ; c'est le téléphone, pas le serveur, qui choisit
+  les identifiants d'un compte né d'une copie.
+- La clé de restauration Android (cas 89) est le lot 6.
 
 ## Vérifier
 

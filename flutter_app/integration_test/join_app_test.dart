@@ -76,7 +76,7 @@ void main() {
     await waitFor(tester, find.text('This account already exists'));
     await settleFor(tester, const Duration(seconds: 1)); // it has arrived
     expect(find.text('On this phone'), findsOneWidget);
-    expect(find.text('1 tracker · 1 point'), findsNWidgets(2), reason: 'one on each side');
+    expect(find.text('1 tracker · 1 dot'), findsNWidgets(2), reason: 'one on each side');
     expect(find.text("This phone's tracker will be added to your account. Nothing is deleted."), findsOneWidget);
     await tester.tap(find.text('Continue').last);
 

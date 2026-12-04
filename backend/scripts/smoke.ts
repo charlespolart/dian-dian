@@ -1793,8 +1793,8 @@ async function main() {
 
     // The privacy policy says what the site counts and where to object, in its four languages.
     for (const [lang, title, tag, updated] of [
-      ['en', 'Website Audience Measurement', 'campaign tag', 'December 1, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '1 décembre 2026'],
-      ['zh-CN', '网站访问统计', '推广标记', '2026年12月1日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月1日'],
+      ['en', 'Website Audience Measurement', 'campaign tag', 'December 4, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '4 décembre 2026'],
+      ['zh-CN', '网站访问统计', '推广标记', '2026年12月4日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月4日'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       assert.ok(policy.includes(title), `the ${lang} policy has its audience section`);
@@ -1818,6 +1818,19 @@ async function main() {
       for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
       const deletion = await (await site(`/delete-account?lang=${lang}`)).text();
       assert.ok(deletion.includes(phrases[4]), `the ${lang} deletion page says RevenueCat is asked to delete its customer`);
+    }
+    // Chantier 9, lot 5: the key Apple copies to the person's other devices,
+    // the devices of « Mes données », two accounts joined by the key, a
+    // restored copy that becomes an account again — and never data deleted
+    // on request — in the four languages.
+    for (const [lang, ...phrases] of [
+      ['fr', 'dans le trousseau iCloud', 'Appareils connectés', "la clé d'un autre de vos comptes sans adresse", 'en refait un compte sans adresse', 'ne reviennent jamais ainsi', 'jamais la clé ni la session'],
+      ['en', 'in iCloud Keychain', 'Connected devices', 'the key of another of your accounts without an address', 'makes an account without an address of it again', 'never comes back this way', 'never the key or the session'],
+      ['zh-CN', 'iCloud 钥匙串', '已连接的设备', '您另一个无邮箱账户的密钥', '重新建立一个无邮箱的账户', '绝不会以这种方式恢复', '绝不包含密钥和会话'],
+      ['zh-TW', 'iCloud 鑰匙圈', '已連線的裝置', '您另一個無電子郵件帳戶的金鑰', '重新建立一個無電子郵件的帳戶', '絕不會以這種方式復原', '絕不包含金鑰和工作階段'],
+    ]) {
+      const policy = await (await site(`/privacy?lang=${lang}`)).text();
+      for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
     }
     const frPolicy = await (await site('/privacy?lang=fr')).text();
     assert.ok(frPolicy.includes("aucun outil d'analyse tiers") && !frPolicy.includes("outil d'analyse ou script"), 'the policy no longer says there is no analytics tool at all, only no third-party one');

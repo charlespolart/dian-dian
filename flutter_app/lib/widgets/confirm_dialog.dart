@@ -21,6 +21,11 @@ class ConfirmDialog extends StatelessWidget {
   /// silent and the gesture sounds once.
   final SoundCue? confirmSound;
 
+  /// When the two buttons are stacked (labels too long to sit side by
+  /// side), the confirm button comes first: two choices of equal standing,
+  /// in the order they are said — not a question and its way out.
+  final bool confirmFirst;
+
   const ConfirmDialog({
     super.key,
     required this.title,
@@ -29,6 +34,7 @@ class ConfirmDialog extends StatelessWidget {
     required this.cancelLabel,
     this.destructive = false,
     this.confirmSound,
+    this.confirmFirst = false,
   });
 
   /// Convenience helper to show the dialog and return the result.
@@ -40,6 +46,7 @@ class ConfirmDialog extends StatelessWidget {
     required String cancelLabel,
     bool destructive = false,
     SoundCue? confirmSound,
+    bool confirmFirst = false,
   }) {
     return showAppDialog<bool>(
       context: context,
@@ -50,6 +57,7 @@ class ConfirmDialog extends StatelessWidget {
         cancelLabel: cancelLabel,
         destructive: destructive,
         confirmSound: confirmSound,
+        confirmFirst: confirmFirst,
       ),
     );
   }
@@ -62,6 +70,7 @@ class ConfirmDialog extends StatelessWidget {
       footer: OverflowBar(
         alignment: MainAxisAlignment.center,
         overflowAlignment: OverflowBarAlignment.center,
+        overflowDirection: confirmFirst ? VerticalDirection.up : VerticalDirection.down,
         spacing: 12,
         overflowSpacing: 8,
         children: [
@@ -131,6 +140,7 @@ class ConfirmDialog extends StatelessWidget {
         ),
         child: Text(
           label,
+          textAlign: TextAlign.center, // a label on two lines
           style: AppFonts.pixel(fontSize: 12, color: textColor),
         ),
       ),

@@ -119,6 +119,10 @@ void main() {
     var apart = 0;
     await run(tester, (context) => SessionDialogs.sessionEnded(context, SessionEnd.identityAdded, pending: 0, onContinueApart: () async => apart++));
     expect(find.text('Me connecter à ce compte'), findsOneWidget);
+    // As the spec lists them: signing in first, going on apart under it; a label on two lines is centred.
+    const apartLabel = 'Continuer sans compte avec les trackers de cet appareil';
+    expect(tester.getCenter(find.text('Me connecter à ce compte')).dy, lessThan(tester.getCenter(find.text(apartLabel)).dy));
+    expect(tester.widget<Text>(find.text(apartLabel)).textAlign, TextAlign.center);
     await tester.tap(find.text('Continuer sans compte avec les trackers de cet appareil'));
     await tester.pumpAndSettle();
     expect(apart, 1);

@@ -74,6 +74,10 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
   // Counts the changes written; a reload that saw one start reads the copy again.
   int _writes = 0;
   bool _hasFullCopy = false;
+
+  /// The account whose copy, open in this session, became another account's
+  /// copy ([cloneAs] without its original): erased when the session ends.
+  String? _becameAnother;
   Future<void>? _firstSync;
   Future<void> _reloads = Future.value();
   bool? _activated;
@@ -206,6 +210,9 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
   Future<int> clear({bool keepCopy = false}) async {
     _generation++;
     final userId = _userId;
+    // A copy that became another account's ([cloneAs]) is never kept.
+    if (_becameAnother != null && _becameAnother == userId) keepCopy = false;
+    _becameAnother = null;
     _userId = null;
     _started = false;
     _hasFullCopy = false;
@@ -425,7 +432,17 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     } catch (_) {
       // no file to date: the copy says when, or nobody does
     }
-    final at = await LocalStore.cloneAs(source: source, newUserId: newUserId, ids: ids, upTo: upTo, keepOrigin: keepOrigin, factory: _databaseFactory, dir: _databaseDir);
+    // The app may be open on that very copy (a copy restored without its
+    // key, shown while the server makes an account of it): it is read as
+    // it is, and stays open for the session.
+    final open = _userId == source ? _store : null;
+    if (open != null) await Future.wait(_recording.toList());
+    final at = await LocalStore.cloneAs(
+      source: source, newUserId: newUserId, ids: ids, upTo: upTo, keepOrigin: keepOrigin,
+      opened: open, factory: _databaseFactory, dir: _databaseDir,
+    );
+    // It became [newUserId]'s account: it goes when this session leaves it.
+    if (open != null && !keepOrigin) _becameAnother = source;
     return at ?? written;
   }
 

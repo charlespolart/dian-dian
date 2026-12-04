@@ -15,7 +15,17 @@
 -- at the purge, one row per address: addresses per day, not single codes),
 -- account.purged.12m / .30d (invisible accounts erased after 12 months
 -- without the app, or 30 days without a point: lot 4), account.taken_back
--- (« Reprendre mon Premium », lot 4).
+-- (« Reprendre mon Premium », lot 4), and for lot 5 (the key that follows,
+-- the copy that comes back): account.found_by_key.device / .synced
+-- (« Les retrouver ici »: an invisible account reopened by a key found in
+-- the keychain — this device's entry, or the one Apple synchronizes),
+-- account.keys_merged (two invisible accounts joined by the key),
+-- account.created.copy (an account made of a phone's copy that came without
+-- its key, or by « Continuer sans compte avec les trackers de cet
+-- appareil »), account.copy.returned (an account erased by the server that
+-- came back from its phone's copy), account.copy.refused_deleted (a copy of
+-- data deleted on request: never revived), account.copy.replayed (a copy
+-- that went back to its original with trackers changed on both sides).
 
 \pset format aligned
 SET default_transaction_read_only = on;
@@ -38,5 +48,18 @@ ORDER BY 1, 2, 3;
 \echo === Part des comptes invisibles créés qui ont pris une identité, 8 dernières semaines ===
 SELECT sum(count) FILTER (WHERE kind = 'account.created.invisible') AS invisibles_crees,
        sum(count) FILTER (WHERE kind LIKE 'account.attached_later.%' OR kind LIKE 'account.joined.%') AS identite_ensuite
+FROM sync_stats
+WHERE week >= (date_trunc('week', now()) - interval '7 weeks')::date;
+
+\echo === La clé et la copie (lot 5), 8 dernières semaines ===
+\echo retrouves_* : comptes rouverts par une clé du trousseau, à rapporter aux comptes invisibles créés (la part retrouvée sur un autre appareil ou après une réinstallation).
+SELECT sum(count) FILTER (WHERE kind = 'account.created.invisible') AS invisibles_crees,
+       sum(count) FILTER (WHERE kind = 'account.found_by_key.device') AS retrouves_cle_appareil,
+       sum(count) FILTER (WHERE kind = 'account.found_by_key.synced') AS retrouves_cle_synchronisee,
+       sum(count) FILTER (WHERE kind = 'account.keys_merged') AS reunis_par_la_cle,
+       sum(count) FILTER (WHERE kind = 'account.created.copy') AS nes_d_une_copie,
+       sum(count) FILTER (WHERE kind = 'account.copy.returned') AS effaces_revenus,
+       sum(count) FILTER (WHERE kind = 'account.copy.refused_deleted') AS copies_refusees_supprime,
+       sum(count) FILTER (WHERE kind = 'account.copy.replayed') AS copies_revenues_a_l_original
 FROM sync_stats
 WHERE week >= (date_trunc('week', now()) - interval '7 weeks')::date;

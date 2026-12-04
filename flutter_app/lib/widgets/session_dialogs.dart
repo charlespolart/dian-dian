@@ -103,6 +103,7 @@ class SessionDialogs {
             message: pending == 0 ? title : '$title\n\n${_n(lang, 'session.closed.body', pending)}',
             confirmLabel: lang.t('session.identityAdded.signIn'),
             cancelLabel: lang.t('session.identityAdded.apart'),
+            confirmFirst: true,
           ).then((signIn) async {
             if (signIn == false) await onContinueApart();
           });

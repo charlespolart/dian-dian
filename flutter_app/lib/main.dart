@@ -335,6 +335,11 @@ class _AppShellState extends State<AppShell> {
       if (told.isNotEmpty && mounted) await SyncOutcomesDialog.show(context, told, validating: context.read<PremiumProvider>().isProvisional);
     }
     if (!mounted) return;
+    // One window at a time: « Quoi de neuf », when this opening shows it
+    // (an app updated since the backup), is read first.
+    await _whatsNew;
+    await _whatsNewClosed;
+    if (!mounted) return;
     // Case 85, once: the account was made of a copy that came from a backup.
     final restored = auth.takeCopyNotice();
     if (restored != null) await SessionDialogs.copyRestored(context, at: restored.at);
@@ -536,8 +541,11 @@ class _AppShellState extends State<AppShell> {
             );
     if (show) {
       _proposedThisOpening = true;
+      final closed = Completer<void>();
+      _whatsNewClosed = closed.future;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) WhatsNewDialog.show(context, version: current, bullets: bullets!);
+        if (!mounted) return closed.complete();
+        WhatsNewDialog.show(context, version: current, bullets: bullets!).whenComplete(closed.complete);
       });
     }
     await prefs.setString(_whatsNewSeenKey, current);
@@ -549,6 +557,9 @@ class _AppShellState extends State<AppShell> {
   /// pop-up, in that order — chantier 9, lot 3).
   bool _proposedThisOpening = false;
   Future<bool>? _whatsNew;
+
+  /// Completes when the « what's new » box of this opening is closed.
+  Future<void>? _whatsNewClosed;
 
   /// The invitation to create an account (case 11): an invisible account,
   /// its full copy on the phone, past the 3rd then the 7th coloured day —

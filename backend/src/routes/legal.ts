@@ -166,7 +166,7 @@ export function layout(title: string, content: string, lang: Lang): string {
 
 // The day the policy's text last changed, written out in each language. One
 // date for the four: change it with the text, nowhere else.
-export const PRIVACY_UPDATED = '2026-12-01';
+export const PRIVACY_UPDATED = '2026-12-04';
 const updatedOn = (locale: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${PRIVACY_UPDATED}T00:00:00Z`));
 
 // What it says is what docs/REGISTRE.md records: a change to one is a change
@@ -180,9 +180,10 @@ const privacy: Record<Lang, string> = {
     <h2>2. Data We Process</h2>
     <ul>
       <li><strong>Account:</strong> your email address and, if you chose a password, its hash (the password itself is never kept). If you sign in with Apple or Google, we keep only your email address and an identifier that service gives us for you: nothing else from your profile.</li>
-      <li><strong>Account without an address:</strong> if you start without an account, an account is created without an email address or a password. It is reopened by a key made by your phone and kept in its secure storage; we keep only its fingerprint, never the key itself. For every account, we also keep the date the app last contacted it.</li>
+      <li><strong>Account without an address:</strong> if you start without an account, an account is created without an email address or a password. It is reopened by a key made by your phone and kept in its secure storage; we keep only its fingerprint, never the key itself. On an iPhone or an iPad the key is also kept in iCloud Keychain: if you turned it on, Apple copies it, end-to-end encrypted, to your other Apple devices, where the app can offer to find these trackers again. An account has several keys once two accounts without an address were joined. For every account, we also keep the date the app last contacted it.</li>
+      <li><strong>Connected devices:</strong> for each device signed in to your account, its kind (iPhone, iPad, Android or browser — never its model or its name) and the date it last contacted us, which the app shows you in “My data”.</li>
       <li><strong>Address and password:</strong> an address is proved by a 6-digit code sent to it, which opens its account or creates it; a password is optional. To limit guessing, we count failed sign-ins per address, whether or not it has an account. When the address of an account changes, its old, proved address receives a link that can undo it for 7 days.</li>
-      <li><strong>Joining accounts:</strong> when you join an account from a phone without one, or take an address that belongs to another of your accounts, the two become one: the trackers, the purchases and their events, and the ways to sign in of one move to the other. Of the account that disappears, we keep only its identifier and that of the account that took it in, 24 months, so that a phone still holding its copy sends it to the right place.</li>
+      <li><strong>Joining accounts:</strong> when you join an account from a phone without one, or take an address that belongs to another of your accounts, the two become one: the trackers, the purchases and their events, and the ways to sign in of one move to the other. Of the account that disappears, we keep only its identifier and that of the account that took it in, 24 months, so that a phone still holding its copy sends it to the right place. Two accounts without an address are joined in the same way when the app finds on your device the key of another of your accounts without an address and you ask for it.</li>
       <li><strong>Invitation:</strong> which invitation to create an account was shown (after 3, then 7 colored days), so that it is never shown again.</li>
       <li><strong>Account counts:</strong> every week, with no identifier at all, how many accounts were created, attached, joined, deleted or erased, how many sign-in codes were never typed, how many purchases were made without an account and how many Premium were taken back.</li>
       <li><strong>Tracker content:</strong> the trackers, colored days, legend entries and comments you create. You choose what you write in them.</li>
@@ -211,7 +212,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Microsoft:</strong> the mailbox where the messages you write to us arrive.</li>
     </ul>
     <p>Resend and RevenueCat are in the United States: these transfers are covered by the European Commission's standard contractual clauses.</p>
-    <p><strong>Apple and Google</strong> process on their own account what you entrust to them: signing in through them, if you choose to, and your purchases (App Store or Google Play, depending on your device). See <a href="https://www.apple.com/legal/privacy/" target="_blank">Apple's Privacy Policy</a> and <a href="https://policies.google.com/privacy" target="_blank">Google's Privacy Policy</a>.</p>
+    <p><strong>Apple and Google</strong> process on their own account what you entrust to them: signing in through them, if you choose to, your purchases (App Store or Google Play, depending on your device), and, if you turned them on, iCloud Keychain and your phone's backup (sections 2 and 9). See <a href="https://www.apple.com/legal/privacy/" target="_blank">Apple's Privacy Policy</a> and <a href="https://policies.google.com/privacy" target="_blank">Google's Privacy Policy</a>.</p>
     <p>We use <strong>no third-party analytics tool</strong> or tracking script. Apart from these companies and the advertising described in section 8, your data is disclosed to no one.</p>
     <h2>5. Cookies</h2>
     <p>We use cookies for two things only: <strong>authentication</strong> (session tokens) and, if you refuse the website's audience measurement, remembering that choice (<code>dd_noaudience</code>, kept 13 months). No tracking or advertising cookies are used on the website.</p>
@@ -237,7 +238,7 @@ const privacy: Record<Lang, string> = {
     <h2>8. Advertising</h2>
     <p>The free version of the app displays banner ads via <strong>Google AdMob</strong>. AdMob may collect device identifiers and usage data, which Google processes on its own account according to <a href="https://policies.google.com/privacy" target="_blank">Google's Privacy Policy</a>. Premium users are not shown ads.</p>
     <h2>9. Data Storage &amp; Security</h2>
-    <p>Your data is stored on our server, hosted by Vultr in France. Passwords are hashed using Argon2. All connections are encrypted via HTTPS. The database is backed up every day; the backups are encrypted, stored in the European Union and kept 30 days. The app also keeps on your phone a full copy of your account (every tracker, colored day, legend and comment, of every year), and the changes you made offline until they reach our server. It is deleted when you sign out; if our server closes your session, it stays on the phone, hidden, until you sign in again to that account (signing in to another one deletes it). Like the rest of the app's data, it can be included in your phone's backups (iCloud, Google).</p>
+    <p>Your data is stored on our server, hosted by Vultr in France. Passwords are hashed using Argon2. All connections are encrypted via HTTPS. The database is backed up every day; the backups are encrypted, stored in the European Union and kept 30 days. The app also keeps on your phone a full copy of your account (every tracker, colored day, legend and comment, of every year), and the changes you made offline until they reach our server. It is deleted when you sign out; if our server closes your session, it stays on the phone, hidden, until you sign in again to that account (signing in to another one deletes it). Like the rest of the app's data, it can be included in your phone's backups (iCloud, Google); on Android, only this copy and the app's preferences go into the Google backup, never the key or the session. If the app finds such a copy without the key of its account (a phone restored from a backup), it sends it to our server, which makes an account without an address of it again; that account remembers which account it comes from, so that going back to it doubles nothing. Data deleted at your request never comes back this way: the copy is then erased from the phone.</p>
     <h2>10. Data Retention &amp; Deletion</h2>
     <ul>
       <li><strong>Account and content:</strong> as long as your account exists. You can <strong>delete your account and all data</strong> at any time from the app ("Delete my data" for an account created without an address, "Delete my account and my data" otherwise); the deletion is immediate. After it, the identifier of a deleted account (nothing else) is kept 24 months, so that a key or a copy restored on a phone does not bring it back.</li>
@@ -266,9 +267,10 @@ const privacy: Record<Lang, string> = {
     <h2>2. Données que nous traitons</h2>
     <ul>
       <li><strong>Compte :</strong> votre adresse e-mail et, si vous avez choisi un mot de passe, son empreinte (le mot de passe lui-même n'est jamais gardé). Si vous vous connectez avec Apple ou Google, nous ne gardons que votre adresse e-mail et un identifiant que ce service nous donne pour vous : rien d'autre de votre profil.</li>
-      <li><strong>Compte sans adresse :</strong> si vous commencez sans compte, un compte est créé sans adresse e-mail ni mot de passe. Il est rouvert par une clé faite par votre téléphone et rangée dans son stockage sécurisé ; nous ne gardons que son empreinte, jamais la clé elle-même. Pour tous les comptes, nous gardons aussi la date du dernier contact de l'app.</li>
+      <li><strong>Compte sans adresse :</strong> si vous commencez sans compte, un compte est créé sans adresse e-mail ni mot de passe. Il est rouvert par une clé faite par votre téléphone et rangée dans son stockage sécurisé ; nous ne gardons que son empreinte, jamais la clé elle-même. Sur iPhone et iPad, la clé est aussi rangée dans le trousseau iCloud : si vous l'avez activé, Apple la recopie, chiffrée de bout en bout, sur vos autres appareils Apple, où l'app peut vous proposer de retrouver ces trackers. Un compte a plusieurs clés quand deux comptes sans adresse ont été réunis. Pour tous les comptes, nous gardons aussi la date du dernier contact de l'app.</li>
+      <li><strong>Appareils connectés :</strong> pour chaque appareil connecté à votre compte, son genre (iPhone, iPad, Android ou navigateur — jamais son modèle ni son nom) et la date de son dernier contact, que l'app vous montre dans « Mes données ».</li>
       <li><strong>Adresse et mot de passe :</strong> une adresse est prouvée par un code à 6 chiffres qui lui est envoyé, qui ouvre son compte ou le crée ; le mot de passe est facultatif. Pour limiter les essais au hasard, nous comptons les connexions échouées par adresse, qu'elle ait un compte ou non. Quand l'adresse d'un compte change, son ancienne adresse prouvée reçoit un lien qui permet de l'annuler pendant 7 jours.</li>
-      <li><strong>Réunir des comptes :</strong> quand vous rejoignez un compte depuis un téléphone sans compte, ou que vous prenez une adresse qui appartient à un autre de vos comptes, les deux n'en font plus qu'un : les trackers, les achats et leurs événements, et les façons de se connecter de l'un passent sur l'autre. Du compte qui disparaît, nous ne gardons que son identifiant et celui du compte qui l'a absorbé, 24 mois, pour qu'un téléphone qui en garde la copie l'envoie au bon endroit.</li>
+      <li><strong>Réunir des comptes :</strong> quand vous rejoignez un compte depuis un téléphone sans compte, ou que vous prenez une adresse qui appartient à un autre de vos comptes, les deux n'en font plus qu'un : les trackers, les achats et leurs événements, et les façons de se connecter de l'un passent sur l'autre. Du compte qui disparaît, nous ne gardons que son identifiant et celui du compte qui l'a absorbé, 24 mois, pour qu'un téléphone qui en garde la copie l'envoie au bon endroit. Deux comptes sans adresse se réunissent de la même façon quand l'app trouve sur votre appareil la clé d'un autre de vos comptes sans adresse et que vous le demandez.</li>
       <li><strong>Invitation :</strong> laquelle des invitations à créer un compte a été montrée (après 3, puis 7 jours coloriés), pour ne jamais la remontrer.</li>
       <li><strong>Comptage des comptes :</strong> chaque semaine, sans aucun identifiant, combien de comptes ont été créés, rattachés, réunis, supprimés ou effacés, combien de codes de connexion n'ont jamais été saisis, combien d'achats ont été faits sans compte et combien de Premium ont été repris.</li>
       <li><strong>Contenu de vos trackers :</strong> les trackers, les jours coloriés, les légendes et les commentaires que vous créez. Vous choisissez ce que vous y notez.</li>
@@ -297,7 +299,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Microsoft :</strong> la boîte où arrivent les messages que vous nous écrivez.</li>
     </ul>
     <p>Resend et RevenueCat sont aux États-Unis : ces transferts sont encadrés par les clauses contractuelles types de la Commission européenne.</p>
-    <p><strong>Apple et Google</strong> traitent pour leur propre compte ce que vous leur confiez : la connexion par leur service, si vous la choisissez, et vos achats (App Store ou Google Play, selon votre appareil). Voir la <a href="https://www.apple.com/legal/privacy/" target="_blank">Politique de confidentialité d'Apple</a> et la <a href="https://policies.google.com/privacy" target="_blank">Politique de confidentialité de Google</a>.</p>
+    <p><strong>Apple et Google</strong> traitent pour leur propre compte ce que vous leur confiez : la connexion par leur service, si vous la choisissez, vos achats (App Store ou Google Play, selon votre appareil), et, si vous les avez activés, le trousseau iCloud et la sauvegarde de votre téléphone (sections 2 et 9). Voir la <a href="https://www.apple.com/legal/privacy/" target="_blank">Politique de confidentialité d'Apple</a> et la <a href="https://policies.google.com/privacy" target="_blank">Politique de confidentialité de Google</a>.</p>
     <p>Nous n'utilisons <strong>aucun outil d'analyse tiers</strong> ni script de suivi. En dehors de ces sociétés et de la publicité décrite en section 8, vos données ne sont communiquées à personne.</p>
     <h2>5. Cookies</h2>
     <p>Nous utilisons des cookies pour deux choses seulement : <strong>l'authentification</strong> (jetons de session) et, si vous refusez la mesure d'audience du site, retenir ce choix (<code>dd_noaudience</code>, gardé 13 mois). Aucun cookie de suivi ou publicitaire n'est utilisé sur le site web.</p>
@@ -323,7 +325,7 @@ const privacy: Record<Lang, string> = {
     <h2>8. Publicité</h2>
     <p>La version gratuite de l'application affiche des bannières publicitaires via <strong>Google AdMob</strong>. AdMob peut collecter des identifiants d'appareil et des données d'utilisation, que Google traite pour son propre compte conformément à la <a href="https://policies.google.com/privacy" target="_blank">Politique de confidentialité de Google</a>. Les utilisateurs Premium ne voient pas de publicités.</p>
     <h2>9. Stockage et sécurité</h2>
-    <p>Vos données sont stockées sur notre serveur, hébergé par Vultr en France. Les mots de passe sont hachés avec Argon2. Toutes les connexions sont chiffrées via HTTPS. La base est sauvegardée chaque jour ; les sauvegardes sont chiffrées, stockées dans l'Union européenne et gardées 30 jours. L'app garde aussi sur votre téléphone une copie complète de votre compte (tous vos trackers, jours coloriés, légendes et commentaires, de toutes les années), et les modifications faites hors ligne jusqu'à ce qu'elles atteignent notre serveur. Elle est effacée quand vous vous déconnectez ; si notre serveur ferme votre session, elle reste sur le téléphone, cachée, jusqu'à ce que vous vous reconnectiez à ce compte (se connecter à un autre l'efface). Comme le reste des données de l'app, elle peut être incluse dans les sauvegardes de votre téléphone (iCloud, Google).</p>
+    <p>Vos données sont stockées sur notre serveur, hébergé par Vultr en France. Les mots de passe sont hachés avec Argon2. Toutes les connexions sont chiffrées via HTTPS. La base est sauvegardée chaque jour ; les sauvegardes sont chiffrées, stockées dans l'Union européenne et gardées 30 jours. L'app garde aussi sur votre téléphone une copie complète de votre compte (tous vos trackers, jours coloriés, légendes et commentaires, de toutes les années), et les modifications faites hors ligne jusqu'à ce qu'elles atteignent notre serveur. Elle est effacée quand vous vous déconnectez ; si notre serveur ferme votre session, elle reste sur le téléphone, cachée, jusqu'à ce que vous vous reconnectiez à ce compte (se connecter à un autre l'efface). Comme le reste des données de l'app, elle peut être incluse dans les sauvegardes de votre téléphone (iCloud, Google) ; sur Android, seules cette copie et les préférences de l'app entrent dans la sauvegarde Google, jamais la clé ni la session. Si l'app retrouve une telle copie sans la clé de son compte (un téléphone restauré depuis une sauvegarde), elle l'envoie à notre serveur, qui en refait un compte sans adresse ; ce compte retient de quel compte il vient, pour y revenir sans rien doubler. Des données supprimées à votre demande ne reviennent jamais ainsi : la copie est alors effacée du téléphone.</p>
     <h2>10. Conservation et suppression</h2>
     <ul>
       <li><strong>Compte et contenu :</strong> tant que votre compte existe. Vous pouvez <strong>supprimer votre compte et toutes vos données</strong> à tout moment depuis l'application (« Supprimer mes données » pour un compte créé sans adresse, « Supprimer mon compte et mes données » sinon) ; la suppression est immédiate. Ensuite, l'identifiant d'un compte supprimé (rien d'autre) est gardé 24 mois, pour qu'une clé ou une copie restaurée sur un téléphone ne le fasse pas revivre.</li>
@@ -352,9 +354,10 @@ const privacy: Record<Lang, string> = {
     <h2>2. 我们处理的数据</h2>
     <ul>
       <li><strong>账户：</strong>您的电子邮箱；如果您设置了密码，我们只保存其哈希值（密码本身从不保存）。如果您使用 Apple 或 Google 登录，我们只保存您的电子邮箱以及该服务为您提供的一个标识符，不保存您个人资料中的其他内容。</li>
-      <li><strong>无邮箱的账户：</strong>如果您不使用账户直接开始，我们会创建一个无需电子邮箱、也没有密码的账户。它由您的手机生成并保存在其安全存储中的密钥重新打开；我们只保存它的指纹，从不保存密钥本身。对于所有账户，我们还会保存应用最后一次联系该账户的日期。</li>
+      <li><strong>无邮箱的账户：</strong>如果您不使用账户直接开始，我们会创建一个无需电子邮箱、也没有密码的账户。它由您的手机生成并保存在其安全存储中的密钥重新打开；我们只保存它的指纹，从不保存密钥本身。在 iPhone 和 iPad 上，密钥还会保存在 iCloud 钥匙串中：如果您已开启它，Apple 会以端到端加密的方式把密钥复制到您的其他 Apple 设备上，应用可以在那里提议找回这些追踪器。两个无邮箱的账户合并后，一个账户会有多个密钥。对于所有账户，我们还会保存应用最后一次联系该账户的日期。</li>
+      <li><strong>已连接的设备：</strong>对于登录您账户的每台设备，我们保存它的类型（iPhone、iPad、Android 或浏览器——绝不保存型号或名称）和它最后一次联系我们的日期，应用会在“我的数据”中向您显示。</li>
       <li><strong>邮箱与密码：</strong>邮箱通过发送到该邮箱的 6 位验证码证明，该验证码会打开或创建对应账户；密码是可选的。为限制随意猜测，我们会记录每个邮箱的登录失败次数，无论该邮箱是否有账户。账户更换邮箱时，旧的已验证邮箱会收到一封 7 天内可撤销该更改的链接。</li>
-      <li><strong>合并账户：</strong>当你在没有账户的手机上加入一个账户，或使用一个属于你另一个账户的邮箱时，两个账户会合二为一：一个账户的追踪器、购买记录及其事件、登录方式都会转到另一个账户。对于消失的账户，我们只保留它的标识符和吸收它的账户的标识符，保留 24 个月，以便仍保有其副本的手机把它发送到正确的地方。</li>
+      <li><strong>合并账户：</strong>当你在没有账户的手机上加入一个账户，或使用一个属于你另一个账户的邮箱时，两个账户会合二为一：一个账户的追踪器、购买记录及其事件、登录方式都会转到另一个账户。对于消失的账户，我们只保留它的标识符和吸收它的账户的标识符，保留 24 个月，以便仍保有其副本的手机把它发送到正确的地方。当应用在您的设备上找到您另一个无邮箱账户的密钥，并且您提出要求时，两个无邮箱的账户也会以同样的方式合并。</li>
       <li><strong>邀请：</strong>已显示过哪一次创建账户的邀请（在 3 个、然后 7 个上色日之后），以便不再重复显示。</li>
       <li><strong>账户计数：</strong>每周统计，不含任何标识符：创建、关联、合并、删除或清除了多少账户，多少登录验证码从未被输入，多少购买是在没有账户的情况下进行的，以及多少高级版被取回。</li>
       <li><strong>追踪器内容：</strong>您创建的追踪器、上色的日期、图例和备注。记录什么由您决定。</li>
@@ -383,7 +386,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Microsoft：</strong>接收您写给我们的消息的邮箱。</li>
     </ul>
     <p>Resend 和 RevenueCat 位于美国：这些数据传输受欧盟委员会标准合同条款的约束。</p>
-    <p><strong>Apple 和 Google</strong> 自行负责处理您交给它们的数据：通过它们登录（如果您选择这样做），以及您的购买（App Store 或 Google Play，取决于您的设备）。请参阅 <a href="https://www.apple.com/legal/privacy/" target="_blank">Apple 隐私政策</a>和 <a href="https://policies.google.com/privacy" target="_blank">Google 隐私政策</a>。</p>
+    <p><strong>Apple 和 Google</strong> 自行负责处理您交给它们的数据：通过它们登录（如果您选择这样做）、您的购买（App Store 或 Google Play，取决于您的设备），以及您已开启的 iCloud 钥匙串和手机备份（第 2 节和第 9 节）。请参阅 <a href="https://www.apple.com/legal/privacy/" target="_blank">Apple 隐私政策</a>和 <a href="https://policies.google.com/privacy" target="_blank">Google 隐私政策</a>。</p>
     <p>我们<strong>不使用任何第三方分析工具</strong>或追踪脚本。除上述公司和第 8 节所述的广告外，您的数据不会提供给任何人。</p>
     <h2>5. Cookie</h2>
     <p>我们仅将 Cookie 用于两个用途：<strong>身份验证</strong>（会话令牌），以及在您拒绝网站访问统计时记住该选择（<code>dd_noaudience</code>，保留 13 个月）。网站上不使用追踪或广告 Cookie。</p>
@@ -409,7 +412,7 @@ const privacy: Record<Lang, string> = {
     <h2>8. 广告</h2>
     <p>免费版应用通过 <strong>Google AdMob</strong> 显示横幅广告。AdMob 可能收集设备标识符和使用数据，由 Google 根据 <a href="https://policies.google.com/privacy" target="_blank">Google 隐私政策</a>自行处理。高级用户不会看到广告。</p>
     <h2>9. 数据存储与安全</h2>
-    <p>您的数据存储在我们位于法国、由 Vultr 托管的服务器上。密码使用 Argon2 进行哈希处理。所有连接通过 HTTPS 加密。数据库每天备份；备份经过加密，存储在欧盟境内，保留 30 天。应用还会在您的手机上保存您账户的完整副本（所有年份的全部追踪器、上色的日期、图例和备注），以及离线时所做、尚未送达我们服务器的更改。您退出登录时它会被删除；如果我们的服务器关闭了您的会话，它会隐藏保留在手机上，直到您重新登录该账户（登录其他账户则会删除它）。与应用的其他数据一样，它可能包含在您手机的备份中（iCloud、Google）。</p>
+    <p>您的数据存储在我们位于法国、由 Vultr 托管的服务器上。密码使用 Argon2 进行哈希处理。所有连接通过 HTTPS 加密。数据库每天备份；备份经过加密，存储在欧盟境内，保留 30 天。应用还会在您的手机上保存您账户的完整副本（所有年份的全部追踪器、上色的日期、图例和备注），以及离线时所做、尚未送达我们服务器的更改。您退出登录时它会被删除；如果我们的服务器关闭了您的会话，它会隐藏保留在手机上，直到您重新登录该账户（登录其他账户则会删除它）。与应用的其他数据一样，它可能包含在您手机的备份中（iCloud、Google）；在 Android 上，Google 备份只包含这份副本和应用的偏好设置，绝不包含密钥和会话。如果应用找到这样一份副本却没有其账户的密钥（从备份恢复的手机），它会把副本发送到我们的服务器，由服务器用它重新建立一个无邮箱的账户；该账户会记住它来自哪个账户，以便回到那个账户时不产生任何重复。应您的要求删除的数据绝不会以这种方式恢复：这份副本会随即从手机上删除。</p>
     <h2>10. 数据保留与删除</h2>
     <ul>
       <li><strong>账户和内容：</strong>账户存在期间一直保留。您可以随时从应用中<strong>删除账户和所有数据</strong>（未使用邮箱创建的账户为“删除我的数据”，其他为“删除我的账号和数据”），删除立即生效。删除后，已删除账户的标识符（仅此而已）保留 24 个月，以免手机上的密钥或恢复的副本让它重新出现。</li>
@@ -438,9 +441,10 @@ const privacy: Record<Lang, string> = {
     <h2>2. 我們處理的資料</h2>
     <ul>
       <li><strong>帳戶：</strong>您的電子郵件；如果您設定了密碼，我們只儲存其雜湊值（密碼本身從不儲存）。如果您使用 Apple 或 Google 登入，我們只儲存您的電子郵件以及該服務為您提供的一個識別碼，不儲存您個人檔案中的其他內容。</li>
-      <li><strong>無電子郵件的帳戶：</strong>如果您不使用帳戶直接開始，我們會建立一個無需電子郵件、也沒有密碼的帳戶。它由您的手機產生並存放在其安全儲存空間中的金鑰重新開啟；我們只儲存它的指紋，從不儲存金鑰本身。對於所有帳戶，我們也會儲存 App 最後一次聯繫該帳戶的日期。</li>
+      <li><strong>無電子郵件的帳戶：</strong>如果您不使用帳戶直接開始，我們會建立一個無需電子郵件、也沒有密碼的帳戶。它由您的手機產生並存放在其安全儲存空間中的金鑰重新開啟；我們只儲存它的指紋，從不儲存金鑰本身。在 iPhone 和 iPad 上，金鑰也會存放在 iCloud 鑰匙圈中：如果您已開啟它，Apple 會以端對端加密的方式把金鑰複製到您的其他 Apple 裝置上，App 可以在那裡提議找回這些追蹤器。兩個無電子郵件的帳戶合併後，一個帳戶會有多個金鑰。對於所有帳戶，我們也會儲存 App 最後一次聯繫該帳戶的日期。</li>
+      <li><strong>已連線的裝置：</strong>對於登入您帳戶的每台裝置，我們儲存它的類型（iPhone、iPad、Android 或瀏覽器——絕不儲存型號或名稱）和它最後一次聯繫我們的日期，App 會在「我的資料」中向您顯示。</li>
       <li><strong>電子郵件與密碼：</strong>電子郵件透過寄到該電子郵件的 6 位數驗證碼證明，該驗證碼會開啟或建立對應帳戶；密碼是選填的。為限制隨意猜測，我們會記錄每個電子郵件的登入失敗次數，無論該電子郵件是否有帳戶。帳戶更換電子郵件時，舊的已驗證電子郵件會收到一封 7 天內可撤銷該變更的連結。</li>
-      <li><strong>合併帳戶：</strong>當你在沒有帳戶的手機上加入一個帳戶，或使用一個屬於你另一個帳戶的電子郵件時，兩個帳戶會合而為一：一個帳戶的追蹤器、購買記錄及其事件、登入方式都會轉到另一個帳戶。對於消失的帳戶，我們只保留它的識別碼和吸收它的帳戶的識別碼，保留 24 個月，以便仍保有其副本的手機把它傳送到正確的地方。</li>
+      <li><strong>合併帳戶：</strong>當你在沒有帳戶的手機上加入一個帳戶，或使用一個屬於你另一個帳戶的電子郵件時，兩個帳戶會合而為一：一個帳戶的追蹤器、購買記錄及其事件、登入方式都會轉到另一個帳戶。對於消失的帳戶，我們只保留它的識別碼和吸收它的帳戶的識別碼，保留 24 個月，以便仍保有其副本的手機把它傳送到正確的地方。當 App 在您的裝置上找到您另一個無電子郵件帳戶的金鑰，並且您提出要求時，兩個無電子郵件的帳戶也會以同樣的方式合併。</li>
       <li><strong>邀請：</strong>已顯示過哪一次建立帳戶的邀請（在 3 個、然後 7 個上色日之後），以便不再重複顯示。</li>
       <li><strong>帳戶計數：</strong>每週統計，不含任何識別碼：建立、連結、合併、刪除或清除了多少帳戶，多少登入驗證碼從未被輸入，多少購買是在沒有帳戶的情況下進行的，以及多少進階版被取回。</li>
       <li><strong>追蹤器內容：</strong>您建立的追蹤器、上色的日期、圖例和備註。記錄什麼由您決定。</li>
@@ -469,7 +473,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Microsoft：</strong>接收您寫給我們的訊息的信箱。</li>
     </ul>
     <p>Resend 和 RevenueCat 位於美國：這些資料傳輸受歐盟執委會標準契約條款的約束。</p>
-    <p><strong>Apple 和 Google</strong> 自行負責處理您交給它們的資料：透過它們登入（如果您選擇這樣做），以及您的購買（App Store 或 Google Play，取決於您的裝置）。請參閱 <a href="https://www.apple.com/legal/privacy/" target="_blank">Apple 隱私權政策</a>和 <a href="https://policies.google.com/privacy" target="_blank">Google 隱私權政策</a>。</p>
+    <p><strong>Apple 和 Google</strong> 自行負責處理您交給它們的資料：透過它們登入（如果您選擇這樣做）、您的購買（App Store 或 Google Play，取決於您的裝置），以及您已開啟的 iCloud 鑰匙圈和手機備份（第 2 節和第 9 節）。請參閱 <a href="https://www.apple.com/legal/privacy/" target="_blank">Apple 隱私權政策</a>和 <a href="https://policies.google.com/privacy" target="_blank">Google 隱私權政策</a>。</p>
     <p>我們<strong>不使用任何第三方分析工具</strong>或追蹤指令碼。除上述公司和第 8 節所述的廣告外，您的資料不會提供給任何人。</p>
     <h2>5. Cookie</h2>
     <p>我們僅將 Cookie 用於兩個用途：<strong>身分驗證</strong>（工作階段權杖），以及在您拒絕網站流量統計時記住該選擇（<code>dd_noaudience</code>，保留 13 個月）。網站上不使用追蹤或廣告 Cookie。</p>
@@ -495,7 +499,7 @@ const privacy: Record<Lang, string> = {
     <h2>8. 廣告</h2>
     <p>免費版應用程式透過 <strong>Google AdMob</strong> 顯示橫幅廣告。AdMob 可能收集裝置識別碼和使用資料，由 Google 根據 <a href="https://policies.google.com/privacy" target="_blank">Google 隱私權政策</a>自行處理。進階使用者不會看到廣告。</p>
     <h2>9. 資料儲存與安全</h2>
-    <p>您的資料儲存在我們位於法國、由 Vultr 託管的伺服器上。密碼使用 Argon2 進行雜湊處理。所有連線透過 HTTPS 加密。資料庫每天備份；備份經過加密，儲存在歐盟境內，保留 30 天。應用程式還會在您的手機上儲存您帳戶的完整副本（所有年份的全部追蹤器、上色的日期、圖例和備註），以及離線時所做、尚未送達我們伺服器的變更。您登出時它會被刪除；如果我們的伺服器關閉了您的工作階段，它會隱藏保留在手機上，直到您重新登入該帳戶（登入其他帳戶則會刪除它）。與應用程式的其他資料一樣，它可能包含在您手機的備份中（iCloud、Google）。</p>
+    <p>您的資料儲存在我們位於法國、由 Vultr 託管的伺服器上。密碼使用 Argon2 進行雜湊處理。所有連線透過 HTTPS 加密。資料庫每天備份；備份經過加密，儲存在歐盟境內，保留 30 天。應用程式還會在您的手機上儲存您帳戶的完整副本（所有年份的全部追蹤器、上色的日期、圖例和備註），以及離線時所做、尚未送達我們伺服器的變更。您登出時它會被刪除；如果我們的伺服器關閉了您的工作階段，它會隱藏保留在手機上，直到您重新登入該帳戶（登入其他帳戶則會刪除它）。與應用程式的其他資料一樣，它可能包含在您手機的備份中（iCloud、Google）；在 Android 上，Google 備份只包含這份副本和 App 的偏好設定，絕不包含金鑰和工作階段。如果 App 找到這樣一份副本卻沒有其帳戶的金鑰（從備份復原的手機），它會把副本傳送到我們的伺服器，由伺服器用它重新建立一個無電子郵件的帳戶；該帳戶會記住它來自哪個帳戶，以便回到那個帳戶時不產生任何重複。應您的要求刪除的資料絕不會以這種方式復原：這份副本會隨即從手機上刪除。</p>
     <h2>10. 資料保留與刪除</h2>
     <ul>
       <li><strong>帳戶和內容：</strong>帳戶存在期間一直保留。您可以隨時從應用程式中<strong>刪除帳戶和所有資料</strong>（未使用電子郵件建立的帳戶為「刪除我的資料」，其他為「刪除我的帳號和資料」），刪除立即生效。刪除後，已刪除帳戶的識別碼（僅此而已）保留 24 個月，以免手機上的金鑰或還原的副本讓它重新出現。</li>

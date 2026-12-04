@@ -253,17 +253,24 @@ class LocalStore {
   /// its trackers copies (the return to the original); otherwise the old
   /// copy is erased: it became this account. Returns when the old copy last
   /// heard the server (« à jour au 12 mars »).
+  ///
+  /// [opened]: [source]'s copy when a session has it open (the app is
+  /// showing it). It is read as it is and left open — opening it again
+  /// would hand back the same database, and closing that one closes the
+  /// session's — and never erased here: whoever holds it erases it once
+  /// closed.
   static Future<DateTime?> cloneAs({
     required String source,
     required String newUserId,
     required CopyIds ids,
     required int upTo,
     required bool keepOrigin,
+    LocalStore? opened,
     DatabaseFactory? factory,
     String? dir,
   }) async {
     final f = factory ?? databaseFactory;
-    final from = await open(source, factory: f, dir: dir);
+    final from = opened ?? await open(source, factory: f, dir: dir);
     await deleteFor(newUserId, factory: f, dir: dir); // a try the app was killed in
     final to = await open(newUserId, factory: f, dir: dir);
     String page(Object? id) => ids.pages[id] ?? id as String;
@@ -313,10 +320,10 @@ class LocalStore {
         }
       });
     } finally {
-      await from.close();
+      if (opened == null) await from.close();
       await to.close();
     }
-    if (!keepOrigin) await deleteFor(source, factory: f, dir: dir);
+    if (!keepOrigin && opened == null) await deleteFor(source, factory: f, dir: dir);
     return at;
   }
 

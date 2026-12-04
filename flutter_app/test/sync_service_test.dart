@@ -157,6 +157,40 @@ void main() {
     expect((await again.copiesOfOtherAccounts('stranger')).keys, unorderedEquals(['origin', 'provisional']));
   });
 
+  // Found on the simulator (lot 5, task 11): the app is open on the copy
+  // while the server makes an account of it. Cloning that copy must not
+  // close it under the session that shows it.
+  test('an account is made of the copy the app is open on: the session goes on, then leaves it without an error; the original\'s copy stays, hidden', () async {
+    server
+      ..addPage('a', title: 'Sport')
+      ..addCell('a', 2026, 1, 1, '#AAAAAA');
+    final sync = await started(userId: 'origin');
+    final sent = await sync.copyFor('origin');
+    final ids = CopyIds.empty()..cover(sent!.body, () => 'new-${ids0++}');
+    await sync.cloneAs(source: 'origin', newUserId: 'provisional', ids: ids, upTo: sent.upTo, keepOrigin: true);
+    expect(await sync.lastSyncAt(), isNotNull, reason: 'the copy on screen is still open');
+    expect(await sync.clear(keepCopy: true), 0, reason: 'the session changes account: nothing waits, nothing throws');
+    expect(await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: dir.path), unorderedEquals(['origin', 'provisional']));
+    expect(await build().originOf('provisional'), 'origin');
+  });
+
+  test('…and a copy that became the account itself (its original is gone) leaves the phone with the session that showed it', () async {
+    server
+      ..addPage('a', title: 'Sport')
+      ..addCell('a', 2026, 1, 1, '#AAAAAA');
+    final sync = await started(userId: 'origin');
+    final sent = await sync.copyFor('origin');
+    final ids = CopyIds.empty()..cover(sent!.body, () => 'new-${ids0++}');
+    await sync.cloneAs(source: 'origin', newUserId: 'fresh', ids: ids, upTo: sent.upTo, keepOrigin: false);
+    expect(await sync.lastSyncAt(), isNotNull, reason: 'the copy on screen is still open');
+    expect(await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: dir.path), unorderedEquals(['origin', 'fresh']));
+    await sync.clear(keepCopy: true);
+    expect(await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: dir.path), ['fresh'], reason: 'the old copy became this account: gone');
+    final again = build();
+    await again.start(userId: 'fresh', year: 2026);
+    expect(pages.pages.map((p) => p.title), ['Sport'], reason: 'the new copy shows at once');
+  });
+
   test('deleting the data of an account made from a copy erases its original\'s copy too (case 65: « de cet appareil »)', () async {
     server.addPage('a', title: 'Sport');
     final first = await started(userId: 'origin');
