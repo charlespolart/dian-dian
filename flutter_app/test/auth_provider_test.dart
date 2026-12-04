@@ -518,6 +518,8 @@ void main() {
     late List<http.Request> asked;
     late List<Map<String, dynamic>> copies; // the bodies POST /api/auth/copy received
     late List<Map<String, Object?>> clones;
+    var cloneFails = false;
+    var cloned = <String>{}; // copies already on the phone when the app starts
     late Map<String, List<http.Response>> answers; // path → answers in turn (the last repeats); none: no network
     late FakeStorage storage;
 
@@ -558,10 +560,11 @@ void main() {
       );
       api.copyOf = (userId) async => userId == origin && fullCopy ? (body: export(), upTo: upTo) : null;
       api.cloneCopy = ({required source, required newUserId, required ids, required upTo, required keepOrigin}) async {
+        if (cloneFails) throw StateError('disk full');
         clones.add({'source': source, 'newUserId': newUserId, 'pages': Map.of(ids.pages), 'upTo': upTo, 'keepOrigin': keepOrigin});
         return DateTime(2026, 3, 12);
       };
-      final auth = AuthProvider.custom(api: api, ws: FakeWs(), storage: storage, copiesOnPhone: () async => {origin});
+      final auth = AuthProvider.custom(api: api, ws: FakeWs(), storage: storage, copiesOnPhone: () async => {origin, ...clones.map((c) => c['newUserId'] as String), ...cloned});
       await settle();
       return auth;
     }
@@ -570,6 +573,8 @@ void main() {
       storage = FakeStorage();
       copies = [];
       clones = [];
+      cloneFails = false;
+      cloned = {};
       answers = {};
       kept = {};
     });
@@ -684,6 +689,61 @@ void main() {
         expect([auth.isAuthenticated, auth.copyOnly, auth.userId], [true, false, copies.single['id']], reason: state);
         expect([clones.single['keepOrigin'], auth.takeCopyNotice()], [false, null], reason: 'nothing of the old account stays, nothing is said (case 7)');
       }
+    });
+
+    // Review of lot 5, I3: between the server's answer and the copy made
+    // on the phone, nothing of the new account is kept — its session would
+    // send one account's queue to the other.
+    group('between the server\'s answer and the phone\'s copy', () {
+      const pendingId = '99999999-9999-4999-8999-999999999999';
+      const pendingKey = 'p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p';
+
+      test('the copy cannot be made on the phone: no session is kept, the app stays on the old copy; the next try finishes', () async {
+        answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [made, existed]};
+        cloneFails = true;
+        final auth = await launch();
+        expect([auth.isAuthenticated, auth.copyOnly, auth.userId, api.withoutSession], [true, true, origin, true]);
+        expect([storage.values['user'], storage.values['refresh'], api.accessToken], [null, null, null], reason: 'nothing of the new account opens anything yet');
+        await expectLater(api.apiFetch('/api/sync?since=0'), throwsA(isA<ApiUnreachable>()));
+        cloneFails = false;
+        await auth.settleCopy();
+        expect([auth.copyOnly, auth.userId, storage.values['user']], [false, copies.first['id'], copies.first['id']]);
+        expect(copies.map((c) => c['id']).toSet().length, 1, reason: 'the same copy, the same account');
+      });
+
+      test('an app killed there (its id kept, no copy of it): the launch goes back to the copy and finishes — never the welcome screen offering its own trackers', () async {
+        kept = {'copy_pending': jsonEncode({'origin': origin, 'id': pendingId, 'ids': {'pages': {'p1': 'n1'}, 'legends': {'l-p1': 'nl1'}}, 'said': true, 'asked': false, 'firstUpTo': 4})};
+        storage.values.addAll({'user': pendingId, 'refresh': 'r-new', 'key:$pendingId': pendingKey});
+        answers = {'/api/auth/copy': [existed]};
+        final auth = await launch();
+        expect(asked.map((r) => r.url.path), ['/api/auth/copy'], reason: 'neither a renewal for an account that has no copy here, nor a new account');
+        expect([copies.single['id'], copies.single['key']], [pendingId, pendingKey]);
+        expect([auth.isAuthenticated, auth.copyOnly, auth.userId], [true, false, pendingId]);
+        expect(clones.single['newUserId'], pendingId);
+        expect(auth.takeCopyNotice(), isNotNull, reason: '« Ces trackers viennent d\'une sauvegarde… », still said once');
+      });
+
+      test('the key of the account being made is never offered as trackers found', () async {
+        kept = {'copy_pending': jsonEncode({'origin': origin, 'id': pendingId, 'ids': <String, dynamic>{}, 'said': true, 'asked': false, 'firstUpTo': 4})};
+        storage.values['key:$pendingId'] = pendingKey;
+        final auth = await launch(); // no network: the copy stays open
+        expect([auth.copyOnly, auth.foundKeys], [true, isEmpty]);
+        await auth.onForeground();
+        expect(auth.foundKeys, isEmpty);
+        expect(await auth.newlyFound(), isNull);
+      });
+
+      test('an app killed once the session was kept: the launch enters the new account, the copy pending is forgotten, the notice still said once', () async {
+        kept = {'copy_pending': jsonEncode({'origin': origin, 'id': pendingId, 'ids': <String, dynamic>{}, 'said': true, 'asked': false, 'firstUpTo': 4})};
+        storage.values.addAll({'user': pendingId, 'refresh': 'r-new', 'key:$pendingId': pendingKey, 'created:$pendingId': 'yes'});
+        cloned = {pendingId};
+        answers = {'/api/auth/refresh': [session({'id': pendingId}, status: 200)]};
+        final auth = await launch();
+        final prefs = await SharedPreferences.getInstance();
+        expect([auth.isAuthenticated, auth.copyOnly, auth.userId], [true, false, pendingId]);
+        expect([prefs.getString('copy_pending'), prefs.getString('current_account')], [null, pendingId]);
+        expect([auth.takeCopyNotice() != null, auth.takeCopyNotice()], [true, null]);
+      });
     });
 
     test('without a network nothing is decided: the copy stays open; once the server answers, the account is made', () async {

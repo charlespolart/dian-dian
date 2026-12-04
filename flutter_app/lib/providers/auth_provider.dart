@@ -654,6 +654,22 @@ class AuthProvider extends ChangeNotifier {
   DateTime? _copyDeletedAt;
 
   static const _copyPendingKey = 'copy_pending';
+
+  /// The account a copy on its way is to become (`copy_pending`): its key is
+  /// already on the phone, and is never one « found » to offer.
+  String? _pendingCopyId;
+  List<KeyEntry> _offered(List<KeyEntry> keys) => _pendingCopyId == null ? keys : [for (final k in keys) if (k.userId != _pendingCopyId) k];
+
+  static ({String origin, String id, bool said})? _pendingCopy(SharedPreferences prefs) {
+    final raw = prefs.getString(_copyPendingKey);
+    if (raw == null) return null;
+    try {
+      final pending = (jsonDecode(raw) as Map).cast<String, dynamic>();
+      return (origin: pending['origin'] as String, id: pending['id'] as String, said: pending['said'] == true);
+    } catch (_) {
+      return null;
+    }
+  }
   static String _copyWaitKey(String origin) => 'copy_waiting_$origin';
 
   /// How long an iPhone waits for the key the keychain may still copy,
@@ -799,6 +815,7 @@ class AuthProvider extends ChangeNotifier {
     pending['ids'] = ids.toJson();
     pending['firstUpTo'] ??= export.upTo;
     await prefs.setString(_copyPendingKey, jsonEncode(pending));
+    _pendingCopyId = id;
 
     final ({int status, Map<String, dynamic> data}) answer;
     try {
@@ -814,10 +831,15 @@ class AuthProvider extends ChangeNotifier {
       // first try follows.
       final upTo = answer.status == 201 ? export.upTo : (pending['firstUpTo'] as num).toInt();
       final keepOrigin = data['copyOf'] != null;
+      // The new copy first, then the session: nothing of the new account
+      // opens anything while the phone still shows the old copy. A clone
+      // that fails, or an app killed here, leaves the copy pending — asked
+      // again, the same account (review of lot 5, I3).
       final at = await _api.cloneCopy?.call(source: origin, newUserId: id, ids: ids, upTo: upTo, keepOrigin: keepOrigin);
       await _storage.markInvisibleCreated(id);
-      await _storage.setUserId(id);
+      await _api.adoptCopySession(data);
       await prefs.remove(_copyPendingKey);
+      _pendingCopyId = null;
       await prefs.remove(_copyWaitKey(origin));
       _copyOnly = false;
       if (pending['said'] == true) _copyNotice = CopyNotice(at);
@@ -851,6 +873,7 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> _dropPendingCopy(SharedPreferences prefs, String id) async {
     await prefs.remove(_copyPendingKey);
+    _pendingCopyId = null;
     await _storage.forgetAccount(id);
   }
 
@@ -889,7 +912,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       final keys = await _storage.keysOnPhone();
       final current = _userId;
-      final found = _isAuthenticated && current != null ? otherKeys(keys, current: current) : [for (final k in keys) if (k.userId != _endedUserId) k];
+      final found = _offered(_isAuthenticated && current != null ? otherKeys(keys, current: current) : [for (final k in keys) if (k.userId != _endedUserId) k]);
       if (found.map((k) => '${k.userId}${k.device}${k.synced}').join() != _found.map((k) => '${k.userId}${k.device}${k.synced}').join()) {
         _found = found;
         notifyListeners();
@@ -955,7 +978,34 @@ class AuthProvider extends ChangeNotifier {
       debugPrint('AuthProvider: keychain unreadable: ${e.runtimeType}');
       keys = null;
     }
-    final marker = prefs.getString(_markerKey);
+    var marker = prefs.getString(_markerKey);
+    // A copy that was on its way to becoming an account when the app last
+    // stopped (`copy_pending`, review of lot 5, I3).
+    final pending = _pendingCopy(prefs);
+    _pendingCopyId = pending?.id;
+    final copiesHere = keys == null ? const <String>{} : await _copies();
+    if (pending != null && storedUserId == pending.id) {
+      if (copiesHere.contains(pending.id)) {
+        // Its copy was made, its session kept: the account is this one.
+        await prefs.remove(_copyPendingKey);
+        _pendingCopyId = null;
+        if (pending.said) _copyNotice = const CopyNotice(null);
+      } else if (copiesHere.contains(pending.origin)) {
+        // Its session was kept but its copy never made (an app of before
+        // that fix, killed there): back to the copy it comes from, which
+        // goes again — the same account.
+        try {
+          await _storage.deleteRefreshToken();
+          await _storage.deleteUserId();
+        } catch (e) {
+          debugPrint('AuthProvider: keychain not written: ${e.runtimeType}');
+        }
+        storedUserId = null;
+        refreshToken = null;
+        marker = pending.origin;
+        await prefs.setString(_markerKey, pending.origin);
+      }
+    }
     SessionEnd? endOf(String? id) {
       final name = id == null ? null : prefs.getString(_endKey(id));
       return SessionEnd.values.where((e) => e.name == name).firstOrNull;
@@ -965,7 +1015,7 @@ class AuthProvider extends ChangeNotifier {
       storedUserId: storedUserId,
       hasToken: refreshToken != null,
       keys: keys,
-      copies: keys == null ? const {} : await _copies(),
+      copies: copiesHere,
       marker: marker,
       ended: {
         if (endOf(storedUserId) != null) storedUserId!: endOf(storedUserId)!,
@@ -982,7 +1032,7 @@ class AuthProvider extends ChangeNotifier {
     if (plan is RestoredCopy) {
       _copyOnly = true;
       _api.withoutSession = true;
-      _found = otherKeys(keys!, current: plan.userId);
+      _found = _offered(otherKeys(keys!, current: plan.userId));
       _hasKey = false;
       _userId = plan.userId;
       _email = null;
@@ -996,7 +1046,7 @@ class AuthProvider extends ChangeNotifier {
     }
     if (plan is Welcome) {
       final welcome = plan;
-      _found = welcome.found;
+      _found = _offered(welcome.found);
       _isAuthenticated = false;
       _isOffline = false;
       _userId = null;
@@ -1024,9 +1074,12 @@ class AuthProvider extends ChangeNotifier {
       await _storage.setUserId(plan.userId);
       storedUserId = plan.userId;
     }
-    _found = otherKeys(keys, current: plan.userId);
+    _found = _offered(otherKeys(keys, current: plan.userId));
     _hasKey = entry != null;
     _userId = storedUserId;
+    // The account the app is in is the current one, whatever was left of
+    // an earlier one.
+    if (marker != plan.userId) await prefs.setString(_markerKey, plan.userId);
     _email = await _storage.getEmail();
     _isVip = prefs.getBool(_vipKey) ?? false;
     _isAuthenticated = true;

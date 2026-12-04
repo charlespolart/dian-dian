@@ -183,6 +183,26 @@ void main() {
     expect((await again.copiesOfOtherAccounts('stranger')).keys, unorderedEquals(['origin', 'provisional']));
   });
 
+  test('a copy read while its session is starting stays open for the session (review of lot 5, I4)', () async {
+    server
+      ..addPage('a', title: 'Sport')
+      ..addCell('a', 2026, 1, 1, '#AAAAAA');
+    final first = await started(userId: 'o');
+    await first.clear(keepCopy: true); // the copy is on the phone
+    final sync = build();
+    // The session says whose it is before its copy is open: a reader then opens the same file.
+    final starting = sync.start(userId: 'o', year: 2026);
+    final read = sync.copyFor('o');
+    final origin = sync.originOf('o');
+    await Future.wait([starting, read, origin]);
+    await sync.firstSync;
+    cells.setContext(pageId: 'a', year: 2026);
+    await cells.setCell(1, 2, '#BBBBBB');
+    await settle(sync);
+    expect(cells.cellsFor('a', 2026)!.get(1, 2)?.color, '#BBBBBB');
+    expect(await sync.lastSyncAt(), isNotNull);
+  });
+
   // Found on the simulator (lot 5, task 11): the app is open on the copy
   // while the server makes an account of it. Cloning that copy must not
   // close it under the session that shows it.

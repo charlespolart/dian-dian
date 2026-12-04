@@ -576,9 +576,12 @@ class ApiService {
   Future<void> Function(String userId)? onOriginGone;
 
   /// Sends a copy to become an account (`POST /api/auth/copy`: the body
-  /// with the account's id, key and origin). On 200 or 201 the session is
-  /// kept and the phone has one again; any other answer comes back with
-  /// its status and code. Throws when the server could not be reached.
+  /// with the account's id, key and origin), and gives the answer back with
+  /// its status and code. On 200 or 201 the answer is the new account's
+  /// session — NOT kept yet: the phone still shows the old copy, and a
+  /// session of the new account would send one account's queue to the
+  /// other ([adoptCopySession], once the new copy is on the phone; review
+  /// of lot 5, I3). Throws when the server could not be reached.
   Future<({int status, Map<String, dynamic> data})> sendCopy(Map<String, dynamic> body) async {
     final response = await _client
         .post(
@@ -594,12 +597,15 @@ class ApiService {
     } catch (_) {
       // not JSON (a proxy's page): the status says enough
     }
-    if (response.statusCode == 200 || response.statusCode == 201) {
-      withoutSession = false;
-      await _storeSession(data);
-      _lastProfile = data;
-    }
     return (status: response.statusCode, data: data);
+  }
+
+  /// The new account's copy is on the phone: its session ([sendCopy]'s
+  /// answer) is kept, and the phone has one again.
+  Future<void> adoptCopySession(Map<String, dynamic> data) async {
+    withoutSession = false;
+    await _storeSession(data);
+    _lastProfile = data;
   }
 
   /// A whole copy may weigh megabytes on a slow network.

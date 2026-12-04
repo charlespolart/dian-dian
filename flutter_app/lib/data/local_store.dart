@@ -42,10 +42,19 @@ class LocalCopy {
 /// updates it, except an element that has a change waiting: that change
 /// stays shown until the server has decided (spec, "La copie du téléphone").
 class LocalStore {
-  LocalStore._(this._db, this.userId);
+  LocalStore._(this._db, this.userId, this._file);
 
   final Database _db;
   final String userId;
+
+  /// The file this store holds open, null in memory. sqflite hands back
+  /// the SAME database to whoever opens the same file: a helper that opens
+  /// a copy to read it and closes it would close it under the session that
+  /// shows it (review of lot 5, I4). So the opens of a file are counted,
+  /// and the database is closed when the last one closes.
+  final String? _file;
+  static final _holders = <String, int>{};
+  bool _closed = false;
 
   static const _schemaVersion = 1;
   static const _uuid = Uuid();
@@ -76,16 +85,34 @@ class LocalStore {
       // In memory (tests), each open is a database of its own.
       options: OpenDatabaseOptions(version: _schemaVersion, onCreate: (db, _) => _create(db), singleInstance: at != inMemoryDatabasePath),
     );
-    return LocalStore._(db, userId);
+    if (at == inMemoryDatabasePath) return LocalStore._(db, userId, null);
+    _holders[at] = (_holders[at] ?? 0) + 1;
+    return LocalStore._(db, userId, at);
   }
 
   /// Forgets the account's copy and queue (sign-out, deleted account).
   static Future<void> deleteFor(String userId, {DatabaseFactory? factory, String? path, String? dir}) async {
     final f = factory ?? databaseFactory;
-    await f.deleteDatabase(path ?? await pathFor(userId, factory: f, dir: dir));
+    final at = path ?? await pathFor(userId, factory: f, dir: dir);
+    _holders.remove(at); // deleting closes it for everyone
+    await f.deleteDatabase(at);
   }
 
-  Future<void> close() => _db.close();
+  /// Closes this store; the database itself when no other store holds it.
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    final file = _file;
+    if (file != null) {
+      final left = (_holders[file] ?? 1) - 1;
+      if (left > 0) {
+        _holders[file] = left;
+        return;
+      }
+      _holders.remove(file);
+    }
+    await _db.close();
+  }
 
   static Future<void> _create(Database db) async {
     final batch = db.batch()

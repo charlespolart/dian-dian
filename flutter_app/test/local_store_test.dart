@@ -162,6 +162,27 @@ void main() {
     expect((await s.load()).pages.map((p) => p.title), ['Mood', 'Sport'], reason: 'still being created');
   });
 
+  // Review of lot 5, I4: sqflite hands back the same database for the same
+  // file. Whoever opens a copy a second time and closes it must not close it
+  // under the first.
+  test('a copy opened twice is closed only when both have closed it', () async {
+    final dir = Directory.systemTemp.createTempSync('dian_twice_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final f = databaseFactoryFfiNoIsolate;
+    final session = await LocalStore.open('u1', factory: f, dir: dir.path);
+    await session.applyServer(seed());
+    final helper = await LocalStore.open('u1', factory: f, dir: dir.path);
+    expect(await helper.hasFullCopy(), isTrue);
+    await helper.close();
+    await helper.close(); // closing twice counts once
+    await session.record('cell.set', day(2), offline: true);
+    expect((await session.load()).cells[p1]![2026]!.get(3, 2)!.color, '#BBBBBB', reason: 'still open for the session');
+    await session.close();
+    final again = await LocalStore.open('u1', factory: f, dir: dir.path);
+    expect((await again.pending()).length, 1, reason: 'closed for good, then opened anew');
+    await again.close();
+  });
+
   test('a copy becomes another account\'s on the phone: the same trackers under new ids, what each copies remembered, gestures made meanwhile kept (lot 5)', () async {
     final dir = Directory.systemTemp.createTempSync('dian_clone_');
     addTearDown(() => dir.deleteSync(recursive: true));

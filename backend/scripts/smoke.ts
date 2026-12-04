@@ -3660,6 +3660,15 @@ async function main() {
     assert.equal(bigMade.status, 201, JSON.stringify(bigMade.json).slice(0, 200));
     assert.deepEqual([bigMade.json.copyOf, bigMade.json.provisional, (await sql`select count(*)::int as n from cells c join pages g on g.id = c.page_id where g.user_id = ${large.id}`)[0].n], [null, false, 12 * 30 * 336]);
     assert.deepEqual((await sql`select distinct origin_id from pages where user_id = ${large.id}`).map((r) => r.origin_id), [null], 'a copy of an account that is gone has no original');
+    // The budget of a network is spent BEFORE a body is read (review of lot 5, I1): over it, even a
+    // body that is not JSON is answered 429 — nobody makes the server read megabytes without a limit.
+    {
+      const net = someNet();
+      const raw = (body: string) => fetch(`${BASE}/api/auth/copy`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': net }, body });
+      for (let i = 0; i < Number(process.env.COPIES_PER_HOUR ?? 10); i++) assert.equal((await raw('{}')).status, 400, 'a copy the server cannot read');
+      const over = await raw('{not json');
+      assert.deepEqual([over.status, ((await over.json().catch(() => null)) as Json | null)?.code], [429, 'too_many'], 'over the budget, the body is not read');
+    }
 
     // Case 61: an account the server erased comes back under its id and its key, its trackers under theirs.
     const returnedBefore = await count('account.copy.returned');
