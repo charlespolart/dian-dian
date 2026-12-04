@@ -28,6 +28,7 @@ import { hasActiveSubscription, isUnlimited, maxFreeTrackers } from './premium.j
 import type { Tx } from './revs.js';
 import { holdPurchase } from './purchases.js';
 import { offersFollow } from './offers.js';
+import { purchaseCarriers } from '../db/schema.js';
 
 type Executor = Tx | typeof database;
 
@@ -202,7 +203,8 @@ export type JoinResult = {
 export async function joinAccounts(
   tx: Tx,
   { from, into, reason, originSessionId = null, provingSessionId = null }: {
-    from: string; into: string; reason: 'joined' | 'merged'; originSessionId?: string | null;
+    /** `keys_merged`: two invisible accounts joined by the key (lot 5). */
+    from: string; into: string; reason: 'joined' | 'merged' | 'keys_merged'; originSessionId?: string | null;
     /** The session that proved the identity (a join): the buyer of a purchase stays known only from it (case 44). */
     provingSessionId?: string | null;
   },
@@ -255,10 +257,20 @@ export async function joinAccounts(
     .from(subscriptions).where(eq(subscriptions.userId, from));
   for (const row of bought) await holdPurchase(tx, row, into, 'join');
   await tx.update(subscriptions)
-    .set({ boughtBy: reason === 'merged' ? into : sql`case when ${subscriptions.boughtSessionId} = ${provingSessionId}::uuid then ${into}::uuid else null end` })
+    .set({ boughtBy: reason === 'joined' ? sql`case when ${subscriptions.boughtSessionId} = ${provingSessionId}::uuid then ${into}::uuid else null end` : into })
     .where(eq(subscriptions.boughtBy, from));
   await tx.update(subscriptionEvents).set({ userId: into }).where(eq(subscriptionEvents.userId, from));
-  await offersFollow(tx, from, into); // offers to take trackers back follow too (chantier 9, lot 4)
+  // Offers to take trackers back follow too (chantier 9, lot 4). Joined by
+  // the key, the account that stays is invisible too: it inherits what the
+  // other carried (never erased while such a purchase runs, case 61) and
+  // the offers of the trackers it now holds.
+  if (reason === 'keys_merged') {
+    await tx.execute(sql`
+      insert into ${purchaseCarriers} (user_id, original_transaction_id, subscription_id, rc_id, since)
+      select ${into}, original_transaction_id, subscription_id, rc_id, since from ${purchaseCarriers} where user_id = ${from}
+      on conflict do nothing`);
+  }
+  await offersFollow(tx, from, into, { originStays: reason === 'keys_merged' });
   if (!staying.eventsOptOut) await tx.update(events).set({ userId: into }).where(eq(events.userId, from));
   // Linked here now: an address change undone takes back what came with it (case 77).
   await tx.update(oauthAccounts).set({ userId: into, createdAt: sql`now()` }).where(eq(oauthAccounts.userId, from));

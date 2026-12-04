@@ -10,8 +10,10 @@ import type { Tx } from './revs.js';
  * (expired, signed out, never known) goes through a renewal first.
  */
 // identity_added: the invisible account received an identity from another
-// device; joined / merged: the account was absorbed by another (lot 3).
-export type EndReason = 'account_deleted' | 'password_changed' | 'session_revoked' | 'identity_added' | 'joined' | 'merged' | 'purged' | 'invalid';
+// device; joined / merged: the account was absorbed by another (lot 3);
+// keys_merged: two invisible accounts were joined by the key (lot 5) — the
+// phone goes on, on the account that stays, with the key it has.
+export type EndReason = 'account_deleted' | 'password_changed' | 'session_revoked' | 'identity_added' | 'joined' | 'merged' | 'purged' | 'keys_merged' | 'invalid';
 
 /** Whether a session still exists, or why it does not. One indexed read, no cache. */
 export async function sessionStatus(sessionId: string): Promise<'alive' | EndReason> {
@@ -27,12 +29,12 @@ export async function sessionStatus(sessionId: string): Promise<'alive' | EndRea
  * `joined` / `merged` (absorbed by another account, lot 3 — never
  * `account_deleted`, which makes the phone erase its copy and its queue).
  */
-export async function goneReason(userId: string): Promise<'account_deleted' | 'joined' | 'merged' | 'purged' | null> {
+export async function goneReason(userId: string): Promise<'account_deleted' | 'joined' | 'merged' | 'purged' | 'keys_merged' | null> {
   const [gone] = await db.select({ reason: deletedAccounts.reason }).from(deletedAccounts).where(eq(deletedAccounts.userId, userId)).limit(1);
   if (!gone) return null;
   // `purged` (an invisible account erased, cases 61 and 62): the phone keeps
   // its copy — never `account_deleted`, which would erase it (lot 4).
-  return gone.reason === 'joined' || gone.reason === 'merged' || gone.reason === 'purged' ? gone.reason : 'account_deleted';
+  return gone.reason === 'joined' || gone.reason === 'merged' || gone.reason === 'purged' || gone.reason === 'keys_merged' ? gone.reason : 'account_deleted';
 }
 
 /** A new session of [userId]: a sign-in, a sign-up, an account created. */

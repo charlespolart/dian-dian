@@ -841,6 +841,43 @@ async function main() {
     ok('L4 Premium lost then taken back while a phone writes: what waited stays, the limit holds online, Premium returns');
   }
 
+  // K1 (chantier 9, lot 5): two invisible accounts joined by the key while a phone of the one that
+  // goes is offline: it reopens with the only key it has, lands on the account that stays, its queue with it.
+  {
+    const mine = newAccount();
+    const found = newAccount();
+    const e = new Phone('E', await register(mine));
+    const f = new Phone('F', await login(mine));
+    const g = new Phone('G', await register(found));
+    const t = await newTracker(e, 'Sport', [{ color: '#8CE99A', label: 'Oui' }]);
+    await e.change('cell.set', day(t, 1, '#8CE99A'));
+    const other = await newTracker(g, 'Lecture');
+    await g.change('cell.set', day(other, 1, '#8CE99A'));
+    await converge(e, f);
+    e.offline = true;
+    await e.change('cell.set', day(t, 1, '#FFEC99', 'changé hors ligne')); // a day it knew, by its number
+    await e.change('cell.set', day(t, 2, '#8CE99A')); // a new day
+
+    // F found the other account's key (the keychain): its own account goes into that one.
+    const joined = await http('POST', '/api/auth/keys/join', null, { from: mine, into: found, requestId: randomUUID() });
+    assert.equal(joined.status, 200, JSON.stringify(joined.json));
+    assert.equal(joined.json.added, 1);
+    assert.equal((await http('GET', '/api/auth/me', e.token)).json.code, 'keys_merged');
+    assert.equal((await http('GET', '/api/auth/me', f.token)).json.code, 'keys_merged');
+    const reopened = await http('POST', '/api/auth/key', null, mine);
+    assert.deepEqual([reopened.status, reopened.json.userId, reopened.json.moved], [200, found.id, true]);
+    assert.deepEqual((await http('POST', '/api/auth/absorbed', reopened.json.accessToken, { ids: [mine.id] })).json.ids, [mine.id]);
+    const back = new Phone('E→', reopened.json.accessToken);
+    back.queue = e.queue;
+    await converge(back, g);
+    assert.deepEqual(back.takeOutcomes(), [], 'nothing set aside: the numbers were kept');
+    assert.deepEqual([1, 2].map((d) => g.cells.get(cellKey(t, Y, 1, d))?.color), ['#FFEC99', '#8CE99A']);
+    assert.equal(g.cells.get(cellKey(t, Y, 1, 1))?.comment, 'changé hors ligne');
+    assert.equal(g.pages.size, 2);
+    assert.equal((await http('DELETE', '/api/auth/account', g.token)).status, 200);
+    ok('K1 two invisible accounts joined by the key: a phone of the one that went goes on with its own key, its queue with it');
+  }
+
   assert.equal((await http('DELETE', '/api/auth/account', a.token)).status, 200);
   console.log(`\n${results.length} scenarios passed.`);
 }

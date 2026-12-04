@@ -185,6 +185,11 @@ const keyLimiter = rateLimit({
 
 app.use('/api/auth/invisible', invisibleLimiter);
 app.use('/api/auth/key', keyLimiter);
+// What the keys found on a phone are worth, and joining by the key (lot 5):
+// looking shares the key's budget, joining the accounts'.
+app.use('/api/auth/keys/peek', keyLimiter);
+app.use('/api/auth/keys/preview', accountLimiter);
+app.use('/api/auth/keys/join', accountLimiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/email/code', codeLimiter, codePairLimiter, codePairDailyLimiter);

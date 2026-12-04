@@ -2,7 +2,8 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import * as argon2 from 'argon2';
 import { db } from '../db/index.js';
-import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs, accountNotices, cells, pages } from '../db/schema.js';
+import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs, accountNotices, cells, pages, syncMutations } from '../db/schema.js';
+import { keysFollow, opensWith, peekState, resolveKey, sameKey } from '../lib/accountKeys.js';
 import type { OAuthClaims } from '../lib/oauth.js';
 import { isNull } from 'drizzle-orm';
 import { isHeldAddress, isRelayAddress, proofsFor, type ProofKind } from '../lib/addressChange.js';
@@ -34,7 +35,7 @@ import { followPurchases, forgetBuyer, onIdentity, reconcile, type Double } from
 import { rc } from '../lib/revenuecat.js';
 import { dropOffersOf } from '../lib/offers.js';
 import { nextRev } from '../lib/revs.js';
-import { desc, eq, sql } from 'drizzle-orm';
+import { count, desc, eq, sql } from 'drizzle-orm';
 import crypto from 'crypto';
 import { broadcast, notifySync } from '../lib/ws.js';
 
@@ -137,13 +138,6 @@ const keySchema = z.object({
   key: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'A key is 32 bytes in base64url'),
 });
 
-/** Whether [key] is the one whose hash is [stored], in constant time. */
-function sameKey(stored: string, key: string): boolean {
-  const a = Buffer.from(stored, 'hex');
-  const b = Buffer.from(hashToken(key), 'hex');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
 
 // Create an invisible account, or answer again a creation whose answer was
 // lost (same id, same key: a session, no second account).
@@ -154,12 +148,12 @@ router.post('/invisible', validate(keySchema), async (req, res) => {
     if (gone) { refuse(res, gone); return; }
     const [existing] = await db.select().from(users).where(eq(users.id, id)).limit(1);
     if (existing) {
-      const [held] = await db.select({ keyHash: accountKeys.keyHash }).from(accountKeys).where(eq(accountKeys.userId, id)).limit(1);
-      if (held && sameKey(held.keyHash, key)) {
+      if (await opensWith(db, id, key)) {
         await touchLastSeen(id);
         res.json(await issueSession(res, existing));
         return;
       }
+      const [held] = await db.select({ userId: accountKeys.userId }).from(accountKeys).where(eq(accountKeys.userId, id)).limit(1);
       if (!held) {
         // An identity was attached since (lot 3): its key no longer opens it.
         const providers = (await db.select({ provider: oauthAccounts.provider }).from(oauthAccounts).where(eq(oauthAccounts.userId, id))).map((r) => r.provider);
@@ -188,29 +182,60 @@ router.post('/invisible', validate(keySchema), async (req, res) => {
 });
 
 // Reopen an invisible account's session with its key: the phone's way back
-// when its refresh token is refused, lost, or absent (principle 4).
-router.post('/key', validate(keySchema), async (req, res) => {
+// when its refresh token is refused, lost, or absent (principle 4). The key
+// of an account joined by the key into another opens the one that stays
+// (lot 5): the answer names it (`userId`) and says `moved`, and the phone
+// files its key under that account. `found`: « Les retrouver ici » (case
+// 80), counted by where the key was.
+router.post('/key', validate(keySchema.extend({ found: z.enum(['device', 'synced']).optional() })), async (req, res) => {
   try {
-    const { id, key } = req.body as z.infer<typeof keySchema>;
-    const gone = await goneReason(id);
-    if (gone) { refuse(res, gone); return; }
-    const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
-    // Never known here (a database restored to before it): the phone keeps
-    // its copy and stays in; bringing the account back is a later lot.
-    if (!user) { res.status(401).json({ error: 'Unknown account', code: 'unknown' }); return; }
-    const [held] = await db.select({ keyHash: accountKeys.keyHash }).from(accountKeys).where(eq(accountKeys.userId, id)).limit(1);
-    if (!held) {
-      // Its key went when it received an identity (lot 3): the phone learns
-      // why, keeps its copy, and signs in with that identity.
-      const providers = (await db.select({ provider: oauthAccounts.provider }).from(oauthAccounts).where(eq(oauthAccounts.userId, id))).map((r) => r.provider);
-      refuse(res, accountKind(user, providers).kind === 'attached' ? 'identity_added' : 'invalid');
+    const { id, key, found } = req.body as z.infer<typeof keySchema> & { found?: 'device' | 'synced' };
+    const verdict = await resolveKey(db, id, key);
+    if (!verdict.ok) {
+      // Never known here (a database restored to before it): the phone keeps
+      // its copy, which goes back to the server (lot 5).
+      if (verdict.code === 'unknown') { res.status(401).json({ error: 'Unknown account', code: 'unknown' }); return; }
+      // Its key went when it received an identity (lot 3), or the account is
+      // gone: the phone learns why and keeps its copy unless it was deleted.
+      refuse(res, verdict.code);
       return;
     }
-    if (!sameKey(held.keyHash, key)) { refuse(res, 'invalid'); return; }
-    await touchLastSeen(id);
-    res.json(await issueSession(res, user));
+    const [user] = await db.select().from(users).where(eq(users.id, verdict.userId)).limit(1);
+    if (!user) { refuse(res, (await goneReason(verdict.userId)) ?? 'invalid'); return; } // it went between the two reads
+    await touchLastSeen(user.id);
+    if (found) await countAccount(db, `account.found_by_key.${found}`);
+    res.json({ ...(await issueSession(res, user)), ...(verdict.moved ? { moved: true } : {}) });
   } catch (err) {
     console.error('Key session error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// What the keys a phone found are worth (case 80), without opening
+// anything: the account each opens, with what it holds and when it was last
+// opened; or that it is attached now, deleted, erased, or unknown — a wrong
+// key learns nothing of an account. Looking is not a contact: an account is
+// never kept alive by a phone that only looks at it.
+router.post('/keys/peek', validate(z.object({ keys: z.array(keySchema).min(1).max(10) })), async (req, res) => {
+  try {
+    const answers: Record<string, unknown>[] = [];
+    for (const { id, key } of (req.body as { keys: z.infer<typeof keySchema>[] }).keys) {
+      const verdict = await resolveKey(db, id, key);
+      if (!verdict.ok) { answers.push({ state: peekState(verdict.code) }); continue; }
+      const [account] = await db.select({ lastSeenAt: users.lastSeenAt }).from(users).where(eq(users.id, verdict.userId)).limit(1);
+      if (!account) { answers.push({ state: 'unknown' }); continue; }
+      const [{ trackers }] = await db.select({ trackers: count() }).from(pages).where(eq(pages.userId, verdict.userId));
+      const [{ points }] = await db.select({ points: count() }).from(cells).innerJoin(pages, eq(pages.id, cells.pageId)).where(eq(pages.userId, verdict.userId));
+      const [last] = await db.select({ device: sessions.device }).from(sessions).where(eq(sessions.userId, verdict.userId))
+        .orderBy(desc(sessions.lastSeenAt)).limit(1);
+      answers.push({
+        state: 'invisible', id: verdict.userId, trackers: Number(trackers), points: Number(points),
+        lastSeenAt: account.lastSeenAt.toISOString(), lastDevice: last?.device ?? null,
+      });
+    }
+    res.json({ keys: answers });
+  } catch (err) {
+    console.error('Keys peek error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -780,7 +805,7 @@ router.post('/identity/prove', optionalAuth, validate(proveSchema), async (req, 
     if (prior && !prior.usedAt && Date.now() - prior.createdAt.getTime() < PROOF_REPLAY_MS) {
       // Asked again by the account's id: its key, as the first time; by a
       // session: the one that asked (review of lot 3, M6).
-      const byKey = pendingKey !== null && prior.keyHash !== null && sameKey(prior.keyHash, pendingKey);
+      const byKey = pendingKey !== null && ((prior.keyHash !== null && sameKey(prior.keyHash, pendingKey)) || await opensWith(db, fromUserId, pendingKey));
       const bySession = req.userId !== undefined && (prior.sessionId === null || prior.sessionId === sessionId);
       if (!byKey && !bySession) { refuse(res, 'invalid'); return; }
       const token = crypto.randomBytes(32).toString('base64url');
@@ -797,9 +822,10 @@ router.post('/identity/prove', optionalAuth, validate(proveSchema), async (req, 
     if (me) {
       const providers = (await db.select({ provider: oauthAccounts.provider }).from(oauthAccounts).where(eq(oauthAccounts.userId, me.id))).map((r) => r.provider);
       if (accountKind(me, providers).kind !== 'invisible') { res.status(403).json({ error: 'This account already has an identity', code: 'not_invisible' }); return; }
-      const [held] = await db.select({ keyHash: accountKeys.keyHash }).from(accountKeys).where(eq(accountKeys.userId, me.id)).limit(1);
-      if (pendingKey !== null && (!held || !sameKey(held.keyHash, pendingKey))) { refuse(res, 'invalid'); return; }
-      keyHash = held?.keyHash ?? null;
+      // Any of the account's keys (it may have several, lot 5). The key the
+      // join is asked with is kept by the join itself, for its replay.
+      if (pendingKey !== null && !(await opensWith(db, me.id, pendingKey))) { refuse(res, 'invalid'); return; }
+      keyHash = pendingKey !== null ? hashToken(pendingKey) : null;
     } else if (pendingKey === null) {
       res.status(404).json({ error: 'User not found' });
       return;
@@ -1107,8 +1133,14 @@ router.post('/join', optionalAuth, validate(z.object({
       if (!proof || proof.fromUserId !== me || proof.kind === 'merge') return { refused: 'invalid_proof' as const };
       // By a token: the session that proved (or any, case 6); by the id: the key, always (review, M6).
       if (body.token && proof.sessionId !== null && proof.sessionId !== req.sessionId) return { refused: 'invalid_proof' as const };
-      if (!body.token && !proof.keyHash) return { refused: 'invalid_proof' as const };
-      if (proof.keyHash && !sameKey(proof.keyHash, body.key)) return { refused: 'invalid_proof' as const };
+      // The key: at the join, any key of the account (it may have several,
+      // lot 5); at a replay the account is gone — the key the join was asked
+      // with, kept then.
+      if (proof.usedAt || !body.token) {
+        if (!proof.keyHash || !sameKey(proof.keyHash, body.key)) return { refused: 'invalid_proof' as const };
+      } else if (!(await opensWith(tx, proof.fromUserId, body.key))) {
+        return { refused: 'invalid_proof' as const };
+      }
 
       // Already joined: the same request again gets the same answer, with a
       // session in place of the one whose answer was lost — as long as that
@@ -1142,7 +1174,7 @@ router.post('/join', optionalAuth, validate(z.object({
       const opened = await openSession(tx, into, proof.address ? 'code' : 'provider', deviceOf(req));
       if (joined.noticeId) await tx.update(accountNotices).set({ originSessionId: opened.sessionId }).where(eq(accountNotices.id, joined.noticeId));
       const record: JoinRecord = { joined: true, requestId: body.requestId, into, added: joined.added, sessionId: opened.sessionId };
-      await tx.update(identityProofs).set({ usedAt: new Date(), result: record }).where(eq(identityProofs.id, proof.id));
+      await tx.update(identityProofs).set({ usedAt: new Date(), result: record, keyHash: hashToken(body.key) }).where(eq(identityProofs.id, proof.id));
       return { opened, into, added: joined.added, rev: joined.rev, afterCommit: joined.afterCommit, proofId: proof.id, from: me, carried };
     }));
     if ('refused' in outcome) {
@@ -1162,6 +1194,96 @@ router.post('/join', optionalAuth, validate(z.object({
     res.json({ accessToken: outcome.opened.accessToken, refreshToken: outcome.opened.refreshToken, ...(await profileOf(user)), added: outcome.added, ...said });
   } catch (err) {
     console.error('Join error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// « Ce compte existe déjà », by the key (cases 81 and 82): the phone holds
+// the key of another invisible account; what is on each side, and what
+// joining will do. Changes nothing.
+router.post('/keys/preview', requireAuth, validate(keySchema), async (req, res) => {
+  try {
+    if (!(await isInvisible(db, req.userId!))) { res.status(403).json({ error: 'This account already has an identity', code: 'not_invisible' }); return; }
+    const verdict = await resolveKey(db, req.body.id, req.body.key);
+    if (!verdict.ok) { res.status(400).json({ error: 'This key opens no account', code: 'invalid_key' }); return; }
+    if (verdict.userId === req.userId) { res.status(409).json({ error: 'This is the same account', code: 'same' }); return; }
+    res.json(await summarize(db, req.userId!, verdict.userId));
+  } catch (err) {
+    console.error('Keys preview error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+type KeysJoinRecord = { keysJoin: true; added: number; sessionId: string; purchaseFollowed?: boolean; double?: Double | null };
+
+// Two invisible accounts joined by the key (cases 81 and 82, rule « Réunir
+// deux comptes invisibles »): the phone's account (`from`) goes into the one
+// whose key it holds (`into`) — one operation (lib/joinAccounts.ts) — its
+// keys become keys of the account that stays, and the phone gets a session
+// there. Proved by both keys, without a session: the join ends the phone's
+// own (`keys_merged`), and the same request again, its answer lost, gets
+// the same answer with a session in place of the lost one.
+router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, requestId: z.string().uuid() })), async (req, res) => {
+  try {
+    const { from, into, requestId } = req.body as { from: z.infer<typeof keySchema>; into: z.infer<typeof keySchema>; requestId: string };
+    const refused = (status: number, code: string) => { res.status(status).json({ error: 'The join was refused', code }); };
+    const target = await resolveKey(db, into.id, into.key);
+    if (!target.ok) { refused(400, 'invalid_key'); return; }
+    const source = await resolveKey(db, from.id, from.key);
+    if (!source.ok) { refused(400, 'invalid_key'); return; }
+    const answer = async (opened: { accessToken: string; refreshToken: string }, said: { added: number; purchaseFollowed: boolean; double: Double | null }) => {
+      const [user] = await db.select().from(users).where(eq(users.id, target.userId)).limit(1);
+      setRefreshCookie(res, opened.refreshToken);
+      res.json({ accessToken: opened.accessToken, refreshToken: opened.refreshToken, ...(await profileOf(user)), ...said });
+    };
+    const answered = and(eq(syncMutations.userId, target.userId), eq(syncMutations.id, requestId));
+
+    // Already done: the request's number is known of the account that stays,
+    // and the key of the account that went opens it now.
+    const [done] = await db.select({ result: syncMutations.result }).from(syncMutations).where(answered).limit(1);
+    const record = done?.result as KeysJoinRecord | undefined;
+    if (record?.keysJoin) {
+      if (source.userId !== target.userId) { refused(400, 'invalid_key'); return; }
+      const opened = await db.transaction(async (tx) => {
+        await tx.delete(sessions).where(eq(sessions.id, record.sessionId)); // the session of the lost answer
+        const session = await openSession(tx, target.userId, undefined, deviceOf(req));
+        await tx.update(syncMutations).set({ result: { ...record, sessionId: session.sessionId } }).where(answered);
+        return session;
+      });
+      await answer(opened, { added: record.added, purchaseFollowed: record.purchaseFollowed ?? true, double: record.double ?? null });
+      return;
+    }
+    if (source.userId === target.userId) { refused(409, 'same'); return; }
+
+    const outcome = await retryOnce(() => db.transaction(async (tx) => {
+      const locked = await lockAccounts(tx, [source.userId, target.userId]);
+      // Under the lock: both still there, still invisible, still opened by these keys.
+      if (locked.length !== 2 || !(await opensWith(tx, source.userId, from.key)) || !(await opensWith(tx, target.userId, into.key))) return { refused: 'invalid_key' as const };
+      if (!(await isInvisible(tx, source.userId)) || !(await isInvisible(tx, target.userId))) return { refused: 'not_invisible' as const };
+      const hashes = (await tx.select({ keyHash: accountKeys.keyHash }).from(accountKeys).where(eq(accountKeys.userId, source.userId))).map((k) => k.keyHash);
+      const carried = await carriesPurchase(tx, source.userId);
+      await countAccount(tx, 'account.keys_merged');
+      const joined = await joinAccounts(tx, { from: source.userId, into: target.userId, reason: 'keys_merged' });
+      await keysFollow(tx, hashes, target.userId);
+      const opened = await openSession(tx, target.userId, undefined, deviceOf(req));
+      if (joined.noticeId) await tx.update(accountNotices).set({ originSessionId: opened.sessionId }).where(eq(accountNotices.id, joined.noticeId));
+      const kept: KeysJoinRecord = { keysJoin: true, added: joined.added, sessionId: opened.sessionId };
+      await tx.insert(syncMutations).values({ id: requestId, userId: target.userId, result: kept });
+      return { opened, added: joined.added, rev: joined.rev, afterCommit: joined.afterCommit, carried };
+    }));
+    if ('refused' in outcome) { refused(outcome.refused === 'invalid_key' ? 400 : 409, String(outcome.refused)); return; }
+    outcome.afterCommit();
+    notifySync(target.userId, outcome.rev);
+    if (outcome.added > 0) broadcast(target.userId, 'trackers:added', { count: outcome.added });
+    // The purchase follows at RevenueCat too, then the account that stays is
+    // put in step (cases 25 and 26); kept with the request, for its replay.
+    const purchaseFollowed = await followPurchases(source.userId, target.userId, outcome.carried);
+    const checked = await reconcile(target.userId, { path: 'join' });
+    const said = { purchaseFollowed, double: checked.checked ? checked.double : null };
+    await db.update(syncMutations).set({ result: sql`${syncMutations.result} || ${JSON.stringify(said)}::jsonb` }).where(answered);
+    await answer(outcome.opened, { added: outcome.added, ...said });
+  } catch (err) {
+    console.error('Keys join error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

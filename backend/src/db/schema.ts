@@ -58,11 +58,15 @@ export const users = pgTable('users', {
 // The key of an invisible account (chantier 9): a 32-byte secret made by
 // the phone, which reopens the account's session. Only its SHA-256 is kept;
 // it goes when the account gets an identity or is deleted.
+// An account may have several (lot 5): two invisible accounts joined by the
+// key leave the one that stays the keys of the one that went.
 export const accountKeys = pgTable('account_keys', {
-  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   keyHash: text('key_hash').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.keyHash] }),
+]);
 
 // What the server remembers of an account that is gone (chantier 9): its id
 // and why, nothing else, 24 months — a key or a phone's copy that comes back
@@ -71,7 +75,7 @@ export const accountKeys = pgTable('account_keys', {
 // (an invisible account erased after 12 months, or 30 days without a point: lot 4).
 export const deletedAccounts = pgTable('deleted_accounts', {
   userId: uuid('user_id').primaryKey(),
-  reason: text('reason').notNull(), // 'deleted' | 'joined' | 'merged' | 'purged'
+  reason: text('reason').notNull(), // 'deleted' | 'joined' | 'merged' | 'purged' | 'keys_merged'
   // An account absorbed by another (chantier 9, lot 3): that one. No foreign
   // key — it may itself be absorbed later, and its row is then flattened.
   mergedInto: uuid('merged_into'),
@@ -496,7 +500,7 @@ export const syncStats = pgTable('sync_stats', {
 // linked to no account.
 export const endedSessions = pgTable('ended_sessions', {
   tokenHash: text('token_hash').primaryKey(),
-  // 'account_deleted' | 'password_changed' | 'session_revoked' | 'identity_added' | 'joined' | 'merged'
+  // 'account_deleted' | 'password_changed' | 'session_revoked' | 'identity_added' | 'joined' | 'merged' | 'purged' | 'keys_merged'
   reason: text('reason').notNull(),
   // The session the token belonged to: a request with its access token
   // learns why it is refused (chantier 9). Null for rows written before.

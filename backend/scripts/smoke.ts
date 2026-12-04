@@ -3396,6 +3396,144 @@ async function main() {
     if (sql) await sql`delete from users where id in ${sql([id, other.id])}`;
   }
 
+  // --- lot 5: several keys per account, what a key is worth, joining by the key (cases 80 to 82)
+  if (webhookSecret && sql) {
+    const rcSet = async (change: Record<string, unknown>) => {
+      const res = await fetch(`${BASE}/api/test/revenuecat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+      assert.equal(res.status, 200, 'the server runs with the RevenueCat stub (REVENUECAT_STUB=on)');
+      return res.json() as Promise<Json>;
+    };
+    const as = (token: string) => async (method: string, path: string, body?: unknown) => {
+      const res = await fetch(`${BASE}${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': someNet() }, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { status: res.status, json: await res.json().catch(() => null) as Json };
+    };
+    const tracker = async (c: ReturnType<typeof as>, title: string, days: number[]) => {
+      const id = randomUUID();
+      const sent = await c('POST', '/api/sync/mutations', { mutations: [
+        { id: randomUUID(), kind: 'page.create', waited: true, base: null, data: { id, title } },
+        ...days.map((day) => ({ id: randomUUID(), kind: 'cell.set', waited: true, base: null, data: { pageId: id, year: 2026, month: 3, day, color: '#8CE99A' } })),
+      ] });
+      assert.equal(sent.status, 200, JSON.stringify(sent.json));
+      return id;
+    };
+    const wrong = randomBytes(32).toString('base64url');
+    const count = async (kind: string) => (await sql`select coalesce(sum(count), 0)::int as n from sync_stats where kind = ${kind}`)[0].n as number;
+    const join = (from: Json, into: Json, requestId: string = randomUUID()) => postJson('/api/auth/keys/join', { from, into, requestId });
+    await rcSet({ reset: true });
+
+    // X is the phone's own account; Y the one whose key it found (another Apple device of the person).
+    const x = await newInvisible();
+    const X = { id: x.id, key: x.key };
+    const Y = { id: randomUUID(), key: randomBytes(32).toString('base64url') };
+    const y = await postJson('/api/auth/invisible', Y, { 'X-Device': 'ipad' });
+    assert.equal(y.status, 201);
+    const xCall = as(x.json.accessToken);
+    const yCall = as(y.json.accessToken);
+    await tracker(xCall, 'Sport', [1, 2]);
+    await tracker(yCall, 'Lecture', [1]);
+
+    // What a key is worth: the account it opens, without opening it. A wrong key learns nothing of an account.
+    const attached = await codeSignIn(`smoke-k-${Date.now()}@example.com`);
+    const deleted = await newInvisible();
+    assert.equal((await as(deleted.json.accessToken)('DELETE', '/api/auth/account')).status, 200);
+    const purgedId = randomUUID();
+    await sql`insert into deleted_accounts (user_id, reason) values (${purgedId}, 'purged')`;
+    await sql`update users set last_seen_at = now() - interval '3 hours' where id = ${Y.id}`;
+    const peek = await postJson('/api/auth/keys/peek', { keys: [
+      Y, { id: Y.id, key: wrong }, { id: randomUUID(), key: wrong }, { id: attached.userId, key: wrong }, { id: deleted.id, key: deleted.key }, { id: purgedId, key: wrong },
+    ] });
+    assert.equal(peek.status, 200, JSON.stringify(peek.json));
+    assert.deepEqual(peek.json.keys.map((k: Json) => k.state), ['invisible', 'unknown', 'unknown', 'attached', 'deleted', 'purged']);
+    const seen = peek.json.keys[0];
+    assert.deepEqual([seen.id, seen.trackers, seen.points, seen.lastDevice], [Y.id, 1, 1, 'ipad']);
+    assert.deepEqual(Object.keys(peek.json.keys[1]), ['state'], 'a wrong key learns nothing of the account');
+    assert.ok(Date.now() - Date.parse(seen.lastSeenAt) > 2 * 3600_000, 'its last contact, as it was');
+    assert.ok((await sql`select extract(epoch from now() - last_seen_at)::int as ago from users where id = ${Y.id}`)[0].ago > 7200, 'looking is not a contact');
+    assert.equal((await postJson('/api/auth/keys/peek', { keys: Array.from({ length: 11 }, () => ({ id: randomUUID(), key: wrong })) })).status, 400, 'ten keys at most');
+
+    // « Ce compte existe déjà », by the key: what is on each side. Changes nothing.
+    const preview = await xCall('POST', '/api/auth/keys/preview', Y);
+    assert.equal(preview.status, 200, JSON.stringify(preview.json));
+    assert.deepEqual([preview.json.phone.trackers, preview.json.phone.points, preview.json.account.trackers, preview.json.added, preview.json.identical], [1, 2, 1, 1, 0]);
+    assert.equal((await xCall('POST', '/api/auth/keys/preview', { id: Y.id, key: wrong })).json.code, 'invalid_key');
+    assert.equal((await xCall('POST', '/api/auth/keys/preview', X)).json.code, 'same');
+    assert.equal((await as(attached.accessToken)('POST', '/api/auth/keys/preview', Y)).json.code, 'not_invisible');
+
+    // Refused: a wrong key on either side, the same account twice, an attached account (it has no key).
+    assert.deepEqual([(await join({ ...X, key: wrong }, Y)).json.code, (await join(X, { ...Y, key: wrong })).json.code], ['invalid_key', 'invalid_key']);
+    assert.equal((await join(X, X)).json.code, 'same');
+    assert.equal((await join(X, { id: attached.userId, key: wrong })).json.code, 'invalid_key');
+    assert.equal((await xCall('GET', '/api/auth/me')).status, 200, 'nothing changed');
+
+    // X holds a lifetime purchase, carried another whose row is elsewhere, and is the origin of an offer made to Z.
+    const z = await newInvisible();
+    const run = `km-${Date.now()}`;
+    await rcSet({ customers: { [x.id]: [{ rcId: `${run}-1`, kind: 'purchase', store: 'app_store', storeIds: [`${run}-L1`], product: 'premium_lifetime' }] } });
+    assert.equal((await xCall('POST', '/api/purchase/verify', { path: 'purchase' })).json.premium, true);
+    await sql`insert into purchase_carriers (user_id, original_transaction_id) values (${x.id}, ${`${run}-elsewhere`})`;
+    await sql`insert into purchase_offers (user_id, origin_user_id) values (${z.id}, ${x.id})`;
+    const mergedBefore = await count('account.keys_merged');
+
+    // The phone's account goes into the one whose key it holds: its trackers after the account's, its purchase with it.
+    const requestId = randomUUID();
+    const joined = await join(X, Y, requestId);
+    assert.equal(joined.status, 200, JSON.stringify(joined.json));
+    assert.deepEqual([joined.json.userId, joined.json.kind, joined.json.added, joined.json.purchaseFollowed, joined.json.double, joined.json.premium], [Y.id, 'invisible', 1, true, null, true]);
+    const landed = as(joined.json.accessToken);
+    assert.deepEqual((await landed('GET', '/api/sync?since=0')).json.pages.map((p: Json) => p.title), ['Lecture', 'Sport']);
+
+    // The account that went: its sessions say why, and its key now opens the account that stays.
+    const refusedX = await xCall('GET', '/api/auth/me');
+    assert.deepEqual([refusedX.status, refusedX.json.code], [401, 'keys_merged']);
+    assert.equal((await postJson('/api/auth/refresh', { refreshToken: x.json.refreshToken })).json.code, 'keys_merged');
+    assert.equal((await postJson('/api/auth/invisible', X)).json.code, 'keys_merged');
+    const byOldKey = await postJson('/api/auth/key', X);
+    assert.deepEqual([byOldKey.status, byOldKey.json.userId, byOldKey.json.moved], [200, Y.id, true], 'another device of X goes on, on the account that stays');
+    assert.equal((await postJson('/api/auth/key', { id: Y.id, key: x.key })).status, 200, 'filed under the account that stays, the key opens it too');
+    const byOwnKey = await postJson('/api/auth/key', Y);
+    assert.deepEqual([byOwnKey.status, byOwnKey.json.userId, byOwnKey.json.moved], [200, Y.id, undefined]);
+    assert.equal((await postJson('/api/auth/key', { ...X, key: wrong })).json.code, 'invalid');
+    assert.deepEqual((await postJson('/api/auth/keys/peek', { keys: [X] })).json.keys.map((k: Json) => [k.state, k.id, k.trackers]), [['invisible', Y.id, 2]], 'a key of the account that went shows the one that stays');
+
+    // What X was remembered for follows: the purchase and who bought it, what it carried, the offer of its trackers.
+    const [sub] = await sql`select user_id, bought_by from subscriptions where rc_id = ${`${run}-1`}`;
+    assert.deepEqual([sub.user_id, sub.bought_by], [Y.id, Y.id]);
+    const carried = (await sql`select original_transaction_id from purchase_carriers where user_id = ${Y.id}`).map((r) => r.original_transaction_id as string);
+    assert.ok(carried.length === 2 && carried.includes(`${run}-elsewhere`), `what it carried: ${carried}`);
+    const [offer] = await sql`select origin_user_id, origin_attached_at from purchase_offers where user_id = ${z.id}`;
+    assert.deepEqual([offer.origin_user_id, offer.origin_attached_at], [Y.id, null], 'the offer of its trackers names the account that holds them now');
+    const [gone] = await sql`select reason, merged_into from deleted_accounts where user_id = ${x.id}`;
+    assert.deepEqual([gone.reason, gone.merged_into], ['keys_merged', Y.id]);
+    assert.equal(await count('account.keys_merged'), mergedBefore + 1);
+    assert.ok((await rcSet({})).calls.some((c: Json) => c.op === 'transfer' && c.from === x.id && c.to === Y.id), 'RevenueCat moves the purchase too');
+
+    // The answer was lost: the same request again gets the same answer, and a session in place of the lost one.
+    const again = await join(X, Y, requestId);
+    assert.deepEqual([again.status, again.json.userId, again.json.added, again.json.purchaseFollowed], [200, Y.id, 1, true], JSON.stringify(again.json));
+    assert.notEqual(again.json.accessToken, joined.json.accessToken);
+    assert.equal((await landed('GET', '/api/auth/me')).status, 401, 'the session of the lost answer is closed');
+    assert.equal(await count('account.keys_merged'), mergedBefore + 1, 'counted once');
+    assert.equal((await join(X, Y)).json.code, 'same', 'another request: both keys open the same account now');
+
+    // « Les retrouver ici » is counted, by where the key was.
+    const foundBefore = await count('account.found_by_key.synced');
+    assert.equal((await postJson('/api/auth/key', { ...Y, found: 'synced' })).status, 200);
+    assert.equal(await count('account.found_by_key.synced'), foundBefore + 1);
+
+    // The account that stays gets an identity: every key is spent, and the old one says where it led.
+    const yNow = as(again.json.accessToken);
+    const mail = `smoke-k2-${Date.now()}@example.com`;
+    await knownCode(mail, '123456');
+    const proof = (await yNow('POST', '/api/auth/identity/prove', { email: mail, code: '123456', requestId: randomUUID() })).json;
+    assert.equal((await yNow('POST', '/api/auth/attach', { token: proof.token })).status, 200);
+    assert.deepEqual([(await postJson('/api/auth/key', X)).json.code, (await postJson('/api/auth/key', Y)).json.code], ['identity_added', 'identity_added']);
+    assert.equal((await postJson('/api/auth/keys/peek', { keys: [X] })).json.keys[0].state, 'attached');
+
+    await sql`delete from users where id in ${sql([Y.id, z.id, attached.userId])}`;
+    await sql`delete from deleted_accounts where user_id in ${sql([x.id, deleted.id, purgedId])}`;
+    await rcSet({ reset: true });
+  }
+
   // --- cleanup --------------------------------------------------------------
   // --- after a database restore, every phone takes the full copy ----------
   // (ops/scripts/restore.sh runs this very statement; review, minor 9)

@@ -36,7 +36,7 @@ const maxBatch = 100;
 
 /** The account went (absorbed, or deleted) while a change of it waited. */
 class AccountGone extends Error {
-  constructor(readonly reason: 'account_deleted' | 'joined' | 'merged' | 'purged') {
+  constructor(readonly reason: 'account_deleted' | 'joined' | 'merged' | 'purged' | 'keys_merged') {
     super('Account gone');
   }
 }

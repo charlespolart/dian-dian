@@ -173,8 +173,13 @@ export async function originAttached(tx: Tx, origin: string): Promise<void> {
     .where(and(eq(purchaseOffers.originUserId, origin), isNull(purchaseOffers.originAttachedAt)));
 }
 
-/** A join: the offers of [from] follow [into] (none twice, none of its own trackers); [from] as an origin got an identity. */
-export async function offersFollow(tx: Tx, from: string, into: string): Promise<void> {
+/**
+ * A join: the offers of [from] follow [into] (none twice, none of its own
+ * trackers). [from] as an origin got an identity — or, joined by the key
+ * into another invisible account ([originStays], lot 5), its trackers are
+ * in [into] now: the offers of them name [into].
+ */
+export async function offersFollow(tx: Tx, from: string, into: string, { originStays = false } = {}): Promise<void> {
   await tx.execute(sql`
     insert into ${purchaseOffers} (user_id, origin_user_id, made_at, declined_at, origin_attached_at)
     select ${into}, origin_user_id, made_at, declined_at, origin_attached_at from ${purchaseOffers}
@@ -182,6 +187,15 @@ export async function offersFollow(tx: Tx, from: string, into: string): Promise<
     on conflict do nothing`);
   await tx.delete(purchaseOffers).where(eq(purchaseOffers.userId, from));
   await tx.delete(purchaseOffers).where(and(eq(purchaseOffers.userId, into), eq(purchaseOffers.originUserId, from)));
-  await originAttached(tx, from);
+  if (!originStays) {
+    await originAttached(tx, from);
+    return;
+  }
+  await tx.execute(sql`
+    insert into ${purchaseOffers} (user_id, origin_user_id, made_at, declined_at, origin_attached_at)
+    select user_id, ${into}, made_at, declined_at, origin_attached_at from ${purchaseOffers}
+    where origin_user_id = ${from} and user_id <> ${into}
+    on conflict do nothing`);
+  await tx.delete(purchaseOffers).where(eq(purchaseOffers.originUserId, from));
 }
 

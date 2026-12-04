@@ -13,7 +13,11 @@
  * lot 4: account.purged.12m / .30d (invisible accounts erased, cases 61 and
  * 62), account.taken_back (case 44), purchase.by_invisible (a purchase made
  * by an invisible account), purchase.kept_unresolved (rows a reconciliation
- * kept because RevenueCat could not find them or did not answer).
+ * kept because RevenueCat could not find them or did not answer);
+ * lot 5: account.found_by_key.device / .synced (« Les retrouver ici »: an
+ * invisible account opened by a key found on the phone, in this device's
+ * entry or in the one Apple synchronizes), account.keys_merged (two
+ * invisible accounts joined by the key).
  */
 import { sql } from 'drizzle-orm';
 import type { db as database } from '../db/index.js';
