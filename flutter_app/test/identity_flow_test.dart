@@ -21,6 +21,9 @@ import 'sync_fakes.dart';
 /// The server of an invisible account proving an identity (chantier 9, lot 3).
 class IdentityServer {
   final requests = <http.Request>[];
+
+  /// How many devices have this account open.
+  int devices = 1;
   http.Response Function(http.Request) prove = (_) => proof(exists: false);
   http.Response Function(http.Request) attach = (_) => json({'userId': 'u1', 'email': 'moi@exemple.fr', 'kind': 'attached', 'methods': ['email']});
 
@@ -37,6 +40,7 @@ class IdentityServer {
       '/api/auth/identity/prove' => prove(req),
       '/api/auth/attach' => attach(req),
       '/api/auth/identity/disown' => json({'ok': true}),
+      '/api/auth/devices' => json({'devices': [for (var i = 0; i < devices; i++) {'current': i == 0, 'device': 'iphone', 'lastSeenAt': '2026-06-10T10:00:00.000Z'}]}),
       _ => json({}, 404),
     };
   });
@@ -61,12 +65,12 @@ void main() {
   late List<IdentityProof> found;
   late int closed;
 
-  Future<void> pump(WidgetTester tester, IdentityDoor door) async {
+  Future<void> pump(WidgetTester tester, IdentityDoor door, {int devices = 1}) async {
     phone(tester);
     ignoreOverflowUnderTestFont(tester);
     found = [];
     closed = 0;
-    server = IdentityServer();
+    server = IdentityServer()..devices = devices;
     storage = FakeStorage()
       ..values['user'] = 'u1'
       ..values['refresh'] = 'r-old'
@@ -238,5 +242,15 @@ void main() {
     await byEmail(tester);
     expect(find.byKey(const ValueKey('code.field')), findsOneWidget, reason: 'still asking the code');
     expect(server.paths, isNot(contains('/api/auth/attach')));
+  });
+
+  testWidgets('case 55: the account is open on another device — the screen says so before it gets an identity', (tester) async {
+    await pump(tester, IdentityDoor.create, devices: 2);
+    expect(find.text('Votre autre appareil devra se connecter à ce compte, ou continuera à part avec ses trackers.'), findsOneWidget);
+  });
+
+  testWidgets('…and says nothing of it on a single device, nor when the server cannot say', (tester) async {
+    await pump(tester, IdentityDoor.signIn);
+    expect(find.textContaining('Votre autre appareil'), findsNothing);
   });
 }

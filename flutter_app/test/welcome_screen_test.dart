@@ -50,6 +50,7 @@ void main() {
   });
 
   late AuthProvider auth;
+  late ApiService authApi;
   late FakeStorage storage;
   late int emails;
 
@@ -58,8 +59,9 @@ void main() {
     emails = 0;
     storage = FakeStorage();
     seed?.call(storage);
+    authApi = ApiService.custom(client: client ?? MockClient((req) async => throw http.ClientException('no network')), tokens: storage, keys: storage);
     auth = AuthProvider.custom(
-      api: ApiService.custom(client: client ?? MockClient((req) async => throw http.ClientException('no network')), tokens: storage, keys: storage),
+      api: authApi,
       ws: FakeWs(),
       storage: storage,
       copiesOnPhone: storage.copiesOnPhone,
@@ -303,6 +305,29 @@ void main() {
       await pump(tester, client: server([invisible('u1', trackers: 0, points: 0)]), seed: (s) => s.values['key:u1'] = k1);
       expect(find.textContaining('Des trackers'), findsNothing);
       expect(find.text('Les retrouver ici'), findsNothing);
+    });
+
+    testWidgets('case 55 on the welcome screen: « Continuer sans compte avec les trackers de cet appareil » makes an account of this phone\'s copy', (tester) async {
+      SharedPreferences.setMockInitialValues({'current_account': 'u1', 'account_end_u1': 'identityAdded'});
+      final copies = <Map<String, dynamic>>[];
+      final client = MockClient((req) async {
+        asked.add(req);
+        if (req.url.path != '/api/auth/copy') return http.Response('{"error":"no route"}', 404);
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        copies.add(body);
+        return http.Response(jsonEncode({'accessToken': 'a', 'refreshToken': 'r', 'userId': body['id'], 'kind': 'invisible', 'methods': <String>[], 'email': null, 'copyOf': 'u1', 'provisional': false}), 201);
+      });
+      await pump(tester, client: client, seed: (s) => s.values.addAll({'user': 'u1', 'key:u1': k1}));
+      // The phone's copies: the one to send, and the new account's made of it.
+      authApi.copyOf = (userId) async => (body: {'pages': [{'id': 'p1', 'title': 'Sport', 'legends': <Object>[], 'cells': <Object>[]}], 'settings': <String, Object?>{}}, upTo: 0);
+      authApi.cloneCopy = ({required source, required newUserId, required ids, required upTo, required keepOrigin}) async => null;
+      await tester.tap(find.text('Continuer sans compte avec les trackers de cet appareil'));
+      await tester.pumpAndSettle();
+      final sent = copies.single;
+      expect([sent['origin'], sent['asked'], sent['id'] != 'u1', (sent['pages'] as List).single['origin']], ['u1', true, true, 'p1']);
+      expect([auth.isAuthenticated, auth.userId, auth.isInvisible], [true, sent['id'], true]);
+      expect(storage.values['key:u1'], isNull, reason: 'the key of the account that has an identity now opens nothing: gone');
+      expect((await SharedPreferences.getInstance()).getString('account_end_u1'), isNull);
     });
 
     testWidgets('an end that is final is said again on the welcome screen, and its own key is not offered', (tester) async {

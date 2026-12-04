@@ -360,12 +360,16 @@ class AccountSection extends StatelessWidget {
       purchase: premium.hasPurchase,
       apple: defaultTargetPlatform == TargetPlatform.iOS,
     );
+    // Case 55: an invisible account open on another device is erased there too.
+    final devices = invisible ? await context.read<AuthProvider>().devices() : null;
+    if (!context.mounted) return;
+    final elsewhere = (devices?.length ?? 1) > 1;
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (_) => _DeleteDialog(
         lang: lang,
         title: lang.t(invisible ? 'account.delete.invisible' : 'account.delete.attached'),
-        message: message,
+        message: elsewhere ? '$message\n\n${lang.t('account.delete.otherDevice')}' : message,
         email: invisible ? null : email,
       ),
     );

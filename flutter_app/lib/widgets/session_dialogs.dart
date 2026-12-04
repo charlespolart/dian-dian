@@ -22,6 +22,7 @@ class SessionDialogs {
     'session.identityAdded.title', 'session.identityAdded.signIn', 'session.merged.title', 'session.purged.body',
     'session.notFound.body',
     'copy.restored', 'copy.restored.undated', 'copy.restored.next', 'copy.ofAccount', 'copy.deleted', 'copy.deleted.undated',
+    'session.identityAdded.apart', 'session.keysMerged',
   ];
 
   static String _n(LanguageProvider lang, String key, int n) =>
@@ -51,7 +52,10 @@ class SessionDialogs {
   /// are lost (H24, case 50); the others wait for the reconnection (H25,
   /// cases 51 and 52).
   /// [deletedAt]: for [SessionEnd.copyDeleted], when the data was deleted on request (case 86).
-  static Future<void> sessionEnded(BuildContext context, SessionEnd end, {required int pending, DateTime? deletedAt}) {
+  /// [onContinueApart]: case 55's second button, « Continuer sans compte
+  /// avec les trackers de cet appareil », for a phone that was in an
+  /// invisible account when it got an identity elsewhere.
+  static Future<void> sessionEnded(BuildContext context, SessionEnd end, {required int pending, DateTime? deletedAt, Future<void> Function()? onContinueApart}) {
     final lang = context.read<LanguageProvider>();
     // « Reconnectez-vous » and what waits for it.
     String reconnect(String zeroKey) => pending == 0 ? lang.t(zeroKey) : _n(lang, 'session.closed.body', pending);
@@ -89,6 +93,20 @@ class SessionDialogs {
       // to an account (case 55): sign in there; what waits goes along.
       case SessionEnd.identityAdded:
       case SessionEnd.joined:
+        // Two buttons (lot 5): nobody is left at the door of what they had,
+        // even if the one who made the account is someone else.
+        if (onContinueApart != null) {
+          final title = lang.t('session.identityAdded.title');
+          return ConfirmDialog.show(
+            context,
+            title: '',
+            message: pending == 0 ? title : '$title\n\n${_n(lang, 'session.closed.body', pending)}',
+            confirmLabel: lang.t('session.identityAdded.signIn'),
+            cancelLabel: lang.t('session.identityAdded.apart'),
+          ).then((signIn) async {
+            if (signIn == false) await onContinueApart();
+          });
+        }
         return MessageDialog.show(
           context,
           title: lang.t('session.identityAdded.title'),
@@ -122,6 +140,12 @@ class SessionDialogs {
         );
     }
   }
+
+  /// Case 55, said once on a phone whose invisible account was joined by
+  /// the key into another, from another device: it goes on, on the account
+  /// that stays.
+  static Future<void> keysMerged(BuildContext context) =>
+      MessageDialog.show(context, message: context.read<LanguageProvider>().t('session.keysMerged'));
 
   /// Case 85, said once: the trackers come from a backup — as they were at
   /// [at] — and what was done since on another device is not there; with

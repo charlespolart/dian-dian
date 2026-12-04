@@ -53,6 +53,9 @@ void main() {
   late FakeStorage storage;
   late int replays;
 
+  /// How many devices have the phone's account open.
+  var devices = 1;
+
   /// [found]: the screen is opened by a key found on the phone (cases 81, 82) instead of a proof.
   /// [isCopy]: the phone's account was made from a copy whose original still exists (case 85).
   Future<void> pump(WidgetTester tester, {bool merge = false, int trackers = 2, FoundAccount? found, bool isCopy = false}) async {
@@ -81,6 +84,7 @@ void main() {
             '/api/auth/refresh' => http.Response(jsonEncode({'accessToken': 'aB', 'refreshToken': 'rB2', 'userId': 'B', 'email': null, 'kind': 'invisible', 'methods': []}), 200),
             '/api/auth/join/preview' => http.Response(jsonEncode(summary), 200),
             '/api/auth/keys/preview' => http.Response(jsonEncode(summary), 200),
+            '/api/auth/devices' => http.Response(jsonEncode({'devices': [for (var i = 0; i < devices; i++) {'current': i == 0, 'device': 'iphone', 'lastSeenAt': '2026-06-10T10:00:00.000Z'}]}), 200),
             '/api/auth/keys/join' => http.Response(jsonEncode({'accessToken': 'aY', 'refreshToken': 'rY', 'userId': 'Y', 'email': null, 'kind': 'invisible', 'methods': <String>[], 'added': 2, 'purchaseFollowed': true, 'double': null}), 200),
             '/api/auth/join' => join(req),
             '/api/auth/merge' => http.Response(jsonEncode({'userId': 'B', 'email': 'nouveau@exemple.fr', 'kind': 'attached', 'methods': ['email'], 'added': mergeAdded, 'purchaseFollowed': true, 'double': mergeDouble}), 200),
@@ -152,7 +156,7 @@ void main() {
     expect(find.text('Votre Premium suit dans votre compte.'), findsOneWidget);
     expect(find.text('Continuer'), findsOneWidget);
     expect(find.text('Annuler'), findsOneWidget);
-    expect(paths(), ['/api/auth/join/preview']);
+    expect(paths(), ['/api/auth/join/preview', '/api/auth/devices'], reason: 'two reads: nothing is changed anywhere');
   });
 
   testWidgets('the lines that depend on the situation', (tester) async {
@@ -308,7 +312,7 @@ void main() {
     await tester.tap(find.text('Annuler'));
     await tester.pumpAndSettle();
     expect(find.text('open'), findsOneWidget);
-    expect(paths(), ['/api/auth/join/preview']);
+    expect(paths(), ['/api/auth/join/preview', '/api/auth/devices'], reason: 'two reads: nothing is changed anywhere');
     expect(auth.userId, 'B');
   });
 
@@ -354,6 +358,19 @@ void main() {
       await tester.tap(find.text('Continuer'));
       await tester.pumpAndSettle();
       expect([replays, bodyOf('/api/auth/keys/join').containsKey('copy')], [0, false]);
+    });
+
+    testWidgets('case 55: the phone\'s account is open on another device — said before it joins an account; not for a join by the key', (tester) async {
+      devices = 2;
+      addTearDown(() => devices = 1);
+      await pump(tester);
+      await open(tester);
+      expect(find.text('Votre autre appareil devra se connecter à ce compte, ou continuera à part avec ses trackers.'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      await pump(tester, found: found);
+      await open(tester);
+      expect(find.textContaining('Votre autre appareil'), findsNothing, reason: 'joined by the key, its other devices go on, on the account that stays');
     });
 
     testWidgets('« J\'ai déjà un compte » from a copy whose original got an identity: the same, by the proof', (tester) async {

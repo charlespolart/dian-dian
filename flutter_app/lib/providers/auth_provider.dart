@@ -687,7 +687,7 @@ class AuthProvider extends ChangeNotifier {
 
     // A copy already sent whose answer never came: the same copy again.
     if (prefs.getString(_copyPendingKey) != null) {
-      await _sendCopy(origin);
+      _afterCopy(await _sendCopy(origin));
       return;
     }
 
@@ -712,9 +712,41 @@ class AuthProvider extends ChangeNotifier {
           }
           if (nowMs - since < keyWait.inMilliseconds) return;
         }
-        await _sendCopy(origin, said: true);
+        _afterCopy(await _sendCopy(origin, said: true));
       case 'purged' || 'unknown':
-        await _sendCopy(origin, said: false);
+        _afterCopy(await _sendCopy(origin, said: false));
+    }
+  }
+
+  /// What the server answered to the copy the app was open on.
+  void _afterCopy(_CopySent sent) {
+    if (sent == _CopySent.deleted) _endCopy(SessionEnd.copyDeleted);
+    if (sent == _CopySent.attached) _endCopy(SessionEnd.copyOfAccount);
+  }
+
+  /// « Continuer sans compte avec les trackers de cet appareil » (case 55):
+  /// this phone was in an invisible account that got an identity from
+  /// another device. Its copy becomes a new invisible account — the person
+  /// asked for it — which remembers the account it comes from: signing in
+  /// to that one later doubles nothing. Throws when it could not be done
+  /// now (« Connexion impossible, réessayez »).
+  Future<void> continueWithCopy() async {
+    final origin = _endedUserId ?? await _storage.getUserId();
+    if (origin == null) throw StateError('No copy to go on with');
+    final sent = await _sendCopy(origin, said: false, asked: true);
+    switch (sent) {
+      case _CopySent.made:
+        // The key of the account that has an identity now opens nothing.
+        await _storage.forgetAccount(origin);
+      case _CopySent.deleted:
+        // Deleted meanwhile, on request: never brought back (case 86).
+        _sessionEnded = SessionEnd.copyDeleted;
+        _endedUserId = origin;
+        await _rememberEnd(origin, SessionEnd.copyDeleted);
+        notifyListeners();
+      case _CopySent.attached:
+      case _CopySent.notNow:
+        throw const ApiUnreachable();
     }
   }
 
@@ -722,16 +754,17 @@ class AuthProvider extends ChangeNotifier {
   /// The account's id, its key and the new ids of its trackers are kept on
   /// the phone BEFORE the copy leaves: a lost answer is asked again as the
   /// same copy — never an empty account made in its place.
-  Future<void> _sendCopy(String origin, {bool? said}) async {
+  Future<_CopySent> _sendCopy(String origin, {bool? said, bool asked = false}) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_copyPendingKey);
     final pending = raw == null
-        ? <String, dynamic>{'origin': origin, 'id': const Uuid().v4(), 'ids': <String, dynamic>{}, 'said': said ?? false}
+        ? <String, dynamic>{'origin': origin, 'id': const Uuid().v4(), 'ids': <String, dynamic>{}, 'said': said ?? false, 'asked': asked}
         : (jsonDecode(raw) as Map).cast<String, dynamic>();
     if (pending['origin'] != origin) {
       await prefs.remove(_copyPendingKey); // another copy's: not this one
-      return;
+      return _CopySent.notNow;
     }
+    if (asked) pending['asked'] = true;
     final id = pending['id'] as String;
     var key = await _storage.invisibleKey(id);
     if (key == null) {
@@ -741,13 +774,19 @@ class AuthProvider extends ChangeNotifier {
       if (await _storage.invisibleKey(id) != key) throw StateError('The account key could not be kept on this phone');
     }
     final export = await _api.copyOf?.call(origin);
-    if (export == null) return;
+    if (export == null) return _CopySent.notNow;
     final ids = CopyIds.fromJson((pending['ids'] as Map).cast<String, dynamic>())..cover(export.body, () => const Uuid().v4());
     pending['ids'] = ids.toJson();
     pending['firstUpTo'] ??= export.upTo;
     await prefs.setString(_copyPendingKey, jsonEncode(pending));
 
-    final answer = await _api.sendCopy({'id': id, 'key': key, 'origin': origin, ...ids.rekeyBody(export.body)});
+    final ({int status, Map<String, dynamic> data}) answer;
+    try {
+      answer = await _api.sendCopy({'id': id, 'key': key, 'origin': origin, if (pending['asked'] == true) 'asked': true, ...ids.rekeyBody(export.body)});
+    } catch (e) {
+      debugPrint('AuthProvider: the copy did not leave: ${e.runtimeType}');
+      return _CopySent.notNow;
+    }
     final data = answer.data;
     if (answer.status == 200 || answer.status == 201) {
       // Made now: what the body held is in the account. It existed already
@@ -765,16 +804,16 @@ class AuthProvider extends ChangeNotifier {
       await _applySession(data);
       _hasKey = true;
       notifyListeners();
-      return;
+      return _CopySent.made;
     }
     switch (data['code']) {
       case 'deleted':
         _copyDeletedAt = DateTime.tryParse(data['at'] as String? ?? '');
         await _dropPendingCopy(prefs, id);
-        _endCopy(SessionEnd.copyDeleted);
+        return _CopySent.deleted;
       case 'attached':
         await _dropPendingCopy(prefs, id);
-        _endCopy(SessionEnd.copyOfAccount);
+        return _CopySent.attached;
       case 'ids_taken':
         // An id of its trackers is in use: new ones at the next try.
         pending['ids'] = <String, dynamic>{};
@@ -785,6 +824,7 @@ class AuthProvider extends ChangeNotifier {
       default:
         debugPrint('AuthProvider: the copy was not taken (${answer.status}): kept for later');
     }
+    return _CopySent.notNow;
   }
 
   Future<void> _dropPendingCopy(SharedPreferences prefs, String id) async {
@@ -1166,3 +1206,6 @@ class CopyNotice {
   final DateTime? at;
   const CopyNotice(this.at);
 }
+
+/// How sending a copy to become an account ended.
+enum _CopySent { made, deleted, attached, notNow }

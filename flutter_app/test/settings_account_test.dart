@@ -494,4 +494,24 @@ void main() {
       expect(find.text('Où elles sont'), findsOneWidget);
     });
   });
+
+  group('an invisible account open on two devices (chantier 9, lot 5, case 55)', () {
+    http.Response devices(int n) => http.Response(jsonEncode({'devices': [for (var i = 0; i < n; i++) {'current': i == 0, 'device': 'iphone', 'lastSeenAt': '2026-06-10T10:00:00.000Z'}]}), 200);
+
+    testWidgets('« Supprimer mes données » says it: the data will be erased there too', (tester) async {
+      SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+      await pump(tester, invisible: true, other: (req) => req.url.path == '/api/auth/devices' ? devices(2) : http.Response('{}', 404));
+      await tester.tap(find.text('Supprimer mes données'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ces données sont aussi ouvertes sur un autre appareil : elles y seront effacées aussi.'), findsOneWidget);
+    });
+
+    testWidgets('…and not on a single device, nor for an account with an identity', (tester) async {
+      SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+      await pump(tester, invisible: true, other: (req) => req.url.path == '/api/auth/devices' ? devices(1) : http.Response('{}', 404));
+      await tester.tap(find.text('Supprimer mes données'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('aussi ouvertes sur un autre appareil'), findsNothing);
+    });
+  });
 }

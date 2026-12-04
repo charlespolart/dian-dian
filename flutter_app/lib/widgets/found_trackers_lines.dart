@@ -51,6 +51,23 @@ class _FoundTrackersLinesState extends State<FoundTrackersLines> {
     setState(() => _found = found);
   }
 
+  /// « Continuer sans compte avec les trackers de cet appareil » (case 55).
+  Future<void> _apart() async {
+    if (_busy) return;
+    final lang = context.read<LanguageProvider>();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.read<AuthProvider>().continueWithCopy();
+    } catch (_) {
+      if (mounted) setState(() => _error = lang.t('email.network'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _open(FoundAccount account) async {
     if (_busy) return;
     final lang = context.read<LanguageProvider>();
@@ -97,7 +114,30 @@ class _FoundTrackersLinesState extends State<FoundTrackersLines> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (endedText != null) _box(Text(endedText, key: const ValueKey('welcome.ended'), style: text)),
+          if (endedText != null)
+            _box(Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(endedText, key: const ValueKey('welcome.ended'), style: text),
+                // Case 55: signing in is the four buttons below; or going on
+                // apart with what this phone has.
+                if (ended == SessionEnd.identityAdded || ended == SessionEnd.joined) ...[
+                  const SizedBox(height: 10),
+                  PressScale(
+                    onTap: _busy ? null : _apart,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.inputBg,
+                        border: Border.all(color: AppColors.inputBorder),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Center(child: Text(lang.t('session.identityAdded.apart'), textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 11, color: AppColors.text))),
+                    ),
+                  ),
+                ],
+              ],
+            )),
           for (final line in lines)
             _box(Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

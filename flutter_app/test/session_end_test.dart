@@ -115,6 +115,28 @@ void main() {
     expect(find.text('Reconnectez-vous : vos 2 modifications en attente seront envoyées.'), findsOneWidget);
   });
 
+  testWidgets('case 55, its second button: « Continuer sans compte avec les trackers de cet appareil » — nobody is left at the door', (tester) async {
+    var apart = 0;
+    await run(tester, (context) => SessionDialogs.sessionEnded(context, SessionEnd.identityAdded, pending: 0, onContinueApart: () async => apart++));
+    expect(find.text('Me connecter à ce compte'), findsOneWidget);
+    await tester.tap(find.text('Continuer sans compte avec les trackers de cet appareil'));
+    await tester.pumpAndSettle();
+    expect(apart, 1);
+  });
+
+  testWidgets('…« Me connecter à ce compte » asks nothing more: the welcome screen is there', (tester) async {
+    var apart = 0;
+    await run(tester, (context) => SessionDialogs.sessionEnded(context, SessionEnd.joined, pending: 0, onContinueApart: () async => apart++));
+    await tester.tap(find.text('Me connecter à ce compte'));
+    await tester.pumpAndSettle();
+    expect(apart, 0);
+  });
+
+  testWidgets('its account joined by the key into another, from another device: said once (case 55)', (tester) async {
+    await run(tester, (context) => SessionDialogs.keysMerged(context));
+    expect(find.text("Vos trackers ont été réunis avec ceux d'un autre de vos appareils."), findsOneWidget);
+  });
+
   testWidgets('merged with another account (case 77): « Ce compte a été réuni avec un autre. Reconnectez-vous. »', (tester) async {
     await run(tester, (context) => SessionDialogs.sessionEnded(context, SessionEnd.merged, pending: 0));
     expect(find.text('Ce compte a été réuni avec un autre.'), findsOneWidget);

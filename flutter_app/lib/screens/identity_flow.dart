@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -49,6 +51,21 @@ class IdentityFlowScreen extends StatefulWidget {
 class _IdentityFlowScreenState extends State<IdentityFlowScreen> {
   LanguageProvider get _lang => context.read<LanguageProvider>();
   AuthProvider get _auth => context.read<AuthProvider>();
+
+  /// Case 55: this invisible account is open on another device, whose key
+  /// goes with the identity — said before.
+  bool _otherDevice = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final auth = context.read<AuthProvider?>();
+    if (auth != null && auth.isInvisible) {
+      unawaited(auth.devices().then((devices) {
+        if (mounted && (devices?.length ?? 1) > 1) setState(() => _otherDevice = true);
+      }));
+    }
+  }
 
   /// An address, then the code sent to it.
   Future<void> _byEmail() async {
@@ -209,6 +226,10 @@ class _IdentityFlowScreenState extends State<IdentityFlowScreen> {
                   ),
                 ],
               ),
+              if (_otherDevice) ...[
+                const SizedBox(height: 20),
+                Text(lang.t('identity.otherDevice'), textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+              ],
               if (widget.onLater != null) ...[
                 const SizedBox(height: 24),
                 Center(

@@ -284,6 +284,15 @@ class _AppShellState extends State<AppShell> {
   bool _checkingOtherCopies = false;
   bool _foundOffered = false;
 
+  /// « Continuer sans compte avec les trackers de cet appareil » (case 55).
+  Future<void> _continueApart(AuthProvider auth) async {
+    try {
+      await auth.continueWithCopy();
+    } catch (_) {
+      if (mounted) await MessageDialog.show(context, message: context.read<LanguageProvider>().t('email.network'));
+    }
+  }
+
   /// Case 82: a key arrived while the app was in an invisible account (the
   /// keychain finished copying it). Said once, as soon as it is known and
   /// the screen is free: « Les retrouver ici » opens « Ce compte existe
@@ -329,6 +338,9 @@ class _AppShellState extends State<AppShell> {
     // Case 85, once: the account was made of a copy that came from a backup.
     final restored = auth.takeCopyNotice();
     if (restored != null) await SessionDialogs.copyRestored(context, at: restored.at);
+    if (!mounted) return;
+    // Case 55: its account was joined by the key into this one, from another device.
+    if (auth.takeKeysMerged()) await SessionDialogs.keysMerged(context);
     if (!mounted) return;
     // Case 82: a key the keychain brought since the welcome screen.
     await _maybeOfferFound();
@@ -727,7 +739,11 @@ class _AppShellState extends State<AppShell> {
       final end = auth.sessionEnded;
       context.read<SyncService>().clear(keepCopy: end?.keepsCopy ?? false).then((pending) {
         if (end != null && mounted) {
-          SessionDialogs.sessionEnded(context, end, pending: pending, deletedAt: auth.copyDeletedAt);
+          SessionDialogs.sessionEnded(
+            context, end, pending: pending, deletedAt: auth.copyDeletedAt,
+            // Case 55: a phone that was in the invisible account may go on apart with what it has.
+            onContinueApart: end == SessionEnd.identityAdded || end == SessionEnd.joined ? () => _continueApart(auth) : null,
+          );
         }
       });
       _clearLastTracker();

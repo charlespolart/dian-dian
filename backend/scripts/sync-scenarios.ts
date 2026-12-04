@@ -878,6 +878,65 @@ async function main() {
     ok('K1 two invisible accounts joined by the key: a phone of the one that went goes on with its own key, its queue with it');
   }
 
+  // K2 (chantier 9, lot 5, case 55): an invisible account open on two devices. One gives it an identity;
+  // the other goes on apart with the trackers of that device, then signs in to the account after all:
+  // its copy returns to its original — what it did apart is replayed there, nothing is doubled.
+  {
+    const subject = `scenario-k2-${Date.now()}`;
+    const appleToken = `test:apple:${subject}:${subject}@example.com:true`;
+    const invisible = newAccount();
+    const e = new Phone('E', await register(invisible));
+    const f = new Phone('F', await login(invisible));
+    const proof = await http('POST', '/api/auth/identity/prove', f.token, { provider: 'apple', identityToken: appleToken, requestId: randomUUID() });
+    if (proof.status !== 200) {
+      console.log('  - K2 skipped (the server has no test tokens: OAUTH_TEST_TOKENS)');
+      assert.equal((await http('DELETE', '/api/auth/account', e.token)).status, 200);
+    } else {
+      const t = await newTracker(e, 'Sport', [{ color: '#8CE99A', label: 'Oui' }]);
+      await e.change('cell.set', day(t, 1, '#8CE99A'));
+      await converge(e, f);
+      assert.equal(proof.json.exists, false);
+      assert.equal((await http('POST', '/api/auth/attach', f.token, { token: proof.json.token })).status, 200);
+
+      // E learns it. Its copy is an account's now: not made an account unasked — and made one when asked.
+      assert.equal((await http('GET', '/api/auth/me', e.token)).json.code, 'identity_added');
+      assert.deepEqual((await http('POST', '/api/auth/copy/status', null, { id: invisible.id })).json, { state: 'attached' });
+      const apart = newAccount();
+      const page = randomUUID();
+      const copy = { ...apart, origin: invisible.id, pages: [{ id: page, origin: t, title: 'Sport', legends: [{ id: randomUUID(), color: '#8CE99A', label: 'Oui' }], cells: [[Y, 1, 1, '#8CE99A', null]] }] };
+      assert.equal((await http('POST', '/api/auth/copy', null, copy)).json.code, 'attached');
+      const made = await http('POST', '/api/auth/copy', null, { ...copy, asked: true });
+      assert.deepEqual([made.status, made.json.copyOf, made.json.provisional], [201, invisible.id, false], JSON.stringify(made.json));
+
+      // Each goes on apart.
+      const own = new Phone('E′', made.json.accessToken);
+      await own.sync();
+      await own.change('cell.set', day(page, 2, '#8CE99A'));
+      await f.change('cell.set', day(t, 3, '#8CE99A'));
+
+      // E signs in to the account after all: its copy of Sport is left to its replay, nothing is added.
+      const again = await http('POST', '/api/auth/identity/prove', own.token, { provider: 'apple', identityToken: appleToken, requestId: randomUUID() });
+      assert.equal(again.json.exists, true, JSON.stringify(again.json));
+      const preview = await http('POST', '/api/auth/join/preview', own.token, { token: again.json.token, copy: true });
+      assert.deepEqual([preview.json.replayed, preview.json.added, preview.json.identical], [1, 0, 0], JSON.stringify(preview.json));
+      const joined = await http('POST', '/api/auth/join', own.token, { token: again.json.token, requestId: randomUUID(), key: apart.key, copy: true });
+      assert.deepEqual([joined.status, joined.json.added], [200, 0], JSON.stringify(joined.json));
+      // What it did apart goes to the original's tracker, as a change that waited (the app writes it on
+      // the original's copy before the join).
+      const back = new Phone('E→', joined.json.accessToken);
+      await back.sync();
+      back.offline = true;
+      await back.change('cell.set', day(t, 2, '#8CE99A'));
+      back.offline = false;
+      await converge(back, f);
+      assert.deepEqual(back.takeOutcomes(), [], 'nothing set aside');
+      assert.equal(f.pages.size, 1, 'no second Sport');
+      assert.deepEqual([1, 2, 3].map((d) => f.cells.get(cellKey(t, Y, 1, d))?.color), ['#8CE99A', '#8CE99A', '#8CE99A']);
+      assert.equal((await http('DELETE', '/api/auth/account', f.token)).status, 200);
+      ok('K2 an invisible account on two devices: one creates the account, the other goes on apart then signs in — nothing doubled');
+    }
+  }
+
   assert.equal((await http('DELETE', '/api/auth/account', a.token)).status, 200);
   console.log(`\n${results.length} scenarios passed.`);
 }

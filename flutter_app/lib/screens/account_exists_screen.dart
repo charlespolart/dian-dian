@@ -91,6 +91,7 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
   /// The account joined is the original of this phone's copy (the server
   /// said so: `replayed`): its trackers are replayed, not added.
   bool _replays = false;
+  bool _otherDevice = false;
 
   /// The account this phone was on when the screen opened: landing on
   /// another meanwhile (this join's lost answer, asked again by the key —
@@ -125,9 +126,14 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
       final found = widget.found;
       final summary = found != null ? await _auth.keysPreview(found, copy: copy) : await _auth.joinPreview(widget.proof!.token, copy: copy);
       if (!mounted) return;
+      // Case 55: joining an account takes the key away from this account's
+      // other device — said before. (Joined by the key, they go on.)
+      final devices = found == null && !widget.merge ? await _auth.devices() : null;
+      if (!mounted) return;
       setState(() {
         _summary = summary;
         _replays = copy && ((summary['replayed'] as num?) ?? 0) > 0;
+        _otherDevice = (devices?.length ?? 1) > 1;
         _state = _State.shown;
       });
     } on ApiException catch (e) {
@@ -246,6 +252,7 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
       if (s['overFree'] == true) _lang.t('exists.overFree'),
       // Case 77: this phone stays on its account, its settings stay.
       if (s['settingsDiffer'] == true && !widget.merge) _lang.t('exists.settings'),
+      if (_otherDevice) _lang.t('identity.otherDevice'),
     ];
   }
 
