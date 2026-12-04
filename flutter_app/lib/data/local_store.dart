@@ -332,6 +332,13 @@ class LocalStore {
     return (pages: Map<String, String>.from(map['pages'] as Map? ?? const {}), legends: Map<String, String>.from(map['legends'] as Map? ?? const {}));
   }
 
+  /// Every queued change counts as sent (and unanswered): a change written
+  /// after is never merged into one of them — it gets a number of its own.
+  /// For a copy that came with a backup: the phone it came from may have
+  /// sent those very changes since, and the server would answer a merged
+  /// one with what it kept for the first (the return to the original).
+  Future<void> markAllSent() => _db.update('queue', {'sent': 1, 'waited': 1});
+
   /// Its original is gone, or the account has an identity now: it is no
   /// copy of anything any more.
   Future<void> forgetOrigin() async {

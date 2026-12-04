@@ -1,0 +1,94 @@
+import 'dart:convert';
+
+import '../models/cell_model.dart';
+import '../models/legend_model.dart';
+import 'local_store.dart';
+
+/// A gesture to write on the original's copy, as if made offline.
+typedef CopyGesture = ({String kind, Map<String, dynamic> data});
+
+/// What was done on an account made from a copy since that copy was taken
+/// (chantier 9, lot 5, case 85), as gestures on the ORIGINAL's trackers: the
+/// difference between the account's state ([provisional]) and the original's
+/// copy as the phone holds it ([origin]), tracker by tracker.
+///
+/// When the account returns to its original (its key arrived, or an account
+/// was created on the other device), these gestures are written on the
+/// original's copy as changes that waited (LocalStore.record, offline): the
+/// offline rule then decides each against what the original changed
+/// meanwhile — the original wins, and it is told. Nothing is doubled.
+///
+/// [pages] and [legends]: the account's ids → the original's
+/// (LocalStore.originIds). A tracker of the account without an original is
+/// not replayed (the join brings it); one the original's copy no longer has
+/// is left alone. The order of the trackers, the free choice and the
+/// settings are the original's.
+List<CopyGesture> copyDiff({
+  required LocalCopy origin,
+  required LocalCopy provisional,
+  required Map<String, String> pages,
+  required Map<String, String> legends,
+}) {
+  final gestures = <CopyGesture>[];
+  final originPages = {for (final p in origin.pages) p.id: p};
+  final copied = <String>{}; // the original's trackers the account still has
+
+  for (final page in provisional.pages) {
+    final o = pages[page.id];
+    final was = o == null ? null : originPages[o];
+    if (o == null || was == null) continue;
+    copied.add(o);
+
+    // The tracker itself.
+    final palette = jsonEncode(page.palette) != jsonEncode(was.palette);
+    if (page.title != was.title || palette) {
+      gestures.add((kind: 'page.update', data: {'id': o, if (page.title != was.title) 'title': page.title, if (palette) 'palette': page.palette}));
+    }
+
+    // Its legends: changed, made, removed, moved.
+    final now = [...?provisional.legends[page.id]]..sort((a, b) => a.position.compareTo(b.position));
+    final before = [...?origin.legends[o]]..sort((a, b) => a.position.compareTo(b.position));
+    final beforeById = {for (final l in before) l.id: l};
+    String idOf(LegendModel l) => legends[l.id] ?? l.id;
+    for (final l in now) {
+      final old = beforeById[idOf(l)];
+      if (old == null) {
+        gestures.add((kind: 'legend.create', data: {'id': l.id, 'pageId': o, 'color': l.color, 'label': l.label}));
+      } else if (old.label != l.label || old.color != l.color) {
+        gestures.add((kind: 'legend.update', data: {'id': old.id, if (old.label != l.label) 'label': l.label, if (old.color != l.color) 'color': l.color}));
+      }
+    }
+    final kept = {for (final l in now) idOf(l)};
+    for (final old in before) {
+      if (!kept.contains(old.id)) gestures.add((kind: 'legend.delete', data: {'id': old.id}));
+    }
+    final order = [for (final l in now) idOf(l)];
+    final orderBefore = [for (final l in before) if (kept.contains(l.id)) l.id];
+    final orderNow = [for (final id in order) if (beforeById.containsKey(id)) id];
+    if (orderNow.join(',') != orderBefore.join(',')) gestures.add((kind: 'legends.reorder', data: {'pageId': o, 'ids': order}));
+
+    // Its days.
+    final cellsNow = {for (final year in (provisional.cells[page.id] ?? const {}).values) for (final c in year.values) _day(c): c};
+    final cellsBefore = {for (final year in (origin.cells[o] ?? const {}).values) for (final c in year.values) _day(c): c};
+    for (final c in cellsNow.values) {
+      final old = cellsBefore[_day(c)];
+      if (old == null || old.color != c.color || (old.comment ?? '') != (c.comment ?? '')) {
+        gestures.add((kind: 'cell.set', data: {'pageId': o, 'year': c.year, 'month': c.month, 'day': c.day, 'color': c.color, 'comment': c.comment}));
+      }
+    }
+    for (final old in cellsBefore.values) {
+      if (!cellsNow.containsKey(_day(old))) {
+        gestures.add((kind: 'cell.clear', data: {'pageId': o, 'year': old.year, 'month': old.month, 'day': old.day}));
+      }
+    }
+  }
+
+  // A tracker of the original the account no longer has was deleted since —
+  // if the account ever had it (its ids say so).
+  for (final o in pages.values.toSet()) {
+    if (originPages.containsKey(o) && !copied.contains(o)) gestures.add((kind: 'page.delete', data: {'id': o}));
+  }
+  return gestures;
+}
+
+String _day(CellModel c) => '${c.year}-${c.month}-${c.day}';

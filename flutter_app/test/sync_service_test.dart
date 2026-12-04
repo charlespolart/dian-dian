@@ -184,6 +184,105 @@ void main() {
     expect([await sync.originOf('provisional'), await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: dir.path)], [null, ['provisional']]);
   });
 
+  group('the return to the original (chantier 9, lot 5, cases 82 and 85)', () {
+    /// A phone with the original's copy (one tracker `a`, one day) and the
+    /// provisional account made of it, in session; the fake server now is
+    /// that account's.
+    Future<({SyncService sync, String page})> provisional() async {
+      server
+        ..addPage('a', title: 'Sport')
+        ..addCell('a', 2026, 1, 1, '#AAAAAA');
+      final first = await started(userId: 'origin');
+      final sent = await first.copyFor('origin');
+      await first.clear(keepCopy: true);
+      final ids = CopyIds.empty()..cover(sent!.body, () => 'new-${ids0++}');
+      await first.cloneAs(source: 'origin', newUserId: 'provisional', ids: ids, upTo: sent.upTo, keepOrigin: true);
+      final page = ids.pages['a']!;
+      server.pages.clear();
+      server.cells.clear();
+      server
+        ..addPage(page, title: 'Sport')
+        ..addCell(page, 2026, 1, 1, '#AAAAAA');
+      return (sync: await started(userId: 'provisional'), page: page);
+    }
+
+    Future<List<List<Object?>>> queueOf(String userId) async {
+      final store = await LocalStore.open(userId, factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      try {
+        return [for (final m in await store.pending()) [m.kind, m.data['pageId'], m.data['day'], m.waited]];
+      } finally {
+        await store.close();
+      }
+    }
+
+    test('what was done since the copy is written on the original\'s copy, as gestures that waited — once', () async {
+      final (:sync, :page) = await provisional();
+      cells.setContext(pageId: page, year: 2026);
+      await cells.setCell(1, 2, '#BBBBBB');
+      await settle(sync);
+      expect(await sync.replayOntoOrigin(), 1);
+      expect(await queueOf('origin'), [
+        ['cell.set', 'a', 2, true],
+      ], reason: 'under the original\'s ids, to be judged by the offline rule');
+      expect(await sync.replayOntoOrigin(), 0, reason: 'an app killed there starts again and writes nothing more');
+      expect(await queueOf('origin'), hasLength(1));
+    });
+
+    test('what the original\'s copy already had queued is never merged with: the old phone may have sent it since', () async {
+      final (:sync, :page) = await provisional();
+      // The backup carried a change of that very day, not sent yet when it was made.
+      final origin = await LocalStore.open('origin', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      final carried = await origin.record('cell.set', {'pageId': 'a', 'year': 2026, 'month': 1, 'day': 2, 'color': '#CCCCCC', 'comment': null}, offline: true);
+      await origin.close();
+      cells.setContext(pageId: page, year: 2026);
+      await cells.setCell(1, 2, '#BBBBBB');
+      await settle(sync);
+      expect(await sync.replayOntoOrigin(), 1);
+      final after = await LocalStore.open('origin', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      final queued = await after.pending();
+      await after.close();
+      expect(queued.map((m) => [m.id == carried.id, m.data['color']]), [[true, '#CCCCCC'], [false, '#BBBBBB']],
+          reason: 'two changes, the second with a number of its own: the answer the server kept for the first is not taken for it');
+    });
+
+    test('what the provisional account still had queued on a tracker that has an original leaves its queue: it is in the difference', () async {
+      final (:sync, :page) = await provisional();
+      server.offline = true;
+      cells.setContext(pageId: page, year: 2026);
+      await cells.setCell(1, 3, '#BBBBBB');
+      await settle(sync);
+      expect(sync.engine.value!.pendingCount, 1);
+      expect(await sync.replayOntoOrigin(), 1);
+      await sync.clear(keepCopy: true); // the join ends its session; its copy stays for a moment
+      expect(await queueOf('provisional'), isEmpty);
+      expect(await queueOf('origin'), [['cell.set', 'a', 3, true]]);
+    });
+
+    test('another phone of the provisional account comes back late: what it had queued is written under the original\'s ids — never the tracker made again', () async {
+      final (:sync, :page) = await provisional();
+      server.offline = true;
+      cells.setContext(pageId: page, year: 2026);
+      await cells.setCell(1, 4, '#BBBBBB');
+      await settle(sync);
+      await sync.clear(keepCopy: true); // its session ended: the account went back to its original from another phone
+      server.offline = false;
+      server.sentMutations.clear();
+      server.pages.clear();
+      server.cells.clear();
+      server
+        ..addPage('a', title: 'Sport')
+        ..addCell('a', 2026, 1, 1, '#AAAAAA');
+      final back = await started(userId: 'origin');
+      final told = await back.sendAbsorbed('provisional');
+      await settle(back);
+      expect(told, isEmpty);
+      expect([for (final m in server.sentMutations) [m['kind'], (m['data'] as Map)['pageId'] ?? (m['data'] as Map)['id']]], [
+        ['cell.set', 'a'],
+      ], reason: 'no tracker created: its day goes to the original\'s tracker');
+      expect(pages.pages.map((p) => p.id), ['a']);
+    });
+  });
+
   test('a fresh phone shows the full copy after the first sync: every year, legends, activated', () async {
     server
       ..addPage('a', title: 'Sport')

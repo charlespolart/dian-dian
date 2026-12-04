@@ -138,6 +138,7 @@ class AuthProvider extends ChangeNotifier {
     _api.onTokensRefreshed = _onTokensRefreshed;
     _api.onOwnJoin = _ownJoin;
     _api.onKeysMerged = (_, _) => _keysMerged = true;
+    _api.onOwnKeysJoin = _ownKeysJoin;
     _stopListening = _ws.addListener(_onLiveMessage);
     tryRestoreSession();
   }
@@ -246,7 +247,121 @@ class AuthProvider extends ChangeNotifier {
   Future<void> disownIdentity(String token) => _api.disownIdentity(token);
 
   /// « Ce compte existe déjà »: what each side holds, what joining does.
-  Future<Map<String, dynamic>> joinPreview(String token) => _api.joinPreview(token);
+  /// [copy]: the phone's account is a copy that may be returning to its
+  /// original (lot 5) — the summary's `replayed` says whether it is.
+  Future<Map<String, dynamic>> joinPreview(String token, {bool copy = false}) => _api.joinPreview(token, copy: copy);
+
+  /// « Ce compte existe déjà », by a key found on the phone (cases 81, 82).
+  Future<Map<String, dynamic>> keysPreview(FoundAccount found, {bool copy = false}) =>
+      _api.keysPreview(id: found.entry.userId, key: found.entry.key, copy: copy);
+
+  static const _keysJoinPendingKey = 'keys_join_pending';
+
+  /// « Continuer », by the key (cases 81, 82): this phone's invisible
+  /// account goes into the one whose key it found, and the phone lands
+  /// there — that key is now this phone's too, both entries of the account
+  /// that went are erased. The request is remembered until its answer: a
+  /// session that then says `keys_merged` is this join, asked again with
+  /// the same number. [copy]: what was done on a copy since was replayed
+  /// onto its original first (SyncService.replayOntoOrigin).
+  Future<JoinLanding> keysJoin(FoundAccount found, {required String requestId, bool copy = false}) async {
+    final from = _userId ?? await _storage.getUserId();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keysJoinPendingKey, jsonEncode({'from': from, 'into': found.entry.userId, 'requestId': requestId, 'copy': copy}));
+    _ws.disconnect();
+    final Map<String, dynamic> data;
+    try {
+      data = await _api.keysJoin(intoId: found.entry.userId, intoKey: found.entry.key, requestId: requestId, copy: copy);
+    } catch (e) {
+      // Refused: nothing was done. Not answered: it may have been done — the
+      // request stays, asked again with the same number.
+      if (e is ApiException && e.statusCode < 500) {
+        await prefs.remove(_keysJoinPendingKey);
+        if (_isAuthenticated) _ws.ensureConnected();
+      }
+      rethrow;
+    }
+    await _landKeysJoined(from, found.entry, data);
+    return _joinLanding!;
+  }
+
+  Future<void> _landKeysJoined(String? from, KeyEntry entry, Map<String, dynamic> data) async {
+    (await SharedPreferences.getInstance()).remove(_keysJoinPendingKey);
+    final opened = data['userId'] as String? ?? entry.userId;
+    if (await _storage.invisibleKey(opened) == null) await _storage.setInvisibleKey(opened, entry.key);
+    await _storage.markInvisibleCreated(opened);
+    // The account that went: both its entries, from every device.
+    if (from != null && from != opened) await _storage.forgetAccount(from);
+    if (entry.userId != opened) await _storage.forgetAccount(entry.userId);
+    _joinLanding = JoinLanding(
+      added: (data['added'] as num?)?.toInt() ?? 0,
+      purchaseFollowed: data['purchaseFollowed'] != false,
+      double: data['double'] is Map ? Map<String, dynamic>.from(data['double'] as Map) : null,
+    );
+    await _applySession(data);
+    _hasKey = true;
+    _found = _found.where((k) => k.userId != entry.userId && k.userId != opened).toList();
+    notifyListeners();
+  }
+
+  /// The session said `keys_merged` while a join by the key of this phone
+  /// waited for its answer: it is that join, asked again. True when handled
+  /// — landed, or still waiting for the network.
+  Future<bool> _ownKeysJoin() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_keysJoinPendingKey);
+    final userId = _userId ?? await _storage.getUserId();
+    if (raw == null || userId == null) return false;
+    final pending = (jsonDecode(raw) as Map).cast<String, dynamic>();
+    if (pending['from'] != userId) {
+      await prefs.remove(_keysJoinPendingKey); // landed already, before the app closed
+      return false;
+    }
+    try {
+      final entry = (await _storage.keysOnPhone()).where((k) => k.userId == pending['into']).firstOrNull;
+      if (entry == null) {
+        await prefs.remove(_keysJoinPendingKey);
+        return false;
+      }
+      final data = await _api.keysJoin(intoId: entry.userId, intoKey: entry.key, requestId: pending['requestId'] as String, copy: pending['copy'] == true);
+      await _landKeysJoined(userId, entry, data);
+      return true;
+    } on ApiException {
+      await prefs.remove(_keysJoinPendingKey); // refused: the key says where the account went
+      return false;
+    } catch (e) {
+      debugPrint('AuthProvider: join by the key not resumed yet: ${e.runtimeType}');
+      return true;
+    }
+  }
+
+  /// A key that appeared while the app was in an invisible account (case
+  /// 82: the keychain finished copying it): what the server says it opens,
+  /// to offer once — « Des trackers d'un autre de vos appareils Apple
+  /// viennent d'être retrouvés ». Null when there is none to say, or the
+  /// server cannot be asked now. It stays offered in « Mes données ».
+  Future<FoundAccount?> newlyFound() async {
+    if (!_isAuthenticated || _copyOnly || !isInvisible || _found.isEmpty) return null;
+    final prefs = await SharedPreferences.getInstance();
+    if (_found.every((k) => prefs.getBool(_saidKey(k.userId)) == true)) return null;
+    FoundAccount? toSay;
+    for (final account in await peekFound()) {
+      final id = account.entry.userId;
+      if (account.state == null || prefs.getBool(_saidKey(id)) == true) continue;
+      await prefs.setBool(_saidKey(id), true);
+      if (toSay == null && account.state == 'invisible' && account.trackers > 0 && account.accountId != _userId) toSay = account;
+    }
+    return toSay;
+  }
+
+  /// The keys of other accounts that open trackers (case 81): « D'autres
+  /// trackers ont été retrouvés · Les voir », in « Mes données ».
+  Future<List<FoundAccount>> othersFound() async {
+    if (!_isAuthenticated || _copyOnly || !isInvisible || _found.isEmpty) return const [];
+    return [for (final a in await peekFound()) if (a.state == 'invisible' && a.trackers > 0 && a.accountId != _userId) a];
+  }
+
+  static String _saidKey(String userId) => 'key_said_$userId';
 
   /// Of the accounts whose copies are on this phone, those absorbed into
   /// this one (their queues go to it, H25); null when the server cannot say
@@ -268,7 +383,7 @@ class AuthProvider extends ChangeNotifier {
   /// finds the session ended by it asks again, by the key (case 22). A
   /// network failure throws (« Connexion impossible, réessayez »): ask again
   /// with the same [requestId].
-  Future<JoinLanding> join(String token, {required String requestId}) async {
+  Future<JoinLanding> join(String token, {required String requestId, bool copy = false}) async {
     final from = _userId ?? await _storage.getUserId();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_joinPendingKey, jsonEncode({'userId': from, 'requestId': requestId}));
@@ -276,7 +391,7 @@ class AuthProvider extends ChangeNotifier {
     _ws.disconnect();
     final Map<String, dynamic> data;
     try {
-      data = await _api.join(token: token, requestId: requestId);
+      data = await _api.join(token: token, requestId: requestId, copy: copy);
     } catch (e) {
       // Refused: nothing was done, the session goes on. Not answered — no
       // network, or a server error on the way (5xx) — it may have been done:
@@ -437,6 +552,11 @@ class AuthProvider extends ChangeNotifier {
     await prefs.setString(_markerKey, userId);
     for (final k in prefs.getKeys().where((k) => k.startsWith('account_end_')).toList()) {
       await prefs.remove(k);
+    }
+    // The keys found before entering were offered on the welcome screen
+    // (case 81): they are not announced again as just arrived (case 82).
+    for (final k in _found) {
+      await prefs.setBool(_saidKey(k.userId), true);
     }
   }
 
@@ -994,6 +1114,7 @@ class AuthProvider extends ChangeNotifier {
   @override
   void dispose() {
     unawaited(_networkChanges?.cancel());
+    _api.onOwnKeysJoin = null;
     _api.onSessionEnded = null;
     _api.onTokensRefreshed = null;
     _stopListening();

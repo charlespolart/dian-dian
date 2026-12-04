@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dian_dian/data/found_keys.dart';
 import 'package:dian_dian/providers/auth_provider.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/models/page_model.dart';
@@ -16,6 +17,7 @@ import 'package:dian_dian/screens/account_exists_screen.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/widgets/keep_trackers_dialog.dart';
 import 'package:dian_dian/services/api_service.dart';
+import 'package:dian_dian/services/keychain_keys.dart';
 
 import 'auth_fakes.dart';
 import 'helpers.dart';
@@ -48,7 +50,13 @@ void main() {
         'overFree': overFree, 'settingsDiffer': settingsDiffer, 'merge': false,
       };
 
-  Future<void> pump(WidgetTester tester, {bool merge = false, int trackers = 2}) async {
+  late FakeStorage storage;
+  late int replays;
+
+  /// [found]: the screen is opened by a key found on the phone (cases 81, 82) instead of a proof.
+  /// [isCopy]: the phone's account was made from a copy whose original still exists (case 85).
+  Future<void> pump(WidgetTester tester, {bool merge = false, int trackers = 2, FoundAccount? found, bool isCopy = false}) async {
+    replays = 0;
     phone(tester);
     ignoreOverflowUnderTestFont(tester);
     sent = [];
@@ -59,8 +67,9 @@ void main() {
     mergeDouble = null;
     ws = FakeWs();
     join = (_) => http.Response(jsonEncode({'accessToken': 'aA', 'refreshToken': 'rA', 'userId': 'A', 'email': 'moi@exemple.fr', 'kind': 'attached', 'methods': ['email'], 'added': 2}), 200);
-    final storage = FakeStorage()
+    storage = FakeStorage()
       ..values['user'] = 'B'
+      ..values['synced:B'] = key
       ..values['refresh'] = 'rB'
       ..values['key:B'] = key
       ..values['created:B'] = 'yes';
@@ -71,6 +80,8 @@ void main() {
           return switch (req.url.path) {
             '/api/auth/refresh' => http.Response(jsonEncode({'accessToken': 'aB', 'refreshToken': 'rB2', 'userId': 'B', 'email': null, 'kind': 'invisible', 'methods': []}), 200),
             '/api/auth/join/preview' => http.Response(jsonEncode(summary), 200),
+            '/api/auth/keys/preview' => http.Response(jsonEncode(summary), 200),
+            '/api/auth/keys/join' => http.Response(jsonEncode({'accessToken': 'aY', 'refreshToken': 'rY', 'userId': 'Y', 'email': null, 'kind': 'invisible', 'methods': <String>[], 'added': 2, 'purchaseFollowed': true, 'double': null}), 200),
             '/api/auth/join' => join(req),
             '/api/auth/merge' => http.Response(jsonEncode({'userId': 'B', 'email': 'nouveau@exemple.fr', 'kind': 'attached', 'methods': ['email'], 'added': mergeAdded, 'purchaseFollowed': true, 'double': mergeDouble}), 200),
             _ => http.Response('{}', 404),
@@ -99,10 +110,17 @@ void main() {
           builder: (context) => Scaffold(
             body: TextButton(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => AccountExistsScreen(proof: proof, merge: merge, ready: () async {
-                  readies++;
-                  return ready;
-                }),
+                builder: (_) => AccountExistsScreen(
+                  proof: found == null ? proof : null,
+                  found: found,
+                  merge: merge,
+                  ready: () async {
+                    readies++;
+                    return ready;
+                  },
+                  isCopy: () async => isCopy,
+                  replay: () async => replays++,
+                ),
               )),
               child: const Text('open'),
             ),
@@ -292,5 +310,61 @@ void main() {
     expect(find.text('open'), findsOneWidget);
     expect(paths(), ['/api/auth/join/preview']);
     expect(auth.userId, 'B');
+  });
+
+  group('by a key found on the phone, and for a copy returning to its original (chantier 9, lot 5)', () {
+    const foundKey = 'f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f';
+    const found = FoundAccount(entry: KeyEntry(userId: 'Y', key: foundKey, device: false, synced: true), state: 'invisible', accountId: 'Y', trackers: 3, points: 210);
+    Map<String, dynamic> bodyOf(String path) => jsonDecode(sent.lastWhere((r) => r.url.path == path).body) as Map<String, dynamic>;
+
+    testWidgets('cases 81 and 82: the same screen, asked with the key; « Continuer » joins by both keys and lands on the account found', (tester) async {
+      await pump(tester, found: found);
+      await open(tester);
+      expect(find.text('Ce compte existe déjà'), findsOneWidget);
+      expect(bodyOf('/api/auth/keys/preview'), {'id': 'Y', 'key': foundKey});
+      await tester.tap(find.text('Continuer'));
+      await tester.pumpAndSettle();
+      final asked = bodyOf('/api/auth/keys/join');
+      expect([asked['from'], asked['into'], asked.containsKey('copy')], [{'id': 'B', 'key': key}, {'id': 'Y', 'key': foundKey}, false]);
+      expect([auth.isAuthenticated, auth.userId, auth.isInvisible], [true, 'Y', true]);
+      expect([storage.values['user'], storage.values['key:Y'], storage.values['key:B'], storage.values['synced:B']], ['Y', foundKey, null, null],
+          reason: 'the key found is this phone\'s now; both entries of the account that went are erased');
+      expect((await SharedPreferences.getInstance()).getString('keys_join_pending'), isNull);
+      expect(replays, 0);
+    });
+
+    testWidgets('case 85: a copy returning to its original — its trackers are said to be there already, and replayed before the join', (tester) async {
+      await pump(tester, found: found, isCopy: true);
+      summary = {...preview(added: 1, phoneTrackers: 3), 'replayed': 2};
+      await open(tester);
+      expect(bodyOf('/api/auth/keys/preview'), {'id': 'Y', 'key': foundKey, 'copy': true});
+      expect(find.text('2 trackers de cet appareil sont déjà dans ce compte : ce que vous y avez changé depuis y sera reporté.'), findsOneWidget);
+      expect(find.textContaining('identique'), findsNothing, reason: 'replayed trackers are never counted as identical');
+      await tester.tap(find.text('Continuer'));
+      await tester.pumpAndSettle();
+      expect(replays, 1, reason: 'what was done since is written on the original\'s copy first');
+      expect(bodyOf('/api/auth/keys/join')['copy'], true);
+      expect(auth.userId, 'Y');
+    });
+
+    testWidgets('the account found is not the copy\'s original: an ordinary join — nothing replayed, no `copy`', (tester) async {
+      await pump(tester, found: found, isCopy: true);
+      summary = {...preview(), 'replayed': 0};
+      await open(tester);
+      await tester.tap(find.text('Continuer'));
+      await tester.pumpAndSettle();
+      expect([replays, bodyOf('/api/auth/keys/join').containsKey('copy')], [0, false]);
+    });
+
+    testWidgets('« J\'ai déjà un compte » from a copy whose original got an identity: the same, by the proof', (tester) async {
+      await pump(tester, isCopy: true);
+      summary = {...preview(added: 0, phoneTrackers: 1), 'replayed': 1};
+      await open(tester);
+      expect(bodyOf('/api/auth/join/preview'), {'token': proof.token, 'copy': true});
+      expect(find.text('1 tracker de cet appareil est déjà dans ce compte : ce que vous y avez changé depuis y sera reporté.'), findsOneWidget);
+      await tester.tap(find.text('Continuer'));
+      await tester.pumpAndSettle();
+      expect([replays, bodyOf('/api/auth/join')['copy']], [1, true]);
+    });
   });
 }

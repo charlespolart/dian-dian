@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/found_keys.dart';
 import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../services/api_service.dart';
@@ -23,8 +24,18 @@ import '../widgets/purchase_reply_dialog.dart';
 /// copy, and « Connexion impossible, réessayez » when it cannot. Then what
 /// each side holds and what will happen; « Continuer » joins and lands on the
 /// account, « Annuler » changes nothing anywhere.
+///
+/// The same screen joins two invisible accounts by a key found on the phone
+/// ([found], chantier 9, lot 5, cases 81 and 82): the phone's account goes
+/// into the one whose key it holds. And when the phone's account is a copy
+/// returning to its original (case 85), the trackers it copied are not
+/// added: what was done to them since is replayed on the original first.
 class AccountExistsScreen extends StatefulWidget {
-  final IdentityProof proof;
+  /// The identity proved (« J'ai déjà un compte », case 77) — or [found].
+  final IdentityProof? proof;
+
+  /// The key found on the phone, and the account it opens.
+  final FoundAccount? found;
 
   /// Case 77: the address just proved belongs to another account of mine;
   /// « Réunir » brings that account's trackers into this one, which takes
@@ -35,7 +46,16 @@ class AccountExistsScreen extends StatefulWidget {
   /// (by default, [SyncService.readyForAccountChange]).
   final Future<bool> Function()? ready;
 
-  const AccountExistsScreen({super.key, required this.proof, this.merge = false, this.ready});
+  /// Whether the phone's account was made from a copy whose original still
+  /// exists (by default, [SyncService.originOf]).
+  final Future<bool> Function()? isCopy;
+
+  /// Writes on the original's copy what was done since (by default,
+  /// [SyncService.replayOntoOrigin]).
+  final Future<void> Function()? replay;
+
+  const AccountExistsScreen({super.key, this.proof, this.found, this.merge = false, this.ready, this.isCopy, this.replay})
+      : assert((proof == null) != (found == null), 'a proof, or a key found');
 
   @override
   State<AccountExistsScreen> createState() => _AccountExistsScreenState();
@@ -59,6 +79,18 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     final sync = context.read<SyncService?>();
     return sync == null || await sync.readyForAccountChange();
   }
+
+  Future<bool> _isCopy() async {
+    if (widget.merge) return false;
+    if (widget.isCopy != null) return widget.isCopy!();
+    final sync = context.read<SyncService?>();
+    final userId = _auth.userId;
+    return sync != null && userId != null && await sync.originOf(userId) != null;
+  }
+
+  /// The account joined is the original of this phone's copy (the server
+  /// said so: `replayed`): its trackers are replayed, not added.
+  bool _replays = false;
 
   /// The account this phone was on when the screen opened: landing on
   /// another meanwhile (this join's lost answer, asked again by the key —
@@ -89,10 +121,13 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     setState(() => _state = _State.preparing);
     try {
       if (!await _ready()) throw const ApiUnreachable();
-      final summary = await _auth.joinPreview(widget.proof.token);
+      final copy = await _isCopy();
+      final found = widget.found;
+      final summary = found != null ? await _auth.keysPreview(found, copy: copy) : await _auth.joinPreview(widget.proof!.token, copy: copy);
       if (!mounted) return;
       setState(() {
         _summary = summary;
+        _replays = copy && ((summary['replayed'] as num?) ?? 0) > 0;
         _state = _State.shown;
       });
     } on ApiException catch (e) {
@@ -117,10 +152,25 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
       // What was written meanwhile leaves too, before the join.
       if (!await _ready()) throw const ApiUnreachable();
       if (widget.merge) {
-        await _merged(await _auth.merge(widget.proof.token, requestId: _requestId));
+        await _merged(await _auth.merge(widget.proof!.token, requestId: _requestId));
         return;
       }
-      await _auth.join(widget.proof.token, requestId: _requestId);
+      // A copy returning to its original: what was done since is written
+      // on the original's copy first — asked again, it writes nothing more.
+      if (_replays) {
+        final replay = widget.replay;
+        if (replay != null) {
+          await replay();
+        } else {
+          await context.read<SyncService?>()?.replayOntoOrigin();
+        }
+      }
+      final found = widget.found;
+      if (found != null) {
+        await _auth.keysJoin(found, requestId: _requestId, copy: _replays);
+      } else {
+        await _auth.join(widget.proof!.token, requestId: _requestId, copy: _replays);
+      }
       if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
       return;
     } on ApiException catch (e) {
@@ -182,8 +232,11 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     final added = (s['added'] as num).toInt();
     final all = added == (phone['trackers'] as num).toInt();
     final addedKey = widget.merge ? 'exists.merge' : 'exists.added';
+    final replayed = ((s['replayed'] as num?) ?? 0).toInt();
     return [
-      if (added > 0) _count(all ? '$addedKey.all' : '$addedKey.some', added),
+      // A copy returning to its original: never counted as « identiques ».
+      if (replayed > 0) _count('exists.replayed', replayed),
+      if (added > 0) _count(all && replayed == 0 ? '$addedKey.all' : '$addedKey.some', added),
       // Of this phone only: case 77's other account has data by definition.
       if (s['emptyNotKept'] == true && !widget.merge) _count('exists.empty', (phone['trackers'] as num).toInt()),
       if ((s['identical'] as num) > 0) _count('exists.identical', (s['identical'] as num).toInt()),

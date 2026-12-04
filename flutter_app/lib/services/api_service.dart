@@ -395,11 +395,16 @@ class ApiService {
       // with its copy still on the phone, the account comes back (lot 5).
       case RefreshOutcome.purged:
         return await _returnCopy() ?? outcome;
+      // Joined by the key into another account: the key opens that one —
+      // unless it is this phone's own join, still asked or to ask again.
+      case RefreshOutcome.keysMerged:
+        if (_keysJoining) return RefreshOutcome.offline;
+        final own = onOwnKeysJoin;
+        if (own != null && await own()) return _accessToken != null ? RefreshOutcome.ok : RefreshOutcome.offline;
+        return await _openWithKey() ?? outcome;
       case RefreshOutcome.invalid:
       case RefreshOutcome.passwordChanged:
       case RefreshOutcome.revoked:
-      // Joined by the key into another account: the key opens that one.
-      case RefreshOutcome.keysMerged:
         // Refused, lost or absent: an invisible account reopens its session
         // with its key, unseen (chantier 9, principle 4).
         return await _openWithKey() ?? outcome;
@@ -984,7 +989,48 @@ class ApiService {
 
   /// « Ce compte existe déjà » (cases 15, 16, 77): what each side holds and
   /// what joining will do. Changes nothing.
-  Future<Map<String, dynamic>> joinPreview(String token) => _signedPost('/api/auth/join/preview', {'token': token});
+  /// [copy]: this phone's account is a copy returning to its original, and
+  /// replays its trackers itself (lot 5): the summary says `replayed` when
+  /// the account the proof leads to is that original.
+  Future<Map<String, dynamic>> joinPreview(String token, {bool copy = false}) =>
+      _signedPost('/api/auth/join/preview', {'token': token, if (copy) 'copy': true});
+
+  /// « Ce compte existe déjà », by a key found on the phone (cases 81, 82).
+  Future<Map<String, dynamic>> keysPreview({required String id, required String key, bool copy = false}) =>
+      _signedPost('/api/auth/keys/preview', {'id': id, 'key': key, if (copy) 'copy': true});
+
+  /// This phone's invisible account goes into the one whose key it holds
+  /// ([intoId], [intoKey]); the phone gets a session there, stored. Proved
+  /// by both keys, without a session: the same request again ([requestId])
+  /// after a lost answer gets the same answer. While it is asked, the
+  /// phone's own session ending `keys_merged` is this very join.
+  Future<Map<String, dynamic>> keysJoin({required String intoId, required String intoKey, required String requestId, bool copy = false}) async {
+    final userId = await _tokens.getUserId();
+    final key = userId == null ? null : await _keys.invisibleKey(userId);
+    if (userId == null || key == null) throw StateError('No invisible account on this phone');
+    _keysJoining = true;
+    try {
+      final data = await _authPost('/api/auth/keys/join', {
+        'from': {'id': userId, 'key': key},
+        'into': {'id': intoId, 'key': intoKey},
+        'requestId': requestId,
+        if (copy) 'copy': true,
+      });
+      _accountEpoch++;
+      await _storeSession(data);
+      _lastProfile = data;
+      return data;
+    } finally {
+      _keysJoining = false;
+    }
+  }
+
+  bool _keysJoining = false;
+
+  /// A join by the key asked from this phone whose answer was lost: the
+  /// session saying `keys_merged` is that join — asked again, with the same
+  /// number. True when handled (landed, or still waiting for the network).
+  Future<bool> Function()? onOwnKeysJoin;
 
   /// Of [ids] (the copies other accounts left on this phone), those absorbed
   /// into this session's account (H25): their queues go to it.
@@ -1001,13 +1047,13 @@ class ApiService {
   /// phone's own session (`joined`), which is no news while it runs. Asked
   /// again with the same [requestId] after an answer lost (case 22), its
   /// session is gone: it proves itself by the account's id and key.
-  Future<Map<String, dynamic>> join({required String token, required String requestId}) async {
+  Future<Map<String, dynamic>> join({required String token, required String requestId, bool copy = false}) async {
     final userId = await _tokens.getUserId();
     final key = userId == null ? null : await _keys.invisibleKey(userId);
     if (userId == null || key == null) throw StateError('No invisible account on this phone');
     _joining = true;
     try {
-      var response = await apiFetch('/api/auth/join', method: 'POST', body: {'token': token, 'requestId': requestId, 'key': key});
+      var response = await apiFetch('/api/auth/join', method: 'POST', body: {'token': token, 'requestId': requestId, 'key': key, if (copy) 'copy': true});
       if (response.statusCode == 401) response = await _joinByKey(userId, key, requestId);
       return await _joined(response);
     } finally {

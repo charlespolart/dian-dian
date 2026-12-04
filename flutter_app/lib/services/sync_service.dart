@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../data/change_sink.dart';
 import '../data/connectivity.dart';
+import '../data/copy_diff.dart';
 import '../data/copy_rekey.dart';
 import '../data/local_store.dart';
 import '../data/mutation.dart';
@@ -280,7 +281,20 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
       await sender.restore();
       final told = sender.takeOutcomes();
       final copy = await late.load();
-      final queued = await late.pending(limit: 1 << 30);
+      var queued = await late.pending(limit: 1 << 30);
+      // The copy of an account made from a copy of THIS one, come back to
+      // its original (lot 5): what it still had queued on a tracker that
+      // has an original is written here under the original's ids, as
+      // gestures made offline — such a tracker is never made again.
+      final origins = await late.originIds();
+      if (origins != null && await late.originAccount() == _userId) {
+        final back = CopyIds(pages: origins.pages, legends: origins.legends);
+        for (final m in queued.where((m) => m.pageId != null && origins.pages.containsKey(m.pageId))) {
+          await store.record(m.kind, back.rekey(m.kind, m.data), offline: true);
+        }
+        await late.dropQueuedIn(origins.pages.keys);
+        queued = await late.pending(limit: 1 << 30);
+      }
       final missing = {
         for (final m in queued)
           if (m.pageId != null && !own.contains(m.pageId) && copy.pages.any((p) => p.id == m.pageId)) m.pageId!,
@@ -409,6 +423,40 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     }
     final at = await LocalStore.cloneAs(source: source, newUserId: newUserId, ids: ids, upTo: upTo, keepOrigin: keepOrigin, factory: _databaseFactory, dir: _databaseDir);
     return at ?? written;
+  }
+
+  /// The return to the original (cases 82 and 85): this session's account
+  /// was made from a copy whose original still exists. What was done on it
+  /// since is written on the original's copy — kept hidden on the phone —
+  /// as gestures made offline, under the original's ids
+  /// (lib/data/copy_diff.dart). The join then leaves those trackers out,
+  /// and the phone lands on the original with that copy, whose queue goes
+  /// as changes that waited: nothing doubled, and what the original changed
+  /// meanwhile wins, told as ever. Returns how many gestures were written:
+  /// asked again (an app killed there), it writes nothing more.
+  Future<int> replayOntoOrigin() async {
+    final store = _store;
+    if (store == null) return 0;
+    final origin = await store.originAccount();
+    final ids = await store.originIds();
+    if (origin == null || ids == null) return 0;
+    if (!(await LocalStore.accountsOnPhone(factory: _databaseFactory, dir: _databaseDir)).contains(origin)) return 0;
+    await Future.wait(_recording.toList());
+    final target = await LocalStore.open(origin, factory: _databaseFactory, dir: _databaseDir);
+    try {
+      // What the backup carried may have been sent by the old phone since:
+      // nothing written now is merged into it.
+      await target.markAllSent();
+      final gestures = copyDiff(origin: await target.load(), provisional: await store.load(), pages: ids.pages, legends: ids.legends);
+      for (final g in gestures) {
+        await target.record(g.kind, g.data, offline: true);
+      }
+      // What this account still had queued on those trackers is in the difference.
+      await store.dropQueuedIn(ids.pages.keys);
+      return gestures.length;
+    } finally {
+      await target.close();
+    }
   }
 
   /// The account [userId]'s copy was made from, while that one still
