@@ -305,6 +305,21 @@ class ApiService {
 
   bool _deleting = false;
 
+  /// « Mes appareils » (case 79): the sessions of the account as the server
+  /// knows them — `{current, device, lastSeenAt}`, the most recent first.
+  /// Null when the server could not say (offline): the part is not shown.
+  Future<List<Map<String, dynamic>>?> devices() async {
+    try {
+      final res = await apiFetch('/api/auth/devices');
+      if (res.statusCode != 200) return null;
+      final list = (jsonDecode(res.body) as Map)['devices'];
+      return list is List ? [for (final d in list) Map<String, dynamic>.from(d as Map)] : null;
+    } catch (e) {
+      debugPrint('Devices not read (transient): ${e.runtimeType}');
+      return null;
+    }
+  }
+
   /// « Déconnecter mes autres appareils » (case 52): how many sessions were
   /// closed. Throws when the server did not do it.
   Future<int> closeOtherSessions() async {

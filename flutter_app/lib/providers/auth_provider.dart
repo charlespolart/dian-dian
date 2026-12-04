@@ -80,6 +80,9 @@ class AuthProvider extends ChangeNotifier {
   /// needs no network (review, minor 3).
   Future<bool> deletesOnPhoneOnly() => _api.deletesOnPhoneOnly();
 
+  /// « Mes appareils » (case 79), or null when the server cannot say.
+  Future<List<Map<String, dynamic>>?> devices() => _api.devices();
+
   /// « Déconnecter mes autres appareils » (case 52): how many were closed.
   Future<int> closeOtherSessions() => _api.closeOtherSessions();
 

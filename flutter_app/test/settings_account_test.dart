@@ -446,4 +446,52 @@ void main() {
     expect(find.text('Adresse changée. 1 tracker ajouté à votre compte.'), findsOneWidget);
     expect(auth.email, 'plein@b.fr');
   });
+
+  group('« Mes données » (chantier 9, lot 5, case 79)', () {
+    http.Response devices(http.Request req) => req.url.path == '/api/auth/devices'
+        ? http.Response(jsonEncode({'devices': [
+            {'current': true, 'device': 'iphone', 'lastSeenAt': DateTime.now().toUtc().toIso8601String()},
+            {'current': false, 'device': 'ipad', 'lastSeenAt': DateTime.now().subtract(const Duration(days: 1)).toUtc().toIso8601String()},
+          ]}), 200)
+        : http.Response('{}', 404);
+
+    setUp(() => ApiService.device = 'iphone');
+    tearDown(() => ApiService.device = null);
+
+    testWidgets('in the settings of an account without identity: its three parts, as the spec draws them', (tester) async {
+      SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+      await pump(tester, invisible: true, other: devices);
+      await tester.tap(find.text('Mes données'));
+      await tester.pumpAndSettle();
+      for (final text in [
+        'Où elles sont', 'Sur cet iPhone', 'oui', 'Sur le serveur', 'à jour', 'Compte', 'sans compte',
+        'Mes appareils', 'Cet iPhone', 'iPad', 'ouvert hier',
+        'Si je change de téléphone', 'Avec un compte', 'tout revient, iPhone ou Android', 'Vers un autre iPhone', 'Vers un Android', 'il faut un compte',
+      ]) {
+        expect(find.text(text), findsWidgets, reason: text);
+      }
+      expect(find.textContaining("L'app ne peut pas le vérifier."), findsOneWidget);
+      expect(find.text('Premium'), findsNothing, reason: 'no purchase: no Premium line');
+      expect(find.text('Créer mon compte'), findsOneWidget, reason: 'the button of « Avec un compte »');
+    });
+
+    testWidgets('in the settings of an account with an identity too: one sentence for a change of phone', (tester) async {
+      SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+      await pump(tester, invisible: false, other: devices);
+      await tester.tap(find.text('Mes données'));
+      await tester.pumpAndSettle();
+      expect(find.text('a@b.fr'), findsWidgets);
+      expect(find.text('Connectez-vous sur le nouveau téléphone : tout revient, iPhone ou Android.'), findsOneWidget);
+      expect(find.text('Vers un autre iPhone'), findsNothing);
+    });
+
+    testWidgets('the server cannot say which devices opened the account: that part is not shown', (tester) async {
+      SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+      await pump(tester, invisible: true);
+      await tester.tap(find.text('Mes données'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mes appareils'), findsNothing);
+      expect(find.text('Où elles sont'), findsOneWidget);
+    });
+  });
 }

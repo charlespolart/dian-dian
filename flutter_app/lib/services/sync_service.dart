@@ -375,6 +375,10 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
   // A copy sent to the server to become an account (chantier 9, lot 5)
   // ---------------------------------------------------------------------------
 
+  /// When this session's copy last took what the server sent (« Mes
+  /// données », case 79); null when it never did, or without a session.
+  Future<DateTime?> lastSyncAt() async => _store?.lastSyncAt();
+
   /// The copy this phone holds of [userId], as the server receives it
   /// ([LocalStore.exportCopy]) — the open session's, or a closed one's from
   /// its file. Null when the phone has none, or one that never held the
