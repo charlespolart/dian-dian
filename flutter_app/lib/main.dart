@@ -33,6 +33,9 @@ import 'widgets/keep_trackers_dialog.dart';
 import 'data/invitation.dart';
 import 'data/proposals.dart';
 import 'screens/identity_flow.dart';
+import 'screens/account_exists_screen.dart';
+import 'data/found_keys.dart';
+import 'widgets/confirm_dialog.dart';
 import 'services/events_service.dart';
 import 'widgets/account_section.dart';
 import 'widgets/message_dialog.dart';
@@ -227,7 +230,7 @@ class _AppShellState extends State<AppShell> {
       _maybeShowOutcomes();
       // A launch that could not read the keychain decides now; otherwise
       // the keychain is read again — a key may have arrived (lot 5).
-      unawaited(_auth.onForeground());
+      unawaited(_auth.onForeground().then((_) => _maybeOfferFound()));
     });
     // Premium the store brought without a gesture, confirmed (case 31, second path).
     context.read<PremiumProvider>().onArrival = (answer) {
@@ -279,6 +282,33 @@ class _AppShellState extends State<AppShell> {
 
   bool _connectionDialogOpen = false;
   bool _checkingOtherCopies = false;
+  bool _foundOffered = false;
+
+  /// Case 82: a key arrived while the app was in an invisible account (the
+  /// keychain finished copying it). Said once, as soon as it is known and
+  /// the screen is free: « Les retrouver ici » opens « Ce compte existe
+  /// déjà »; « Plus tard » leaves it in « Mes données » (case 81).
+  Future<void> _maybeOfferFound() async {
+    if (_foundOffered || !mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _foundOffered = true;
+    try {
+      final found = await _auth.newlyFound();
+      if (found == null || !mounted) return;
+      final lang = context.read<LanguageProvider>();
+      final go = await ConfirmDialog.show(
+        context,
+        title: '',
+        message: newKeyMessage(found, t: lang.t),
+        confirmLabel: lang.t('found.open'),
+        cancelLabel: lang.t('found.later'),
+      );
+      if (go == true && mounted) {
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AccountExistsScreen(found: found)));
+      }
+    } finally {
+      _foundOffered = false;
+    }
+  }
 
   /// Once the session has landed (lot 3): what an absorbed account's copy
   /// still waited to send goes to this one (H25), with what was not kept
@@ -299,6 +329,9 @@ class _AppShellState extends State<AppShell> {
     // Case 85, once: the account was made of a copy that came from a backup.
     final restored = auth.takeCopyNotice();
     if (restored != null) await SessionDialogs.copyRestored(context, at: restored.at);
+    if (!mounted) return;
+    // Case 82: a key the keychain brought since the welcome screen.
+    await _maybeOfferFound();
     if (!mounted) return;
     if (auth.hasJoinLanding) {
       await _landingSayer.maybeSay();

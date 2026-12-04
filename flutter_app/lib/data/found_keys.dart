@@ -48,6 +48,7 @@ class FoundLine {
     'found.device', 'found.synced', 'found.device.plain', 'found.synced.plain', 'found.counts',
     'found.opened.today', 'found.opened.yesterday', 'found.opened.on', 'found.on.iphone', 'found.on.ipad',
     'found.attached', 'found.open', 'found.offline', 'session.purged.body',
+    'found.new.synced', 'found.new.device', 'found.later',
     'exists.trackers.one', 'exists.trackers.other', 'account.points.one', 'account.points.other',
   ];
 }
@@ -69,8 +70,7 @@ FoundLine? foundLine(FoundAccount a, {required String Function(String key) t, re
       return here ? FoundLine(account: a, message: t('session.purged.body'), canOpen: false) : null;
     case 'invisible':
       if (a.trackers == 0) return null;
-      String n(String key, int count) => count == 1 ? t('$key.one') : t('$key.other').replaceAll('{n}', '$count');
-      final counts = t('found.counts').replaceAll('{t}', n('exists.trackers', a.trackers)).replaceAll('{p}', n('account.points', a.points));
+      final counts = _counts(a, t);
       var opened = _opened(a.lastSeenAt ?? now, now, t, date);
       if (!here && (a.lastDevice == 'iphone' || a.lastDevice == 'ipad')) opened = t('found.on.${a.lastDevice}').replaceAll('{opened}', opened);
       return FoundLine(
@@ -82,6 +82,17 @@ FoundLine? foundLine(FoundAccount a, {required String Function(String key) t, re
       return null;
   }
 }
+
+/// « 3 trackers · 210 points »
+String _counts(FoundAccount a, String Function(String key) t) {
+  String n(String key, int count) => count == 1 ? t('$key.one') : t('$key.other').replaceAll('{n}', '$count');
+  return t('found.counts').replaceAll('{t}', n('exists.trackers', a.trackers)).replaceAll('{p}', n('account.points', a.points));
+}
+
+/// Case 82: a key that arrived while the app was open (the keychain
+/// finished copying it), said once with « Les retrouver ici » and « Plus tard ».
+String newKeyMessage(FoundAccount a, {required String Function(String key) t}) =>
+    t(a.entry.device ? 'found.new.device' : 'found.new.synced').replaceAll('{counts}', _counts(a, t));
 
 /// « ouverts aujourd'hui », « ouverts hier », « ouverts le 3 mars », by the phone's days.
 String _opened(DateTime at, DateTime now, String Function(String key) t, String Function(DateTime) date) {

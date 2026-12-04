@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -151,6 +152,41 @@ void main() {
       api.copyOf = (userId) async => (body: {'pages': <Object>[]}, upTo: 0);
       await expectLater(api.apiFetch('/api/sync/mutations', method: 'POST', body: {'mutations': <Object>[]}), throwsA(isA<ApiUnreachable>()));
       expect(asked.where((p) => p == '/api/sync/mutations').length, 1);
+    });
+
+    test('joining by the key: both keys and the request\'s number, no session asked; the phone is then in the account that stays', () async {
+      answers = {'/api/auth/keys/join': [ok('u2', {'added': 1})]};
+      final api = build();
+      final data = await api.keysJoin(intoId: 'u2', intoKey: 'k2', requestId: 'req-1', copy: true);
+      expect(data['added'], 1);
+      expect([tokens.userId, tokens.refresh], ['u2', 'r9']);
+      expect(asked, ['/api/auth/keys/join']);
+      keys.keys.clear();
+      await expectLater(api.keysJoin(intoId: 'u2', intoKey: 'k2', requestId: 'req-2'), throwsA(isA<StateError>()), reason: 'a phone without its own key has nothing to join');
+    });
+
+    test('while its own join by the key is asked, the session ending `keys_merged` is that join: neither ended nor reopened by the key', () async {
+      final held = Completer<http.Response>();
+      keys = FakeKeys()..keys['u1'] = 'k1'..created.add('u1');
+      tokens = FakeTokens(refresh: 'r1')..userId = 'u1';
+      asked = [];
+      final api = ApiService.custom(
+        client: MockClient((req) async {
+          asked.add(req.url.path);
+          if (req.url.path == '/api/auth/keys/join') return held.future;
+          return ok('u2', {'moved': true});
+        }),
+        tokens: tokens,
+        keys: keys,
+      );
+      final ends = <SessionEnd>[];
+      api.onSessionEnded = ends.add;
+      final join = api.keysJoin(intoId: 'u2', intoKey: 'k2', requestId: 'req-1');
+      await api.sessionEndedByServer('keys_merged'); // the live channel hears it first
+      held.complete(ok('u2', {'added': 0}));
+      await join;
+      expect([ends, asked], [isEmpty, ['/api/auth/keys/join']], reason: 'the key was never asked: the join\'s own answer opens the account');
+      expect(tokens.userId, 'u2');
     });
 
     test('…and a key it already holds for the account that stays is left as it is', () async {

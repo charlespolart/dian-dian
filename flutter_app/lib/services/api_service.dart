@@ -1005,11 +1005,13 @@ class ApiService {
   /// after a lost answer gets the same answer. While it is asked, the
   /// phone's own session ending `keys_merged` is this very join.
   Future<Map<String, dynamic>> keysJoin({required String intoId, required String intoKey, required String requestId, bool copy = false}) async {
-    final userId = await _tokens.getUserId();
-    final key = userId == null ? null : await _keys.invisibleKey(userId);
-    if (userId == null || key == null) throw StateError('No invisible account on this phone');
+    // From its very first step: the live channel may say `keys_merged`
+    // before the answer comes.
     _keysJoining = true;
     try {
+      final userId = await _tokens.getUserId();
+      final key = userId == null ? null : await _keys.invisibleKey(userId);
+      if (userId == null || key == null) throw StateError('No invisible account on this phone');
       final data = await _authPost('/api/auth/keys/join', {
         'from': {'id': userId, 'key': key},
         'into': {'id': intoId, 'key': intoKey},

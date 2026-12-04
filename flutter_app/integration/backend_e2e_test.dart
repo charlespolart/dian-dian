@@ -350,6 +350,110 @@ void main() {
     expect((await oldApi.apiFetch('/api/auth/account', method: 'DELETE')).statusCode, 200);
     dir.deleteSync(recursive: true);
   }, timeout: const Timeout(Duration(seconds: 60)));
+
+  // Chantier 9, lot 5, cases 82 and 85: the key of the original arrives
+  // after all (the keychain finished copying it). The provisional account
+  // returns to its original: what was done on it since the backup is
+  // replayed there as changes that waited — the original wins where it
+  // changed meanwhile, and it is told — and no tracker is doubled.
+  test('real backend: a provisional account, changed on both sides, returns to its original by the key — no double, the conflict told', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = Directory.systemTemp.createTempSync('dian_e2e_return_');
+    final year = DateTime.now().year;
+    final random = Random.secure();
+
+    // The old phone: the original, a tracker with two days.
+    final origin = const Uuid().v4();
+    final originKey = base64Url.encode(List<int>.generate(32, (_) => random.nextInt(256))).replaceAll('=', '');
+    final oldApi = ApiService.custom(client: _FromItsOwnNetwork(), tokens: MemoryTokens()..userId = origin, keys: MemoryKeys()..keys[origin] = originKey);
+    expect((await oldApi.tryRestoreSession()).outcome, RefreshOutcome.ok);
+    final oldDir = (Directory('${dir.path}/old')..createSync()).path;
+    final old = Phone(oldApi, oldDir);
+    await old.sync.start(userId: origin, year: year);
+    await old.sync.firstSync;
+    final sport = (await old.pages.createPage('Sport'))!.id;
+    old.cells.setContext(pageId: sport, year: year);
+    await old.cells.setCell(1, 1, '#FF0000');
+    await old.cells.setCell(1, 2, '#FF0000', comment: 'avant la sauvegarde');
+    await old.settle();
+
+    // The new phone, restored without the key: a provisional account.
+    final newDir = (Directory('${dir.path}/new')..createSync()).path;
+    File('$oldDir/dian_$origin.db').copySync('$newDir/dian_$origin.db');
+    SharedPreferences.setMockInitialValues({'current_account': origin});
+    final storage = FakeStorage();
+    final api = ApiService.custom(client: _FromItsOwnNetwork(), tokens: storage, keys: storage);
+    final phone = Phone(api, newDir);
+    Future<Set<String>> copies() async => (await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: newDir)).toSet();
+    final auth = AuthProvider.custom(api: api, ws: WsService(), storage: storage, copiesOnPhone: copies);
+    for (var i = 0; i < 100 && (auth.isLoading || auth.copyOnly); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    final provisional = auth.userId!;
+    expect(provisional, isNot(origin));
+    await phone.sync.start(userId: provisional, year: year);
+    await phone.sync.firstSync;
+    final copied = phone.pages.pages.single.id;
+
+    // Both go on apart. The new phone: a day changed, a day added, a tracker of its own.
+    phone.cells.setContext(pageId: copied, year: year);
+    await phone.cells.setCell(1, 2, '#00FF00', comment: 'changé sur le nouveau');
+    await phone.cells.setCell(1, 3, '#FF0000');
+    final fresh = (await phone.pages.createPage('Nouveau'))!.id;
+    phone.cells.setContext(pageId: fresh, year: year);
+    await phone.cells.setCell(2, 1, '#FF0000');
+    await phone.settle();
+    // The old phone: the same day changed too, and another one added.
+    await old.cells.setCell(1, 2, '#0000FF', comment: "changé sur l'ancien");
+    await old.cells.setCell(1, 4, '#FF0000');
+    await old.settle();
+
+    // The key arrives (the keychain copied it): offered once, never entered.
+    storage.values['synced:$origin'] = originKey;
+    await auth.onForeground();
+    final found = await auth.newlyFound();
+    expect([found?.accountId, found?.trackers, auth.userId], [origin, 1, provisional]);
+    final preview = await auth.keysPreview(found!, copy: true);
+    expect([preview['replayed'], preview['added'], preview['identical']], [1, 1, 0], reason: 'its copy of Sport is replayed, its own tracker added');
+
+    // « Continuer »: the queue leaves, what was done since is written on the original's copy, then the join.
+    expect(await phone.sync.readyForAccountChange(), isTrue);
+    expect(await phone.sync.replayOntoOrigin(), 2, reason: 'the day changed and the day added');
+    final landing = await auth.keysJoin(found, requestId: const Uuid().v4(), copy: true);
+    expect([landing.added, auth.userId, auth.isInvisible], [1, origin, true]);
+
+    // The app lands on the original with its copy (what the shell does on a change of account).
+    await phone.sync.clear(keepCopy: true);
+    final others = await phone.sync.copiesOfOtherAccounts(origin);
+    expect([others.keys.toList(), await auth.absorbedAmong(others.keys)], [[provisional], [provisional]]);
+    await phone.sync.forgetCopies([provisional]);
+    await phone.sync.start(userId: origin, year: year);
+    await phone.sync.firstSync;
+    await phone.settle();
+
+    // No tracker doubled; the day added came through; the day both changed is the original's, and it is told.
+    expect(phone.pages.pages.map((p) => p.title), ['Sport', 'Nouveau']);
+    expect(phone.pages.pages.first.id, sport, reason: 'the original\'s tracker, not a second one');
+    final days = phone.cells.cellsFor(sport, year)!;
+    expect([days.get(1, 1)?.color, days.get(1, 3)?.color, days.get(1, 4)?.color], ['#FF0000', '#FF0000', '#FF0000']);
+    expect([days.get(1, 2)?.color, days.get(1, 2)?.comment], ['#0000FF', "changé sur l'ancien"], reason: 'changed on the original meanwhile: the original wins');
+    final told = phone.sync.engine.value!.takeOutcomes();
+    expect(told.map((o) => [o.kind, o.status, o.data['day'], o.pageTitle]), [['cell.set', 'changed', 2, 'Sport']]);
+    expect(phone.cells.cellsFor(fresh, year)!.get(2, 1)?.color, '#FF0000', reason: 'its own tracker joined the account with its days');
+    expect(phone.sync.engine.value!.pendingCount, 0);
+
+    // The old phone sees it all, and the key of the account that went now opens the one that stays.
+    await old.settle();
+    expect(old.pages.pages.map((p) => p.title), ['Sport', 'Nouveau']);
+    expect(old.cells.cellsFor(sport, year)!.get(1, 3)?.color, '#FF0000');
+    expect(await copies(), {origin}, reason: 'one account, one copy');
+    expect([storage.values['user'], storage.values['key:$origin'], storage.values['key:$provisional']], [origin, originKey, null]);
+
+    await old.sync.clear();
+    await phone.sync.clear();
+    expect((await api.apiFetch('/api/auth/account', method: 'DELETE')).statusCode, 200);
+    dir.deleteSync(recursive: true);
+  }, timeout: const Timeout(Duration(seconds: 90)));
 }
 
 /// Each run from an address of its own: the server caps invisible accounts

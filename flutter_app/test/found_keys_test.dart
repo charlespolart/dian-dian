@@ -75,6 +75,12 @@ void main() {
     expect(fr('found.open'), 'Les retrouver ici');
   });
 
+  test('82: a key that arrived while the app was open — « viennent d\'être retrouvés », with what it opens', () {
+    expect(newKeyMessage(found(device: false, synced: true), t: fr), "Des trackers d'un autre de vos appareils Apple viennent d'être retrouvés : 3 trackers · 210 points.");
+    expect(newKeyMessage(found(trackers: 1, points: 0), t: fr), "Des trackers déjà utilisés sur cet appareil viennent d'être retrouvés : 1 tracker · 0 points.");
+    expect([fr('found.open'), fr('found.later')], ['Les retrouver ici', 'Plus tard']);
+  });
+
   test('what the server answered, read: the account the key opens, its figures, its last opening', () {
     const entry = KeyEntry(userId: 'u1', key: 'k', device: false, synced: true);
     final a = FoundAccount.fromPeek(entry, {'state': 'invisible', 'id': 'u2', 'trackers': 3, 'points': 210, 'lastSeenAt': '2026-06-09T20:00:00.000Z', 'lastDevice': 'ipad'});

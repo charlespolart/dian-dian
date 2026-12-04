@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dian_dian/data/found_keys.dart';
+import 'package:dian_dian/services/keychain_keys.dart';
 import 'package:dian_dian/providers/auth_provider.dart';
 import 'package:dian_dian/services/api_service.dart';
 
@@ -674,6 +676,112 @@ void main() {
       expect([auth.copyOnly, copies.length], [false, 2]);
       expect(((copies[1]['pages'] as List).first as Map)['id'], isNot(((copies[0]['pages'] as List).first as Map)['id']), reason: 'new ids for its trackers');
       expect(copies[1]['id'], copies[0]['id'], reason: 'the same account');
+    });
+  });
+
+  group('two invisible accounts joined by the key (chantier 9, lot 5, cases 81 and 82)', () {
+    const kB = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
+    const kY = 'YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY';
+    const found = FoundAccount(entry: KeyEntry(userId: 'Y', key: kY, device: false, synced: true), state: 'invisible', accountId: 'Y', trackers: 3, points: 210);
+    String profile(String userId, [Map<String, dynamic> more = const {}]) =>
+        jsonEncode({'accessToken': 'a$userId', 'refreshToken': 'r$userId', 'userId': userId, 'kind': 'invisible', 'methods': <String>[], 'email': null, 'copyOf': null, ...more});
+    late List<http.Request> asked;
+    late Map<String, List<http.Response>> answers; // path → answers in turn (the last repeats); 599: the answer is lost
+    late FakeStorage storage;
+
+    /// This phone is in the invisible account B, and holds the key of Y (the keychain copied it).
+    Future<AuthProvider> launch() async {
+      SharedPreferences.setMockInitialValues({'current_account': 'B', ...kept});
+      storage = FakeStorage()..values.addAll({'user': 'B', 'refresh': 'rB', 'key:B': kB, 'synced:B': kB, 'created:B': 'yes', 'synced:Y': kY});
+      asked = [];
+      final auth = build((req) async {
+        asked.add(req);
+        final list = answers[req.url.path];
+        if (list == null) return http.Response('{"error":"no route"}', 404);
+        final answer = list.length > 1 ? list.removeAt(0) : list.first;
+        if (answer.statusCode == 599) throw http.ClientException('answer lost');
+        return answer;
+      }, storage);
+      await settle();
+      return auth;
+    }
+
+    setUp(() => kept = {});
+    final lost = http.Response('', 599);
+    final joined = http.Response(profile('Y', {'added': 2, 'purchaseFollowed': true, 'double': null}), 200);
+    Map<String, dynamic> body(String path) => jsonDecode(asked.lastWhere((r) => r.url.path == path).body) as Map<String, dynamic>;
+
+    test('« Continuer »: the phone\'s account goes into the one whose key it found, and the phone lands there', () async {
+      answers = {'/api/auth/refresh': [http.Response(profile('B'), 200)], '/api/auth/keys/join': [joined]};
+      final auth = await launch();
+      expect(auth.foundKeys.map((k) => k.userId), ['Y']);
+      final landing = await auth.keysJoin(found, requestId: 'req-1');
+      expect(body('/api/auth/keys/join'), {'from': {'id': 'B', 'key': kB}, 'into': {'id': 'Y', 'key': kY}, 'requestId': 'req-1'});
+      expect([landing.added, auth.isAuthenticated, auth.userId, auth.isInvisible], [2, true, 'Y', true]);
+      expect([storage.values['user'], storage.values['key:Y'], storage.values['created:Y']], ['Y', kY, 'yes'], reason: 'the key found is this phone\'s now');
+      expect(storage.values.keys.where((k) => k.endsWith(':B')), isEmpty, reason: 'both entries of the account that went are erased — for every device');
+      final prefs = await SharedPreferences.getInstance();
+      expect([prefs.getString('keys_join_pending'), prefs.getString('current_account')], [null, 'Y']);
+      expect([auth.foundKeys, auth.takeKeysMerged()], [isEmpty, false], reason: 'this phone did it: nothing to announce from « another device »');
+    });
+
+    test('its answer lost: the session then says `keys_merged` — it is this join, asked again with the same number', () async {
+      answers = {'/api/auth/refresh': [http.Response(profile('B'), 200)], '/api/auth/keys/join': [lost, joined]};
+      final auth = await launch();
+      await expectLater(auth.keysJoin(found, requestId: 'req-1'), throwsA(isA<http.ClientException>()));
+      expect((await SharedPreferences.getInstance()).getString('keys_join_pending'), isNotNull);
+      expect(auth.userId, 'B', reason: 'not landed: the request stays to ask again');
+      answers['/api/auth/refresh'] = [http.Response('{"error":"x","code":"keys_merged"}', 401)];
+      answers['/api/sync'] = [http.Response('{"error":"x","code":"keys_merged"}', 401)];
+      await expectLater(api.apiFetch('/api/sync?since=0'), throwsA(isA<ApiUnreachable>()), reason: 'written for B: never sent to Y');
+      await settle();
+      expect([auth.isAuthenticated, auth.userId, auth.sessionEnded], [true, 'Y', null]);
+      expect(asked.where((r) => r.url.path == '/api/auth/keys/join').map((r) => (jsonDecode(r.body) as Map)['requestId']), ['req-1', 'req-1']);
+      expect(asked.map((r) => r.url.path), isNot(contains('/api/auth/key')), reason: 'its own join, not a merge from elsewhere');
+      expect([auth.takeKeysMerged(), auth.hasJoinLanding, storage.values['key:Y']], [false, true, kY]);
+      expect((await SharedPreferences.getInstance()).getString('keys_join_pending'), isNull);
+    });
+
+    test('the app closed before the answer came: the next launch asks again and lands', () async {
+      kept = {'keys_join_pending': jsonEncode({'from': 'B', 'into': 'Y', 'requestId': 'req-1', 'copy': true})};
+      answers = {'/api/auth/refresh': [http.Response('{"error":"x","code":"keys_merged"}', 401)], '/api/auth/keys/join': [joined]};
+      final auth = await launch();
+      expect([auth.isAuthenticated, auth.userId], [true, 'Y']);
+      expect(body('/api/auth/keys/join'), {'from': {'id': 'B', 'key': kB}, 'into': {'id': 'Y', 'key': kY}, 'requestId': 'req-1', 'copy': true});
+    });
+
+    test('refused: nothing was done — the request is forgotten, the phone stays in its account', () async {
+      answers = {'/api/auth/refresh': [http.Response(profile('B'), 200)], '/api/auth/keys/join': [http.Response('{"error":"x","code":"same"}', 409)]};
+      final auth = await launch();
+      await expectLater(auth.keysJoin(found, requestId: 'req-1'), throwsA(isA<ApiException>()));
+      expect([auth.userId, (await SharedPreferences.getInstance()).getString('keys_join_pending'), storage.values['key:B']], ['B', null, kB]);
+    });
+
+    test('case 82: a key that arrives while the app is open is offered once; the server not asked, nothing is said yet', () async {
+      answers = {'/api/auth/refresh': [http.Response(profile('B'), 200)]};
+      final auth = await launch();
+      expect(await auth.newlyFound(), isNull, reason: 'the server cannot say what the key opens');
+      answers['/api/auth/keys/peek'] = [http.Response(jsonEncode({'keys': [{'state': 'invisible', 'id': 'Y', 'trackers': 3, 'points': 210, 'lastSeenAt': '2026-06-09T20:00:00.000Z', 'lastDevice': 'iphone'}]}), 200)];
+      final first = await auth.newlyFound();
+      expect([first?.accountId, first?.trackers, first?.entry.synced], ['Y', 3, true]);
+      expect(await auth.newlyFound(), isNull, reason: 'said once');
+      expect((await auth.othersFound()).map((a) => a.accountId), ['Y'], reason: 'it stays offered in « Mes données » (case 81)');
+    });
+
+    test('a key the welcome screen already offered is not announced as just arrived', () async {
+      SharedPreferences.setMockInitialValues({});
+      storage = FakeStorage()..values['synced:Y'] = kY;
+      asked = [];
+      final auth = build((req) async {
+        asked.add(req);
+        return req.url.path == '/api/auth/invisible' ? http.Response(profile('new'), 201) : http.Response('{"error":"no route"}', 404);
+      }, storage, copies: {});
+      await settle();
+      expect(auth.foundKeys.map((k) => k.userId), ['Y']);
+      await auth.continueWithoutAccount(); // « Je préfère commencer à part » (case 81)
+      await settle();
+      expect(await auth.newlyFound(), isNull);
+      expect(asked.map((r) => r.url.path), isNot(contains('/api/auth/keys/peek')));
     });
   });
 }
