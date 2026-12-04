@@ -148,6 +148,7 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     setState(() => _busy = true);
     String? problem;
     var closes = false;
+    final sync = context.read<SyncService?>();
     try {
       // What was written meanwhile leaves too, before the join.
       if (!await _ready()) throw const ApiUnreachable();
@@ -162,7 +163,7 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
         if (replay != null) {
           await replay();
         } else {
-          await context.read<SyncService?>()?.replayOntoOrigin();
+          await sync?.replayOntoOrigin();
         }
       }
       final found = widget.found;
