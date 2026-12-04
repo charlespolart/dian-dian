@@ -789,7 +789,13 @@ class AuthProvider extends ChangeNotifier {
     }
     final export = await _api.copyOf?.call(origin);
     if (export == null) return _CopySent.notNow;
-    final ids = CopyIds.fromJson((pending['ids'] as Map).cast<String, dynamic>())..cover(export.body, () => const Uuid().v4());
+    // New ids for what the first try carries. A tracker or a legend made
+    // since — the account may exist already, an answer lost — keeps its id:
+    // it will reach the account by the queue, where no body says what it
+    // copies, so it must be one tracker under one id on every side, or the
+    // return to the original would bring it twice (review of lot 5, C4).
+    final again = pending['firstUpTo'] != null;
+    final ids = CopyIds.fromJson((pending['ids'] as Map).cast<String, dynamic>())..cover(export.body, again ? null : () => const Uuid().v4());
     pending['ids'] = ids.toJson();
     pending['firstUpTo'] ??= export.upTo;
     await prefs.setString(_copyPendingKey, jsonEncode(pending));
@@ -829,8 +835,10 @@ class AuthProvider extends ChangeNotifier {
         await _dropPendingCopy(prefs, id);
         return _CopySent.attached;
       case 'ids_taken':
-        // An id of its trackers is in use: new ones at the next try.
+        // An id of its trackers is in use: new ones at the next try, which
+        // is a first try again (the server took nothing).
         pending['ids'] = <String, dynamic>{};
+        pending.remove('firstUpTo');
         await prefs.setString(_copyPendingKey, jsonEncode(pending));
       case 'taken':
         // The account's id is another's: another one at the next try.
@@ -1037,6 +1045,8 @@ class AuthProvider extends ChangeNotifier {
       // This phone's own join, whose answer never came: it lands there now.
       if (result.outcome == RefreshOutcome.joined && await _resumeJoin(storedUserId)) return;
       if (result.outcome == RefreshOutcome.ok) unawaited(_resumeJoin(result.profile?['userId'] as String?));
+      // Its key is refused for good, its whole copy is here: the app stays on it.
+      if (result.outcome == RefreshOutcome.notFound && storedUserId != null && await _copyWithoutKey(storedUserId)) return;
       switch (result.outcome) {
         case RefreshOutcome.ok:
           // The profile rides along with the refresh — no /me round-trip.
@@ -1153,6 +1163,58 @@ class AuthProvider extends ChangeNotifier {
   }
 
   void _onSessionEnded(SessionEnd end) {
+    // A key refused for good, the account's whole copy still here: the app
+    // stays open on that copy (plan, choice 10).
+    final id = _userId;
+    if (end == SessionEnd.notFound && id != null && !_copyOnly) {
+      unawaited(_copyWithoutKey(id).then((kept) {
+        if (!kept) _sessionOver(end);
+      }));
+      return;
+    }
+    _sessionOver(end);
+  }
+
+  /// The key of [id] opens nothing any more, for good — refused by the
+  /// server, or its account's return was — and this phone still holds the
+  /// account's whole copy: it is a copy without its key (plan, choice 10;
+  /// review of lot 5, I2 and C3). The app goes on, on it, and what the
+  /// server says of its account decides the rest ([settleCopy]). False when
+  /// the phone holds no such copy: the session ends, as it always did.
+  Future<bool> _copyWithoutKey(String id) async {
+    try {
+      if (await _api.copyOf?.call(id) == null) return false;
+      // The key that opens nothing goes (both entries): kept, the copy
+      // would be taken for one whose key arrived, again and again.
+      await _storage.forgetAccount(id);
+      await _storage.deleteRefreshToken();
+      await _storage.deleteUserId();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_markerKey, id);
+      await prefs.remove(_endKey(id));
+      await prefs.remove(_apartKey(id));
+    } catch (e) {
+      debugPrint('AuthProvider: the copy could not go on without its key: ${e.runtimeType}');
+      return false;
+    }
+    _copyOnly = true;
+    _api.withoutSession = true;
+    _hasKey = false;
+    _userId = id;
+    _email = null;
+    _kind = null;
+    _methods = const [];
+    _isAuthenticated = true;
+    _isOffline = true;
+    _sessionEnded = null;
+    _endedUserId = null;
+    _ws.disconnect();
+    notifyListeners();
+    unawaited(settleCopy());
+    return true;
+  }
+
+  void _sessionOver(SessionEnd end) {
     _sessionEnded = end;
     _endedUserId = _userId;
     _endedInvisible = isInvisible;

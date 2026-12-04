@@ -255,8 +255,22 @@ void main() {
       expect([keys.keys, tokens.userId], [{'u1': 'k1'}, 'u1']);
     });
 
+    // Review of lot 5, C3: a refusal for good is never « kept for later »
+    // at every launch, for ever. The key opens nothing: the phone is told
+    // so, its key and its copy kept — the copy then goes on as one without
+    // its key (AuthProvider).
+    test('the copy refused for good (its account joined by the key then that one erased, its id taken, an id in use, a body the server cannot read): never « offline » for ever', () async {
+      for (final failure in [refused('keys_merged'), refused('taken', 409), refused('ids_taken', 409), refused('invalid', 400)]) {
+        answers = {'/api/auth/refresh': [refused('purged')], '/api/auth/copy': [failure]};
+        final api = build();
+        api.copyOf = (userId) async => (body: {'pages': <Object>[]}, upTo: 0);
+        final result = await api.tryRestoreSession();
+        expect([result.outcome, keys.keys, tokens.userId], [RefreshOutcome.notFound, {'u1': 'k1'}, 'u1'], reason: '${failure.statusCode} ${failure.body}');
+      }
+    });
+
     test('the copy could not go now (the server down, too many): kept for later, the session is not ended', () async {
-      for (final failure in [http.Response('{"error":"down"}', 503), http.Response('{"error":"Too many","code":"too_many"}', 429), refused('ids_taken', 409)]) {
+      for (final failure in [http.Response('{"error":"down"}', 503), http.Response('{"error":"Too many","code":"too_many"}', 429)]) {
         answers = {'/api/auth/refresh': [refused('purged')], '/api/auth/copy': [failure]};
         final api = build();
         api.copyOf = (userId) async => (body: {'pages': <Object>[]}, upTo: 0);

@@ -533,7 +533,7 @@ void main() {
         jsonEncode({'accessToken': 'a', 'refreshToken': 'r', 'userId': body['id'], 'kind': 'invisible', 'methods': <String>[], 'email': null, 'copyOf': copyOf, 'provisional': provisional}), status);
 
     /// The app starts on a phone that holds the copy of [origin], its mark, and nothing in its secure storage.
-    Future<AuthProvider> launch({bool synced = false, int upTo = 4}) async {
+    Future<AuthProvider> launch({bool synced = false, int upTo = 4, bool fullCopy = true}) async {
       SharedPreferences.setMockInitialValues({'current_account': origin, ...await prefsNow()});
       storage.usesSynced = synced;
       asked = [];
@@ -556,7 +556,7 @@ void main() {
         tokens: storage,
         keys: storage,
       );
-      api.copyOf = (userId) async => userId == origin ? (body: export(), upTo: upTo) : null;
+      api.copyOf = (userId) async => userId == origin && fullCopy ? (body: export(), upTo: upTo) : null;
       api.cloneCopy = ({required source, required newUserId, required ids, required upTo, required keepOrigin}) async {
         clones.add({'source': source, 'newUserId': newUserId, 'pages': Map.of(ids.pages), 'upTo': upTo, 'keepOrigin': keepOrigin});
         return DateTime(2026, 3, 12);
@@ -578,6 +578,56 @@ void main() {
     final madeFresh = http.Response('', 297);
     final lost = http.Response('', 599);
     http.Response fate(Map<String, dynamic> f) => http.Response(jsonEncode(f), 200);
+
+    // Review of lot 5, I2 and C3 (plan, choice 10): a key the server
+    // refuses for good, with the account's whole copy still on the phone,
+    // is a copy without its key — never the door.
+    group('a key refused for good', () {
+      const key = 'k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k';
+      http.Response no(String code, [int status = 401]) => http.Response('{"error":"x","code":"$code"}', status);
+      setUp(() => storage.values.addAll({'user': origin, 'key:$origin': key, 'created:$origin': 'yes'}));
+
+      test('at launch: the app goes on, on the copy, and what became of its account decides', () async {
+        answers = {'/api/auth/key': [no('invalid')], '/api/auth/copy/status': [fate({'state': 'purged'})], '/api/auth/copy': [madeFresh]};
+        final auth = await launch();
+        expect(asked.map((r) => r.url.path), ['/api/auth/key', '/api/auth/copy/status', '/api/auth/copy']);
+        expect([auth.isAuthenticated, auth.copyOnly, auth.userId, auth.sessionEnded], [true, false, copies.single['id'], null]);
+        expect([storage.values['key:$origin'], copies.single['origin'], copies.single['id'] != origin], [null, origin, true]);
+      });
+
+      test('its return refused for good (joined by the key, then that account erased): the same — never « offline » for ever', () async {
+        answers = {
+          '/api/auth/key': [no('purged')],
+          '/api/auth/copy': [no('keys_merged'), madeFresh],
+          '/api/auth/copy/status': [fate({'state': 'purged'})],
+        };
+        final auth = await launch();
+        expect(copies.map((c) => c['id'] == origin), [true, false], reason: 'under its id first, then as a copy without its key');
+        expect([auth.isAuthenticated, auth.copyOnly, auth.userId], [true, false, copies.last['id']]);
+      });
+
+      test('in the middle of a session: the app stays open on the copy', () async {
+        storage.values['refresh'] = 'r1';
+        answers = {
+          '/api/auth/refresh': [session({'id': origin}, status: 200, copyOf: null, provisional: false), no('invalid')],
+          '/api/pages': [no('invalid')],
+          '/api/auth/key': [no('invalid')],
+          '/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})],
+        };
+        final auth = await launch();
+        expect([auth.isAuthenticated, auth.copyOnly], [true, false]);
+        await api.apiFetch('/api/pages');
+        await settle();
+        expect([auth.isAuthenticated, auth.copyOnly, auth.userId, auth.sessionEnded], [true, true, origin, null]);
+        expect(storage.values['key:$origin'], isNull, reason: 'a key that opens nothing is not kept');
+      });
+
+      test('without the whole copy on the phone: case 7\'s last sentence, as before', () async {
+        answers = {'/api/auth/key': [no('invalid')]};
+        final auth = await launch(fullCopy: false);
+        expect([auth.isAuthenticated, auth.copyOnly, auth.sessionEnded], [false, false, SessionEnd.notFound]);
+      });
+    });
 
     test('the app opens on the copy, without a session: nothing is renewed, requests wait as offline', () async {
       final auth = await launch();

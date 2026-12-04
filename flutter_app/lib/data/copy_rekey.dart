@@ -23,12 +23,16 @@ class CopyIds {
   Map<String, dynamic> toJson() => {'pages': pages, 'legends': legends};
 
   /// Gives a new id ([next]) to every tracker and legend of [body] (the
-  /// copy as LocalStore.exportCopy gives it) that has none yet.
-  void cover(Map<String, dynamic> body, String Function() next) {
+  /// copy as LocalStore.exportCopy gives it) that has none yet. Without
+  /// [next] they keep their own: made after a first try, they are the same
+  /// tracker under the same id in the account and in the copy it comes from.
+  void cover(Map<String, dynamic> body, String Function()? next) {
     for (final page in (body['pages'] as List? ?? const [])) {
-      pages.putIfAbsent((page as Map)['id'] as String, next);
+      final id = (page as Map)['id'] as String;
+      pages.putIfAbsent(id, next ?? () => id);
       for (final legend in (page['legends'] as List? ?? const [])) {
-        legends.putIfAbsent((legend as Map)['id'] as String, next);
+        final legendId = (legend as Map)['id'] as String;
+        legends.putIfAbsent(legendId, next ?? () => legendId);
       }
     }
   }

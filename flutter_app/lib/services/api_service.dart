@@ -549,8 +549,18 @@ class ApiService {
       }
       final code = _refusalCode(response);
       if (code == 'account_deleted') return RefreshOutcome.accountDeleted;
-      debugPrint('Copy not returned (${response.statusCode} $code): kept for later');
-      return RefreshOutcome.offline;
+      // Not now (too many, the server down): kept for later.
+      if (response.statusCode == 429 || response.statusCode >= 500) {
+        debugPrint('Copy not returned (${response.statusCode} $code): kept for later');
+        return RefreshOutcome.offline;
+      }
+      // Refused for good — its id is another account's now, one of its
+      // trackers' ids is in use, it was joined by the key into an account
+      // erased since, the server cannot read it: this key opens nothing any
+      // more. Never « later » at every launch for ever (review of lot 5,
+      // C3): the copy goes on as one without its key (AuthProvider).
+      debugPrint('Copy not returned (${response.statusCode} $code): its key opens nothing');
+      return RefreshOutcome.notFound;
     } catch (e) {
       debugPrint('Copy return failed (transient): ${e.runtimeType}');
       return RefreshOutcome.offline;

@@ -454,6 +454,92 @@ void main() {
     expect((await api.apiFetch('/api/auth/account', method: 'DELETE')).statusCode, 200);
     dir.deleteSync(recursive: true);
   }, timeout: const Timeout(Duration(seconds: 90)));
+
+  // Review of lot 5, C4: the answer to the copy sent is lost — the account
+  // was made — and before the copy goes again a tracker is created on the
+  // phone. That tracker reaches the account by its queue, never by a body
+  // the server took: it must have one id on every side, or the return to
+  // the original would bring it twice.
+  test('real backend: the copy\'s answer lost, a tracker made before it goes again, then the return by the key — that tracker once', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = Directory.systemTemp.createTempSync('dian_e2e_lost_');
+    final year = DateTime.now().year;
+    final random = Random.secure();
+
+    final origin = const Uuid().v4();
+    final originKey = base64Url.encode(List<int>.generate(32, (_) => random.nextInt(256))).replaceAll('=', '');
+    final oldApi = ApiService.custom(client: _FromItsOwnNetwork(), tokens: MemoryTokens()..userId = origin, keys: MemoryKeys()..keys[origin] = originKey);
+    expect((await oldApi.tryRestoreSession()).outcome, RefreshOutcome.ok);
+    final oldDir = (Directory('${dir.path}/old')..createSync()).path;
+    final old = Phone(oldApi, oldDir);
+    await old.sync.start(userId: origin, year: year);
+    await old.sync.firstSync;
+    final sport = (await old.pages.createPage('Sport'))!.id;
+    old.cells.setContext(pageId: sport, year: year);
+    await old.cells.setCell(1, 1, '#FF0000');
+    await old.settle();
+
+    // The new phone, restored without the key. Its copy leaves; the answer never comes.
+    final newDir = (Directory('${dir.path}/new')..createSync()).path;
+    File('$oldDir/dian_$origin.db').copySync('$newDir/dian_$origin.db');
+    SharedPreferences.setMockInitialValues({'current_account': origin});
+    final storage = FakeStorage();
+    final network = _LosesTheFirstCopyAnswer();
+    final api = ApiService.custom(client: network, tokens: storage, keys: storage);
+    final phone = Phone(api, newDir);
+    Future<Set<String>> copies() async => (await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: newDir)).toSet();
+    final auth = AuthProvider.custom(api: api, ws: WsService(), storage: storage, copiesOnPhone: copies);
+    for (var i = 0; i < 100 && !network.lost; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect([network.lost, auth.copyOnly, auth.userId], [true, true, origin], reason: 'still on the copy: nothing was heard');
+
+    // Meanwhile, on the copy: a tracker, and a day in it.
+    await phone.sync.start(userId: origin, year: year);
+    await phone.sync.firstSync;
+    final between = (await phone.pages.createPage('Entre deux'))!.id;
+    phone.cells.setContext(pageId: between, year: year);
+    await phone.cells.setCell(5, 5, '#00FF00');
+
+    // The copy goes again: the account was there already.
+    await auth.settleCopy();
+    expect([auth.copyOnly, auth.userId != origin], [false, true]);
+    final provisional = auth.userId!;
+    await phone.sync.clear(keepCopy: true);
+    await phone.sync.start(userId: provisional, year: year);
+    await phone.sync.firstSync;
+    await phone.settle();
+    expect(phone.pages.pages.map((p) => p.title), unorderedEquals(['Sport', 'Entre deux']));
+
+    // The key arrives: the account returns to its original.
+    storage.values['synced:$origin'] = originKey;
+    await auth.onForeground();
+    final found = await auth.newlyFound();
+    final preview = await auth.keysPreview(found!, copy: true);
+    expect(await phone.sync.readyForAccountChange(), isTrue);
+    if ((preview['replayed'] as num) > 0) await phone.sync.replayOntoOrigin();
+    await auth.keysJoin(found, requestId: const Uuid().v4(), copy: (preview['replayed'] as num) > 0);
+    await phone.sync.clear(keepCopy: true);
+    await phone.sync.forgetCopies([provisional]);
+    await phone.sync.start(userId: origin, year: year);
+    await phone.sync.firstSync;
+    await phone.settle();
+    await phone.settle();
+
+    expect(phone.pages.pages.map((p) => p.title), unorderedEquals(['Sport', 'Entre deux']), reason: 'the tracker made meanwhile is there once');
+    final made = phone.pages.pages.firstWhere((p) => p.title == 'Entre deux').id;
+    expect(phone.cells.cellsFor(made, year)!.get(5, 5)?.color, '#00FF00');
+    expect(phone.sync.engine.value!.takeOutcomes().map((o) => [o.kind, o.status, o.pageTitle]), isEmpty, reason: 'nothing was set aside: nothing to tell');
+    expect(phone.sync.engine.value!.pendingCount, 0);
+    await old.settle();
+    expect(old.pages.pages.map((p) => p.title), unorderedEquals(['Sport', 'Entre deux']), reason: 'on the other phone too');
+
+    await old.sync.clear();
+    await phone.sync.clear();
+    expect((await api.apiFetch('/api/auth/account', method: 'DELETE')).statusCode, 200);
+    dir.deleteSync(recursive: true);
+  }, timeout: const Timeout(Duration(seconds: 90)));
 }
 
 /// Each run from an address of its own: the server caps invisible accounts
@@ -465,5 +551,19 @@ class _FromItsOwnNetwork extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) {
     request.headers['X-Forwarded-For'] = _net;
     return _inner.send(request);
+  }
+}
+
+/// The same, except that the first answer to a copy sent never arrives: the
+/// server did make the account.
+class _LosesTheFirstCopyAnswer extends _FromItsOwnNetwork {
+  bool lost = false;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final response = await super.send(request);
+    if (lost || request.url.path != '/api/auth/copy') return response;
+    lost = true;
+    await response.stream.drain<void>();
+    throw http.ClientException('answer lost');
   }
 }
