@@ -1,0 +1,138 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../data/found_keys.dart';
+import '../providers/auth_provider.dart';
+import '../providers/language_provider.dart';
+import '../services/api_service.dart';
+import '../theme/app_theme.dart';
+import 'press_scale.dart';
+
+/// What the welcome screen found on the phone, above its four buttons
+/// (chantier 9, lot 5, case 80): one line per key, in the spec's words, and
+/// « Les retrouver ici ». Finding a key never enters by itself (principle
+/// 7): the server is asked what each is worth, nothing is opened until the
+/// person asks. An end that is final is said again here (case 55).
+class FoundTrackersLines extends StatefulWidget {
+  const FoundTrackersLines({super.key});
+
+  @override
+  State<FoundTrackersLines> createState() => _FoundTrackersLinesState();
+}
+
+class _FoundTrackersLinesState extends State<FoundTrackersLines> {
+  List<FoundAccount>? _found;
+  String _asked = '';
+  bool _busy = false;
+  String? _error;
+
+  /// The keys as last looked at: asked again only when they change.
+  static String _signature(AuthProvider auth) => auth.foundKeys.map((k) => '${k.userId}:${k.device}:${k.synced}').join(',');
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.watch<AuthProvider>();
+    final signature = _signature(auth);
+    if (signature == _asked) return;
+    _asked = signature;
+    if (auth.foundKeys.isEmpty) {
+      _found = null;
+      return;
+    }
+    unawaited(_look(auth, signature));
+  }
+
+  Future<void> _look(AuthProvider auth, String signature) async {
+    final found = await auth.peekFound();
+    if (!mounted || signature != _asked) return;
+    setState(() => _found = found);
+  }
+
+  Future<void> _open(FoundAccount account) async {
+    if (_busy) return;
+    final lang = context.read<LanguageProvider>();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.read<AuthProvider>().enterFound(account);
+    } on ApiException {
+      // The server refused: what the key is worth changed — asked again.
+      if (mounted) {
+        _asked = '';
+        setState(() => _error = lang.t('found.offline'));
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = lang.t('found.offline'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.watch<LanguageProvider>();
+    final auth = context.watch<AuthProvider>();
+    final now = DateTime.now();
+    final lines = [
+      for (final a in _found ?? const <FoundAccount>[]) ?foundLine(a, t: lang.t, now: now, date: lang.shortDate),
+    ];
+    final ended = auth.sessionEnded;
+    final endedText = ended == null || !ended.isFinal
+        ? null
+        : switch (ended) {
+            SessionEnd.merged => lang.t('session.merged.title'),
+            SessionEnd.notFound => lang.t('session.notFound.body'),
+            _ => lang.t('session.identityAdded.title'),
+          };
+    if (lines.isEmpty && endedText == null) return const SizedBox.shrink();
+    final text = AppFonts.dot(fontSize: 13, color: AppColors.text);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (endedText != null) _box(Text(endedText, key: const ValueKey('welcome.ended'), style: text)),
+          for (final line in lines)
+            _box(Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(line.message, style: text),
+                if (line.canOpen) ...[
+                  const SizedBox(height: 10),
+                  PressScale(
+                    onTap: _busy ? null : () => _open(line.account),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(6)),
+                      child: Center(child: Text(lang.t('found.open'), style: AppFonts.pixel(fontSize: 12, color: Colors.white))),
+                    ),
+                  ),
+                ],
+              ],
+            )),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(_error!, key: const ValueKey('found.error'), textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 12, color: AppColors.btnResetText)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _box(Widget child) => Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.shell,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.shellBorder),
+        ),
+        child: child,
+      );
+}

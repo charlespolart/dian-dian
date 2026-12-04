@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'key_store.dart';
+import 'keychain_keys.dart';
 import 'storage_service.dart';
 import 'token_store.dart';
 import 'dev_host.dart';
@@ -658,6 +659,37 @@ class ApiService {
         .timeout(_timeout);
     if (!ok.contains(response.statusCode)) throw ApiException.of(response);
     return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Keys found on the phone (chantier 9, lot 5, case 80)
+  // ---------------------------------------------------------------------------
+
+  /// What each key is worth, in the order given (`POST /api/auth/keys/peek`)
+  /// — nothing is opened. Null when the server could not be asked.
+  Future<List<Map<String, dynamic>>?> peekKeys(List<KeyEntry> keys) async {
+    if (keys.isEmpty) return const [];
+    try {
+      final data = await _authPost('/api/auth/keys/peek', {'keys': [for (final k in keys) {'id': k.userId, 'key': k.key}]});
+      final answers = data['keys'];
+      if (answers is! List || answers.length != keys.length) return null;
+      return [for (final a in answers) Map<String, dynamic>.from(a as Map)];
+    } catch (e) {
+      // The type only: the request carried keys.
+      debugPrint('Keys not looked at (transient): ${e.runtimeType}');
+      return null;
+    }
+  }
+
+  /// « Les retrouver ici »: opens the account of a key found on the phone
+  /// and keeps the session. [found]: where the key was (`device`, `synced`),
+  /// for the measure. The data's `userId` is the account opened — the one
+  /// that stays when the key's own was joined by the key into another.
+  Future<Map<String, dynamic>> openFound({required String id, required String key, required String found}) async {
+    final data = await _authPost('/api/auth/key', {'id': id, 'key': key, 'found': found});
+    await _storeSession(data);
+    _lastProfile = data;
+    return data;
   }
 
   // ---------------------------------------------------------------------------

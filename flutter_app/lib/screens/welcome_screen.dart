@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/connection_needed_dialog.dart';
+import '../widgets/found_trackers_lines.dart';
 import '../widgets/language_dropdown.dart';
 import '../widgets/oauth_buttons.dart';
 
@@ -78,6 +79,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       const SizedBox(height: 4),
                       Text('Dian Dian', style: AppFonts.pixel(fontSize: 14, color: AppColors.subtitle)),
                       const SizedBox(height: 32),
+                      // What the phone holds of earlier trackers (case 80):
+                      // offered above the four buttons, never entered.
+                      const FoundTrackersLines(),
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(

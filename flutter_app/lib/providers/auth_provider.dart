@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/found_keys.dart';
 import '../data/launch_plan.dart';
 import '../data/local_store.dart';
 import '../services/api_service.dart';
@@ -434,6 +435,46 @@ class AuthProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     if (userId != null && end.isFinal) await prefs.setString(_endKey(userId), end.name);
     if (!end.keepsCopy) await prefs.remove(_markerKey);
+  }
+
+  /// What the keys found on the phone are worth (case 80), asked of the
+  /// server without opening anything. The entries of an account deleted or
+  /// erased leave the keychain — from every device, for a synchronized one;
+  /// an unknown one's stay. Without a network every key comes back unasked.
+  Future<List<FoundAccount>> peekFound() async {
+    final keys = List.of(_found);
+    final answers = await _api.peekKeys(keys);
+    final found = <FoundAccount>[];
+    for (var i = 0; i < keys.length; i++) {
+      final account = FoundAccount.fromPeek(keys[i], answers?[i]);
+      if (account.state == 'deleted' || account.state == 'purged') {
+        try {
+          await _storage.forgetAccount(keys[i].userId);
+        } catch (e) {
+          debugPrint('AuthProvider: a spent key not removed: ${e.runtimeType}');
+        }
+      }
+      found.add(account);
+    }
+    return found;
+  }
+
+  /// « Les retrouver ici » (case 80): the phone enters the account its key
+  /// opens, at the person's request — the key is now in this phone's entry
+  /// too, and the two devices share the account (case 55). Throws when the
+  /// server did not open it (« Il faut une connexion pour les retrouver »).
+  Future<void> enterFound(FoundAccount account) async {
+    final entry = account.entry;
+    final data = await _api.openFound(id: entry.userId, key: entry.key, found: entry.device ? 'device' : 'synced');
+    final opened = data['userId'] as String? ?? entry.userId;
+    if (await _storage.invisibleKey(opened) == null) await _storage.setInvisibleKey(opened, entry.key);
+    await _storage.markInvisibleCreated(opened);
+    // The key's own account was joined into this one: its entries are spent.
+    if (opened != entry.userId) await _storage.forgetAccount(entry.userId);
+    await _applySession(data);
+    _hasKey = true;
+    _found = _found.where((k) => k.userId != entry.userId && k.userId != opened).toList();
+    notifyListeners();
   }
 
   /// Whether its account was joined by the key into another (case 55): to

@@ -50,11 +50,14 @@ void main() {
   });
 
   late AuthProvider auth;
+  late FakeStorage storage;
   late int emails;
 
-  Future<void> pump(WidgetTester tester, {IdentityWindows windows = const IdentityWindows(), http.Client? client}) async {
+  /// [seed]: what the phone's secure storage holds before the app starts.
+  Future<void> pump(WidgetTester tester, {IdentityWindows windows = const IdentityWindows(), http.Client? client, void Function(FakeStorage)? seed}) async {
     emails = 0;
-    final storage = FakeStorage();
+    storage = FakeStorage();
+    seed?.call(storage);
     auth = AuthProvider.custom(
       api: ApiService.custom(client: client ?? MockClient((req) async => throw http.ClientException('no network')), tokens: storage, keys: storage),
       ws: FakeWs(),
@@ -220,6 +223,95 @@ void main() {
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
+  });
+
+  group('what was found on the phone (chantier 9, lot 5, case 80)', () {
+    const k1 = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    const k2 = 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
+    final yesterday = DateTime.now().subtract(const Duration(days: 1)).toUtc().toIso8601String();
+    Map<String, dynamic> invisible(String id, {int trackers = 3, int points = 210, String? lastDevice}) =>
+        {'state': 'invisible', 'id': id, 'trackers': trackers, 'points': points, 'lastSeenAt': yesterday, 'lastDevice': lastDevice};
+    late List<http.Request> asked;
+
+    /// A server that answers the peek with [answers] (in the order asked) and opens any key.
+    http.Client server(List<Map<String, dynamic>> answers) => MockClient((req) async {
+          asked.add(req);
+          return switch (req.url.path) {
+            '/api/auth/keys/peek' => http.Response(jsonEncode({'keys': answers}), 200),
+            '/api/auth/key' => http.Response(
+                jsonEncode({'accessToken': 'a', 'refreshToken': 'r', 'userId': (jsonDecode(req.body) as Map)['id'], 'kind': 'invisible', 'methods': <String>[], 'email': null}), 200),
+            _ => http.Response('{"error":"no route"}', 404),
+          };
+        });
+    setUp(() => asked = []);
+
+    testWidgets('a key in this device\'s entry: the spec\'s sentence above the four buttons, with « Les retrouver ici »', (tester) async {
+      await pump(tester, client: server([invisible('u1')]), seed: (s) => s.values['key:u1'] = k1);
+      expect(find.text('Des trackers ont déjà été utilisés sur cet appareil : 3 trackers · 210 points, ouverts hier.'), findsOneWidget);
+      expect(find.text('Les retrouver ici'), findsOneWidget);
+      expect(find.text('Continuer sans compte'), findsOneWidget, reason: 'the four buttons are always there (case 81)');
+      expect(auth.isAuthenticated, isFalse, reason: 'finding a key never enters by itself (principle 7)');
+      expect(asked.map((r) => r.url.path), ['/api/auth/keys/peek']);
+      expect(jsonDecode(asked.single.body), {'keys': [{'id': 'u1', 'key': k1}]});
+    });
+
+    testWidgets('« Les retrouver ici »: the trackers are found here — opened by the key, which is now this phone\'s too', (tester) async {
+      await pump(tester, client: server([invisible('u1', lastDevice: 'iphone')]), seed: (s) => s.values['synced:u1'] = k1);
+      expect(find.text("Des trackers d'un autre de vos appareils Apple ont été retrouvés : 3 trackers · 210 points, ouverts hier sur un iPhone."), findsOneWidget);
+      await tester.tap(find.text('Les retrouver ici'));
+      await tester.pumpAndSettle();
+      expect([auth.isAuthenticated, auth.userId, auth.isInvisible], [true, 'u1', true]);
+      expect(jsonDecode(asked.last.body), {'id': 'u1', 'key': k1, 'found': 'synced'});
+      expect([storage.values['user'], storage.values['key:u1'], storage.values['created:u1']], ['u1', k1, 'yes']);
+      expect((await SharedPreferences.getInstance()).getString('current_account'), 'u1');
+    });
+
+    testWidgets('several keys: each its line and its button', (tester) async {
+      await pump(tester, client: server([invisible('u1'), invisible('u2', trackers: 1, points: 1)]), seed: (s) => s.values.addAll({'key:u1': k1, 'synced:u2': k2}));
+      expect(find.text('Les retrouver ici'), findsNWidgets(2));
+      expect(find.textContaining('1 tracker · 1 point'), findsOneWidget);
+      await tester.tap(find.text('Les retrouver ici').last);
+      await tester.pumpAndSettle();
+      expect(auth.userId, 'u2');
+    });
+
+    testWidgets('without a network: the sentence without its figures, and the button says a connection is needed', (tester) async {
+      await pump(tester, seed: (s) => s.values['key:u1'] = k1);
+      expect(find.text('Des trackers ont déjà été utilisés sur cet appareil.'), findsOneWidget);
+      await tester.tap(find.text('Les retrouver ici'));
+      await tester.pumpAndSettle();
+      expect(find.text('Il faut une connexion pour les retrouver.'), findsOneWidget);
+      expect(auth.isAuthenticated, isFalse);
+    });
+
+    testWidgets('a key of an account that has an identity now: « Connectez-vous pour les retrouver », no button', (tester) async {
+      await pump(tester, client: server([{'state': 'attached'}]), seed: (s) => s.values['key:u1'] = k1);
+      expect(find.text('Des trackers utilisés sur cet appareil sont maintenant dans un compte. Connectez-vous pour les retrouver.'), findsOneWidget);
+      expect(find.text('Les retrouver ici'), findsNothing);
+    });
+
+    testWidgets('deleted or erased: nothing to find, and the entries leave the keychain; erased is said once for this device\'s key', (tester) async {
+      await pump(tester, client: server([{'state': 'deleted'}, {'state': 'purged'}, {'state': 'unknown'}]),
+          seed: (s) => s.values.addAll({'key:u1': k1, 'synced:u1': k1, 'key:u2': k2, 'key:u3': k1}));
+      expect(find.text('Les retrouver ici'), findsNothing);
+      expect(find.text("Les trackers liés à cet appareil ont été effacés après 12 mois sans ouverture de l'app."), findsOneWidget);
+      expect(storage.values.keys.where((k) => k.contains('u1') || k.contains('u2')), isEmpty, reason: 'both entries of a deleted or erased account');
+      expect(storage.values['key:u3'], k1, reason: 'unknown removes nothing: removing a synchronized entry is for every device');
+    });
+
+    testWidgets('an account without a single tracker is not offered', (tester) async {
+      await pump(tester, client: server([invisible('u1', trackers: 0, points: 0)]), seed: (s) => s.values['key:u1'] = k1);
+      expect(find.textContaining('Des trackers'), findsNothing);
+      expect(find.text('Les retrouver ici'), findsNothing);
+    });
+
+    testWidgets('an end that is final is said again on the welcome screen, and its own key is not offered', (tester) async {
+      SharedPreferences.setMockInitialValues({'current_account': 'u1', 'account_end_u1': 'identityAdded'});
+      await pump(tester, client: server([]), seed: (s) => s.values.addAll({'user': 'u1', 'key:u1': k1}));
+      expect(find.text('Ce compte a maintenant un identifiant, créé depuis un autre appareil.'), findsOneWidget);
+      expect(find.text('Les retrouver ici'), findsNothing);
+      expect(asked, isEmpty);
+    });
   });
 }
 
