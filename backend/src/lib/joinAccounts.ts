@@ -29,6 +29,8 @@ import type { Tx } from './revs.js';
 import { holdPurchase } from './purchases.js';
 import { offersFollow } from './offers.js';
 import { purchaseCarriers } from '../db/schema.js';
+import { copyOriginOf } from './copies.js';
+import { countAccount } from './accountCounts.js';
 
 type Executor = Tx | typeof database;
 
@@ -40,7 +42,8 @@ export type TrackerContent = {
   cells: { year: number; month: number; day: number; color: string; comment: string | null }[];
 };
 
-type Tracker = TrackerContent & { id: string; position: number };
+/** `originId`: in an account made from a copy, the tracker of the original this one copies (lot 5). */
+export type Tracker = TrackerContent & { id: string; position: number; originId: string | null };
 
 const legendsKey = (t: TrackerContent) =>
   JSON.stringify([...t.legends].sort((a, b) => a.position - b.position).map((l) => [l.color.toUpperCase(), l.label]));
@@ -98,7 +101,7 @@ export function toTakeBack<T extends TrackerContent>(origins: T[][], account: Tr
 
 /** Every tracker of [userId], in its order, with its legends and days. */
 export async function trackersOf(ex: Executor, userId: string): Promise<Tracker[]> {
-  const rows = await ex.select({ id: pages.id, title: pages.title, palette: pages.palette, position: pages.position })
+  const rows = await ex.select({ id: pages.id, title: pages.title, palette: pages.palette, position: pages.position, originId: pages.originId })
     .from(pages).where(eq(pages.userId, userId)).orderBy(asc(pages.position), asc(pages.createdAt));
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
@@ -119,17 +122,22 @@ export async function trackersOf(ex: Executor, userId: string): Promise<Tracker[
  * What the join does with the phone's trackers: those added (in their
  * order), and for each one left out as identical, its twin in the account.
  * Each is compared with the account's trackers only, as they are now.
+ * [copy]: the phone's account is a copy returning to its original (lot 5) —
+ * every tracker that has an origin is `replayed`: left out, changed or not,
+ * its original still there or not; the phone replays on the original what
+ * was done to it since the copy, as changes that waited.
  */
-function decide(phone: Tracker[], account: Tracker[]) {
-  if (hasNoPoint(phone)) return { added: [] as Tracker[], twins: [] as string[] };
-  const added: Tracker[] = [];
+export function decide<T extends Tracker>(phone: T[], account: Tracker[], { copy = false } = {}) {
+  const replayed = copy ? phone.filter((t) => t.originId !== null) : [];
+  if (hasNoPoint(phone)) return { added: [] as T[], twins: [] as string[], replayed };
+  const added: T[] = [];
   const twins: string[] = [];
-  for (const t of phone) {
+  for (const t of copy ? phone.filter((p) => p.originId === null) : phone) {
     const twin = account.find((a) => sameTracker(a, t));
     if (twin) twins.push(twin.id);
     else added.push(t);
   }
-  return { added, twins };
+  return { added, twins, replayed };
 }
 
 export type JoinSummary = {
@@ -139,6 +147,8 @@ export type JoinSummary = {
   added: number;
   /** Trackers of the phone left out, identical to one of the account. */
   identical: number;
+  /** Trackers of a copy returning to its original, left to the phone's replay (lot 5). */
+  replayed: number;
   /** Trackers added that bear the name of one of the account. */
   sameName: number;
   /** The phone has trackers but no point: none is kept. */
@@ -150,14 +160,14 @@ export type JoinSummary = {
 };
 
 /** « Ce compte existe déjà »: what is on each side, and what the join will do. Changes nothing. */
-export async function summarize(ex: Executor, phoneUserId: string, accountUserId: string): Promise<JoinSummary> {
+export async function summarize(ex: Executor, phoneUserId: string, accountUserId: string, { copy = false } = {}): Promise<JoinSummary> {
   const [phone, account, [phoneUser], [accountUser]] = await Promise.all([
     trackersOf(ex, phoneUserId),
     trackersOf(ex, accountUserId),
-    ex.select({ theme: users.theme, language: users.language }).from(users).where(eq(users.id, phoneUserId)).limit(1),
+    ex.select({ theme: users.theme, language: users.language, copyOf: users.copyOf }).from(users).where(eq(users.id, phoneUserId)).limit(1),
     ex.select({ theme: users.theme, language: users.language }).from(users).where(eq(users.id, accountUserId)).limit(1),
   ]);
-  const { added, twins } = decide(phone, account);
+  const { added, twins, replayed } = decide(phone, account, { copy: copy && await copyReturns(ex, phoneUser?.copyOf ?? null, accountUserId) });
   const phonePremium = await hasActiveSubscription(phoneUserId);
   const unlimited = phonePremium || await isUnlimited(accountUserId);
   const points = (ts: Tracker[]) => ts.reduce((n, t) => n + t.cells.length, 0);
@@ -166,11 +176,17 @@ export async function summarize(ex: Executor, phoneUserId: string, accountUserId
     account: { trackers: account.length, points: points(account) },
     added: added.length,
     identical: twins.length,
+    replayed: replayed.length,
     sameName: added.filter((t) => account.some((a) => a.title === t.title)).length,
     emptyNotKept: phone.length > 0 && hasNoPoint(phone),
     overFree: !unlimited && account.length + added.length > maxFreeTrackers,
     settingsDiffer: !!phoneUser && !!accountUser && (phoneUser.theme !== accountUser.theme || (phoneUser.language ?? null) !== (accountUser.language ?? null)),
   };
+}
+
+/** Whether an account made from a copy of [copyOf] is returning to its original, [into] — as it is today. */
+async function copyReturns(ex: Executor, copyOf: string | null, into: string): Promise<boolean> {
+  return copyOf !== null && (await copyOriginOf(ex, copyOf)) === into;
 }
 
 /**
@@ -186,6 +202,8 @@ export async function lockAccounts(tx: Tx, ids: string[]) {
 export type JoinResult = {
   /** Trackers added to the account that stays. */
   added: number;
+  /** Trackers of a copy left to the phone's replay (lot 5). */
+  replayed: number;
   /** Its number after the join (R). */
   rev: number;
   /** The notice its other phones read (`trackers_added`), when trackers were added. */
@@ -202,11 +220,13 @@ export type JoinResult = {
  */
 export async function joinAccounts(
   tx: Tx,
-  { from, into, reason, originSessionId = null, provingSessionId = null }: {
+  { from, into, reason, originSessionId = null, provingSessionId = null, copy = false }: {
     /** `keys_merged`: two invisible accounts joined by the key (lot 5). */
     from: string; into: string; reason: 'joined' | 'merged' | 'keys_merged'; originSessionId?: string | null;
     /** The session that proved the identity (a join): the buyer of a purchase stays known only from it (case 44). */
     provingSessionId?: string | null;
+    /** The phone replays its copies of the original's trackers itself (lot 5): honoured only for a copy of [into]. */
+    copy?: boolean;
   },
 ): Promise<JoinResult> {
   const locked = await lockAccounts(tx, [from, into]);
@@ -215,7 +235,8 @@ export async function joinAccounts(
   if (!absorbed || !staying) throw new Error('joinAccounts: an account is missing');
 
   const [phone, account] = await Promise.all([trackersOf(tx, from), trackersOf(tx, into)]);
-  const { added, twins } = decide(phone, account);
+  const { added, twins, replayed } = decide(phone, account, { copy: copy && await copyReturns(tx, absorbed.copyOf, into) });
+  if (replayed.length > 0) await countAccount(tx, 'account.copy.replayed');
 
   // A number above both counters: everything that moved is new to the
   // other phones, and every later number is above everything that moved.
@@ -232,7 +253,8 @@ export async function joinAccounts(
     for (const [i, t] of added.entries()) {
       // After the account's own; no free-tier choice carried over, no
       // client id that could collide with one of the account's.
-      await tx.update(pages).set({ userId: into, position: last + 1 + i, rev, keepFree: false, clientId: null }).where(eq(pages.id, t.id));
+      // …and no original: a tracker in another account is no copy any more (lot 5).
+      await tx.update(pages).set({ userId: into, position: last + 1 + i, rev, keepFree: false, clientId: null, originId: null }).where(eq(pages.id, t.id));
     }
     const ids = added.map((t) => t.id);
     await tx.update(legends).set({ rev }).where(inArray(legends.pageId, ids));
@@ -289,7 +311,7 @@ export async function joinAccounts(
       .returning({ id: accountNotices.id });
     noticeId = notice.id;
   }
-  return { added: added.length, rev, noticeId, afterCommit: closing.afterCommit };
+  return { added: added.length, replayed: replayed.length, rev, noticeId, afterCommit: closing.afterCommit };
 }
 
 /**

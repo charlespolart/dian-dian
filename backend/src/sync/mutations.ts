@@ -13,10 +13,10 @@
 import { z } from 'zod';
 import { maxFreeTrackers } from '../lib/premium.js';
 
-const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
-const id = z.string().uuid();
-const date = { year: z.number().int().min(2000).max(2100), month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) };
-const palette = z.array(z.array(hex).length(6)).min(1).max(7);
+export const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
+export const id = z.string().uuid();
+export const date = { year: z.number().int().min(2000).max(2100), month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) };
+export const palette = z.array(z.array(hex).length(6)).min(1).max(7);
 
 /** The data of each kind of change. */
 export const mutationData = {

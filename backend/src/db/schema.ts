@@ -45,6 +45,11 @@ export const users = pgTable('users', {
   // key, sync read; at most hourly): the automatic erasures of invisible
   // accounts count from it (chantier 9, cases 61 and 62).
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).defaultNow().notNull(),
+  // An account made from a phone's copy while the account that copy came
+  // from still existed (chantier 9, lot 5, cases 85 and 55): that account.
+  // No foreign key — it may be absorbed later (followed through
+  // deleted_accounts.merged_into) or go. Null once this one has an identity.
+  copyOf: uuid('copy_of'),
   // When the password was last set, changed or removed (chantier 9, lot 2):
   // undoing an address change removes a password set since (case 77).
   passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
@@ -344,6 +349,11 @@ export const pages = pgTable('pages', {
   // Idempotency key the app sets when creating its first tracker (1.4.0):
   // a retry after a lost response finds the page instead of making a twin.
   clientId: text('client_id'),
+  // In an account made from a copy (users.copy_of): the tracker of the
+  // original this one is a copy of. A return to the original leaves such
+  // trackers to the phone's replay instead of adding them twice (lot 5).
+  // No foreign key; null once the tracker joins another account.
+  originId: uuid('origin_id'),
   // rev: last change of the row, whatever the cause (what sync sends).
   // editRev: last direct edit of the tracker itself (its name, its palette),
   // what the offline rule compares. contentRev: last change of anything in

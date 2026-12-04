@@ -3534,6 +3534,194 @@ async function main() {
     await rcSet({ reset: true });
   }
 
+  // --- lot 5: a copy's fate, an account made from a copy, the origin of its trackers (cases 85, 86, 61)
+  if (webhookSecret && sql) {
+    const as = (token: string) => async (method: string, path: string, body?: unknown) => {
+      const res = await fetch(`${BASE}${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': someNet() }, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { status: res.status, json: await res.json().catch(() => null) as Json };
+    };
+    const tracker = async (c: ReturnType<typeof as>, title: string, days: number[]) => {
+      const id = randomUUID();
+      const sent = await c('POST', '/api/sync/mutations', { mutations: [
+        { id: randomUUID(), kind: 'page.create', waited: true, base: null, data: { id, title } },
+        ...days.map((day) => ({ id: randomUUID(), kind: 'cell.set', waited: true, base: null, data: { pageId: id, year: 2026, month: 3, day, color: '#8CE99A' } })),
+      ] });
+      assert.equal(sent.status, 200, JSON.stringify(sent.json));
+      return id;
+    };
+    const account = () => ({ id: randomUUID(), key: randomBytes(32).toString('base64url') });
+    type T = { id?: string; origin?: string; title: string; days: number[]; keepFree?: boolean };
+    const copyOf = (who: { id: string; key: string }, origin: string, trackers: T[], more: Record<string, unknown> = {}) => ({
+      id: who.id, key: who.key, origin,
+      pages: trackers.map((t) => ({
+        id: t.id ?? randomUUID(), ...(t.origin ? { origin: t.origin } : {}), title: t.title, keepFree: t.keepFree ?? false,
+        legends: [{ id: randomUUID(), color: '#8CE99A', label: 'Oui' }], cells: t.days.map((d) => [2026, 3, d, '#8CE99A', null]),
+      })),
+      ...more,
+    });
+    const send = (body: unknown) => postJson('/api/auth/copy', body);
+    const fate = async (id: string) => (await postJson('/api/auth/copy/status', { id })).json;
+    const count = async (kind: string) => (await sql`select coalesce(sum(count), 0)::int as n from sync_stats where kind = ${kind}`)[0].n as number;
+    const titles = async (token: string) => ((await as(token)('GET', '/api/sync?since=0')).json.pages as Json[]).map((p) => p.title as string);
+
+    // The original: an invisible account with one tracker.
+    const a = await newInvisible();
+    const aCall = as(a.json.accessToken);
+    const sport = await tracker(aCall, 'Sport', [1, 2]);
+
+    // What became of the account a copy comes from.
+    const attached = await codeSignIn(`smoke-c-${Date.now()}@example.com`);
+    const deleted = await newInvisible();
+    assert.equal((await as(deleted.json.accessToken)('DELETE', '/api/auth/account')).status, 200);
+    const purged = account();
+    await sql`insert into deleted_accounts (user_id, reason) values (${purged.id}, 'purged')`;
+    const idle = await newInvisible();
+    await sql`update users set last_seen_at = now() - interval '31 days' where id = ${idle.id}`;
+    assert.deepEqual(await fate(a.id), { state: 'invisible', id: a.id, idle: false });
+    assert.deepEqual(await fate(idle.id), { state: 'invisible', id: idle.id, idle: true });
+    assert.deepEqual(await fate(attached.userId), { state: 'attached' });
+    const gone = await fate(deleted.id);
+    assert.deepEqual([gone.state, Math.abs(Date.parse(gone.at) - Date.now()) < 60_000], ['deleted', true]);
+    assert.deepEqual([await fate(purged.id), await fate(randomUUID())], [{ state: 'purged' }, { state: 'unknown' }]);
+    assert.ok((await sql`select extract(epoch from now() - last_seen_at)::int as ago from users where id = ${idle.id}`)[0].ago > 30 * 86400, 'asking is not a contact');
+
+    // Case 86: data deleted on request never comes back — under its own id or another.
+    const refusedBefore = await count('account.copy.refused_deleted');
+    const revive = await send(copyOf(account(), deleted.id, [{ title: 'Sport', days: [1] }]));
+    assert.deepEqual([revive.status, revive.json.code, typeof revive.json.at], [409, 'deleted', 'string']);
+    assert.equal((await send(copyOf({ id: deleted.id, key: deleted.key }, deleted.id, [{ title: 'Sport', days: [1] }]))).json.code, 'account_deleted');
+    assert.equal(await count('account.copy.refused_deleted'), refusedBefore + 1);
+
+    // A copy of an attached account is not made an account… unless the person asked (case 55's second button).
+    const ofAttached = account();
+    assert.deepEqual([(await send(copyOf(ofAttached, attached.userId, [{ title: 'Sport', days: [1] }]))).status, (await send(copyOf(ofAttached, attached.userId, []))).json.code], [409, 'attached']);
+    const askedFor = await send(copyOf(ofAttached, attached.userId, [{ title: 'Sport', days: [1] }], { asked: true }));
+    assert.deepEqual([askedFor.status, askedFor.json.kind, askedFor.json.copyOf, askedFor.json.provisional], [201, 'invisible', attached.userId, false]);
+
+    // Case 85: the original is an invisible account that still exists — a provisional account, its trackers
+    // under new ids that remember where they come from. Never refused for the free limit.
+    const createdBefore = await count('account.created.copy');
+    const p = account();
+    const body = copyOf(p, a.id, [
+      { origin: sport, title: 'Sport', days: [1, 2, 3], keepFree: true },
+      { origin: randomUUID(), title: 'Créé hors ligne avant la sauvegarde', days: [4] },
+      { title: 'Deux', days: [] }, { title: 'Trois', days: [5] },
+    ], { settings: { theme: 'ocean', language: 'fr' } });
+    const made = await send(body);
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    assert.deepEqual([made.json.userId, made.json.kind, made.json.copyOf, made.json.provisional, made.json.theme, made.json.language], [p.id, 'invisible', a.id, true, 'ocean', 'fr']);
+    const pCall = as(made.json.accessToken);
+    const read = (await pCall('GET', '/api/sync?since=0')).json;
+    assert.deepEqual(read.pages.map((x: Json) => [x.title, x.keepFree, x.rev, x.editRev]), [['Sport', true, 1, 1], ['Créé hors ligne avant la sauvegarde', false, 1, 1], ['Deux', false, 1, 1], ['Trois', false, 1, 1]]);
+    assert.deepEqual([read.rev, read.legends.length, Object.values(read.cells as Record<string, Json[]>).flat().length], [1, 4, 5]);
+    const origins = await sql`select title, origin_id from pages where user_id = ${p.id} order by position`;
+    assert.deepEqual(origins.map((o) => o.origin_id), [sport, body.pages[1].origin, null, null], 'every origin sent is kept, known of the original or not');
+    assert.equal((await sql`select copy_of from users where id = ${p.id}`)[0].copy_of, a.id);
+    assert.equal(await count('account.created.copy'), createdBefore + 1);
+    // Four trackers on a free account: none refused, one locked (case 19).
+    const writes = await pCall('POST', '/api/sync/mutations', { mutations: read.pages.map((x: Json) => ({ id: randomUUID(), kind: 'cell.set', waited: false, base: null, data: { pageId: x.id, year: 2026, month: 4, day: 1, color: '#8CE99A' } })) });
+    assert.deepEqual(writes.json.results.map((r: Json) => r.reason ?? r.status).sort(), ['applied', 'applied', 'applied', 'locked']);
+    // The answer was lost: the same copy again is the same account, not a second one, and nothing twice.
+    const replayed = await send(body);
+    assert.deepEqual([replayed.status, replayed.json.userId, (await titles(replayed.json.accessToken)).length], [200, p.id, 4]);
+    assert.equal(await count('account.created.copy'), createdBefore + 1, 'counted once');
+    assert.equal((await send({ ...body, key: randomBytes(32).toString('base64url') })).json.code, 'taken', 'another key: this id is taken');
+    // A second phone holds the same copy and no key: its own account, its own ids.
+    assert.equal((await send({ ...body, ...account() })).json.code, 'ids_taken', 'the ids of trackers that exist are never taken again');
+    const s2 = account();
+    const second = await send(copyOf(s2, a.id, [{ origin: sport, title: 'Sport', days: [1, 2, 8] }]));
+    assert.deepEqual([second.status, second.json.userId], [201, s2.id], 'two phones without the key: two accounts');
+
+    // Refused as it is: a day that does not exist. Nothing is created.
+    const broken = account();
+    const day30 = copyOf(broken, a.id, [{ title: 'Faux', days: [1] }]);
+    day30.pages[0].cells = [[2026, 2, 30, '#8CE99A', null]];
+    assert.deepEqual([(await send(day30)).status, (await sql`select count(*)::int as n from users where id = ${broken.id}`)[0].n], [400, 0]);
+    // A whole copy is larger than the server's usual megabyte.
+    const large = account();
+    const many = (year: number) => Array.from({ length: 336 }, (_, i) => [year, 1 + Math.floor(i / 28), 1 + (i % 28), '#8CE99A', 'un commentaire assez long pour peser dans le corps']);
+    const big = copyOf(large, purged.id, Array.from({ length: 12 }, (_, i) => ({ title: `Gros ${i}`, days: [] })));
+    for (const page of big.pages) page.cells = Array.from({ length: 30 }, (_, y) => many(2000 + y)).flat();
+    assert.ok(JSON.stringify(big).length > 3_000_000);
+    const bigMade = await send(big);
+    assert.equal(bigMade.status, 201, JSON.stringify(bigMade.json).slice(0, 200));
+    assert.deepEqual([bigMade.json.copyOf, bigMade.json.provisional, (await sql`select count(*)::int as n from cells c join pages g on g.id = c.page_id where g.user_id = ${large.id}`)[0].n], [null, false, 12 * 30 * 336]);
+    assert.deepEqual((await sql`select distinct origin_id from pages where user_id = ${large.id}`).map((r) => r.origin_id), [null], 'a copy of an account that is gone has no original');
+
+    // Case 61: an account the server erased comes back under its id and its key, its trackers under theirs.
+    const returnedBefore = await count('account.copy.returned');
+    const mine = randomUUID();
+    const back = await send(copyOf(purged, purged.id, [{ id: mine, origin: randomUUID(), title: 'Revenu', days: [7] }]));
+    assert.deepEqual([back.status, back.json.userId, back.json.copyOf, back.json.provisional], [201, purged.id, null, false]);
+    assert.deepEqual((await sql`select id, origin_id from pages where user_id = ${purged.id}`).map((r) => [r.id, r.origin_id]), [[mine, null]]);
+    assert.equal((await sql`select count(*)::int as n from deleted_accounts where user_id = ${purged.id}`)[0].n, 0, 'it is not remembered as erased any more');
+    assert.equal((await postJson('/api/auth/key', purged)).status, 200, 'another phone that has its key opens it again');
+    assert.equal(await count('account.copy.returned'), returnedBefore + 1);
+    // …and so does one the server never knew (a database restored to before it).
+    const never = account();
+    const born = await send(copyOf(never, never.id, [{ title: 'Jamais vu', days: [1] }]));
+    assert.deepEqual([born.status, born.json.userId, born.json.copyOf], [201, never.id, null]);
+
+    // The return to the original (cases 82 and 85): the provisional account changed its copy of Sport and made
+    // a tracker of its own. Joined with `copy`, the copies are left to the phone's replay: no double.
+    await tracker(pCall, 'Nouveau sur la copie', [9]);
+    const A = { id: a.id, key: a.key };
+    const preview = await pCall('POST', '/api/auth/keys/preview', { ...A, copy: true });
+    assert.deepEqual([preview.status, preview.json.replayed, preview.json.added, preview.json.identical], [200, 2, 3, 0], JSON.stringify(preview.json));
+    assert.equal((await pCall('POST', '/api/auth/keys/preview', A)).json.replayed, 0, 'without `copy`, nothing is left to a replay');
+    const replayedBefore = await count('account.copy.replayed');
+    const folded = await postJson('/api/auth/keys/join', { from: p, into: A, requestId: randomUUID(), copy: true });
+    assert.deepEqual([folded.status, folded.json.userId, folded.json.added], [200, a.id, 3], JSON.stringify(folded.json));
+    assert.deepEqual(await titles(folded.json.accessToken), ['Sport', 'Deux', 'Trois', 'Nouveau sur la copie']);
+    assert.equal((await sql`select count(*)::int as n from pages where user_id = ${a.id} and origin_id is not null`)[0].n, 0, 'a tracker added to another account has no original any more');
+    assert.equal(await count('account.copy.replayed'), replayedBefore + 1);
+
+    // Without `copy` (a phone that no longer has the original's copy): the rule of doubles alone.
+    const plain = await postJson('/api/auth/keys/join', { from: s2, into: A, requestId: randomUUID() });
+    assert.deepEqual([plain.status, plain.json.added], [200, 1], JSON.stringify(plain.json));
+    assert.deepEqual(await titles(plain.json.accessToken), ['Sport', 'Deux', 'Trois', 'Nouveau sur la copie', 'Sport'], 'its changed copy of Sport is a second Sport');
+
+    // `copy` asked by an account that is no copy of the one that stays: ignored.
+    const stranger = await newInvisible();
+    const liar = account();
+    assert.equal((await send(copyOf(liar, a.id, [{ origin: sport, title: 'Sport', days: [1, 2, 6] }]))).status, 201);
+    const lied = await postJson('/api/auth/keys/join', { from: liar, into: { id: stranger.id, key: stranger.key }, requestId: randomUUID(), copy: true });
+    assert.deepEqual([lied.status, lied.json.added, await titles(lied.json.accessToken)], [200, 1, ['Sport']]);
+
+    // The original gets an identity; its copy joins it by « J'ai déjà un compte », with `copy`: nothing doubled.
+    const o = await newInvisible();
+    const oCall = as(o.json.accessToken);
+    const lecture = await tracker(oCall, 'Lecture', [1]);
+    const c = account();
+    const cMade = await send(copyOf(c, o.id, [{ origin: lecture, title: 'Lecture', days: [1, 2] }]));
+    assert.equal(cMade.status, 201);
+    const mail = `smoke-c2-${Date.now()}@example.com`;
+    await knownCode(mail, '123456');
+    const proofO = (await oCall('POST', '/api/auth/identity/prove', { email: mail, code: '123456', requestId: randomUUID() })).json;
+    assert.equal((await oCall('POST', '/api/auth/attach', { token: proofO.token })).status, 200);
+    assert.deepEqual(await fate(o.id), { state: 'attached' });
+    const cCall = as(cMade.json.accessToken);
+    await knownCode(mail, '123456');
+    const proofC = (await cCall('POST', '/api/auth/identity/prove', { email: mail, code: '123456', requestId: randomUUID() })).json;
+    assert.equal(proofC.exists, true, JSON.stringify(proofC));
+    const joinPreview = await cCall('POST', '/api/auth/join/preview', { token: proofC.token, copy: true });
+    assert.deepEqual([joinPreview.status, joinPreview.json.replayed, joinPreview.json.added], [200, 1, 0], JSON.stringify(joinPreview.json));
+    const joined = await cCall('POST', '/api/auth/join', { token: proofC.token, requestId: randomUUID(), key: c.key, copy: true });
+    assert.deepEqual([joined.status, joined.json.added, await titles(joined.json.accessToken)], [200, 0, ['Lecture']], JSON.stringify(joined.json));
+    // An attached account is no copy of anything any more.
+    const att = account();
+    const attMade = await send(copyOf(att, a.id, [{ origin: sport, title: 'Sport', days: [1] }]));
+    const mail2 = `smoke-c3-${Date.now()}@example.com`;
+    await knownCode(mail2, '123456');
+    const attCall = as(attMade.json.accessToken);
+    const proofAtt = (await attCall('POST', '/api/auth/identity/prove', { email: mail2, code: '123456', requestId: randomUUID() })).json;
+    assert.equal((await attCall('POST', '/api/auth/attach', { token: proofAtt.token })).status, 200);
+    assert.deepEqual([(await sql`select copy_of from users where id = ${att.id}`)[0].copy_of, (await sql`select count(*)::int as n from pages where user_id = ${att.id} and origin_id is not null`)[0].n], [null, 0]);
+
+    await sql`delete from users where id in ${sql([a.id, idle.id, attached.userId, ofAttached.id, large.id, purged.id, never.id, stranger.id, o.id, att.id])}`;
+    await sql`delete from deleted_accounts where user_id in ${sql([deleted.id, p.id, s2.id, liar.id, c.id])}`;
+  }
+
   // --- cleanup --------------------------------------------------------------
   // --- after a database restore, every phone takes the full copy ----------
   // (ops/scripts/restore.sh runs this very statement; review, minor 9)

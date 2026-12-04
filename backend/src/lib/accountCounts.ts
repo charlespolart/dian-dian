@@ -17,7 +17,13 @@
  * lot 5: account.found_by_key.device / .synced (« Les retrouver ici »: an
  * invisible account opened by a key found on the phone, in this device's
  * entry or in the one Apple synchronizes), account.keys_merged (two
- * invisible accounts joined by the key).
+ * invisible accounts joined by the key), account.created.copy (an account
+ * made from a phone's copy: restored without its key, or « Continuer sans
+ * compte avec les trackers de cet appareil »), account.copy.returned (an
+ * account erased by the server, or never known, back under its id and key),
+ * account.copy.refused_deleted (a copy of data deleted on request, case
+ * 86), account.copy.replayed (a copy returned to its original with trackers
+ * left to the phone's replay).
  */
 import { sql } from 'drizzle-orm';
 import type { db as database } from '../db/index.js';

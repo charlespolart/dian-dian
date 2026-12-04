@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hasNoPoint, replaceable, sameTracker, toTakeBack, type TrackerContent } from './joinAccounts.js';
+import { decide, hasNoPoint, replaceable, sameTracker, toTakeBack, type TrackerContent } from './joinAccounts.js';
 
 const tracker = (over: Partial<TrackerContent> = {}): TrackerContent => ({
   title: 'Humeur',
@@ -51,4 +51,26 @@ test('take back: only what the account does not have, two identical among the or
 test('take back: nothing to take when everything is here already', () => {
   assert.deepEqual(toTakeBack([[tracker()]], [tracker()]).trackers, []);
   assert.deepEqual(toTakeBack([], [tracker()]).trackers, []);
+});
+
+// A copy returning to its original (chantier 9, lot 5): what the join leaves to the phone's replay.
+const held = (id: string, originId: string | null, over: Partial<TrackerContent> = {}) => ({ ...tracker(over), id, position: 0, originId });
+
+test('a join with `copy`: every tracker that has an origin is left to the replay, changed or not, its original there or not', () => {
+  const account = [held('a1', null)];
+  const phone = [held('p1', 'a1', { title: 'Renamed since' }), held('p2', 'gone-on-the-original'), held('p3', null, { title: 'New on the copy' })];
+  const d = decide(phone, account, { copy: true });
+  assert.deepEqual([d.added.map((t) => t.id), d.twins, d.replayed.map((t) => t.id)], [['p3'], [], ['p1', 'p2']]);
+});
+
+test('without `copy` an origin changes nothing: the rule of doubles alone', () => {
+  const account = [held('a1', null)];
+  const d = decide([held('p1', 'a1'), held('p2', 'a1', { title: 'Renamed since' })], account);
+  assert.deepEqual([d.added.map((t) => t.id), d.twins, d.replayed], [['p2'], ['a1'], []]);
+});
+
+test('a copy without a single point brings no tracker of its own, and still leaves its replay to the phone', () => {
+  const empty = { cells: [] };
+  const d = decide([held('p1', 'a1', empty), held('p3', null, empty)], [held('a1', null)], { copy: true });
+  assert.deepEqual([d.added, d.twins, d.replayed.map((t) => t.id)], [[], [], ['p1']]);
 });

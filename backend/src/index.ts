@@ -88,6 +88,9 @@ app.use(helmet({
   },
 }));
 app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
+// A phone's whole copy (chantier 9, lot 5): its own, larger reader, before
+// the reader of every other route — which then finds the body already read.
+app.post('/api/auth/copy', express.json({ limit: '20mb' }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
@@ -183,11 +186,24 @@ const keyLimiter = rateLimit({
   message: { error: 'Too many attempts, try again in 15 minutes' },
 });
 
+// An account made from a phone's copy (lot 5): created without proof like an
+// invisible account, and each request may weigh megabytes — its own, smaller
+// budget. A lost answer is asked again, and the phones of a household share
+// an address.
+const copyLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: Number(process.env.COPIES_PER_HOUR ?? 10),
+  keyGenerator: (req) => addressKey(req.ip),
+  message: { error: 'Too many copies sent from this network', code: 'too_many' },
+});
+
 app.use('/api/auth/invisible', invisibleLimiter);
 app.use('/api/auth/key', keyLimiter);
 // What the keys found on a phone are worth, and joining by the key (lot 5):
 // looking shares the key's budget, joining the accounts'.
 app.use('/api/auth/keys/peek', keyLimiter);
+app.use('/api/auth/copy/status', keyLimiter);
+app.post('/api/auth/copy', copyLimiter);
 app.use('/api/auth/keys/preview', accountLimiter);
 app.use('/api/auth/keys/join', accountLimiter);
 app.use('/api/auth/login', authLimiter);

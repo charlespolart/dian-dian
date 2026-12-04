@@ -4,6 +4,7 @@ import * as argon2 from 'argon2';
 import { db } from '../db/index.js';
 import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs, accountNotices, cells, pages, syncMutations } from '../db/schema.js';
 import { keysFollow, opensWith, peekState, resolveKey, sameKey } from '../lib/accountKeys.js';
+import { copyFate, parseCopy, receiveCopy, type CopyFate } from '../lib/copies.js';
 import type { OAuthClaims } from '../lib/oauth.js';
 import { isNull } from 'drizzle-orm';
 import { isHeldAddress, isRelayAddress, proofsFor, type ProofKind } from '../lib/addressChange.js';
@@ -43,7 +44,7 @@ const router = Router();
 
 type ProfileUser = {
   id: string; email: string | null; passwordHash: string | null; emailVerified: boolean; vip: boolean; theme: string;
-  language: string | null; cursorId: string; cursorEnabled: boolean; invitationsShown?: number;
+  language: string | null; cursorId: string; cursorEnabled: boolean; invitationsShown?: number; copyOf?: string | null;
 };
 
 /**
@@ -69,6 +70,8 @@ async function profileOf(user: ProfileUser) {
     cursorEnabled: user.cursorEnabled,
     // The invitation's thresholds already shown (case 11): 0, 3 or 7.
     invitationsShown: user.invitationsShown ?? 0,
+    // An account made from a copy: the account that copy came from (lot 5).
+    copyOf: user.copyOf ?? null,
   };
 }
 
@@ -236,6 +239,79 @@ router.post('/keys/peek', validate(z.object({ keys: z.array(keySchema).min(1).ma
     res.json({ keys: answers });
   } catch (err) {
     console.error('Keys peek error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// --- A phone's copy without its key (chantier 9, lot 5, cases 85 and 86) ------
+
+/** Whether an account made from a copy is provisional: its original is an invisible account still in use. */
+const provisional = (fate: CopyFate) => fate.state === 'invisible' && !fate.idle;
+
+// What became of the account a copy comes from: the phone never makes an
+// account of a copy without this answer. Says the kind of the account, never
+// what it holds; asking is not a contact.
+router.post('/copy/status', validate(z.object({ id: z.string().uuid() })), async (req, res) => {
+  try {
+    const fate = await copyFate(db, req.body.id);
+    res.json(fate.state === 'deleted' ? { state: 'deleted', at: fate.at.toISOString() } : fate);
+  } catch (err) {
+    console.error('Copy status error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// A copy becomes an account (lib/copies.ts): all or nothing; the same copy
+// again (same id, same key — an answer lost) is the same account. Refused:
+// `deleted` with its date (data deleted on request never comes back, case
+// 86), `attached` (sign in, unless the person asked to go on apart, case
+// 55), `taken` (this id is an account with another key), `ids_taken` (a
+// tracker's id is in use: the phone gives new ones). Never refused for the
+// free limit: trackers over it are locked (case 19).
+router.post('/copy', async (req, res) => {
+  try {
+    const read = parseCopy(req.body);
+    if (!read.ok) { res.status(400).json({ error: 'This copy cannot be read', code: 'invalid' }); return; }
+    const copy = read.copy;
+    // Its own account coming back, under its id and its key (case 61).
+    const returning = copy.id === copy.origin;
+    const gone = await goneReason(copy.id);
+    if (gone && !(returning && gone === 'purged')) { refuse(res, gone); return; }
+    const [existing] = await db.select().from(users).where(eq(users.id, copy.id)).limit(1);
+    if (existing) {
+      if (!(await opensWith(db, copy.id, copy.key))) { res.status(409).json({ error: 'This id is taken', code: 'taken' }); return; }
+      await touchLastSeen(copy.id);
+      const original = existing.copyOf === null ? null : await copyFate(db, existing.copyOf);
+      res.json({ ...(await issueSession(res, existing)), provisional: original !== null && provisional(original) });
+      return;
+    }
+    const fate = await copyFate(db, copy.origin);
+    if (fate.state === 'deleted') {
+      await countAccount(db, 'account.copy.refused_deleted');
+      res.status(409).json({ error: 'These trackers were deleted on request', code: 'deleted', at: fate.at.toISOString() });
+      return;
+    }
+    if (fate.state === 'attached' && !copy.asked) { res.status(409).json({ error: 'These trackers belong to an account', code: 'attached' }); return; }
+    // An original that still exists is remembered; one that is gone is not.
+    const copyOf = fate.state === 'invisible' || fate.state === 'attached' ? copy.origin : null;
+    let created;
+    try {
+      created = await db.transaction(async (tx) => {
+        if (returning) await tx.delete(deletedAccounts).where(eq(deletedAccounts.userId, copy.id));
+        const user = await receiveCopy(tx, copy, { copyOf });
+        await countAccount(tx, returning ? 'account.copy.returned' : 'account.created.copy');
+        return user;
+      });
+    } catch (err) {
+      if (sqlState(err) !== '23505') throw err;
+      // A twin request won the race, or one of its ids is in use.
+      const [twin] = await db.select({ id: users.id }).from(users).where(eq(users.id, copy.id)).limit(1);
+      res.status(409).json(twin ? { error: 'This id is taken', code: 'taken' } : { error: 'An id of this copy is in use', code: 'ids_taken' });
+      return;
+    }
+    res.status(201).json({ ...(await issueSession(res, created)), provisional: provisional(fate) });
+  } catch (err) {
+    console.error('Copy error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -995,6 +1071,9 @@ router.post('/attach', requireAuth, validate(z.object({ token: z.string().min(20
         }
       }
       await tx.delete(accountKeys).where(eq(accountKeys.userId, me));
+      // With an identity it is no copy of anything any more (lot 5).
+      await tx.update(users).set({ copyOf: null }).where(eq(users.id, me));
+      await tx.update(pages).set({ originId: null }).where(and(eq(pages.userId, me), sql`${pages.originId} is not null`));
       await onIdentity(tx, me, req.sessionId!); // its carriers go; the buyer it stays only from the phone that bought (lot 4)
       await tx.update(sessions).set({ provedAt: new Date(), provedBy: proof.kind === 'email' ? 'code' : 'provider' }).where(eq(sessions.id, req.sessionId!));
       const [born] = await tx.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, me)).limit(1);
@@ -1062,10 +1141,12 @@ async function retryOnce<T>(work: () => Promise<T>): Promise<T> {
 }
 
 const tokenSchema = z.object({ token: z.string().min(20).max(100) });
+/** `copy`: the phone's account is a copy returning to its original, and replays its trackers itself (lot 5). */
+const copyFlag = { copy: z.boolean().optional() };
 
 // « Ce compte existe déjà » (cases 15, 16): what is on each side and what the
 // join will do, once the phone's queue has gone. Changes nothing (case 21).
-router.post('/join/preview', requireAuth, validate(tokenSchema), async (req, res) => {
+router.post('/join/preview', requireAuth, validate(tokenSchema.extend(copyFlag)), async (req, res) => {
   try {
     const [proof] = await db.select().from(identityProofs).where(eq(identityProofs.tokenHash, hashToken(req.body.token))).limit(1);
     if (!proof || proof.fromUserId !== req.userId || proof.usedAt) { res.status(400).json({ error: 'Unknown or spent proof', code: 'invalid_proof' }); return; }
@@ -1074,7 +1155,7 @@ router.post('/join/preview', requireAuth, validate(tokenSchema), async (req, res
     if (await stillLeads(db, proof) === 'moved') { res.status(409).json({ error: 'This identity changed account', code: 'identity_moved' }); return; }
     // Case 77: the account at the new address is the one whose trackers join mine.
     const merge = proof.kind === 'merge';
-    res.json({ ...(merge ? await summarize(db, proof.targetUserId, req.userId!) : await summarize(db, req.userId!, proof.targetUserId)), merge });
+    res.json({ ...(merge ? await summarize(db, proof.targetUserId, req.userId!) : await summarize(db, req.userId!, proof.targetUserId, { copy: req.body.copy === true })), merge });
   } catch (err) {
     console.error('Join preview error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -1119,9 +1200,10 @@ router.post('/join', optionalAuth, validate(z.object({
   id: z.string().uuid().optional(),
   requestId: z.string().uuid(),
   key: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  ...copyFlag,
 }).refine((b) => (b.token === undefined) !== (b.id === undefined), 'A token, or the id of the account')), async (req, res) => {
   try {
-    const body = req.body as { token?: string; id?: string; requestId: string; key: string };
+    const body = req.body as { token?: string; id?: string; requestId: string; key: string; copy?: boolean };
     const me = body.token ? req.userId : body.id;
     if (!me || (body.token && !req.sessionId)) { res.status(401).json({ error: 'Missing token' }); return; }
 
@@ -1170,7 +1252,7 @@ router.post('/join', optionalAuth, validate(z.object({
       const [born] = await tx.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, me)).limit(1);
       await countAccount(tx, laterKind('joined', born.createdAt, new Date(), await hasPurchase(tx, me)));
       const carried = await carriesPurchase(tx, me);
-      const joined = await joinAccounts(tx, { from: me, into, reason: 'joined', provingSessionId: proof.sessionId ?? req.sessionId ?? null });
+      const joined = await joinAccounts(tx, { from: me, into, reason: 'joined', provingSessionId: proof.sessionId ?? req.sessionId ?? null, copy: body.copy === true });
       const opened = await openSession(tx, into, proof.address ? 'code' : 'provider', deviceOf(req));
       if (joined.noticeId) await tx.update(accountNotices).set({ originSessionId: opened.sessionId }).where(eq(accountNotices.id, joined.noticeId));
       const record: JoinRecord = { joined: true, requestId: body.requestId, into, added: joined.added, sessionId: opened.sessionId };
@@ -1201,13 +1283,13 @@ router.post('/join', optionalAuth, validate(z.object({
 // « Ce compte existe déjà », by the key (cases 81 and 82): the phone holds
 // the key of another invisible account; what is on each side, and what
 // joining will do. Changes nothing.
-router.post('/keys/preview', requireAuth, validate(keySchema), async (req, res) => {
+router.post('/keys/preview', requireAuth, validate(keySchema.extend(copyFlag)), async (req, res) => {
   try {
     if (!(await isInvisible(db, req.userId!))) { res.status(403).json({ error: 'This account already has an identity', code: 'not_invisible' }); return; }
     const verdict = await resolveKey(db, req.body.id, req.body.key);
     if (!verdict.ok) { res.status(400).json({ error: 'This key opens no account', code: 'invalid_key' }); return; }
     if (verdict.userId === req.userId) { res.status(409).json({ error: 'This is the same account', code: 'same' }); return; }
-    res.json(await summarize(db, req.userId!, verdict.userId));
+    res.json(await summarize(db, req.userId!, verdict.userId, { copy: req.body.copy === true }));
   } catch (err) {
     console.error('Keys preview error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -1223,9 +1305,9 @@ type KeysJoinRecord = { keysJoin: true; added: number; sessionId: string; purcha
 // there. Proved by both keys, without a session: the join ends the phone's
 // own (`keys_merged`), and the same request again, its answer lost, gets
 // the same answer with a session in place of the lost one.
-router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, requestId: z.string().uuid() })), async (req, res) => {
+router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, requestId: z.string().uuid(), ...copyFlag })), async (req, res) => {
   try {
-    const { from, into, requestId } = req.body as { from: z.infer<typeof keySchema>; into: z.infer<typeof keySchema>; requestId: string };
+    const { from, into, requestId, copy } = req.body as { from: z.infer<typeof keySchema>; into: z.infer<typeof keySchema>; requestId: string; copy?: boolean };
     const refused = (status: number, code: string) => { res.status(status).json({ error: 'The join was refused', code }); };
     const target = await resolveKey(db, into.id, into.key);
     if (!target.ok) { refused(400, 'invalid_key'); return; }
@@ -1263,7 +1345,7 @@ router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, 
       const hashes = (await tx.select({ keyHash: accountKeys.keyHash }).from(accountKeys).where(eq(accountKeys.userId, source.userId))).map((k) => k.keyHash);
       const carried = await carriesPurchase(tx, source.userId);
       await countAccount(tx, 'account.keys_merged');
-      const joined = await joinAccounts(tx, { from: source.userId, into: target.userId, reason: 'keys_merged' });
+      const joined = await joinAccounts(tx, { from: source.userId, into: target.userId, reason: 'keys_merged', copy: copy === true });
       await keysFollow(tx, hashes, target.userId);
       const opened = await openSession(tx, target.userId, undefined, deviceOf(req));
       if (joined.noticeId) await tx.update(accountNotices).set({ originSessionId: opened.sessionId }).where(eq(accountNotices.id, joined.noticeId));
