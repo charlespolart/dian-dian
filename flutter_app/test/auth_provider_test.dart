@@ -383,6 +383,42 @@ void main() {
       expect(auth.foundKeys, isEmpty, reason: 'its own key is not offered again');
     });
 
+    // Review of lot 5, C1: « Continuer sans compte avec les trackers de cet
+    // appareil » belongs to a phone that was in the account without an
+    // identity — never to a session of the account that has one.
+    test('going on apart is offered to a phone that was in the invisible account, and remembered with the end', () async {
+      SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+      final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1', 'key:u1': key, 'created:u1': 'yes'});
+      final refused = server({'/api/auth/refresh': http.Response('{"error":"x","code":"identity_added"}', 401)});
+      var auth = build(refused, storage);
+      await settle();
+      expect([auth.sessionEnded, auth.canContinueApart], [SessionEnd.identityAdded, true]);
+      auth = build(refused, storage);
+      await settle();
+      expect([auth.sessionEnded, auth.canContinueApart], [SessionEnd.identityAdded, true], reason: 'at the next launches too');
+    });
+
+    test('…never to a session of an account that has an identity, whatever its end is called', () async {
+      SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+      final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1'});
+      var live = true;
+      var auth = build((req) async {
+        asked.add(req.url.path);
+        if (req.url.path == '/api/auth/refresh' && live) return http.Response(profile('u1', kind: 'attached'), 200);
+        return http.Response('{"error":"x","code":"identity_added"}', 401);
+      }, storage);
+      await settle();
+      expect([auth.isAuthenticated, auth.isInvisible], [true, false]);
+      live = false;
+      await api.apiFetch('/api/pages');
+      await settle();
+      expect([auth.isAuthenticated, auth.sessionEnded, auth.canContinueApart], [false, SessionEnd.identityAdded, false]);
+      await expectLater(auth.continueWithCopy(), throwsStateError);
+      auth = build((req) async => http.Response('{"error":"x","code":"identity_added"}', 401), storage);
+      await settle();
+      expect(auth.canContinueApart, isFalse, reason: 'nor at the next launch');
+    });
+
     test('…and forgotten once the person enters an account', () async {
       SharedPreferences.setMockInitialValues({'account_end_u1': 'identityAdded', 'current_account': 'u1'});
       final storage = FakeStorage()..values.addAll({'user': 'u1', 'key:u1': key});

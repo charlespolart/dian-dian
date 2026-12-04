@@ -121,7 +121,7 @@ class _FoundTrackersLinesState extends State<FoundTrackersLines> {
                 Text(endedText, key: const ValueKey('welcome.ended'), style: text),
                 // Case 55: signing in is the four buttons below; or going on
                 // apart with what this phone has.
-                if (ended == SessionEnd.identityAdded || ended == SessionEnd.joined) ...[
+                if (auth.canContinueApart) ...[
                   const SizedBox(height: 10),
                   PressScale(
                     onTap: _busy ? null : _apart,

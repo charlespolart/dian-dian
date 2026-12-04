@@ -405,17 +405,21 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
   /// The server made [userId]'s account again from the copy sent
   /// ([copyFor]): the copy starts again from it ([LocalStore.restart]) and
   /// reads the account as the server now has it.
-  Future<void> copyReturned(String userId, int upTo) async {
+  Future<void> copyReturned(String userId, int upTo, {required bool made}) async {
+    // [made] false: the account was there already, made of another copy —
+    // nothing of this one was taken, and nothing of it is dropped.
+    Future<void> again(LocalStore store) => made ? store.restart(upTo) : store.rejoin();
     final open = _userId == userId ? _store : null;
     if (open != null) {
-      await open.restart(upTo);
+      await Future.wait(_recording.toList());
+      await again(open);
       unawaited(revalidate());
       return;
     }
     if (!(await LocalStore.accountsOnPhone(factory: _databaseFactory, dir: _databaseDir)).contains(userId)) return;
     final store = await LocalStore.open(userId, factory: _databaseFactory, dir: _databaseDir);
     try {
-      await store.restart(upTo);
+      await again(store);
     } finally {
       await store.close();
     }

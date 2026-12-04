@@ -97,6 +97,16 @@ class AuthProvider extends ChangeNotifier {
   String? get endedUserId => _endedUserId;
   String? _endedUserId;
 
+  /// Whether « Continuer sans compte avec les trackers de cet appareil »
+  /// (case 55) is offered: the session that ended was that of an account
+  /// without an identity, as this phone last knew it — never a session of
+  /// the account that has one, closed for whatever reason (review of lot
+  /// 5, C1).
+  bool get canContinueApart =>
+      _endedInvisible && (_sessionEnded == SessionEnd.identityAdded || _sessionEnded == SessionEnd.joined);
+  bool _endedInvisible = false;
+  static String _apartKey(String userId) => 'account_apart_$userId';
+
   /// The keys the phone holds that are not this session's (chantier 9, lot
   /// 5): on the welcome screen, what may be offered (case 80); inside the
   /// app, the keys of other accounts (cases 81 and 82). Read at each launch
@@ -553,9 +563,10 @@ class AuthProvider extends ChangeNotifier {
   Future<void> _entered(String userId) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_markerKey, userId);
-    for (final k in prefs.getKeys().where((k) => k.startsWith('account_end_')).toList()) {
+    for (final k in prefs.getKeys().where((k) => k.startsWith('account_end_') || k.startsWith('account_apart_')).toList()) {
       await prefs.remove(k);
     }
+    _endedInvisible = false;
     // The keys found before entering were offered on the welcome screen
     // (case 81): they are not announced again as just arrived (case 82).
     for (final k in _found) {
@@ -568,7 +579,10 @@ class AuthProvider extends ChangeNotifier {
   /// current one.
   Future<void> _rememberEnd(String? userId, SessionEnd end) async {
     final prefs = await SharedPreferences.getInstance();
-    if (userId != null && end.isFinal) await prefs.setString(_endKey(userId), end.name);
+    if (userId != null && end.isFinal) {
+      await prefs.setString(_endKey(userId), end.name);
+      if (_endedInvisible) await prefs.setBool(_apartKey(userId), true);
+    }
     if (!end.keepsCopy) await prefs.remove(_markerKey);
   }
 
@@ -732,7 +746,7 @@ class AuthProvider extends ChangeNotifier {
   /// now (« Connexion impossible, réessayez »).
   Future<void> continueWithCopy() async {
     final origin = _endedUserId ?? await _storage.getUserId();
-    if (origin == null) throw StateError('No copy to go on with');
+    if (origin == null || !canContinueApart) throw StateError('No copy to go on with');
     final sent = await _sendCopy(origin, said: false, asked: true);
     switch (sent) {
       case _CopySent.made:
@@ -982,6 +996,7 @@ class AuthProvider extends ChangeNotifier {
       if (welcome.ended != null) {
         _sessionEnded = welcome.ended!.end;
         _endedUserId = welcome.ended!.userId;
+        _endedInvisible = prefs.getBool(_apartKey(welcome.ended!.userId)) ?? false;
       }
       _isLoading = false;
       notifyListeners();
@@ -1042,6 +1057,7 @@ class AuthProvider extends ChangeNotifier {
         case RefreshOutcome.keysMerged:
         case RefreshOutcome.notFound:
           _endedUserId = storedUserId;
+          _endedInvisible = isInvisible;
           _isAuthenticated = false;
           _isOffline = false;
           _userId = null;
@@ -1139,6 +1155,7 @@ class AuthProvider extends ChangeNotifier {
   void _onSessionEnded(SessionEnd end) {
     _sessionEnded = end;
     _endedUserId = _userId;
+    _endedInvisible = isInvisible;
     unawaited(_rememberEnd(_userId, end));
     _ws.disconnect();
     _userId = null;

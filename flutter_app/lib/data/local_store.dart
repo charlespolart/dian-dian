@@ -366,6 +366,94 @@ class LocalStore {
     });
   }
 
+  /// The account of this copy is on the server again, but not made of this
+  /// copy: of another phone's, or of an earlier try of this one whose answer
+  /// never came (review of lot 5, C2). The server took nothing of what was
+  /// sent, so nothing here is known to be in the account: the queue stays
+  /// whole — as plain gestures, their numbers are of the account's former
+  /// life — and the full copy is asked. When it comes ([applyServer]), what
+  /// this copy holds that the account lacks is queued for it instead of
+  /// being dropped: the erasure costs nothing to who still has the phone.
+  Future<void> rejoin() {
+    return _db.transaction((txn) async {
+      await txn.update('queue', {'base': null, 'waited': 0, 'sent': 0});
+      await _setMeta(txn, 'last_rev', '0');
+      await _setMeta(txn, 'needs_full', '1');
+      await _setMeta(txn, 'rejoining', '1');
+    });
+  }
+
+  /// Whether [rejoin] still waits for its full copy.
+  Future<bool> isRejoining() async => await _metaOf(_db, 'rejoining') == '1';
+
+  /// A full copy after [rejoin]: every tracker, legend and coloured day of
+  /// this copy that the account does not have, and that no queued gesture
+  /// already carries, is queued as a creation — a day as a change that
+  /// waited without a number, which the server adds where it has nothing
+  /// and never puts over what it has. Named in [waiting] and the two sets
+  /// of creations, they are then spared like any element with a change
+  /// waiting.
+  Future<void> _queueWhatTheAccountLacks(
+    Transaction txn,
+    SyncDelta d, {
+    required Set<String> waiting,
+    required Set<String?> creatingPages,
+    required Set<String> creatingLegends,
+    required Set<String?> deleting,
+  }) async {
+    Future<void> queue(String kind, Map<String, dynamic> data, {required String pageId, String? title, String? label}) => txn.insert('queue', {
+          'id': _uuid.v4(), 'kind': kind, 'element': _elementOf(kind, data), 'page_id': pageId, 'base': null,
+          'data': jsonEncode(data), 'waited': 1, 'sent': 0, 'page_title': title, 'legend_label': label,
+        });
+    Map<String, dynamic> dayOf(Map<String, Object?> c) =>
+        {'pageId': c['page_id'], 'year': c['year'], 'month': c['month'], 'day': c['day'], 'color': c['color'], 'comment': c['comment']};
+    final serverPages = {for (final p in d.pages) p['id'] as String};
+    final serverLegends = {for (final l in d.legends) l['id'] as String};
+    final serverCells = {
+      for (final e in d.cells.entries)
+        for (final c in e.value) dayElement(e.key, c[0] as int, c[1] as int, c[2] as int),
+    };
+    final titles = <String, String>{};
+    final lacking = <String>{};
+    for (final p in await txn.query('pages', orderBy: 'position, created_at')) {
+      final id = p['id'] as String;
+      titles[id] = p['title'] as String;
+      if (serverPages.contains(id) || creatingPages.contains(id) || deleting.contains(id)) continue;
+      final legends = await txn.query('legends', where: 'page_id = ?', whereArgs: [id], orderBy: 'position');
+      await queue('page.create', {
+        'id': id,
+        'title': p['title'],
+        if (p['palette'] != null) 'palette': jsonDecode(p['palette'] as String),
+        'legends': [for (final l in legends) {'id': l['id'], 'color': l['color'], 'label': l['label']}],
+      }, pageId: id, title: p['title'] as String);
+      creatingPages.add(id);
+      lacking.add(id);
+      for (final c in await txn.query('cells', where: 'page_id = ? AND color IS NOT NULL', whereArgs: [id], orderBy: 'year, month, day')) {
+        final key = dayElement(id, c['year'] as int, c['month'] as int, c['day'] as int);
+        if (waiting.contains(key)) continue;
+        await queue('cell.set', dayOf(c), pageId: id, title: p['title'] as String);
+        waiting.add(key);
+      }
+    }
+    for (final l in await txn.query('legends', orderBy: 'page_id, position')) {
+      final id = l['id'] as String;
+      final pageId = l['page_id'] as String;
+      if (!serverPages.contains(pageId) || deleting.contains(pageId)) continue; // made with its tracker above, or going
+      if (serverLegends.contains(id) || creatingLegends.contains(id) || waiting.contains('legend:$id')) continue;
+      await queue('legend.create', {'id': id, 'pageId': pageId, 'color': l['color'], 'label': l['label']}, pageId: pageId, title: titles[pageId], label: l['label'] as String?);
+      creatingLegends.add(id);
+      waiting.add('legend:$id');
+    }
+    for (final c in await txn.query('cells', where: 'color IS NOT NULL', orderBy: 'page_id, year, month, day')) {
+      final pageId = c['page_id'] as String;
+      if (!serverPages.contains(pageId) || lacking.contains(pageId) || deleting.contains(pageId)) continue;
+      final key = dayElement(pageId, c['year'] as int, c['month'] as int, c['day'] as int);
+      if (serverCells.contains(key) || waiting.contains(key)) continue;
+      await queue('cell.set', dayOf(c), pageId: pageId, title: titles[pageId]);
+      waiting.add(key);
+    }
+  }
+
   /// The copy of an account born on this phone (« Continuer sans compte »,
   /// chantier 9, case 5): the server has nothing of it, so the empty copy is
   /// already whole — it is written to offline at once, and a later launch
@@ -849,6 +937,10 @@ class LocalStore {
         for (final q in queued) if (q['kind'] == 'legend.create') (q['element'] as String).substring('legend:'.length),
       };
 
+      if (d.full && await _metaOf(txn, 'rejoining') == '1') {
+        await _queueWhatTheAccountLacks(txn, d, waiting: waiting, creatingPages: creatingPages, creatingLegends: creatingLegends, deleting: deleting);
+        await _setMeta(txn, 'rejoining', '0');
+      }
       if (d.full) {
         // What the server does not have is gone — unless it is being created here.
         final serverPages = {for (final p in d.pages) p['id'] as String};

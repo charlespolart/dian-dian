@@ -308,7 +308,7 @@ void main() {
     });
 
     testWidgets('case 55 on the welcome screen: « Continuer sans compte avec les trackers de cet appareil » makes an account of this phone\'s copy', (tester) async {
-      SharedPreferences.setMockInitialValues({'current_account': 'u1', 'account_end_u1': 'identityAdded'});
+      SharedPreferences.setMockInitialValues({'current_account': 'u1', 'account_end_u1': 'identityAdded', 'account_apart_u1': true});
       final copies = <Map<String, dynamic>>[];
       final client = MockClient((req) async {
         asked.add(req);
@@ -335,6 +335,8 @@ void main() {
       await pump(tester, client: server([]), seed: (s) => s.values.addAll({'user': 'u1', 'key:u1': k1}));
       expect(find.text('Ce compte a maintenant un identifiant, créé depuis un autre appareil.'), findsOneWidget);
       expect(find.text('Les retrouver ici'), findsNothing);
+      expect(find.text('Continuer sans compte avec les trackers de cet appareil'), findsNothing,
+          reason: 'only for a phone that was in the account without an identity (review of lot 5, C1)');
       expect(asked, isEmpty);
     });
   });

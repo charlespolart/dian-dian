@@ -133,10 +133,36 @@ void main() {
     final sync = await started();
     final sent = await sync.copyFor('u1');
     final pullsBefore = server.pulls;
-    await sync.copyReturned('u1', sent!.upTo);
+    await sync.copyReturned('u1', sent!.upTo, made: true);
     await settle(sync);
     expect(server.pulls, greaterThan(pullsBefore), reason: 'it reads the account as the server now has it');
     expect(pages.pages.map((p) => p.title), ['Sport']);
+  });
+
+  // Review of lot 5, C2: the account was already back on the server, made
+  // of another copy than this one — the server took nothing of it.
+  test('the account already came back from another copy: what this phone had queued, and what the account lacks, stay on the phone and are sent', () async {
+    server
+      ..addPage('a', title: 'Sport')
+      ..addCell('a', 2026, 1, 1, '#AAAAAA')
+      ..addCell('a', 2026, 1, 2, '#AAAAAA');
+    final sync = await started();
+    server.offline = true; // gestures made without the server
+    cells.setContext(pageId: 'a', year: 2026);
+    await cells.setCell(1, 3, '#BBBBBB');
+    await cells.setCell(1, 4, '#BBBBBB');
+    await cells.setCell(1, 5, '#BBBBBB');
+    final sent = await sync.copyFor('u1');
+    // The account as the other copy made it: the tracker, and its first day only.
+    server.cells['a']!.removeWhere((c) => c[2] == 2);
+    server.offline = false;
+    await sync.copyReturned('u1', sent!.upTo, made: false);
+    await settle(sync);
+    await settle(sync);
+    expect([for (final d in [1, 2, 3, 4, 5]) cells.cellsFor('a', 2026)!.get(1, d)?.color], ['#AAAAAA', '#AAAAAA', '#BBBBBB', '#BBBBBB', '#BBBBBB'],
+        reason: 'nothing left the phone');
+    final days = {for (final c in server.cells['a']!) c[2]};
+    expect(days, {1, 2, 3, 4, 5}, reason: 'and the account has it all now');
   });
 
   test('an account made from a copy keeps its original\'s copy on the phone, hidden: never « another account\'s » to erase (lot 5)', () async {

@@ -13,7 +13,9 @@ const l1 = '22222222-2222-4222-8222-222222222222';
 Future<LocalStore> memory() => LocalStore.open('u1', factory: databaseFactoryFfiNoIsolate, path: inMemoryDatabasePath);
 
 /// A copy the server sent: one tracker, one legend, one coloured day.
-SyncDelta seed({int rev = 10}) => SyncDelta.fromJson({
+SyncDelta seed({int rev = 10}) => SyncDelta.fromJson(seedJson(rev: rev));
+
+Map<String, dynamic> seedJson({int rev = 10}) => {
       'rev': rev,
       'full': true,
       'pages': [
@@ -34,7 +36,7 @@ SyncDelta seed({int rev = 10}) => SyncDelta.fromJson({
       'settings': {'theme': {'rev': 3, 'value': 'defaultTheme'}},
       'premium': false,
       'vip': false,
-    });
+    };
 
 Map<String, dynamic> day(int d, {String color = '#BBBBBB', String? comment}) =>
     {'pageId': p1, 'year': 2026, 'month': 3, 'day': d, 'color': color, 'comment': comment};
@@ -104,6 +106,60 @@ void main() {
     expect(await s.lastRev(), 0);
     expect(await s.needsFullCopy(), isTrue);
     expect((await s.load()).cells[p1]![2026]!.get(3, 2)!.color, '#BBBBBB', reason: 'nothing leaves the screen');
+  });
+
+  // Review of lot 5, C2: the account an erasure took is back on the server
+  // already — made of another phone's copy, or of an earlier try of this
+  // one whose answer never came. The server took nothing of THIS copy: it
+  // must lose nothing of it.
+  test('the account already came back from elsewhere: the queue stays whole, and what this copy holds that the account lacks is sent to it', () async {
+    final s = await memory();
+    const p2 = '33333333-3333-4333-8333-333333333333';
+    const l2 = '44444444-4444-4444-8444-444444444444';
+    const l3 = '55555555-5555-4555-8555-555555555555';
+    // What the phone had from the account's former life: a second tracker with a day, a second legend, a day more.
+    final before = seedJson();
+    (before['pages'] as List).add({'id': p2, 'title': 'Sport', 'position': 1, 'keepFree': false, 'createdAt': '2026-01-02T00:00:00Z', 'palette': null, 'rev': 9, 'editRev': 9, 'contentRev': 9, 'legendsOrderRev': 0});
+    (before['legends'] as List)
+      ..add({'id': l2, 'pageId': p2, 'color': '#00FF00', 'label': 'Oui', 'position': 0, 'rev': 9, 'editRev': 9})
+      ..add({'id': l3, 'pageId': p1, 'color': '#CCCCCC', 'label': 'Bad', 'position': 1, 'rev': 9, 'editRev': 9});
+    (before['cells'] as Map)[p1] = [
+      [2026, 3, 1, '#CCCCCC', 'mine', 8, 8, 0],
+      [2026, 3, 7, '#AAAAAA', null, 9, 9, 0],
+    ];
+    (before['cells'] as Map)[p2] = [
+      [2026, 1, 5, '#00FF00', null, 9, 9, 0],
+    ];
+    await s.applyServer(SyncDelta.fromJson(before));
+    await s.record('cell.set', day(2), offline: true); // never sent
+    await s.exportCopy();
+
+    await s.rejoin();
+    expect((await s.pending()).map((m) => [m.data['day'], m.base, m.waited]), [[2, null, false]], reason: 'kept, as a plain gesture: its number is of another life');
+    expect([await s.lastRev(), await s.needsFullCopy()], [0, true]);
+
+    // The account as the other copy made it: one tracker, one legend, the 1st of March in its own colour.
+    await s.applyServer(seed());
+    final copy = await s.load();
+    expect(copy.pages.map((p) => p.title), ['Mood', 'Sport'], reason: 'the tracker the account lacks stays on the phone');
+    expect(copy.legends[p1]!.map((l) => l.label), ['Good', 'Bad']);
+    expect(copy.cells[p1]![2026]!.get(3, 1)!.color, '#AAAAAA', reason: 'a day both have: the account\'s — nothing done here waits on it');
+    expect([copy.cells[p1]![2026]!.get(3, 7)?.color, copy.cells[p1]![2026]!.get(3, 2)?.color, copy.cells[p2]![2026]!.get(1, 5)?.color], ['#AAAAAA', '#BBBBBB', '#00FF00']);
+
+    final queued = await s.pending(limit: 100);
+    expect(queued.map((m) => '${m.kind} ${m.data['id'] ?? '${m.data['pageId']}:${m.data['month']}-${m.data['day']}'} ${m.waited} ${m.base}'), [
+      'cell.set $p1:3-2 false null',
+      'page.create $p2 true null',
+      'cell.set $p2:1-5 true null',
+      'legend.create $l3 true null',
+      'cell.set $p1:3-7 true null',
+    ], reason: 'creations, and days sent as « waited » without a number: added where the account has nothing, never over what it has');
+    expect((queued[1].data['legends'] as List).single, {'id': l2, 'color': '#00FF00', 'label': 'Oui'});
+
+    // Only once: a later full copy is the ordinary one again.
+    await s.markSent(queued.map((m) => m.id));
+    await s.applyServer(seed());
+    expect((await s.load()).pages.map((p) => p.title), ['Mood', 'Sport'], reason: 'still being created');
   });
 
   test('a copy becomes another account\'s on the phone: the same trackers under new ids, what each copies remembered, gestures made meanwhile kept (lot 5)', () async {

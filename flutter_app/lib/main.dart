@@ -753,7 +753,7 @@ class _AppShellState extends State<AppShell> {
           SessionDialogs.sessionEnded(
             context, end, pending: pending, deletedAt: auth.copyDeletedAt,
             // Case 55: a phone that was in the invisible account may go on apart with what it has.
-            onContinueApart: end == SessionEnd.identityAdded || end == SessionEnd.joined ? () => _continueApart(auth) : null,
+            onContinueApart: auth.canContinueApart ? () => _continueApart(auth) : null,
           );
         }
       });

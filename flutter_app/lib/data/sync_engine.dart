@@ -182,7 +182,9 @@ class SyncEngine extends ChangeNotifier implements SyncStatus {
       // Changes that waited are judged against what changed meanwhile: read
       // it first, so that they leave as the phone now sees them (a legend
       // recoloured elsewhere recolours them, H29).
-      if (await _store.hasWaited()) await _pull();
+      // …and a copy that rejoins its account reads it first: what the
+      // account lacks is queued by that read, and leaves in this same cycle.
+      if (await _store.hasWaited() || await _store.isRejoining()) await _pull();
       while (true) {
         final batch = _independent(await _store.pending(limit: batchSize));
         if (batch.isEmpty) break;

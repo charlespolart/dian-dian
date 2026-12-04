@@ -422,7 +422,17 @@ class ApiService {
       case RefreshOutcome.revoked:
         // Refused, lost or absent: an invisible account reopens its session
         // with its key, unseen (chantier 9, principle 4).
-        return await _openWithKey() ?? outcome;
+        final byKey = await _openWithKey();
+        if (byKey == null) return outcome;
+        // The server said why this session was closed (from another device,
+        // a password changed): a key that turns out spent adds nothing to
+        // it — such a session never ends as « an identity was added », which
+        // offers to go on apart with the copy (review of lot 5, C1).
+        if (outcome != RefreshOutcome.invalid &&
+            const {RefreshOutcome.identityAdded, RefreshOutcome.joined, RefreshOutcome.merged}.contains(byKey)) {
+          return outcome;
+        }
+        return byKey;
     }
   }
 
@@ -499,9 +509,12 @@ class ApiService {
   /// (LocalStore.exportCopy), or null when it holds none (lot 5).
   Future<({Map<String, dynamic> body, int upTo})?> Function(String userId)? copyOf;
 
-  /// The server made [userId]'s account again from that copy: the phone's
-  /// copy starts again from it (LocalStore.restart).
-  Future<void> Function(String userId, int upTo)? onCopyReturned;
+  /// The account of [userId] is on the server again. [made]: of the copy
+  /// just sent — the phone's copy starts again from it (LocalStore.restart);
+  /// otherwise it was there already (another phone's copy, or an earlier
+  /// try whose answer never came) and the server took nothing of this one:
+  /// the phone's copy sends what it holds (LocalStore.rejoin).
+  Future<void> Function(String userId, int upTo, {required bool made})? onCopyReturned;
 
   /// The phone's invisible account was joined by the key into another, and
   /// its key now opens that one: `(from, into)`.
@@ -530,7 +543,7 @@ class ApiService {
       if (response.statusCode == 200 || response.statusCode == 201) {
         await _keys.markInvisibleCreated(userId);
         _accountEpoch++;
-        await onCopyReturned?.call(userId, copy.upTo);
+        await onCopyReturned?.call(userId, copy.upTo, made: response.statusCode == 201);
         await _sessionOpened(jsonDecode(response.body) as Map<String, dynamic>);
         return RefreshOutcome.ok;
       }
@@ -644,6 +657,18 @@ class ApiService {
     await _tokens.setRefreshToken(data['refreshToken'] as String);
     final userId = data['userId'];
     if (userId is String) await _tokens.setUserId(userId);
+    // An account that has an identity is never opened by a key: one this
+    // phone kept from when the account had none (it got its identity on
+    // another device, then the person signed in here) goes, both entries —
+    // or a session closed on purpose later would be taken for that of an
+    // invisible account (review of lot 5, C1).
+    if (userId is String && data['kind'] == 'attached') {
+      try {
+        if ((await _keys.keysOnPhone()).any((k) => k.userId == userId)) await _keys.forgetAccount(userId);
+      } catch (e) {
+        debugPrint('Key of an attached account not removed now: ${e.runtimeType}');
+      }
+    }
   }
 
   /// The ending a refusal's code names (chantier 9), or null when it names

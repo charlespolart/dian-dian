@@ -210,14 +210,24 @@ void main() {
       final api = build();
       final returned = <List<Object>>[];
       api.copyOf = (userId) async => (body: {'pages': [{'id': 'p1'}], 'settings': {'theme': 'ocean'}}, upTo: 7);
-      api.onCopyReturned = (userId, upTo) async => returned.add([userId, upTo]);
+      api.onCopyReturned = (userId, upTo, {required made}) async => returned.add([userId, upTo, made]);
       SessionEnd? ended;
       api.onSessionEnded = (end) => ended = end;
       final result = await api.tryRestoreSession();
       expect([result.outcome, result.end, ended], [RefreshOutcome.ok, isNull, isNull]);
       expect(copiesSent, [{'id': 'u1', 'key': 'k1', 'origin': 'u1', 'pages': [{'id': 'p1'}], 'settings': {'theme': 'ocean'}}]);
-      expect(returned, [['u1', 7]]);
+      expect(returned, [['u1', 7, true]]);
       expect(tokens.refresh, 'r9');
+    });
+
+    test('…and when the account was already back (200: another phone\'s copy, or an earlier try), the phone is told the server took nothing of this one (review of lot 5, C2)', () async {
+      answers = {'/api/auth/refresh': [refused('purged')], '/api/auth/copy': [ok('u1', {'provisional': false})]};
+      final api = build();
+      final returned = <List<Object>>[];
+      api.copyOf = (userId) async => (body: {'pages': [{'id': 'p1'}]}, upTo: 7);
+      api.onCopyReturned = (userId, upTo, {required made}) async => returned.add([userId, upTo, made]);
+      expect((await api.tryRestoreSession()).outcome, RefreshOutcome.ok);
+      expect(returned, [['u1', 7, false]]);
     });
 
     test('never known by the server (a database restored to before it), the copy still here: it comes back the same way', () async {
@@ -661,6 +671,35 @@ void main() {
       expect(r.statusCode, 200);
       expect(ends, isEmpty);
       expect(seen.map((q) => q.url.path), ['/api/pages', '/api/auth/refresh', '/api/auth/key', '/api/pages']);
+    });
+
+    // Review of lot 5, C1: a phone that signed in to the account its
+    // invisible account became must not keep that account's old key — a
+    // session closed on purpose would end as « an identity was added »,
+    // with « Continuer sans compte avec les trackers de cet appareil ».
+    test('a session closed from elsewhere stays closed for that reason: a key that turns out spent says nothing more', () async {
+      for (final code in ['session_revoked', 'password_changed']) {
+        final a = api((req) async => req.url.path == '/api/auth/key'
+            ? http.Response('{"error":"x","code":"identity_added"}', 401)
+            : http.Response('{"error":"Session ended","code":"$code"}', 401), refresh: 'r1');
+        final ends = <SessionEnd>[];
+        a.onSessionEnded = ends.add;
+        await a.apiFetch('/api/pages');
+        expect(ends, [code == 'session_revoked' ? SessionEnd.revoked : SessionEnd.passwordChanged], reason: code);
+      }
+    });
+
+    test('a session stored for an account that has an identity forgets the key this phone kept for it', () async {
+      final keys = FakeKeys()..keys['u1'] = key..created.add('u1');
+      final a = api((req) async => http.Response(jsonEncode({'accessToken': 'a1', 'refreshToken': 'r2', 'userId': 'u1', 'kind': 'attached', 'methods': ['apple'], 'email': null}), 200),
+          refresh: 'r1', keys: keys);
+      expect((await a.tryRestoreSession()).outcome, RefreshOutcome.ok);
+      expect([keys.keys['u1'], keys.created.contains('u1')], [null, false]);
+      // …and an invisible account keeps its own.
+      final own = FakeKeys()..keys['u1'] = key..created.add('u1');
+      final b = api((req) async => http.Response(session('a1'), 200), refresh: 'r1', keys: own);
+      await b.tryRestoreSession();
+      expect(own.keys['u1'], key);
     });
 
     test('without any token, the key creates the account once, then reopens it (case 5)', () async {
