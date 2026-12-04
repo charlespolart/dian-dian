@@ -1,6 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'key_store.dart';
+import 'keychain_keys.dart';
 import 'token_store.dart';
 
 class StorageService implements TokenStore, KeyStore {
@@ -13,6 +14,10 @@ class StorageService implements TokenStore, KeyStore {
   static const _userIdKey = 'user_id';
 
   final _storage = const FlutterSecureStorage();
+
+  /// The keys of invisible accounts: the only code that touches their
+  /// keychain entries (lot 5).
+  late final KeychainKeys _keys = KeychainKeys(PluginEntries(_storage));
 
   @override
   Future<String?> getRefreshToken() async {
@@ -58,19 +63,26 @@ class StorageService implements TokenStore, KeyStore {
     await _storage.delete(key: _userIdKey);
   }
 
-  // The key of an invisible account, one entry per account id (chantier 9).
-  // Default options on purpose: on iOS, an entry not synchronized through
-  // iCloud, with the default accessibility — never a `*_this_device` one,
-  // which an encrypted transfer to a new iPhone would leave behind.
+  // The key of an invisible account, per account id (chantier 9): this
+  // device's entry and, on iOS, the synchronized one (lot 5, KeychainKeys).
   @override
-  Future<String?> invisibleKey(String userId) => _storage.read(key: 'invisible_key_$userId');
+  Future<String?> invisibleKey(String userId) => _keys.device(userId);
 
   @override
-  Future<void> setInvisibleKey(String userId, String key) => _storage.write(key: 'invisible_key_$userId', value: key);
+  Future<void> setInvisibleKey(String userId, String key) => _keys.setDevice(userId, key);
+
+  @override
+  Future<List<KeyEntry>> keysOnPhone() => _keys.onPhone();
+
+  @override
+  Future<void> writeSynced(String userId, String key) => _keys.writeSynced(userId, key);
+
+  @override
+  Future<void> dropSynced(String userId) => _keys.dropSynced(userId);
 
   @override
   Future<void> forgetAccount(String userId) async {
-    await _storage.delete(key: 'invisible_key_$userId');
+    await _keys.forget(userId);
     await _storage.delete(key: 'invisible_created_$userId');
     await _storage.delete(key: 'deletion_asked_$userId');
   }

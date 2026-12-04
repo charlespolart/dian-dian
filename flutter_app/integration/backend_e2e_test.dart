@@ -28,6 +28,7 @@ import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/snapshot_store.dart';
 import 'package:dian_dian/services/sync_service.dart';
 import 'package:dian_dian/services/key_store.dart';
+import 'package:dian_dian/services/keychain_keys.dart';
 import 'package:dian_dian/services/token_store.dart';
 import 'package:dian_dian/services/ws_service.dart';
 
@@ -35,6 +36,12 @@ import 'package:dian_dian/services/ws_service.dart';
 class MemoryKeys implements KeyStore {
   final keys = <String, String>{};
   final created = <String>{};
+  @override
+  Future<List<KeyEntry>> keysOnPhone() async => [for (final e in keys.entries) KeyEntry(userId: e.key, key: e.value, device: true, synced: false)];
+  @override
+  Future<void> writeSynced(String userId, String key) async {}
+  @override
+  Future<void> dropSynced(String userId) async {}
   @override
   Future<String?> invisibleKey(String userId) async => keys[userId];
   @override

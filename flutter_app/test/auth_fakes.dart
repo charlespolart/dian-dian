@@ -1,3 +1,4 @@
+import 'package:dian_dian/services/keychain_keys.dart';
 import 'package:dian_dian/services/storage_service.dart';
 
 /// The phone's secure storage, in memory.
@@ -22,12 +23,30 @@ class FakeStorage implements StorageService {
   @override
   Future<void> deleteEmail() async => values.remove('email');
   @override
-  Future<String?> invisibleKey(String userId) async => values['key:$userId'];
+  Future<String?> invisibleKey(String userId) async => locked ? throw const KeychainUnavailable() : values['key:$userId'];
   @override
   Future<void> setInvisibleKey(String userId, String key) async => values['key:$userId'] = key;
+  /// The keychain cannot be read (phone locked): every key read throws.
+  bool locked = false;
+
+  @override
+  Future<List<KeyEntry>> keysOnPhone() async {
+    if (locked) throw const KeychainUnavailable();
+    final ids = {for (final k in values.keys) if (k.startsWith('key:') || k.startsWith('synced:')) k.substring(k.indexOf(':') + 1)};
+    return [
+      for (final id in ids)
+        KeyEntry(userId: id, key: values['key:$id'] ?? values['synced:$id']!, device: values.containsKey('key:$id'), synced: values.containsKey('synced:$id')),
+    ];
+  }
+
+  @override
+  Future<void> writeSynced(String userId, String key) async => values['synced:$userId'] = key;
+  @override
+  Future<void> dropSynced(String userId) async => values.remove('synced:$userId');
   @override
   Future<void> forgetAccount(String userId) async {
     values.remove('key:$userId');
+    values.remove('synced:$userId');
     values.remove('created:$userId');
     values.remove('asked:$userId');
   }

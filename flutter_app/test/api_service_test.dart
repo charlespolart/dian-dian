@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 
 import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/services/key_store.dart';
+import 'package:dian_dian/services/keychain_keys.dart';
 import 'package:dian_dian/services/token_store.dart';
 
 class FakeTokens implements TokenStore {
@@ -537,7 +538,17 @@ void main() {
 
 class FakeKeys implements KeyStore {
   final keys = <String, String>{};
+  final synced = <String, String>{};
   final created = <String>{};
+  @override
+  Future<List<KeyEntry>> keysOnPhone() async => [
+        for (final id in {...keys.keys, ...synced.keys})
+          KeyEntry(userId: id, key: keys[id] ?? synced[id]!, device: keys.containsKey(id), synced: synced.containsKey(id)),
+      ];
+  @override
+  Future<void> writeSynced(String userId, String key) async => synced[userId] = key;
+  @override
+  Future<void> dropSynced(String userId) async => synced.remove(userId);
   @override
   Future<String?> invisibleKey(String userId) async => keys[userId];
   @override
@@ -546,6 +557,7 @@ class FakeKeys implements KeyStore {
   @override
   Future<void> forgetAccount(String userId) async {
     keys.remove(userId);
+    synced.remove(userId);
     created.remove(userId);
     asked.remove(userId);
   }

@@ -1,14 +1,31 @@
+import 'keychain_keys.dart';
+
 /// What the phone keeps per account in its secure storage (chantier 9). The
-/// key of an invisible account: 32 random bytes made by the phone — on iOS a
-/// keychain entry that is not synchronized, never a `*_this_device` one —
-/// sent only to `/api/auth/invisible` and `/api/auth/key`. Abstracted from
-/// the plugin so [ApiService] can be unit tested in memory.
+/// key of an invisible account: 32 random bytes made by the phone, sent
+/// only to the server's key routes. On iOS it is kept in two keychain
+/// entries (lot 5, [KeychainKeys]): this device's, and the one Apple copies
+/// to the person's other devices. Abstracted from the plugin so
+/// [ApiService] can be unit tested in memory.
 abstract class KeyStore {
+  /// The key in this device's entry. Throws [KeychainUnavailable] when the
+  /// keychain cannot be read: that is never « no key ».
   Future<String?> invisibleKey(String userId);
+
+  /// Writes this device's entry.
   Future<void> setInvisibleKey(String userId, String key);
 
-  /// Forgets everything kept for the account: its key and both marks below
-  /// (the account was deleted, or left on this phone).
+  /// Every key on this phone, this device's and the synchronized ones
+  /// (cases 80 to 82). Throws [KeychainUnavailable] when it cannot be read.
+  Future<List<KeyEntry>> keysOnPhone();
+
+  /// Writes, or removes, the synchronized entry of the account — on every
+  /// device of the person. Nothing where there is none (Android, the web).
+  Future<void> writeSynced(String userId, String key);
+  Future<void> dropSynced(String userId);
+
+  /// Forgets everything kept for the account: both entries of its key and
+  /// the marks below (the account was deleted, attached, or left on this
+  /// phone). The synchronized entry goes from every device.
   Future<void> forgetAccount(String userId);
 
   /// Whether the server already has the account: `/api/auth/key` reopens
@@ -31,6 +48,12 @@ class NoKeys implements KeyStore {
   Future<String?> invisibleKey(String userId) async => null;
   @override
   Future<void> setInvisibleKey(String userId, String key) async => throw UnsupportedError('No key store');
+  @override
+  Future<List<KeyEntry>> keysOnPhone() async => const [];
+  @override
+  Future<void> writeSynced(String userId, String key) async {}
+  @override
+  Future<void> dropSynced(String userId) async {}
   @override
   Future<void> forgetAccount(String userId) async {}
   @override
