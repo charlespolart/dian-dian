@@ -3346,6 +3346,56 @@ async function main() {
     stub.apply({ reset: true });
   }
 
+  // --- lot 5: the devices of an account (case 79) ----------------------------
+  {
+    const dev = (device: string | null): Record<string, string> => (device === null ? {} : { 'X-Device': device });
+    const devices = async (token: string, device: string | null = null) =>
+      ((await (await fetch(`${BASE}/api/auth/devices`, { headers: { Authorization: `Bearer ${token}`, ...dev(device) } })).json()) as Json).devices as Json[];
+    const id = randomUUID();
+    const key = randomBytes(32).toString('base64url');
+    const first = await postJson('/api/auth/invisible', { id, key }, dev('iphone'));
+    assert.equal(first.status, 201);
+    let list = await devices(first.json.accessToken);
+    assert.deepEqual(list.map((d) => [d.current, d.device]), [[true, 'iphone']], 'the session knows its device from its opening');
+    assert.ok(Math.abs(Date.parse(list[0].lastSeenAt) - Date.now()) < 60_000, 'and when it was last seen');
+
+    // A second device opens the account by its key; an app 1.4.0 names no device; an unknown one is « other ».
+    const second = await postJson('/api/auth/key', { id, key }, dev('ipad'));
+    const third = await postJson('/api/auth/key', { id, key });
+    await postJson('/api/auth/key', { id, key }, dev('toaster'));
+    list = await devices(second.json.accessToken);
+    assert.deepEqual(list.map((d) => String(d.device)).sort(), ['ipad', 'iphone', 'null', 'other']);
+    assert.deepEqual(list.filter((d) => d.current).map((d) => d.device), ['ipad'], 'only the asking session is the current one');
+
+    // A renewal is a contact of that session: a session that named no device learns it there.
+    const renewed = await postJson('/api/auth/refresh', { refreshToken: third.json.refreshToken }, dev('android'));
+    assert.equal(renewed.status, 200);
+    list = await devices(renewed.json.accessToken);
+    assert.deepEqual(list.filter((d) => d.current).map((d) => d.device), ['android']);
+    assert.equal(list.length, 4, 'the same session, not one more');
+
+    if (sql) {
+      // The most recently seen first; a sync read is a contact too, and says the device again.
+      await sql`update sessions set last_seen_at = now() - interval '3 days' where user_id = ${id} and device = 'iphone'`;
+      list = await devices(second.json.accessToken);
+      assert.equal(list[list.length - 1].device, 'iphone', 'the oldest contact last');
+      const read = await fetch(`${BASE}/api/sync?since=0`, { headers: { Authorization: `Bearer ${first.json.accessToken}`, ...dev('ipad') } });
+      assert.equal(read.status, 200);
+      let seen: Json = null;
+      for (let i = 0; i < 40 && !(seen && seen.ago < 60); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        [seen] = await sql`select device, extract(epoch from now() - last_seen_at)::int as ago from sessions where user_id = ${id} order by created_at limit 1`;
+      }
+      assert.deepEqual([seen.device, seen.ago < 60], ['ipad', true], 'the read moved its date and its device');
+    }
+
+    // Never another account's devices; no session, no list.
+    const other = await newInvisible();
+    assert.equal((await devices(other.json.accessToken)).length, 1);
+    assert.equal((await fetch(`${BASE}/api/auth/devices`)).status, 401);
+    if (sql) await sql`delete from users where id in ${sql([id, other.id])}`;
+  }
+
   // --- cleanup --------------------------------------------------------------
   // --- after a database restore, every phone takes the full copy ----------
   // (ops/scripts/restore.sh runs this very statement; review, minor 9)

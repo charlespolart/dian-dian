@@ -136,7 +136,13 @@ class ApiService {
   /// [LanguageProvider].
   static String? acceptLanguage;
 
-  static Map<String, String> get _languageHeader => {'Accept-Language': ?acceptLanguage};
+  /// What this phone is (`iphone`, `ipad`, `android`, `web`, `other`), set
+  /// at startup (lib/data/device_kind.dart): the server keeps it on the
+  /// session for « Mes appareils » (chantier 9, lot 5, case 79).
+  static String? device;
+
+  /// What every request says of the phone: its language, and what it is.
+  static Map<String, String> get _clientHeaders => {'Accept-Language': ?acceptLanguage, 'X-Device': ?device};
 
   String? _accessToken;
   Map<String, dynamic>? _lastProfile;
@@ -275,7 +281,7 @@ class ApiService {
 
     final mergedHeaders = <String, String>{
       'Content-Type': 'application/json',
-      ..._languageHeader,
+      ..._clientHeaders,
       if (_accessToken != null) 'Authorization': 'Bearer $_accessToken',
       ...?headers,
     };
@@ -360,7 +366,7 @@ class ApiService {
       final response = await _client
           .post(
             Uri.parse('$baseUrl/api/auth/${created ? 'key' : 'invisible'}'),
-            headers: {'Content-Type': 'application/json'},
+            headers: {'Content-Type': 'application/json', ..._clientHeaders},
             body: jsonEncode({'id': userId, 'key': key}),
           )
           .timeout(_timeout);
@@ -391,7 +397,7 @@ class ApiService {
       final response = await _client
           .post(
             Uri.parse('$baseUrl/api/auth/refresh'),
-            headers: {'Content-Type': 'application/json'},
+            headers: {'Content-Type': 'application/json', ..._clientHeaders},
             body: jsonEncode({'refreshToken': refreshToken}),
           )
           .timeout(_timeout);
@@ -503,7 +509,7 @@ class ApiService {
     final response = await _client
         .post(
           Uri.parse('$baseUrl$path'),
-          headers: {'Content-Type': 'application/json', ..._languageHeader},
+          headers: {'Content-Type': 'application/json', ..._clientHeaders},
           body: jsonEncode(body),
         )
         .timeout(_timeout);
@@ -563,7 +569,7 @@ class ApiService {
     if (token == null) return;
     try {
       await _client
-          .post(Uri.parse('$baseUrl/api/auth/logout'), headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token', ..._languageHeader})
+          .post(Uri.parse('$baseUrl/api/auth/logout'), headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token', ..._clientHeaders})
           .timeout(_timeout);
     } catch (e) {
       debugPrint('Abandoned session not closed: ${e.runtimeType}');
@@ -732,7 +738,7 @@ class ApiService {
       final response = await _client
           .post(
             Uri.parse('$baseUrl/api/auth/identity/prove'),
-            headers: {'Content-Type': 'application/json', ..._languageHeader},
+            headers: {'Content-Type': 'application/json', ..._clientHeaders},
             body: jsonEncode({...body, 'id': userId, 'key': key}),
           )
           .timeout(_timeout);
@@ -793,7 +799,7 @@ class ApiService {
   Future<http.Response> _joinByKey(String userId, String key, String requestId) => _client
       .post(
         Uri.parse('$baseUrl/api/auth/join'),
-        headers: {'Content-Type': 'application/json', ..._languageHeader},
+        headers: {'Content-Type': 'application/json', ..._clientHeaders},
         body: jsonEncode({'id': userId, 'requestId': requestId, 'key': key}),
       )
       .timeout(_timeout);

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { touchLastSeen } from '../lib/sessions.js';
+import { deviceOf } from '../lib/device.js';
 import { declineOffers, forgetMovedOffers, makeOffers, offerSummary, originMoved, takeBackTrackers } from '../lib/offers.js';
 import { broadcast, notifySync } from '../lib/ws.js';
 import { z } from 'zod';
@@ -69,7 +70,7 @@ router.post('/verify', requireAuth, verifyLimiter, async (req, res) => {
     return;
   }
   const userId = req.userId!;
-  touchLastSeen(userId).catch((err) => console.error('Last seen failed:', err)); // a contact of the app (case 61)
+  touchLastSeen(userId, { sessionId: req.sessionId, device: deviceOf(req) }).catch((err) => console.error('Last seen failed:', err)); // a contact of the app (case 61)
   try {
     const result = await reconcile(userId, { path: path as 'purchase' | 'restore' | 'arrival', sessionId: req.sessionId ?? null });
     if (!result.checked) {

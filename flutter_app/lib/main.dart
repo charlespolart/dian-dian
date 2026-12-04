@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -48,6 +48,7 @@ import 'package:flutter/services.dart';
 import 'widgets/undo_delete_bar.dart';
 
 import 'services/ad_service.dart';
+import 'data/device_kind.dart';
 import 'services/api_service.dart';
 import 'services/sync_service.dart';
 import 'services/ws_service.dart';
@@ -59,9 +60,10 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Phones stay in portrait; tablets keep every orientation.
   final view = WidgetsBinding.instance.platformDispatcher.views.first;
-  final lock = preferredOrientationsFor(
-    view.physicalSize.shortestSide / view.devicePixelRatio,
-  );
+  final shortestSide = view.physicalSize.shortestSide / view.devicePixelRatio;
+  // What this phone is, said to the server with every request (case 79).
+  ApiService.device = deviceKind(platform: defaultTargetPlatform, web: kIsWeb, shortestSide: shortestSide);
+  final lock = preferredOrientationsFor(shortestSide);
   if (lock != null) await SystemChrome.setPreferredOrientations(lock);
   SystemChrome.setSystemUIOverlayStyle(
     SystemUiOverlayStyle(

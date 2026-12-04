@@ -233,6 +233,11 @@ export const sessions = pgTable('sessions', {
   // changing the address, asks for a recent one (10 minutes).
   provedAt: timestamp('proved_at', { withTimezone: true }),
   provedBy: text('proved_by'), // 'code' | 'password' | 'provider'
+  // What the phone says it is (lib/device.ts; null for an app that names
+  // nothing, 1.4.0) and the last time this session spoke to the server, at
+  // most hourly: « Mes appareils » (chantier 9, lot 5, case 79).
+  device: text('device'),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   index('sessions_user_id_idx').on(t.userId),
 ]);

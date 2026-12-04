@@ -1,6 +1,7 @@
 import { and, eq, lt, notExists, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { deletedAccounts, endedSessions, refreshTokens, sessions, users } from '../db/schema.js';
+import type { Device } from './device.js';
 import type { Tx } from './revs.js';
 
 /**
@@ -35,8 +36,8 @@ export async function goneReason(userId: string): Promise<'account_deleted' | 'j
 }
 
 /** A new session of [userId]: a sign-in, a sign-up, an account created. */
-export async function newSession(userId: string, tx: Tx | typeof db = db): Promise<string> {
-  const [row] = await tx.insert(sessions).values({ userId }).returning({ id: sessions.id });
+export async function newSession(userId: string, tx: Tx | typeof db = db, device: Device | null = null): Promise<string> {
+  const [row] = await tx.insert(sessions).values({ userId, device }).returning({ id: sessions.id });
   return row.id;
 }
 
@@ -49,9 +50,17 @@ export async function purgeEmptySessions(): Promise<void> {
 
 /**
  * The app spoke to the server for this account: its last contact, at most
- * once an hour (the erasures of invisible accounts count from it).
+ * once an hour (the erasures of invisible accounts count from it). With the
+ * [session] that spoke: its own last contact, and the device it names when
+ * it names one — at most once an hour too, or at once when the device
+ * differs (« Mes appareils », case 79).
  */
-export async function touchLastSeen(userId: string): Promise<void> {
+export async function touchLastSeen(userId: string, session?: { sessionId?: string | null; device?: Device | null }): Promise<void> {
   await db.update(users).set({ lastSeenAt: sql`now()` })
     .where(and(eq(users.id, userId), lt(users.lastSeenAt, sql`now() - interval '1 hour'`)));
+  if (!session?.sessionId) return;
+  const device = session.device ?? null;
+  const stale = lt(sessions.lastSeenAt, sql`now() - interval '1 hour'`);
+  await db.update(sessions).set({ lastSeenAt: sql`now()`, ...(device ? { device } : {}) })
+    .where(and(eq(sessions.id, session.sessionId), device ? sql`(${stale} or ${sessions.device} is distinct from ${device})` : stale));
 }

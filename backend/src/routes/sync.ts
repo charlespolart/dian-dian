@@ -22,6 +22,7 @@ import { broadcast, notifySync } from '../lib/ws.js';
 import { hasActiveSubscription } from '../lib/premium.js';
 import { syncLimiter } from '../lib/syncLimit.js';
 import { goneReason, touchLastSeen } from '../lib/sessions.js';
+import { deviceOf } from '../lib/device.js';
 import { recordSyncBatch } from '../lib/syncStats.js';
 import { applyMutation, type Outgoing } from '../sync/apply.js';
 import { parseMutation, type MutationResult } from '../sync/mutations.js';
@@ -108,7 +109,8 @@ type CompactCell = [number, number, number, string, string | null, number, numbe
 
 router.get('/', async (req, res) => {
   const userId = req.userId!;
-  touchLastSeen(userId).catch((err) => console.error('Last seen failed:', err)); // its last contact (chantier 9)
+  // Its last contact, and this session's with the device it names (chantier 9).
+  touchLastSeen(userId, { sessionId: req.sessionId, device: deviceOf(req) }).catch((err) => console.error('Last seen failed:', err));
   const asked = Number(req.query.since);
   try {
     const [account] = await db.select().from(users).where(eq(users.id, userId)).limit(1);

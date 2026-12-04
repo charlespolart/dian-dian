@@ -281,6 +281,13 @@
       "when": 1796137708588,
       "tag": "0039_purchase_previous_holder",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796388960829,
+      "tag": "0040_sessions_device",
+      "breakpoints": true
     }
   ]
 }

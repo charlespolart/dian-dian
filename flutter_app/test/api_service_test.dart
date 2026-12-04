@@ -56,6 +56,41 @@ void main() {
     expect(refreshCalls, 1);
   });
 
+  test('every request names the device, with or without a session: a read, a renewal, the key (lot 5)', () async {
+    final named = <String, String?>{};
+    final keys = FakeKeys()..keys['u1'] = 'k';
+    final tokens = FakeTokens(refresh: 'r1')..userId = 'u1';
+    var refuseRenewal = false;
+    final api = ApiService.custom(
+      client: MockClient((req) async {
+        named[req.url.path] = req.headers['X-Device'];
+        if (req.url.path == '/api/auth/refresh') {
+          if (refuseRenewal) return http.Response('{"error":"gone","code":"invalid"}', 401);
+          return http.Response(jsonEncode({'accessToken': 'a', 'refreshToken': 'r2', 'userId': 'u1'}), 200);
+        }
+        if (req.url.path == '/api/auth/invisible' || req.url.path == '/api/auth/key') {
+          return http.Response(jsonEncode({'accessToken': 'a', 'refreshToken': 'r3', 'userId': 'u1'}), 200);
+        }
+        return http.Response('{"ok":true}', req.headers['Authorization'] == 'Bearer a' ? 200 : 401);
+      }),
+      tokens: tokens,
+      keys: keys,
+    );
+    ApiService.device = 'ipad';
+    addTearDown(() => ApiService.device = null);
+    await keys.markInvisibleCreated('u1');
+    expect((await api.apiFetch('/api/pages')).statusCode, 200);
+    expect(named, {'/api/pages': 'ipad', '/api/auth/refresh': 'ipad'});
+    refuseRenewal = true;
+    named.clear();
+    expect((await api.tryRestoreSession()).outcome, RefreshOutcome.ok);
+    expect(named, {'/api/auth/refresh': 'ipad', '/api/auth/key': 'ipad'});
+    ApiService.device = null;
+    named.clear();
+    await api.apiFetch('/api/pages');
+    expect(named, {'/api/pages': null}, reason: 'a size not known yet: no header');
+  });
+
   test('verifyPurchase asks the server to check with RevenueCat; a budget spent is « not checked » (lot 4)', () async {
     final asked = <Object?>[];
     var answer = http.Response('{"checked":true,"premium":true,"found":[]}', 200);

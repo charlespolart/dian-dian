@@ -10,6 +10,7 @@ import { siteOrigin } from '../lib/siteOrigin.js';
 import { accountKind } from '../lib/accountKind.js';
 import { sqlState } from '../lib/pgError.js';
 import { goneReason, newSession, touchLastSeen, type EndReason } from '../lib/sessions.js';
+import { deviceOf, type Device } from '../lib/device.js';
 import { absorbedInto, joinAccounts, lockAccounts, replaceable, summarize } from '../lib/joinAccounts.js';
 import { countAccount, laterKind } from '../lib/accountCounts.js';
 import { closeSessions } from '../lib/closeSessions.js';
@@ -33,7 +34,7 @@ import { followPurchases, forgetBuyer, onIdentity, reconcile, type Double } from
 import { rc } from '../lib/revenuecat.js';
 import { dropOffersOf } from '../lib/offers.js';
 import { nextRev } from '../lib/revs.js';
-import { eq, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import crypto from 'crypto';
 import { broadcast, notifySync } from '../lib/ws.js';
 
@@ -103,8 +104,8 @@ async function newRefreshToken(userId: string, sessionId: string, tx: Tx | typeo
  * purge of sessions without a token never sees one between the two (lot 1
  * review, minor 11), and a session opened by a code commits with the code.
  */
-async function openSession(tx: Tx, userId: string, provedBy?: ProofKind): Promise<{ sessionId: string; accessToken: string; refreshToken: string }> {
-  const sessionId = await newSession(userId, tx);
+async function openSession(tx: Tx, userId: string, provedBy?: ProofKind, device: Device | null = null): Promise<{ sessionId: string; accessToken: string; refreshToken: string }> {
+  const sessionId = await newSession(userId, tx, device);
   if (provedBy) await tx.update(sessions).set({ provedAt: new Date(), provedBy }).where(eq(sessions.id, sessionId));
   const { token } = await newRefreshToken(userId, sessionId, tx);
   return { sessionId, accessToken: await signAccessToken(userId, sessionId), refreshToken: token };
@@ -114,7 +115,7 @@ const PROOF_MS = 10 * 60 * 1000;
 
 /** Opens a session: access + refresh tokens, the cookie, and the response body. */
 async function issueSession(res: Response, user: ProfileUser, provedBy?: ProofKind) {
-  const { accessToken, refreshToken } = await db.transaction((tx) => openSession(tx, user.id, provedBy));
+  const { accessToken, refreshToken } = await db.transaction((tx) => openSession(tx, user.id, provedBy, deviceOf(res.req)));
   setRefreshCookie(res, refreshToken);
   return { accessToken, refreshToken, ...(await profileOf(user)) };
 }
@@ -284,7 +285,7 @@ router.post('/email/verify', validate(emailSchema.extend({
         const [user] = await tx.select().from(users).where(eq(users.id, checked.userId)).limit(1);
         if (!lost || !user || !user.email || normalizeEmail(user.email) !== address) return { refused: 'expired' as const };
         await tx.delete(sessions).where(eq(sessions.id, lost.id));
-        const opened = await openSession(tx, user.id, 'code');
+        const opened = await openSession(tx, user.id, 'code', deviceOf(req));
         await recordCodeUse(tx, address, { sessionId: opened.sessionId });
         return { user, opened, created: checked.created, passwordNotice: checked.passwordNotice };
       }
@@ -305,7 +306,7 @@ router.post('/email/verify', validate(emailSchema.extend({
         passwordNotice = user.passwordHash !== null;
         await tx.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
       }
-      const opened = await openSession(tx, user!.id, 'code');
+      const opened = await openSession(tx, user!.id, 'code', deviceOf(req));
       await recordCodeUse(tx, address, { userId: user!.id, sessionId: opened.sessionId, created, passwordNotice });
       await countAccount(tx, created ? 'account.created.code' : 'account.signin.code');
       await clearLoginFailures(tx, address); // a code proves the address: the password count starts again
@@ -1118,7 +1119,7 @@ router.post('/join', optionalAuth, validate(z.object({
         const [lost] = await tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, done.sessionId)).limit(1);
         if (!lost) return { refused: 'expired' as const };
         await tx.delete(sessions).where(eq(sessions.id, lost.id));
-        const opened = await openSession(tx, done.into, proof.address ? 'code' : 'provider');
+        const opened = await openSession(tx, done.into, proof.address ? 'code' : 'provider', deviceOf(req));
         await tx.update(identityProofs).set({ result: { ...done, sessionId: opened.sessionId } }).where(eq(identityProofs.id, proof.id));
         return { opened, into: done.into, added: done.added, rev: null, afterCommit: () => {}, said: { purchaseFollowed: done.purchaseFollowed ?? true, double: done.double ?? null } };
       }
@@ -1138,7 +1139,7 @@ router.post('/join', optionalAuth, validate(z.object({
       await countAccount(tx, laterKind('joined', born.createdAt, new Date(), await hasPurchase(tx, me)));
       const carried = await carriesPurchase(tx, me);
       const joined = await joinAccounts(tx, { from: me, into, reason: 'joined', provingSessionId: proof.sessionId ?? req.sessionId ?? null });
-      const opened = await openSession(tx, into, proof.address ? 'code' : 'provider');
+      const opened = await openSession(tx, into, proof.address ? 'code' : 'provider', deviceOf(req));
       if (joined.noticeId) await tx.update(accountNotices).set({ originSessionId: opened.sessionId }).where(eq(accountNotices.id, joined.noticeId));
       const record: JoinRecord = { joined: true, requestId: body.requestId, into, added: joined.added, sessionId: opened.sessionId };
       await tx.update(identityProofs).set({ usedAt: new Date(), result: record }).where(eq(identityProofs.id, proof.id));
@@ -1411,7 +1412,7 @@ router.post('/refresh', async (req, res) => {
     }
 
     const next = await newRefreshToken(stored.userId, stored.sessionId);
-    await touchLastSeen(stored.userId);
+    await touchLastSeen(stored.userId, { sessionId: stored.sessionId, device: deviceOf(req) });
     await db.update(refreshTokens).set({ replacedById: next.id }).where(eq(refreshTokens.id, stored.id));
     // The token before this one is no longer needed: its successor (this
     // one) has now served.
@@ -1435,6 +1436,20 @@ router.get('/me', requireAuth, async (req, res) => {
     res.json({ id: user.id, ...(await profileOf(user)) });
   } catch (err) {
     console.error('Get me error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// « Mes appareils » (chantier 9, lot 5, case 79): the sessions of the
+// account, the one asking marked, the most recently seen first. What each
+// phone said it is, and when it last spoke — nothing else is known of them.
+router.get('/devices', requireAuth, async (req, res) => {
+  try {
+    const rows = await db.select({ id: sessions.id, device: sessions.device, lastSeenAt: sessions.lastSeenAt }).from(sessions)
+      .where(eq(sessions.userId, req.userId!)).orderBy(desc(sessions.lastSeenAt), desc(sessions.createdAt));
+    res.json({ devices: rows.map((s) => ({ current: s.id === req.sessionId, device: s.device, lastSeenAt: s.lastSeenAt.toISOString() })) });
+  } catch (err) {
+    console.error('Devices error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
