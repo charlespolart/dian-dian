@@ -16,19 +16,14 @@ Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('a launch lands at once only on a session still held: an account id and its renewal token (review, minor 1)', () {
-    expect(AuthProvider.landsAtOnce(storedUserId: 'u1', refreshToken: 'r'), isTrue);
-    expect(AuthProvider.landsAtOnce(storedUserId: 'u1', refreshToken: null), isFalse,
-        reason: 'a session the server closed keeps the account id for the reconnection (H25), not a session: no flash of the trackers, no message again');
-    expect(AuthProvider.landsAtOnce(storedUserId: null, refreshToken: 'r'), isFalse);
-    expect(AuthProvider.landsAtOnce(storedUserId: 'u1', refreshToken: null, hasKey: true), isTrue,
-        reason: 'an invisible account lands at once on its key, even before the server has it (case 5)');
-  });
-
   late ApiService api;
-  AuthProvider build(Future<http.Response> Function(http.Request) answer, FakeStorage storage, {FakeWs? ws}) {
+  /// [copies]: the accounts whose copy is on the phone; by default the one the secure storage names.
+  AuthProvider build(Future<http.Response> Function(http.Request) answer, FakeStorage storage, {FakeWs? ws, Set<String>? copies}) {
     api = ApiService.custom(client: MockClient(answer), tokens: storage, keys: storage);
-    return AuthProvider.custom(api: api, ws: ws ?? FakeWs(), storage: storage);
+    return AuthProvider.custom(
+      api: api, ws: ws ?? FakeWs(), storage: storage,
+      copiesOnPhone: () async => copies ?? await storage.copiesOnPhone(),
+    );
   }
 
   test('« Continuer sans compte » offline: the app is usable at once, under the id the phone chose (case 5)', () async {
@@ -310,7 +305,168 @@ void main() {
     });
   });
 
-  test('a deletion (elsewhere or here) ends with the copy forgotten; every other end keeps it for the reconnection', () {
-    expect(SessionEnd.values.where((e) => !e.keepsCopy), [SessionEnd.accountDeleted, SessionEnd.deletedHere]);
+  test('a deletion (elsewhere or here) and an erasure with no copy left end with the copy forgotten; every other end keeps it for the reconnection', () {
+    expect(SessionEnd.values.where((e) => !e.keepsCopy), [SessionEnd.accountDeleted, SessionEnd.deletedHere, SessionEnd.purged]);
+  });
+
+  group('the launch follows what the phone holds (chantier 9, lot 5)', () {
+    const key = 'KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK';
+    String profile(String userId, {String kind = 'invisible', String? copyOf}) =>
+        jsonEncode({'accessToken': 'a', 'refreshToken': 'r2', 'userId': userId, 'kind': kind, 'methods': <String>[], 'email': null, 'copyOf': copyOf});
+    late List<String> asked;
+    Future<http.Response> Function(http.Request) server(Map<String, http.Response> routes) => (req) async {
+          asked.add(req.url.path);
+          return routes[req.url.path] ?? http.Response('{"error":"no route"}', 404);
+        };
+    setUp(() => asked = []);
+
+    test('case 87, an app reinstalled: the key is still in the keychain, the copy is not — offered, never entered', () async {
+      final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1', 'key:u1': key});
+      final auth = build(server({'/api/auth/refresh': http.Response(profile('u1'), 200)}), storage, copies: {});
+      await settle();
+      expect([auth.isLoading, auth.isAuthenticated, auth.userId], [false, false, null]);
+      expect(auth.foundKeys.map((k) => [k.userId, k.device, k.synced]), [['u1', true, false]]);
+      expect(asked, isEmpty, reason: 'nothing is opened without the person asking (principle 7)');
+    });
+
+    test('case 67, an update from 1.4.0: a token, no copy yet — it enters as before', () async {
+      final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1'});
+      final auth = build(server({'/api/auth/refresh': http.Response(profile('u1', kind: 'attached'), 200)}), storage, copies: {});
+      await settle();
+      expect([auth.isAuthenticated, auth.userId, auth.kind], [true, 'u1', 'attached']);
+    });
+
+    test('case 84 by the keychain: the copy came with a backup and the key from another device — the same account goes on', () async {
+      SharedPreferences.setMockInitialValues({'current_account': 'u9'});
+      final storage = FakeStorage()..values.addAll({'synced:u9': key});
+      final auth = build(server({'/api/auth/key': http.Response(profile('u9'), 200)}), storage, copies: {'u9'});
+      await settle();
+      expect([auth.isAuthenticated, auth.userId, auth.isInvisible], [true, 'u9', true]);
+      expect([storage.values['user'], storage.values['key:u9']], ['u9', key], reason: 'the key is now in this phone\'s entry too');
+      expect(asked, ['/api/auth/key'], reason: 'the server has the account: opened by the key, never created');
+    });
+
+    test('a keychain that cannot be read decides nothing; once it can, the launch goes on', () async {
+      SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+      final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1', 'key:u1': key})..locked = true;
+      final auth = build(server({'/api/auth/refresh': http.Response(profile('u1'), 200)}), storage);
+      await settle();
+      expect([auth.isLoading, auth.isAuthenticated, auth.undecided], [true, false, true]);
+      expect(asked, isEmpty);
+      storage.locked = false;
+      await auth.onForeground();
+      await settle();
+      expect([auth.isLoading, auth.isAuthenticated, auth.undecided, auth.userId], [false, true, false, 'u1']);
+    });
+
+    test('an end that is final is remembered: the next launch opens on the welcome screen with it, without showing the copy again', () async {
+      SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+      final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1', 'key:u1': key, 'created:u1': 'yes'});
+      final refused = server({'/api/auth/refresh': http.Response('{"error":"x","code":"identity_added"}', 401)});
+      var auth = build(refused, storage);
+      await settle();
+      expect([auth.isAuthenticated, auth.sessionEnded, auth.endedUserId], [false, SessionEnd.identityAdded, 'u1']);
+      expect((await SharedPreferences.getInstance()).getString('account_end_u1'), 'identityAdded');
+      expect(storage.values['key:u1'], key, reason: 'the copy and its key wait for the person\'s choice');
+
+      asked.clear();
+      auth = build(refused, storage);
+      await settle();
+      expect([auth.isLoading, auth.isAuthenticated, auth.sessionEnded, auth.endedUserId], [false, false, SessionEnd.identityAdded, 'u1']);
+      expect(asked, isEmpty, reason: 'no copy shown then taken away');
+      expect(auth.foundKeys, isEmpty, reason: 'its own key is not offered again');
+    });
+
+    test('…and forgotten once the person enters an account', () async {
+      SharedPreferences.setMockInitialValues({'account_end_u1': 'identityAdded', 'current_account': 'u1'});
+      final storage = FakeStorage()..values.addAll({'user': 'u1', 'key:u1': key});
+      final auth = build(server({'/api/auth/login': http.Response(profile('u1', kind: 'attached'), 200)}), storage);
+      await settle();
+      await auth.login('a@example.com', 'password');
+      final prefs = await SharedPreferences.getInstance();
+      expect([auth.isAuthenticated, prefs.getString('account_end_u1'), prefs.getString('current_account')], [true, null, 'u1']);
+    });
+
+    test('the mark of the current account: set on entering, kept when the server closes the session, gone on signing out', () async {
+      final storage = FakeStorage();
+      var auth = build(server({'/api/auth/invisible': http.Response(profile('ignored'), 201)}), storage, copies: {});
+      await settle();
+      await auth.continueWithoutAccount();
+      final id = auth.userId!;
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('current_account'), id);
+      await auth.logout();
+      expect(prefs.getString('current_account'), isNull);
+
+      SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+      final attached = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1'});
+      auth = build(server({'/api/auth/refresh': http.Response('{"error":"x","code":"session_revoked"}', 401)}), attached);
+      await settle();
+      expect([auth.isAuthenticated, (await SharedPreferences.getInstance()).getString('current_account')], [false, 'u1'], reason: 'its copy waits for the reconnection (H25)');
+    });
+
+    group('the synchronized entry is written only on the server\'s word, at this launch', () {
+      Future<FakeStorage> launched(Map<String, http.Response> routes, {bool created = true}) async {
+        SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+        final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1', 'key:u1': key});
+        if (created) storage.values['created:u1'] = 'yes';
+        build(server(routes), storage);
+        await settle();
+        return storage;
+      }
+
+      test('an invisible account the server has: written', () async {
+        final storage = await launched({'/api/auth/refresh': http.Response(profile('u1'), 200)});
+        expect(storage.values['synced:u1'], key);
+      });
+
+      test('an account with an identity: never', () async {
+        final storage = await launched({'/api/auth/refresh': http.Response(profile('u1', kind: 'attached'), 200)});
+        expect(storage.values.containsKey('synced:u1'), isFalse);
+      });
+
+      test('not while the server could not be reached (the account may have gone elsewhere)', () async {
+        final storage = await launched({});
+        expect(storage.values.containsKey('synced:u1'), isFalse);
+      });
+
+      test('a provisional account (a copy of an invisible account still in use): not written', () async {
+        final storage = await launched({
+          '/api/auth/refresh': http.Response(profile('u1', copyOf: 'origin'), 200),
+          '/api/auth/copy/status': http.Response('{"state":"invisible","id":"origin","idle":false}', 200),
+        });
+        expect(storage.values.containsKey('synced:u1'), isFalse);
+        expect(asked, contains('/api/auth/copy/status'));
+      });
+
+      test('a copy whose original is idle, attached or gone is an ordinary account: written', () async {
+        for (final fate in ['{"state":"invisible","id":"origin","idle":true}', '{"state":"attached"}', '{"state":"purged"}', '{"state":"unknown"}']) {
+          final storage = await launched({
+            '/api/auth/refresh': http.Response(profile('u1', copyOf: 'origin'), 200),
+            '/api/auth/copy/status': http.Response(fate, 200),
+          });
+          expect(storage.values['synced:u1'], key, reason: fate);
+        }
+      });
+
+      test('a copy whose original\'s fate cannot be asked: nothing written on a guess', () async {
+        final storage = await launched({'/api/auth/refresh': http.Response(profile('u1', copyOf: 'origin'), 200)});
+        expect(storage.values.containsKey('synced:u1'), isFalse);
+      });
+    });
+
+    test('its account joined by the key into another: the phone goes on, on the one that stays, and it is said once', () async {
+      SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+      final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1', 'key:u1': key, 'created:u1': 'yes'});
+      final auth = build(server({
+        '/api/auth/refresh': http.Response('{"error":"x","code":"keys_merged"}', 401),
+        '/api/auth/key': http.Response(jsonEncode({...jsonDecode(profile('u2')) as Map, 'moved': true}), 200),
+      }), storage);
+      await settle();
+      expect([auth.isAuthenticated, auth.userId, auth.sessionEnded], [true, 'u2', null]);
+      expect([storage.values['user'], storage.values['key:u2'], storage.values['key:u1']], ['u2', key, null]);
+      expect((await SharedPreferences.getInstance()).getString('current_account'), 'u2');
+      expect([auth.takeKeysMerged(), auth.takeKeysMerged()], [true, false]);
+    });
   });
 }

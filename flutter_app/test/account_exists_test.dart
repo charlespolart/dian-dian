@@ -81,6 +81,7 @@ void main() {
       ),
       ws: ws,
       storage: storage,
+      copiesOnPhone: storage.copiesOnPhone,
     );
     final lang = LanguageProvider();
     await lang.setLang(Language.fr);

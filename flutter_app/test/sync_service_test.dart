@@ -101,6 +101,40 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }
 
+  test('the copy of an account as the server receives it: the open session\'s, a closed one\'s, none (chantier 9, lot 5)', () async {
+    server
+      ..addPage('a', title: 'Sport')
+      ..addCell('a', 2026, 1, 1, '#AAAAAA');
+    final sync = await started();
+    final open = await sync.copyFor('u1');
+    expect((open!.body['pages'] as List).map((p) => (p as Map)['title']), ['Sport']);
+    expect(await sync.copyFor('never-here'), isNull, reason: 'no copy of that account on the phone');
+    await sync.clear(keepCopy: true);
+    final hidden = await sync.copyFor('u1');
+    expect(((hidden!.body['pages'] as List).single as Map)['cells'], hasLength(1), reason: 'a closed session\'s copy is read from its file');
+  });
+
+  test('a copy that never held the whole account is not one to send back', () async {
+    final sync = build();
+    server.offline = true;
+    await sync.start(userId: 'u1', year: 2026);
+    await sync.firstSync;
+    expect(await sync.copyFor('u1'), isNull, reason: 'nothing but what a first sync never brought');
+  });
+
+  test('once the server made the account again from the copy, the phone starts again from it: full copy asked, nothing lost on screen', () async {
+    server
+      ..addPage('a', title: 'Sport')
+      ..addCell('a', 2026, 1, 1, '#AAAAAA');
+    final sync = await started();
+    final sent = await sync.copyFor('u1');
+    final pullsBefore = server.pulls;
+    await sync.copyReturned('u1', sent!.upTo);
+    await settle(sync);
+    expect(server.pulls, greaterThan(pullsBefore), reason: 'it reads the account as the server now has it');
+    expect(pages.pages.map((p) => p.title), ['Sport']);
+  });
+
   test('a fresh phone shows the full copy after the first sync: every year, legends, activated', () async {
     server
       ..addPage('a', title: 'Sport')

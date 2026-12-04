@@ -72,7 +72,7 @@ void main() {
       ..values['refresh'] = 'r-old'
       ..values['key:u1'] = 'k' * 43
       ..values['created:u1'] = 'yes';
-    auth = AuthProvider.custom(api: ApiService.custom(client: server.client, tokens: storage, keys: storage), ws: FakeWs(), storage: storage);
+    auth = AuthProvider.custom(api: ApiService.custom(client: server.client, tokens: storage, keys: storage), ws: FakeWs(), storage: storage, copiesOnPhone: storage.copiesOnPhone);
     final lang = LanguageProvider();
     await lang.setLang(Language.fr);
     await tester.pumpWidget(MultiProvider(

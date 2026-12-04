@@ -91,6 +91,160 @@ void main() {
     expect(named, {'/api/pages': null}, reason: 'a size not known yet: no header');
   });
 
+  group('what follows a key (chantier 9, lot 5)', () {
+    const session = {'accessToken': 'a', 'refreshToken': 'r9'};
+    late FakeKeys keys;
+    late FakeTokens tokens;
+    late List<String> asked;
+    late Map<String, List<http.Response>> answers; // path → its answers, in turn (the last one repeats)
+    late List<Map<String, dynamic>> copiesSent;
+
+    ApiService build({bool created = true}) {
+      keys = FakeKeys()..keys['u1'] = 'k1';
+      if (created) keys.created.add('u1');
+      tokens = FakeTokens(refresh: 'r1')..userId = 'u1';
+      asked = [];
+      copiesSent = [];
+      return ApiService.custom(
+        client: MockClient((req) async {
+          asked.add(req.url.path);
+          if (req.url.path == '/api/auth/copy') copiesSent.add(jsonDecode(req.body) as Map<String, dynamic>);
+          final list = answers[req.url.path];
+          if (list == null || list.isEmpty) return http.Response('{"error":"no route"}', 404);
+          return list.length > 1 ? list.removeAt(0) : list.first;
+        }),
+        tokens: tokens,
+        keys: keys,
+      );
+    }
+
+    http.Response ok(String userId, [Map<String, dynamic> more = const {}]) => http.Response(jsonEncode({...session, 'userId': userId, ...more}), 200);
+    http.Response refused(String code, [int status = 401]) => http.Response(jsonEncode({'error': code, 'code': code}), status);
+
+    test('its account was joined by the key into another: the key opens the one that stays, and is filed under it', () async {
+      answers = {'/api/auth/refresh': [refused('keys_merged')], '/api/auth/key': [ok('u2', {'moved': true})]};
+      final api = build();
+      final moves = <List<String>>[];
+      api.onKeysMerged = (from, into) => moves.add([from, into]);
+      expect((await api.tryRestoreSession()).outcome, RefreshOutcome.ok);
+      expect([tokens.userId, keys.keys, keys.created.contains('u2')], ['u2', {'u2': 'k1'}, isTrue]);
+      expect(moves, [['u1', 'u2']]);
+    });
+
+    test('a request written for the account that went is never sent to the one that stays; nor an old one to an account made again', () async {
+      answers = {
+        '/api/sync/mutations': [refused('keys_merged'), http.Response('{"results":[]}', 200)],
+        '/api/auth/refresh': [refused('keys_merged')],
+        '/api/auth/key': [ok('u2', {'moved': true})],
+      };
+      var api = build();
+      await expectLater(api.apiFetch('/api/sync/mutations', method: 'POST', body: {'mutations': <Object>[]}), throwsA(isA<ApiUnreachable>()));
+      expect(asked.where((p) => p == '/api/sync/mutations').length, 1, reason: 'not retried under the other account');
+      expect((await api.apiFetch('/api/sync/mutations', method: 'POST', body: {'mutations': <Object>[]})).statusCode, 200, reason: 'the next one goes, on the new terms');
+
+      answers = {
+        '/api/sync/mutations': [refused('purged'), http.Response('{"results":[]}', 200)],
+        '/api/auth/refresh': [refused('purged')],
+        '/api/auth/copy': [ok('u1')],
+      };
+      api = build();
+      api.copyOf = (userId) async => (body: {'pages': <Object>[]}, upTo: 0);
+      await expectLater(api.apiFetch('/api/sync/mutations', method: 'POST', body: {'mutations': <Object>[]}), throwsA(isA<ApiUnreachable>()));
+      expect(asked.where((p) => p == '/api/sync/mutations').length, 1);
+    });
+
+    test('…and a key it already holds for the account that stays is left as it is', () async {
+      answers = {'/api/auth/refresh': [refused('keys_merged')], '/api/auth/key': [ok('u2', {'moved': true})]};
+      final api = build();
+      keys.keys['u2'] = 'k2';
+      await api.tryRestoreSession();
+      expect(keys.keys, {'u2': 'k2'});
+    });
+
+    test('an account merged before the phone knew it was born: its creation says so, its key then opens the one that stays', () async {
+      answers = {'/api/auth/invisible': [refused('keys_merged')], '/api/auth/key': [ok('u2', {'moved': true})]};
+      final api = build(created: false);
+      expect((await api.tryRestoreSession()).outcome, RefreshOutcome.ok);
+      expect(asked, ['/api/auth/invisible', '/api/auth/key']);
+      expect(tokens.userId, 'u2');
+    });
+
+    test('erased by the server, the copy still here: the account comes back under its id and its key, unseen (cases 7, 61)', () async {
+      answers = {'/api/auth/refresh': [refused('purged')], '/api/auth/copy': [http.Response(jsonEncode({...session, 'userId': 'u1', 'provisional': false}), 201)]};
+      final api = build();
+      final returned = <List<Object>>[];
+      api.copyOf = (userId) async => (body: {'pages': [{'id': 'p1'}], 'settings': {'theme': 'ocean'}}, upTo: 7);
+      api.onCopyReturned = (userId, upTo) async => returned.add([userId, upTo]);
+      SessionEnd? ended;
+      api.onSessionEnded = (end) => ended = end;
+      final result = await api.tryRestoreSession();
+      expect([result.outcome, result.end, ended], [RefreshOutcome.ok, isNull, isNull]);
+      expect(copiesSent, [{'id': 'u1', 'key': 'k1', 'origin': 'u1', 'pages': [{'id': 'p1'}], 'settings': {'theme': 'ocean'}}]);
+      expect(returned, [['u1', 7]]);
+      expect(tokens.refresh, 'r9');
+    });
+
+    test('never known by the server (a database restored to before it), the copy still here: it comes back the same way', () async {
+      answers = {'/api/auth/refresh': [refused('invalid')], '/api/auth/key': [refused('unknown')], '/api/auth/copy': [ok('u1')]};
+      final api = build();
+      api.copyOf = (userId) async => (body: {'pages': <Object>[], 'settings': <String, Object?>{}}, upTo: 0);
+      expect((await api.tryRestoreSession()).outcome, RefreshOutcome.ok);
+      expect(asked, ['/api/auth/refresh', '/api/auth/key', '/api/auth/copy']);
+    });
+
+    test('erased, and no copy on the phone: the session ends saying so; the key, useless now, goes', () async {
+      answers = {'/api/auth/refresh': [refused('purged')]};
+      final api = build();
+      api.copyOf = (userId) async => null;
+      final result = await api.tryRestoreSession();
+      expect([result.outcome, result.end], [RefreshOutcome.purged, SessionEnd.purged]);
+      expect([keys.keys, tokens.userId], [isEmpty, isNull]);
+    });
+
+    test('unknown, and no copy: case 7\'s last sentence — nothing is erased on the phone', () async {
+      answers = {'/api/auth/refresh': [refused('invalid')], '/api/auth/key': [refused('unknown')]};
+      final api = build();
+      final result = await api.tryRestoreSession();
+      expect([result.outcome, result.end], [RefreshOutcome.notFound, SessionEnd.notFound]);
+      expect([keys.keys, tokens.userId], [{'u1': 'k1'}, 'u1']);
+    });
+
+    test('the copy could not go now (the server down, too many): kept for later, the session is not ended', () async {
+      for (final failure in [http.Response('{"error":"down"}', 503), http.Response('{"error":"Too many","code":"too_many"}', 429), refused('ids_taken', 409)]) {
+        answers = {'/api/auth/refresh': [refused('purged')], '/api/auth/copy': [failure]};
+        final api = build();
+        api.copyOf = (userId) async => (body: {'pages': <Object>[]}, upTo: 0);
+        final result = await api.tryRestoreSession();
+        expect([result.outcome, result.end, keys.keys], [RefreshOutcome.offline, isNull, {'u1': 'k1'}], reason: '${failure.statusCode}');
+      }
+    });
+
+    test('a key the server refuses for good: no more « offline » for ever (case 7)', () async {
+      answers = {'/api/auth/refresh': [refused('invalid')], '/api/auth/key': [refused('invalid')]};
+      expect((await build().tryRestoreSession()).outcome, RefreshOutcome.notFound);
+    });
+
+    test('`taken` at its creation may be its own twin request: asked once more; taken twice is another account\'s id', () async {
+      answers = {'/api/auth/invisible': [refused('taken', 409), ok('u1')]};
+      var api = build(created: false);
+      expect((await api.tryRestoreSession()).outcome, RefreshOutcome.ok);
+      expect(asked, ['/api/auth/invisible', '/api/auth/invisible']);
+      answers = {'/api/auth/invisible': [refused('taken', 409)]};
+      api = build(created: false);
+      expect((await api.tryRestoreSession()).outcome, RefreshOutcome.notFound);
+      expect(asked.length, 2);
+    });
+
+    test('what became of the account a copy comes from; null when the server cannot be asked', () async {
+      answers = {'/api/auth/copy/status': [http.Response('{"state":"invisible","id":"u7","idle":false}', 200)]};
+      var api = build();
+      expect(await api.copyStatus('u7'), {'state': 'invisible', 'id': 'u7', 'idle': false});
+      answers = {'/api/auth/copy/status': [http.Response('{"error":"down"}', 503)]};
+      api = build();
+      expect(await api.copyStatus('u7'), isNull);
+    });
+  });
+
   test('verifyPurchase asks the server to check with RevenueCat; a budget spent is « not checked » (lot 4)', () async {
     final asked = <Object?>[];
     var answer = http.Response('{"checked":true,"premium":true,"found":[]}', 200);
@@ -432,9 +586,9 @@ void main() {
 
     // Chantier 9, lot 3: an identity given from another device, or the account
     // absorbed by another: the key no longer opens it, the copy is kept.
-    // Lot 4: `purged`, the invisible account erased by the server (cases 61, 62): the copy is kept, hidden
-    // (its return to the server is lot 5) — never erased as for a deletion.
-    for (final (code, end) in [('identity_added', SessionEnd.identityAdded), ('joined', SessionEnd.joined), ('merged', SessionEnd.merged), ('purged', SessionEnd.purged)]) {
+    // (`purged`, the invisible account erased by the server, has its own way on since lot 5: its copy goes
+    // back to the server, or the session ends for a phone without one — « what follows a key », above.)
+    for (final (code, end) in [('identity_added', SessionEnd.identityAdded), ('joined', SessionEnd.joined), ('merged', SessionEnd.merged)]) {
       test('a session ended with `$code`: never reopened by the key, the copy kept', () async {
         final a = api((req) async => switch (req.url.path) {
               '/api/auth/key' => http.Response(session('a2'), 200),
@@ -497,11 +651,11 @@ void main() {
       expect(keys.keys, isEmpty);
     });
 
-    test('no network on the way, or an account the server never had: no session end, the phone keeps its copy', () async {
+    test('no network on the way, or too many requests: no session end, the phone keeps its copy', () async {
       for (final answer in [
         (http.Request req) async => req.url.path == '/api/auth/key' ? throw http.ClientException('no network') : http.Response('{}', 401),
         (http.Request req) async => req.url.path == '/api/auth/key' ? http.Response('{"code":"too_many"}', 429) : http.Response('{}', 401),
-        (http.Request req) async => req.url.path == '/api/auth/key' ? http.Response('{"error":"x","code":"unknown"}', 401) : http.Response('{}', 401),
+        (http.Request req) async => req.url.path == '/api/auth/key' ? http.Response('{"error":"down"}', 503) : http.Response('{}', 401),
       ]) {
         final a = api(answer);
         final ends = <SessionEnd>[];

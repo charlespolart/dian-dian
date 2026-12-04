@@ -28,6 +28,14 @@ enum RefreshOutcome {
   joined,
   merged,
   purged,
+
+  /// Its invisible account was joined by the key into another (lot 5): the
+  /// key the phone holds opens the one that stays.
+  keysMerged,
+
+  /// The server does not know the account, or refuses its key for good,
+  /// and the phone has no copy of it to bring back (lot 5).
+  notFound,
   offline;
 
   /// How the session ends on this outcome; null when it does not.
@@ -40,6 +48,9 @@ enum RefreshOutcome {
         RefreshOutcome.joined => SessionEnd.joined,
         RefreshOutcome.merged => SessionEnd.merged,
         RefreshOutcome.purged => SessionEnd.purged,
+        // Only for a phone that has no key to follow the account with.
+        RefreshOutcome.keysMerged => SessionEnd.reconnect,
+        RefreshOutcome.notFound => SessionEnd.notFound,
         RefreshOutcome.ok || RefreshOutcome.offline => null,
       };
 }
@@ -82,12 +93,23 @@ enum SessionEnd {
   /// The invisible account was erased by the server after 12 months without
   /// the app (30 days without a point, cases 61 and 62, lot 4): the copy is
   /// kept, hidden — its return to the server is lot 5 — never erased as for
-  /// a deletion.
-  purged;
+  /// a deletion. With its copy still on the phone, the account comes back
+  /// instead (lot 5) and nothing ends: this end is for a phone without it.
+  purged,
+
+  /// The server does not know the account, or refuses its key, and the
+  /// phone has no copy to bring back (lot 5): case 7's last sentence.
+  notFound;
 
   /// Whether the phone keeps the account's copy for the reconnection:
-  /// every end but a deletion (H25).
-  bool get keepsCopy => this != SessionEnd.accountDeleted && this != SessionEnd.deletedHere;
+  /// every end but a deletion (H25) — and an erasure by the server, which
+  /// only ends a session when the phone had no copy to bring back (lot 5).
+  bool get keepsCopy => this != SessionEnd.accountDeleted && this != SessionEnd.deletedHere && this != SessionEnd.purged;
+
+  /// An end that no later launch will undo by itself (lot 5): the app
+  /// remembers it and opens on the welcome screen with its message, rather
+  /// than showing the copy at each launch before taking it away.
+  bool get isFinal => const {SessionEnd.identityAdded, SessionEnd.joined, SessionEnd.merged, SessionEnd.notFound}.contains(this);
 }
 
 class RestoreResult {
@@ -193,9 +215,15 @@ class ApiService {
     // The token of a session the server ended is dead: never sent again,
     // even if the key cannot reopen the session now (review, minor 10).
     if (refused != null) _accessToken = null;
+    final epoch = _accountEpoch;
     final outcome = await _renew(refused: refused);
     switch (outcome) {
       case RefreshOutcome.ok:
+        // The renewal changed what this phone's account is on the server —
+        // joined by the key into another, or made again from the phone's
+        // copy (lot 5): a request written for the account as it was is
+        // never sent to what it became. The sync asks again, on the new terms.
+        if (epoch != _accountEpoch) throw const ApiUnreachable();
         return _send(path, method: method, body: body, headers: headers);
       case RefreshOutcome.offline:
         // The token ran out and its renewal cannot reach the server: no
@@ -209,10 +237,16 @@ class ApiService {
       case RefreshOutcome.joined:
       case RefreshOutcome.merged:
       case RefreshOutcome.purged:
+      case RefreshOutcome.keysMerged:
+      case RefreshOutcome.notFound:
         await _endSession(outcome.end!);
         return response;
     }
   }
+
+  /// Raised each time a renewal changes the account this phone is in, or
+  /// makes it again on the server (lot 5).
+  int _accountEpoch = 0;
 
   /// Deletes the account and its data (cases 65 and 66). True when it is
   /// gone, and the session has ended as [SessionEnd.deletedHere]; false when
@@ -338,12 +372,17 @@ class ApiService {
       case RefreshOutcome.identityAdded:
       case RefreshOutcome.joined:
       case RefreshOutcome.merged:
-      // Erased by the server (lot 4): the key opens nothing any more either.
-      case RefreshOutcome.purged:
+      case RefreshOutcome.notFound:
         return outcome;
+      // Erased by the server (lot 4): the key opens nothing any more — but
+      // with its copy still on the phone, the account comes back (lot 5).
+      case RefreshOutcome.purged:
+        return await _returnCopy() ?? outcome;
       case RefreshOutcome.invalid:
       case RefreshOutcome.passwordChanged:
       case RefreshOutcome.revoked:
+      // Joined by the key into another account: the key opens that one.
+      case RefreshOutcome.keysMerged:
         // Refused, lost or absent: an invisible account reopens its session
         // with its key, unseen (chantier 9, principle 4).
         return await _openWithKey() ?? outcome;
@@ -353,10 +392,13 @@ class ApiService {
   /// Opens the session of this phone's invisible account with its key:
   /// `/api/auth/invisible` until the server has the account (the account is
   /// born at the first network, case 5), `/api/auth/key` after. Null when the
-  /// phone holds no key for its account. A failure on the way (no network,
-  /// 429, 5xx, an account the server does not have) is [RefreshOutcome.offline]:
-  /// the phone keeps its copy, stays in, and tries again later.
-  Future<RefreshOutcome?> _openWithKey() async {
+  /// phone holds no key for its account. A failure of the moment (no
+  /// network, 429, 5xx) is [RefreshOutcome.offline]: the phone keeps its
+  /// copy, stays in, and tries again later. A refusal for good has its own
+  /// way on (lot 5): an account the server erased or never knew comes back
+  /// from the phone's copy ([_returnCopy]); a key refused, or an id taken,
+  /// is [RefreshOutcome.notFound].
+  Future<RefreshOutcome?> _openWithKey({bool again = false}) async {
     final userId = await _tokens.getUserId();
     if (userId == null) return null;
     final key = await _keys.invisibleKey(userId);
@@ -371,21 +413,121 @@ class ApiService {
           )
           .timeout(_timeout);
       if (response.statusCode == 200 || response.statusCode == 201) {
-        if (!created) await _keys.markInvisibleCreated(userId);
-        await _sessionOpened(jsonDecode(response.body) as Map<String, dynamic>);
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final opened = data['userId'];
+        if (opened is String && opened != userId) {
+          // Its account was joined by the key into this one (lot 5): the
+          // key is filed under it, unless the phone already has one for it.
+          if (await _keys.invisibleKey(opened) == null) await _keys.setInvisibleKey(opened, key);
+          await _keys.markInvisibleCreated(opened);
+          await _keys.forgetAccount(userId);
+          _accountEpoch++;
+          onKeysMerged?.call(userId, opened);
+        } else if (!created) {
+          await _keys.markInvisibleCreated(userId);
+        }
+        await _sessionOpened(data);
         return RefreshOutcome.ok;
       }
       final code = _refusalCode(response);
       if (code == 'account_deleted') return RefreshOutcome.accountDeleted;
       // An identity given elsewhere, or the account absorbed: the key is spent (lot 3).
       final spent = _refusalOf(code);
-      if (spent == RefreshOutcome.identityAdded || spent == RefreshOutcome.joined || spent == RefreshOutcome.merged || spent == RefreshOutcome.purged) return spent!;
+      if (spent == RefreshOutcome.identityAdded || spent == RefreshOutcome.joined || spent == RefreshOutcome.merged) return spent!;
+      // Erased by the server, or never known by it (a database restored to
+      // before it): its copy goes back, under its id and its key.
+      if (spent == RefreshOutcome.purged) return await _returnCopy() ?? RefreshOutcome.purged;
+      if (code == 'unknown') return await _returnCopy() ?? RefreshOutcome.notFound;
+      if (!again) {
+        // Merged before the phone knew it was born: the key says where it
+        // went. `taken` may be this phone's own twin request: once more.
+        if (spent == RefreshOutcome.keysMerged && !created) {
+          await _keys.markInvisibleCreated(userId);
+          return await _openWithKey(again: true);
+        }
+        if (code == 'taken' && !created) return await _openWithKey(again: true);
+      }
+      // The key is refused, or the id is another account's: for good.
+      if ((created && code == 'invalid') || code == 'taken') return RefreshOutcome.notFound;
       debugPrint('Key session not opened (${response.statusCode} $code): kept for later');
       return RefreshOutcome.offline;
     } catch (e) {
       // The type only: the request carried the key.
       debugPrint('Key session failed (transient): ${e.runtimeType}');
       return RefreshOutcome.offline;
+    }
+  }
+
+  /// The copy of [userId] this phone holds, as the server receives it
+  /// (LocalStore.exportCopy), or null when it holds none (lot 5).
+  Future<({Map<String, dynamic> body, int upTo})?> Function(String userId)? copyOf;
+
+  /// The server made [userId]'s account again from that copy: the phone's
+  /// copy starts again from it (LocalStore.restart).
+  Future<void> Function(String userId, int upTo)? onCopyReturned;
+
+  /// The phone's invisible account was joined by the key into another, and
+  /// its key now opens that one: `(from, into)`.
+  void Function(String from, String into)? onKeysMerged;
+
+  /// The server no longer has this phone's invisible account — erased after
+  /// 12 months, or never known (cases 7 and 61) — and the phone still has
+  /// its copy: the account comes back under its id and its key, without a
+  /// word. Null when the phone holds no key or no copy of it;
+  /// [RefreshOutcome.offline] when it could not be done now.
+  Future<RefreshOutcome?> _returnCopy() async {
+    final userId = await _tokens.getUserId();
+    if (userId == null) return null;
+    try {
+      final key = await _keys.invisibleKey(userId);
+      if (key == null) return null;
+      final copy = await copyOf?.call(userId);
+      if (copy == null) return null;
+      final response = await _client
+          .post(
+            Uri.parse('$baseUrl/api/auth/copy'),
+            headers: {'Content-Type': 'application/json', ..._clientHeaders},
+            body: jsonEncode({'id': userId, 'key': key, 'origin': userId, ...copy.body}),
+          )
+          .timeout(_copyTimeout);
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        await _keys.markInvisibleCreated(userId);
+        _accountEpoch++;
+        await onCopyReturned?.call(userId, copy.upTo);
+        await _sessionOpened(jsonDecode(response.body) as Map<String, dynamic>);
+        return RefreshOutcome.ok;
+      }
+      final code = _refusalCode(response);
+      if (code == 'account_deleted') return RefreshOutcome.accountDeleted;
+      debugPrint('Copy not returned (${response.statusCode} $code): kept for later');
+      return RefreshOutcome.offline;
+    } catch (e) {
+      debugPrint('Copy return failed (transient): ${e.runtimeType}');
+      return RefreshOutcome.offline;
+    }
+  }
+
+  /// A whole copy may weigh megabytes on a slow network.
+  static const _copyTimeout = Duration(seconds: 60);
+
+  /// What became of the account a copy comes from (`POST /api/auth/copy/status`):
+  /// `{state: invisible|attached|deleted|purged|unknown, id?, idle?, at?}`.
+  /// Null when the server could not be asked: nothing is decided on a guess.
+  Future<Map<String, dynamic>?> copyStatus(String accountId) async {
+    try {
+      final response = await _client
+          .post(
+            Uri.parse('$baseUrl/api/auth/copy/status'),
+            headers: {'Content-Type': 'application/json', ..._clientHeaders},
+            body: jsonEncode({'id': accountId}),
+          )
+          .timeout(_timeout);
+      if (response.statusCode != 200) return null;
+      final body = jsonDecode(response.body);
+      return body is Map<String, dynamic> && body['state'] is String ? body : null;
+    } catch (e) {
+      debugPrint('Copy status failed (transient): ${e.runtimeType}');
+      return null;
     }
   }
 
@@ -443,6 +585,7 @@ class ApiService {
         'joined' => RefreshOutcome.joined,
         'merged' => RefreshOutcome.merged,
         'purged' => RefreshOutcome.purged,
+        'keys_merged' => RefreshOutcome.keysMerged,
         _ => null,
       };
 

@@ -59,6 +59,7 @@ void main() {
       api: ApiService.custom(client: client ?? MockClient((req) async => throw http.ClientException('no network')), tokens: storage, keys: storage),
       ws: FakeWs(),
       storage: storage,
+      copiesOnPhone: storage.copiesOnPhone,
     );
     final lang = LanguageProvider();
     await lang.setLang(Language.fr);

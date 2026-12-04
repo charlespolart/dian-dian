@@ -82,6 +82,7 @@ void main() {
       ),
       ws: FakeWs(),
       storage: storage,
+      copiesOnPhone: storage.copiesOnPhone,
     );
     final pages = PagesProvider(audio: AudioService.silent())
       ..applyPages([PageModel.fromJson(pageJson('p1', title: 'Sport')), PageModel.fromJson(pageJson('p2', title: 'Mood'))]);

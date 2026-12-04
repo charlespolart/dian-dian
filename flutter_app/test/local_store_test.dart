@@ -53,6 +53,58 @@ void main() {
     expect(await s.hasFullCopy(), isTrue);
   });
 
+  test('the copy knows when it last heard the server (« Mes données », case 79; « à jour au 12 mars », case 85)', () async {
+    final s = await memory();
+    expect(await s.lastSyncAt(), isNull, reason: 'never synchronized');
+    await s.applyServer(seed());
+    final at = await s.lastSyncAt();
+    expect(DateTime.now().difference(at!).inSeconds, lessThan(5));
+  });
+
+  test('the copy as the server receives it (lot 5): trackers in order with legends and days, what waits included', () async {
+    final s = await memory();
+    await s.applyServer(seed());
+    await s.record('cell.set', day(2, comment: 'not sent yet'), offline: true);
+    await s.record('page.create', {'id': '33333333-3333-4333-8333-333333333333', 'title': 'Offline', 'legends': []}, offline: true);
+    await s.record('setting.set', {'key': 'language', 'value': 'fr'}, offline: true);
+    final sent = await s.exportCopy();
+    final pages = sent.body['pages'] as List;
+    expect(pages.map((p) => (p as Map)['title']), ['Mood', 'Offline']);
+    final mood = pages.first as Map;
+    expect(mood.keys.toSet(), {'id', 'title', 'palette', 'keepFree', 'legends', 'cells'});
+    expect(mood['legends'], [{'id': l1, 'color': '#AAAAAA', 'label': 'Good'}]);
+    expect((mood['cells'] as List).map((c) => (c as List).sublist(0, 5)), [
+      [2026, 3, 1, '#AAAAAA', null],
+      [2026, 3, 2, '#BBBBBB', 'not sent yet'],
+    ]);
+    expect(((mood['cells'] as List).first as List)[5], isA<int>(), reason: 'when the day was last changed');
+    expect(sent.body['settings'], {'theme': 'defaultTheme', 'language': 'fr'});
+    expect(sent.upTo, greaterThan(0), reason: 'the last change the body holds');
+  });
+
+  test('a day cleared on the phone is not in the copy sent', () async {
+    final s = await memory();
+    await s.applyServer(seed());
+    await s.record('cell.clear', {'pageId': p1, 'year': 2026, 'month': 3, 'day': 1}, offline: true);
+    expect(((await s.exportCopy()).body['pages'] as List).single['cells'], isEmpty);
+  });
+
+  test('once the server took the copy, the phone starts again from it: what the body held leaves the queue, the full copy is asked', () async {
+    final s = await memory();
+    await s.applyServer(seed());
+    await s.record('cell.set', day(2), offline: true);
+    final sent = await s.exportCopy();
+    await s.record('cell.set', day(3), offline: true); // while the copy was on its way
+    await s.restart(sent.upTo);
+    final left = await s.pending();
+    expect(left.map((m) => [m.data['day'], m.base, m.waited]), [
+      [3, null, false],
+    ], reason: 'a gesture made meanwhile is applied as it is: the numbers it knew are of another life');
+    expect(await s.lastRev(), 0);
+    expect(await s.needsFullCopy(), isTrue);
+    expect((await s.load()).cells[p1]![2026]!.get(3, 2)!.color, '#BBBBBB', reason: 'nothing leaves the screen');
+  });
+
   test('a change and its entry in the queue are written together, or not at all', () async {
     final s = await memory();
     await s.applyServer(seed());

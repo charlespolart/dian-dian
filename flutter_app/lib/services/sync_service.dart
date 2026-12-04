@@ -98,6 +98,10 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
         _databaseDir = databaseDir,
         _network = network {
     if (_observeLifecycle) WidgetsBinding.instance.addObserver(this);
+    // The copies are this service's: it gives the one an account the server
+    // lost comes back from, and starts it again once taken (lot 5).
+    _api.copyOf = copyFor;
+    _api.onCopyReturned = copyReturned;
     _ws.onReconnected = () => revalidate();
     _removeWsListener = _ws.addListener((message) {
       if (message.event == 'sync') revalidate();
@@ -343,6 +347,45 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
       answers.addAll((jsonDecode(res.body)['results'] as List).cast<Map<String, dynamic>>());
     }
     return answers;
+  }
+
+  // ---------------------------------------------------------------------------
+  // A copy sent to the server to become an account (chantier 9, lot 5)
+  // ---------------------------------------------------------------------------
+
+  /// The copy this phone holds of [userId], as the server receives it
+  /// ([LocalStore.exportCopy]) — the open session's, or a closed one's from
+  /// its file. Null when the phone has none, or one that never held the
+  /// whole account (nothing of it can be given back).
+  Future<({Map<String, dynamic> body, int upTo})?> copyFor(String userId) async {
+    final open = _userId == userId ? _store : null;
+    if (open != null) return await open.hasFullCopy() ? open.exportCopy() : null;
+    if (!(await LocalStore.accountsOnPhone(factory: _databaseFactory, dir: _databaseDir)).contains(userId)) return null;
+    final store = await LocalStore.open(userId, factory: _databaseFactory, dir: _databaseDir);
+    try {
+      return await store.hasFullCopy() ? await store.exportCopy() : null;
+    } finally {
+      await store.close();
+    }
+  }
+
+  /// The server made [userId]'s account again from the copy sent
+  /// ([copyFor]): the copy starts again from it ([LocalStore.restart]) and
+  /// reads the account as the server now has it.
+  Future<void> copyReturned(String userId, int upTo) async {
+    final open = _userId == userId ? _store : null;
+    if (open != null) {
+      await open.restart(upTo);
+      unawaited(revalidate());
+      return;
+    }
+    if (!(await LocalStore.accountsOnPhone(factory: _databaseFactory, dir: _databaseDir)).contains(userId)) return;
+    final store = await LocalStore.open(userId, factory: _databaseFactory, dir: _databaseDir);
+    try {
+      await store.restart(upTo);
+    } finally {
+      await store.close();
+    }
   }
 
   /// The copies other accounts left on this phone (closed sessions, H25),

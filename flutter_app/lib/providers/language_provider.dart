@@ -55,6 +55,7 @@ class LanguageProvider extends ChangeNotifier {
   /// Apply settings from server (called after login / session restore).
   void applyServerSettings(String? language) {
     if (language == null) return;
+    _chosen = true;
     final newLang = _languageFromName(language);
     if (newLang != _lang) {
       _lang = newLang;
@@ -65,6 +66,7 @@ class LanguageProvider extends ChangeNotifier {
 
   Future<void> setLang(Language lang) async {
     if (!SettingsSink.allows()) return;
+    _chosen = true;
     _lang = lang;
     notifyListeners();
 
@@ -126,8 +128,13 @@ class LanguageProvider extends ChangeNotifier {
   // Init
   // ---------------------------------------------------------------------------
 
+  /// A language was chosen, or sent by the server, since the launch: the
+  /// saved one, read meanwhile, never replaces it.
+  bool _chosen = false;
+
   Future<void> _init() async {
     final prefs = await SharedPreferences.getInstance();
+    if (_chosen) return;
     final saved = prefs.getString(_prefKey);
 
     if (saved != null) {
@@ -485,6 +492,7 @@ class LanguageProvider extends ChangeNotifier {
       'session.identityAdded.signIn': 'Me connecter à ce compte',
       'session.merged.title': 'Ce compte a été réuni avec un autre.',
       'session.purged.body': "Les trackers liés à cet appareil ont été effacés après 12 mois sans ouverture de l'app.",
+      'session.notFound.body': 'Ce téléphone ne retrouve pas vos données. Si vous aviez créé un compte, connectez-vous. Si vous aviez acheté Premium, entrez sans compte puis touchez "Restaurer les achats".',
       'tracker.deletedElsewhere': 'Ce tracker a été supprimé depuis un autre appareil.',
       'session.otherAccount.title.one': '1 modification en attente sera perdue',
       'session.otherAccount.title.other': '{n} modifications en attente seront perdues',
@@ -973,6 +981,7 @@ class LanguageProvider extends ChangeNotifier {
       'session.identityAdded.signIn': 'Sign in to this account',
       'session.merged.title': 'This account was merged with another one.',
       'session.purged.body': 'The trackers linked to this device were erased after 12 months without the app being opened.',
+      'session.notFound.body': 'This phone cannot find your data. If you had created an account, sign in. If you had bought Premium, continue without an account, then tap "Restore purchases".',
       'tracker.deletedElsewhere': 'This tracker was deleted on another device.',
       'session.otherAccount.title.one': '1 pending change will be lost',
       'session.otherAccount.title.other': '{n} pending changes will be lost',
@@ -1457,6 +1466,7 @@ class LanguageProvider extends ChangeNotifier {
       'session.identityAdded.signIn': '登录这个账号',
       'session.merged.title': '这个账号已与另一个账号合并。',
       'session.purged.body': '由于 12 个月未打开应用，与此设备关联的追踪器已被删除。',
+      'session.notFound.body': '这部手机找不到你的数据。如果你创建过账号，请登录。如果你购买过高级版，请先不使用账号继续，然后点按"恢复购买"。',
       'tracker.deletedElsewhere': '此追踪器已在另一台设备上被删除。',
       'session.otherAccount.title.one': '1 项待发送的更改将会丢失',
       'session.otherAccount.title.other': '{n} 项待发送的更改将会丢失',
@@ -1941,6 +1951,7 @@ class LanguageProvider extends ChangeNotifier {
       'session.identityAdded.signIn': '登入這個帳號',
       'session.merged.title': '這個帳號已與另一個帳號合併。',
       'session.purged.body': '由於 12 個月未開啟應用，與此裝置關聯的追蹤器已被刪除。',
+      'session.notFound.body': '這支手機找不到你的資料。如果你建立過帳號，請登入。如果你購買過進階版，請先不使用帳號繼續，然後點按「恢復購買」。',
       'tracker.deletedElsewhere': '此追蹤器已在另一台裝置上被刪除。',
       'session.otherAccount.title.one': '1 項待傳送的變更將會遺失',
       'session.otherAccount.title.other': '{n} 項待傳送的變更將會遺失',

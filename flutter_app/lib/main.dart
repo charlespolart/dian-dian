@@ -223,7 +223,12 @@ class _AppShellState extends State<AppShell> {
       ..onWriteRefused = _onWriteRefused
       ..onNotice = _onNotice;
     _sync.engine.addListener(_onEngine);
-    _lifecycle = AppLifecycleListener(onResume: _maybeShowOutcomes);
+    _lifecycle = AppLifecycleListener(onResume: () {
+      _maybeShowOutcomes();
+      // A launch that could not read the keychain decides now; otherwise
+      // the keychain is read again — a key may have arrived (lot 5).
+      unawaited(_auth.onForeground());
+    });
     // Premium the store brought without a gesture, confirmed (case 31, second path).
     context.read<PremiumProvider>().onArrival = (answer) {
       if (!mounted) return;

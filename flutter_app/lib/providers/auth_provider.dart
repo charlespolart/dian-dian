@@ -6,7 +6,10 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/launch_plan.dart';
+import '../data/local_store.dart';
 import '../services/api_service.dart';
+import '../services/keychain_keys.dart';
 import '../services/storage_service.dart';
 import '../services/ws_service.dart';
 
@@ -88,25 +91,40 @@ class AuthProvider extends ChangeNotifier {
   String? get endedUserId => _endedUserId;
   String? _endedUserId;
 
-  /// Whether a launch shows the app at once: only on a session still held —
-  /// an account id and its renewal token, or the key of an invisible account
-  /// (which opens its session, even before the server has it, case 5). A
-  /// session the server closed keeps the account id (for the reconnection,
-  /// H25) but not the token.
-  static bool landsAtOnce({required String? storedUserId, required String? refreshToken, bool hasKey = false}) =>
-      storedUserId != null && (refreshToken != null || hasKey);
+  /// The keys the phone holds that are not this session's (chantier 9, lot
+  /// 5): on the welcome screen, what may be offered (case 80); inside the
+  /// app, the keys of other accounts (cases 81 and 82). Read at each launch
+  /// and each return to the foreground — nothing tells the app a key came.
+  List<KeyEntry> get foundKeys => _found;
+  List<KeyEntry> _found = const [];
+
+  /// The keychain could not be read at launch: nothing was decided yet
+  /// ([onForeground] asks again).
+  bool get undecided => _undecided;
+  bool _undecided = false;
+
+  /// The mark of the account the app is in, kept in the preferences so that
+  /// it follows a backup with the copy (lib/data/launch_plan.dart). Not a secret.
+  static const _markerKey = 'current_account';
+  static String _endKey(String userId) => 'account_end_$userId';
+
+  /// The accounts whose copy is on this phone.
+  final Future<Set<String>> Function() _copies;
+
   Map<String, dynamic>? get serverSettings => _serverSettings;
 
   AuthProvider() : this.custom(api: ApiService(), ws: WsService(), storage: StorageService());
 
   /// The seam for tests: a fake server, live channel and secure storage.
-  AuthProvider.custom({required ApiService api, required WsService ws, required StorageService storage})
+  AuthProvider.custom({required ApiService api, required WsService ws, required StorageService storage, Future<Set<String>> Function()? copiesOnPhone})
       : _api = api,
         _ws = ws,
-        _storage = storage {
+        _storage = storage,
+        _copies = copiesOnPhone ?? (() async => (await LocalStore.accountsOnPhone()).toSet()) {
     _api.onSessionEnded = _onSessionEnded;
     _api.onTokensRefreshed = _onTokensRefreshed;
     _api.onOwnJoin = _ownJoin;
+    _api.onKeysMerged = (_, _) => _keysMerged = true;
     _stopListening = _ws.addListener(_onLiveMessage);
     tryRestoreSession();
   }
@@ -350,6 +368,7 @@ class AuthProvider extends ChangeNotifier {
     await _storage.deleteRefreshToken();
     await _storage.setUserId(id);
     await _storage.deleteEmail();
+    await _entered(id);
     _userId = id;
     _isNewAccount = true;
     _hasKey = true;
@@ -393,30 +412,169 @@ class AuthProvider extends ChangeNotifier {
       _isAuthenticated = false;
       _sessionEnded = null;
       await _storage.deleteEmail();
+      (await SharedPreferences.getInstance()).remove(_markerKey);
       notifyListeners();
     }
   }
+
+  /// The person entered [userId]: it is the current account, and no end is
+  /// left to say.
+  Future<void> _entered(String userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_markerKey, userId);
+    for (final k in prefs.getKeys().where((k) => k.startsWith('account_end_')).toList()) {
+      await prefs.remove(k);
+    }
+  }
+
+  /// A session of [userId] ended with [end]: an end that is final is kept
+  /// for the next launches; an account that leaves no copy is no longer the
+  /// current one.
+  Future<void> _rememberEnd(String? userId, SessionEnd end) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (userId != null && end.isFinal) await prefs.setString(_endKey(userId), end.name);
+    if (!end.keepsCopy) await prefs.remove(_markerKey);
+  }
+
+  /// Whether its account was joined by the key into another (case 55): to
+  /// say once, « Vos trackers ont été réunis avec ceux d'un autre de vos
+  /// appareils. ».
+  bool takeKeysMerged() {
+    final merged = _keysMerged;
+    _keysMerged = false;
+    return merged;
+  }
+
+  bool _keysMerged = false;
+
+  /// The app came back to the foreground: a launch that could not read the
+  /// keychain decides now; otherwise the keychain is read again (a key may
+  /// have arrived, rule « Session »).
+  Future<void> onForeground() async {
+    if (_undecided) {
+      await tryRestoreSession();
+      return;
+    }
+    try {
+      final keys = await _storage.keysOnPhone();
+      final current = _userId;
+      final found = _isAuthenticated && current != null ? otherKeys(keys, current: current) : [for (final k in keys) if (k.userId != _endedUserId) k];
+      if (found.map((k) => '${k.userId}${k.device}${k.synced}').join() != _found.map((k) => '${k.userId}${k.device}${k.synced}').join()) {
+        _found = found;
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('AuthProvider: keychain not read: ${e.runtimeType}');
+    }
+  }
+
+  /// Writes the synchronized keychain entry of this phone's invisible
+  /// account — only on the server's word, at this launch: [profile] says it
+  /// is invisible, the server has it, and it is not provisional (a copy of
+  /// an invisible account still in use has none: another device must not
+  /// find it and join it with its original the wrong way round). Never from
+  /// what the phone remembers: that would bring back, on every device, a key
+  /// an account made, joined or deleted elsewhere had just erased.
+  Future<void> _keepSyncedEntry(Map<String, dynamic> profile) async {
+    if (_syncedChecked || profile['kind'] != 'invisible') return;
+    final id = profile['userId'];
+    if (id is! String) return;
+    try {
+      final key = await _storage.invisibleKey(id);
+      if (key == null || !await _storage.invisibleCreated(id)) return;
+      final copyOf = profile['copyOf'];
+      if (copyOf is String) {
+        final fate = await _api.copyStatus(copyOf);
+        if (fate == null) return; // cannot be asked: nothing on a guess
+        if (fate['state'] == 'invisible' && fate['idle'] != true) {
+          _syncedChecked = true;
+          return;
+        }
+      }
+      _syncedChecked = true;
+      if ((await _storage.keysOnPhone()).any((k) => k.userId == id && k.synced)) return;
+      await _storage.writeSynced(id, key);
+    } catch (e) {
+      debugPrint('AuthProvider: synchronized entry not written: ${e.runtimeType}');
+    }
+  }
+
+  /// Once per launch and per account.
+  bool _syncedChecked = false;
 
   Future<void> tryRestoreSession() async {
     _isLoading = true;
     notifyListeners();
 
-    // Instant path: a session stored on this device paints the app from the
-    // disk snapshot right away (0 round-trips). The refresh below then
-    // confirms it (profile, tokens) or revokes it (invalid → login screen).
-    final storedUserId = await _storage.getUserId();
-    final hasKey = storedUserId != null && await _storage.invisibleKey(storedUserId) != null;
-    _hasKey = hasKey;
-    if (landsAtOnce(storedUserId: storedUserId, refreshToken: await _storage.getRefreshToken(), hasKey: hasKey)) {
-      _userId = storedUserId;
-      _email = await _storage.getEmail();
-      final prefs = await SharedPreferences.getInstance();
-      _isVip = prefs.getBool(_vipKey) ?? false;
-      _isAuthenticated = true;
-      _isOffline = true; // "not confirmed by the network yet"
+    // What the phone holds decides (lib/data/launch_plan.dart), never the
+    // network: enter, the welcome screen with what was found, or wait.
+    final prefs = await SharedPreferences.getInstance();
+    String? storedUserId;
+    String? refreshToken;
+    List<KeyEntry>? keys;
+    try {
+      storedUserId = await _storage.getUserId();
+      refreshToken = await _storage.getRefreshToken();
+      keys = await _storage.keysOnPhone();
+    } catch (e) {
+      // Phone locked, or a launch before its first unlock: not « no key ».
+      debugPrint('AuthProvider: keychain unreadable: ${e.runtimeType}');
+      keys = null;
+    }
+    final endName = storedUserId == null ? null : prefs.getString(_endKey(storedUserId));
+    final end = SessionEnd.values.where((e) => e.name == endName).firstOrNull;
+    final plan = launchPlan(
+      storedUserId: storedUserId,
+      hasToken: refreshToken != null,
+      keys: keys,
+      copies: keys == null ? const {} : await _copies(),
+      marker: prefs.getString(_markerKey),
+      ended: {if (storedUserId != null && end != null) storedUserId: end},
+    );
+    _undecided = plan is Undecided;
+    if (plan is Undecided) {
+      notifyListeners();
+      return;
+    }
+    // A copy restored without its key (case 85) opens on the copy in task
+    // 7; until then, the welcome screen as before.
+    if (plan is! Enter) {
+      final welcome = plan is Welcome ? plan : const Welcome();
+      _found = welcome.found;
+      _isAuthenticated = false;
+      _isOffline = false;
+      _userId = null;
+      _hasKey = false;
+      if (welcome.ended != null) {
+        _sessionEnded = welcome.ended!.end;
+        _endedUserId = welcome.ended!.userId;
+      }
       _isLoading = false;
       notifyListeners();
+      return;
     }
+
+    // Enter: the app paints the account's copy right away (0 round-trips).
+    // The refresh below then confirms it (profile, tokens) or ends it.
+    final entry = keys!.where((k) => k.userId == plan.userId).firstOrNull;
+    if (plan.userId != storedUserId) {
+      // Its copy and its key are here, but no session yet (the key came by
+      // the keychain, case 84): the account goes on, on this phone too.
+      if (entry != null && !entry.device) await _storage.setInvisibleKey(plan.userId, entry.key);
+      await _storage.markInvisibleCreated(plan.userId);
+      await _storage.deleteRefreshToken();
+      await _storage.setUserId(plan.userId);
+      storedUserId = plan.userId;
+    }
+    _found = otherKeys(keys, current: plan.userId);
+    _hasKey = entry != null;
+    _userId = storedUserId;
+    _email = await _storage.getEmail();
+    _isVip = prefs.getBool(_vipKey) ?? false;
+    _isAuthenticated = true;
+    _isOffline = true; // "not confirmed by the network yet"
+    _isLoading = false;
+    notifyListeners();
 
     try {
       final result = await _api.tryRestoreSession();
@@ -430,6 +588,7 @@ class AuthProvider extends ChangeNotifier {
           _isAuthenticated = true;
           _isOffline = false;
           _ws.connect();
+          unawaited(_keepSyncedEntry(result.profile!));
 
         case RefreshOutcome.invalid:
         case RefreshOutcome.accountDeleted:
@@ -439,6 +598,8 @@ class AuthProvider extends ChangeNotifier {
         case RefreshOutcome.joined:
         case RefreshOutcome.merged:
         case RefreshOutcome.purged:
+        case RefreshOutcome.keysMerged:
+        case RefreshOutcome.notFound:
           _endedUserId = storedUserId;
           _isAuthenticated = false;
           _isOffline = false;
@@ -448,6 +609,7 @@ class AuthProvider extends ChangeNotifier {
           _methods = const [];
           await _storage.deleteEmail();
           _sessionEnded = result.end ?? result.outcome.end;
+          if (_sessionEnded != null) await _rememberEnd(storedUserId, _sessionEnded!);
 
         case RefreshOutcome.offline:
           // No network: stay on the stored session (if any) with cached data;
@@ -471,7 +633,10 @@ class AuthProvider extends ChangeNotifier {
     _isNewAccount = false;
     _hasKey = false;
     _applyProfile(data);
-    if (_userId != null) await _storage.setUserId(_userId!);
+    if (_userId != null) {
+      await _storage.setUserId(_userId!);
+      await _entered(_userId!);
+    }
     _isAuthenticated = true;
     _isOffline = false;
     _sessionEnded = null;
@@ -510,10 +675,16 @@ class AuthProvider extends ChangeNotifier {
   void _onTokensRefreshed(Map<String, dynamic> profile) {
     if (!_isAuthenticated) return; // the restore path handles its own refresh
     final wasOffline = _isOffline;
+    final before = _userId;
     _applyProfile(profile);
     _isOffline = false;
     _ws.ensureConnected();
-    if (wasOffline) notifyListeners();
+    // Its account was joined by the key into another (lot 5): the phone is
+    // in the one that stays now, which becomes the current account.
+    final moved = _userId != null && _userId != before;
+    if (moved) unawaited(_entered(_userId!));
+    unawaited(_keepSyncedEntry(profile));
+    if (wasOffline || moved) notifyListeners();
   }
 
   /// The live channel says the session ended (chantier 9): the same path as
@@ -527,6 +698,7 @@ class AuthProvider extends ChangeNotifier {
   void _onSessionEnded(SessionEnd end) {
     _sessionEnded = end;
     _endedUserId = _userId;
+    unawaited(_rememberEnd(_userId, end));
     _ws.disconnect();
     _userId = null;
     _isNewAccount = false;

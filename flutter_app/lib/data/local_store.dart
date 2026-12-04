@@ -191,6 +191,70 @@ class LocalStore {
   Future<int> lastRev() async => int.tryParse(await _metaOf(_db, 'last_rev') ?? '') ?? 0;
   Future<bool> hasFullCopy() async => await _metaOf(_db, 'full_copy') == '1';
 
+  /// When the copy last took what the server sent, or null if it never did
+  /// (« Mes données », case 79; « à jour au 12 mars », case 85).
+  Future<DateTime?> lastSyncAt() async {
+    final ms = int.tryParse(await _metaOf(_db, 'last_sync_at') ?? '');
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  // ---------------------------------------------------------------------------
+  // The copy sent to the server to become an account (chantier 9, lot 5)
+  // ---------------------------------------------------------------------------
+
+  /// The copy as the server receives it (`POST /api/auth/copy`, without the
+  /// account's id, key and origin): the trackers in their order with their
+  /// legends and coloured days, as the screens show them — what waits in
+  /// the queue included. [upTo]: the last queued change the body holds.
+  Future<({Map<String, dynamic> body, int upTo})> exportCopy() {
+    return _db.transaction((txn) async {
+      final legends = <String, List<Map<String, dynamic>>>{};
+      for (final r in await txn.query('legends', orderBy: 'page_id, position')) {
+        (legends[r['page_id'] as String] ??= []).add({'id': r['id'], 'color': r['color'], 'label': r['label']});
+      }
+      final cells = <String, List<List<Object?>>>{};
+      for (final r in await txn.query('cells', where: 'color IS NOT NULL', orderBy: 'page_id, year, month, day')) {
+        (cells[r['page_id'] as String] ??= []).add([r['year'], r['month'], r['day'], r['color'], r['comment'], (r['updated_at'] as int?) ?? 0]);
+      }
+      final settings = <String, Object?>{
+        for (final r in await txn.query('settings'))
+          if (const {'theme', 'language', 'cursor'}.contains(r['key'])) r['key'] as String: r['value'] == null ? null : jsonDecode(r['value'] as String),
+      };
+      if (settings['theme'] == null) settings.remove('theme');
+      if (settings['cursor'] == null) settings.remove('cursor');
+      final body = <String, dynamic>{
+        'pages': [
+          for (final r in await txn.query('pages', orderBy: 'position, created_at'))
+            {
+              'id': r['id'],
+              'title': r['title'],
+              'palette': _palette(r['palette'] as String?),
+              'keepFree': r['keep_free'] == 1,
+              'legends': legends[r['id']] ?? const <Map<String, dynamic>>[],
+              'cells': cells[r['id']] ?? const <List<Object?>>[],
+            },
+        ],
+        'settings': settings,
+      };
+      final upTo = Sqflite.firstIntValue(await txn.rawQuery('SELECT MAX(seq) FROM queue')) ?? 0;
+      return (body: body, upTo: upTo);
+    });
+  }
+
+  /// The server made an account of the copy sent ([exportCopy]): there,
+  /// every element was born again at number 1. What the body held leaves
+  /// the queue (its effects are in the account), and the copy asks for the
+  /// full one back. A gesture made while the copy was on its way stays,
+  /// applied as it is: the numbers it knew belong to another life.
+  Future<void> restart(int upTo) {
+    return _db.transaction((txn) async {
+      await txn.delete('queue', where: 'seq <= ?', whereArgs: [upTo]);
+      await txn.update('queue', {'base': null, 'waited': 0, 'sent': 0});
+      await _setMeta(txn, 'last_rev', '0');
+      await _setMeta(txn, 'needs_full', '1');
+    });
+  }
+
   /// The copy of an account born on this phone (« Continuer sans compte »,
   /// chantier 9, case 5): the server has nothing of it, so the empty copy is
   /// already whole — it is written to offline at once, and a later launch
@@ -816,6 +880,7 @@ class LocalStore {
       }
 
       await _setMeta(txn, 'last_rev', '${d.rev}');
+      await _setMeta(txn, 'last_sync_at', '${DateTime.now().millisecondsSinceEpoch}');
       await _setMeta(txn, 'premium', d.premium ? '1' : '0');
       await _setMeta(txn, 'vip', d.vip ? '1' : '0');
       if (d.full) {

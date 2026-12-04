@@ -4,6 +4,12 @@ import 'package:dian_dian/services/storage_service.dart';
 /// The phone's secure storage, in memory.
 class FakeStorage implements StorageService {
   final values = <String, String>{};
+
+  /// The accounts whose copy is on the phone, for `AuthProvider.custom`'s
+  /// `copiesOnPhone`: the one this storage names (a phone in an account has
+  /// its copy), unless a test says otherwise.
+  Set<String>? copies;
+  Future<Set<String>> copiesOnPhone() async => copies ?? {if (values['user'] != null) values['user']!};
   @override
   Future<String?> getRefreshToken() async => values['refresh'];
   @override
