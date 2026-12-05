@@ -290,39 +290,55 @@ router.post('/copy', async (req, res) => {
     const returning = copy.id === copy.origin;
     const gone = await goneReason(copy.id);
     if (gone && !(returning && gone === 'purged')) { refuse(res, gone); return; }
-    const [existing] = await db.select().from(users).where(eq(users.id, copy.id)).limit(1);
-    if (existing) {
-      if (!(await opensWith(db, copy.id, copy.key))) { res.status(409).json({ error: 'This id is taken', code: 'taken' }); return; }
+    // The account is there already, opened by this key: the same copy again
+    // (an answer lost), or its twin that crossed it — the same account.
+    const itsAccount = async (existing: typeof users.$inferSelect) => {
       await touchLastSeen(copy.id);
       const original = existing.copyOf === null ? null : await copyFate(db, existing.copyOf);
       res.json({ ...(await issueSession(res, existing)), provisional: original !== null && provisional(original) });
+    };
+    const [existing] = await db.select().from(users).where(eq(users.id, copy.id)).limit(1);
+    if (existing) {
+      if (!(await opensWith(db, copy.id, copy.key))) { res.status(409).json({ error: 'This id is taken', code: 'taken' }); return; }
+      await itsAccount(existing);
       return;
     }
-    const fate = await copyFate(db, copy.origin);
-    if (fate.state === 'deleted') {
-      await countAccount(db, 'account.copy.refused_deleted');
-      res.status(409).json({ error: 'These trackers were deleted on request', code: 'deleted', at: fate.at.toISOString() });
-      return;
-    }
-    if (fate.state === 'attached' && !copy.asked) { res.status(409).json({ error: 'These trackers belong to an account', code: 'attached' }); return; }
-    // An original that still exists is remembered; one that is gone is not.
-    const copyOf = fate.state === 'invisible' || fate.state === 'attached' ? copy.origin : null;
-    let created;
+    let made;
     try {
-      created = await db.transaction(async (tx) => {
+      made = await db.transaction(async (tx) => {
+        // What became of its original is read here, the original held: a
+        // deletion on request that crosses the copy either comes first —
+        // and the copy is refused — or waits for it (review of lot 5, M14).
+        await lockAccounts(tx, [copy.origin]);
+        const fate = await copyFate(tx, copy.origin);
+        if (fate.state === 'deleted') return { refused: 'deleted' as const, at: fate.at };
+        if (fate.state === 'attached' && !copy.asked) return { refused: 'attached' as const };
+        // An original that still exists is remembered; one that is gone is not.
+        const copyOf = fate.state === 'invisible' || fate.state === 'attached' ? copy.origin : null;
         if (returning) await tx.delete(deletedAccounts).where(eq(deletedAccounts.userId, copy.id));
         const user = await receiveCopy(tx, copy, { copyOf });
         await countAccount(tx, returning ? 'account.copy.returned' : 'account.created.copy');
-        return user;
+        return { user, fate };
       });
     } catch (err) {
       if (sqlState(err) !== '23505') throw err;
-      // A twin request won the race, or one of its ids is in use.
-      const [twin] = await db.select({ id: users.id }).from(users).where(eq(users.id, copy.id)).limit(1);
+      // A twin request won the race — the same account, if this key opens
+      // it — or one of its ids is in use.
+      const [twin] = await db.select().from(users).where(eq(users.id, copy.id)).limit(1);
+      if (twin && await opensWith(db, copy.id, copy.key)) { await itsAccount(twin); return; }
       res.status(409).json(twin ? { error: 'This id is taken', code: 'taken' } : { error: 'An id of this copy is in use', code: 'ids_taken' });
       return;
     }
-    res.status(201).json({ ...(await issueSession(res, created)), provisional: provisional(fate) });
+    if ('refused' in made) {
+      if (made.refused === 'deleted') {
+        await countAccount(db, 'account.copy.refused_deleted');
+        res.status(409).json({ error: 'These trackers were deleted on request', code: 'deleted', at: made.at.toISOString() });
+      } else {
+        res.status(409).json({ error: 'These trackers belong to an account', code: 'attached' });
+      }
+      return;
+    }
+    res.status(201).json({ ...(await issueSession(res, made.user)), provisional: provisional(made.fate) });
   } catch (err) {
     console.error('Copy error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -1334,11 +1350,17 @@ router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, 
     const answered = and(eq(syncMutations.userId, target.userId), eq(syncMutations.id, requestId));
 
     // Already done: the request's number is known of the account that stays,
-    // and the key of the account that went opens it now.
-    const [done] = await db.select({ result: syncMutations.result }).from(syncMutations).where(answered).limit(1);
-    const record = done?.result as KeysJoinRecord | undefined;
-    if (record?.keysJoin) {
-      if (source.userId !== target.userId) { refused(400, 'invalid_key'); return; }
+    // and the key of the account that went opens it now. True when it
+    // answered. Asked first, and once more when the join is refused for its
+    // keys: the same request twice at once makes the join in one and finds
+    // it made in the other — never `invalid_key` for a join that was done
+    // (review of lot 5, M13).
+    const replayed = async (): Promise<boolean> => {
+      const [done] = await db.select({ result: syncMutations.result }).from(syncMutations).where(answered).limit(1);
+      const record = done?.result as KeysJoinRecord | undefined;
+      if (!record?.keysJoin) return false;
+      const now = await resolveKey(db, from.id, from.key);
+      if (!now.ok || now.userId !== target.userId) { refused(400, 'invalid_key'); return true; }
       const opened = await db.transaction(async (tx) => {
         await tx.delete(sessions).where(eq(sessions.id, record.sessionId)); // the session of the lost answer
         const session = await openSession(tx, target.userId, undefined, deviceOf(req));
@@ -1346,8 +1368,9 @@ router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, 
         return session;
       });
       await answer(opened, { added: record.added, purchaseFollowed: record.purchaseFollowed ?? true, double: record.double ?? null });
-      return;
-    }
+      return true;
+    };
+    if (await replayed()) return;
     if (source.userId === target.userId) { refused(409, 'same'); return; }
 
     const outcome = await retryOnce(() => db.transaction(async (tx) => {
@@ -1366,7 +1389,11 @@ router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, 
       await tx.insert(syncMutations).values({ id: requestId, userId: target.userId, result: kept });
       return { opened, added: joined.added, rev: joined.rev, afterCommit: joined.afterCommit, carried };
     }));
-    if ('refused' in outcome) { refused(outcome.refused === 'invalid_key' ? 400 : 409, String(outcome.refused)); return; }
+    if ('refused' in outcome) {
+      if (outcome.refused === 'invalid_key' && await replayed()) return; // its twin made the join meanwhile
+      refused(outcome.refused === 'invalid_key' ? 400 : 409, String(outcome.refused));
+      return;
+    }
     outcome.afterCommit();
     notifySync(target.userId, outcome.rev);
     if (outcome.added > 0) broadcast(target.userId, 'trackers:added', { count: outcome.added });

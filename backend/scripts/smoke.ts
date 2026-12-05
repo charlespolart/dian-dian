@@ -3542,6 +3542,19 @@ async function main() {
     assert.equal(await count('account.keys_merged'), mergedBefore + 1, 'counted once');
     assert.equal((await join(X, Y)).json.code, 'same', 'another request: both keys open the same account now');
 
+    // The same request twice at once (a tap sent twice, a retry that crosses its first try): one makes the
+    // join, the other finds it made — never « invalid_key » for a join that was done (review of lot 5, M13).
+    for (let round = 0; round < 3; round++) {
+      const one = await newInvisible();
+      const two = await newInvisible();
+      const twice = randomUUID();
+      const from = { id: one.id, key: one.key };
+      const into = { id: two.id, key: two.key };
+      const both = await Promise.all([join(from, into, twice), join(from, into, twice), join(from, into, twice)]);
+      assert.deepEqual(both.map((r) => [r.status, r.json.userId ?? r.json.code]), [[200, two.id], [200, two.id], [200, two.id]], `round ${round}`);
+      await sql`delete from users where id = ${two.id}`;
+    }
+
     // « Les retrouver ici » is counted, by where the key was.
     const foundBefore = await count('account.found_by_key.synced');
     assert.equal((await postJson('/api/auth/key', { ...Y, found: 'synced' })).status, 200);
@@ -3693,6 +3706,18 @@ async function main() {
       for (let i = 0; i < Number(process.env.COPIES_PER_HOUR ?? 10); i++) assert.equal((await raw('{}')).status, 400, 'a copy the server cannot read');
       const over = await raw('{not json');
       assert.deepEqual([over.status, ((await over.json().catch(() => null)) as Json | null)?.code], [429, 'too_many'], 'over the budget, the body is not read');
+    }
+
+    // The same copy twice at once (a retry that crosses its first try): one makes the account, the
+    // other finds it made and opens it — never « taken » for its own account (review of lot 5, M14).
+    for (let round = 0; round < 3; round++) {
+      const twin = account();
+      const body = copyOf(twin, randomUUID(), [{ title: 'Jumeau', days: [1] }]);
+      const both = await Promise.all([send(body), send(body), send(body)]);
+      assert.deepEqual(both.map((r) => r.status).sort(), [200, 200, 201], `round ${round}: ${JSON.stringify(both.map((r) => r.json.code))}`);
+      assert.deepEqual([...new Set(both.map((r) => r.json.userId))], [twin.id]);
+      assert.equal((await sql`select count(*)::int as n from pages where user_id = ${twin.id}`)[0].n, 1, 'made once');
+      await sql`delete from users where id = ${twin.id}`;
     }
 
     // Case 61: an account the server erased comes back under its id and its key, its trackers under theirs.
