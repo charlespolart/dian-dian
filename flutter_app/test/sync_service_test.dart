@@ -295,6 +295,16 @@ void main() {
       }
     }
 
+    // Review of lot 5, I6: « nothing to write » is not « cannot write ».
+    test('the original\'s copy is not on the phone any more: nothing can be replayed, and it says so', () async {
+      final (:sync, :page) = await provisional();
+      cells.setContext(pageId: page, year: 2026);
+      await cells.setCell(1, 2, '#BBBBBB');
+      await settle(sync);
+      await LocalStore.deleteFor('origin', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      expect(await sync.replayOntoOrigin(), isNull);
+    });
+
     test('what was done since the copy is written on the original\'s copy, as gestures that waited — once', () async {
       final (:sync, :page) = await provisional();
       cells.setContext(pageId: page, year: 2026);

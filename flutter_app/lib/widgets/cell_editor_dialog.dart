@@ -11,6 +11,7 @@ import 'app_dialog.dart';
 import 'legend_editor_dialog.dart';
 import 'swipe_nav.dart';
 import 'press_scale.dart';
+import 'utf16_length_limit.dart';
 
 class CellEditorDialog extends StatefulWidget {
   final int month;
@@ -241,6 +242,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
             controller: _commentController,
             autofocus: true,
             maxLength: 200,
+            inputFormatters: const [Utf16LengthLimit(200)], // as the server counts
             maxLines: 2,
             style: AppFonts.dot(fontSize: 13, color: AppColors.inputText),
             decoration: InputDecoration(
@@ -474,6 +476,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
         TextField(
           controller: _commentController,
           maxLength: 200,
+          inputFormatters: const [Utf16LengthLimit(200)], // as the server counts
           maxLines: 2,
           style: AppFonts.dot(fontSize: 13, color: AppColors.inputText),
           decoration: InputDecoration(

@@ -3402,8 +3402,22 @@ async function main() {
       assert.deepEqual([seen.device, seen.ago < 60], ['ipad', true], 'the read moved its date and its device');
     }
 
-    // Never another account's devices; no session, no list.
+    // A phone that still holds a session of this account (an app reinstalled: the keychain kept its
+    // token) and reopens the account by its key says so: that session is replaced, not left open as
+    // « another device » for 18 months (review of lot 5, I5). A token of another account closes nothing.
     const other = await newInvisible();
+    const before = (await devices(second.json.accessToken)).length;
+    const replaced = await postJson('/api/auth/key', { id, key, previous: second.json.refreshToken }, dev('ipad'));
+    assert.equal(replaced.status, 200, JSON.stringify(replaced.json));
+    list = await devices(replaced.json.accessToken);
+    assert.equal(list.length, before, 'one session in place of the other');
+    assert.equal((await postJson('/api/auth/refresh', { refreshToken: second.json.refreshToken })).status, 401, 'the session it replaces is gone: its token renews nothing');
+    const foreign = await postJson('/api/auth/key', { id, key, previous: other.json.refreshToken });
+    assert.equal(foreign.status, 200);
+    assert.equal((await devices(other.json.accessToken)).length, 1, 'a session of another account is never closed by it');
+    assert.equal((await postJson('/api/auth/key', { id, key, previous: 'not-a-token' })).status, 200, 'an unknown token changes nothing');
+
+    // Never another account's devices; no session, no list.
     assert.equal((await devices(other.json.accessToken)).length, 1);
     assert.equal((await fetch(`${BASE}/api/auth/devices`)).status, 401);
     if (sql) await sql`delete from users where id in ${sql([id, other.id])}`;
@@ -3645,11 +3659,15 @@ async function main() {
     const second = await send(copyOf(s2, a.id, [{ origin: sport, title: 'Sport', days: [1, 2, 8] }]));
     assert.deepEqual([second.status, second.json.userId], [201, s2.id], 'two phones without the key: two accounts');
 
-    // Refused as it is: a day that does not exist. Nothing is created.
+    // A day that does not exist does not make the copy unreadable.
     const broken = account();
     const day30 = copyOf(broken, a.id, [{ title: 'Faux', days: [1] }]);
     day30.pages[0].cells = [[2026, 2, 30, '#8CE99A', null]];
-    assert.deepEqual([(await send(day30)).status, (await sql`select count(*)::int as n from users where id = ${broken.id}`)[0].n], [400, 0]);
+    day30.pages[0].cells.push([2026, 2, 28, '#8CE99A', null]);
+    // A « 30 February » the sync let in is left out; the copy is taken all the same (review of lot 5, I7).
+    assert.equal((await send(day30)).status, 201);
+    assert.deepEqual((await sql`select c.month, c.day from cells c join pages g on g.id = c.page_id where g.user_id = ${broken.id}`).map((r) => [r.month, r.day]), [[2, 28]]);
+    await sql`delete from users where id = ${broken.id}`;
     // A whole copy is larger than the server's usual megabyte.
     const large = account();
     const many = (year: number) => Array.from({ length: 336 }, (_, i) => [year, 1 + Math.floor(i / 28), 1 + (i % 28), '#8CE99A', 'un commentaire assez long pour peser dans le corps']);

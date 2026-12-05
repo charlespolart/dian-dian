@@ -458,14 +458,17 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
   /// and the phone lands on the original with that copy, whose queue goes
   /// as changes that waited: nothing doubled, and what the original changed
   /// meanwhile wins, told as ever. Returns how many gestures were written:
-  /// asked again (an app killed there), it writes nothing more.
-  Future<int> replayOntoOrigin() async {
+  /// asked again (an app killed there), it writes nothing more. Null when
+  /// it cannot be done — no session, no original remembered, or its copy is
+  /// not on the phone: the join must then be the ordinary one, never one
+  /// that leaves these trackers out (review of lot 5, I6).
+  Future<int?> replayOntoOrigin() async {
     final store = _store;
-    if (store == null) return 0;
+    if (store == null) return null;
     final origin = await store.originAccount();
     final ids = await store.originIds();
-    if (origin == null || ids == null) return 0;
-    if (!(await LocalStore.accountsOnPhone(factory: _databaseFactory, dir: _databaseDir)).contains(origin)) return 0;
+    if (origin == null || ids == null) return null;
+    if (!(await LocalStore.accountsOnPhone(factory: _databaseFactory, dir: _databaseDir)).contains(origin)) return null;
     await Future.wait(_recording.toList());
     final target = await LocalStore.open(origin, factory: _databaseFactory, dir: _databaseDir);
     try {

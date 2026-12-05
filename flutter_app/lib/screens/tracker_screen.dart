@@ -29,6 +29,7 @@ import '../widgets/ad_banner.dart';
 import '../widgets/swipe_nav.dart';
 import '../widgets/tracker_grid.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/utf16_length_limit.dart';
 
 /// How the tracker arrives: by the open morph — its chrome (labels, sidebar,
 /// bar) then reveals itself once the stage hands over — or any other way,
@@ -380,6 +381,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
                     controller: _titleController,
                     autofocus: true,
                     maxLength: 35,
+                    inputFormatters: const [Utf16LengthLimit(35)], // as the server counts
                     style: AppFonts.pixel(
                       fontSize: 16,
                       color: AppColors.title,
@@ -710,6 +712,7 @@ FadeTransition(opacity: _revealBar, child:                 Align(
                                   controller: _titleController,
                                   autofocus: true,
                                   maxLength: 35,
+                                  inputFormatters: const [Utf16LengthLimit(35)], // as the server counts
                                   textAlign: TextAlign.center,
                                   style: AppFonts.pixel(fontSize: 36, color: AppColors.title).copyWith(letterSpacing: 2),
                                   decoration: const InputDecoration(

@@ -456,7 +456,7 @@ class ApiService {
           .post(
             Uri.parse('$baseUrl/api/auth/${created ? 'key' : 'invisible'}'),
             headers: {'Content-Type': 'application/json', ..._clientHeaders},
-            body: jsonEncode({'id': userId, 'key': key}),
+            body: jsonEncode({'id': userId, 'key': key, if (created) ...await _previousSession()}),
           )
           .timeout(_timeout);
       if (response.statusCode == 200 || response.statusCode == 201) {
@@ -503,6 +503,17 @@ class ApiService {
       debugPrint('Key session failed (transient): ${e.runtimeType}');
       return RefreshOutcome.offline;
     }
+  }
+
+  /// The token of the session this phone still holds, to say with a key:
+  /// each opening by the key is a new session, and the one it replaces
+  /// would otherwise stay open on the server as « another device » until
+  /// its tokens expire — an app reinstalled on an iPhone finds its old
+  /// token in the keychain (review of lot 5, I5). The server closes it only
+  /// if it is a session of the account the key opens.
+  Future<Map<String, String>> _previousSession() async {
+    final token = await _tokens.getRefreshToken();
+    return token == null ? const {} : {'previous': token};
   }
 
   /// The copy of [userId] this phone holds, as the server receives it
@@ -798,7 +809,7 @@ class ApiService {
   /// for the measure. The data's `userId` is the account opened — the one
   /// that stays when the key's own was joined by the key into another.
   Future<Map<String, dynamic>> openFound({required String id, required String key, required String found}) async {
-    final data = await _authPost('/api/auth/key', {'id': id, 'key': key, 'found': found});
+    final data = await _authPost('/api/auth/key', {'id': id, 'key': key, 'found': found, ...await _previousSession()});
     await _storeSession(data);
     _lastProfile = data;
     return data;

@@ -18,9 +18,16 @@ test('a copy is read as sent: its account, where it comes from, its trackers in 
   assert.ok(parseCopy(body({ pages: [] })).ok, 'an empty copy is a copy');
 });
 
-test('refused: a day that does not exist, a day twice, an id twice, a field the server does not know', () => {
+// Review of lot 5, I7: the sync takes a « 30 February » (any day up to 31), so an account may hold one —
+// invisible on the grid. Refusing the whole copy for it would leave that phone without an account for ever.
+test('a day that does not exist is left out, and the copy is taken', () => {
+  const read = parseCopy(body({ pages: [page(10, { cells: [[2026, 2, 30, '#8CE99A', null], [2026, 2, 28, '#8CE99A', 'kept'], [2025, 2, 29, '#8CE99A', null], [2024, 2, 29, '#8CE99A', null]] })] }));
+  assert.ok(read.ok);
+  assert.deepEqual(read.copy.pages[0].cells.map((c) => c.slice(0, 3)), [[2026, 2, 28], [2024, 2, 29]]);
+});
+
+test('refused: a day twice, an id twice, a field the server does not know', () => {
   const bad = [
-    body({ pages: [page(10, { cells: [[2026, 2, 30, '#8CE99A', null]] })] }),
     body({ pages: [page(10, { cells: [[2026, 3, 1, '#8CE99A', null], [2026, 3, 1, '#FFEC99', 'again']] })] }),
     body({ pages: [page(10), page(10)] }),
     body({ pages: [page(10, { legends: [{ id: ID(7), color: '#8CE99A', label: 'Oui' }] }), page(11, { legends: [{ id: ID(7), color: '#8CE99A', label: 'Oui' }] })] }),

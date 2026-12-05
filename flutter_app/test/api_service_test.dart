@@ -687,6 +687,22 @@ void main() {
       expect(seen.map((q) => q.url.path), ['/api/pages', '/api/auth/refresh', '/api/auth/key', '/api/pages']);
     });
 
+    // Review of lot 5, I5: each opening by the key is a new session. A
+    // phone that still holds a token of the account (an app reinstalled:
+    // the keychain kept it) names it, so that the server replaces that
+    // session instead of leaving it open as « another device ».
+    test('opening by the key names the session this phone still holds, when it holds one', () async {
+      final a = api((req) async => http.Response(session('a2'), 200), refresh: 'r-old');
+      await a.openFound(id: 'u1', key: key, found: 'device');
+      expect(jsonDecode(seen.single.body), {'id': 'u1', 'key': key, 'found': 'device', 'previous': 'r-old'});
+      final b = api((req) async => http.Response(session('a2'), 200));
+      await b.openFound(id: 'u1', key: key, found: 'synced');
+      expect(jsonDecode(seen.single.body), {'id': 'u1', 'key': key, 'found': 'synced'});
+      final c = api((req) async => req.url.path == '/api/auth/key' ? http.Response(session('a2'), 200) : http.Response('{"error":"x","code":"invalid"}', 401), refresh: 'r1');
+      await c.tryRestoreSession();
+      expect(jsonDecode(seen.last.body), {'id': 'u1', 'key': key, 'previous': 'r1'});
+    });
+
     // Review of lot 5, C1: a phone that signed in to the account its
     // invisible account became must not keep that account's old key — a
     // session closed on purpose would end as « an identity was added »,

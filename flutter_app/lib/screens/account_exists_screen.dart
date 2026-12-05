@@ -52,7 +52,7 @@ class AccountExistsScreen extends StatefulWidget {
 
   /// Writes on the original's copy what was done since (by default,
   /// [SyncService.replayOntoOrigin]).
-  final Future<void> Function()? replay;
+  final Future<int?> Function()? replay;
 
   const AccountExistsScreen({super.key, this.proof, this.found, this.merge = false, this.ready, this.isCopy, this.replay})
       : assert((proof == null) != (found == null), 'a proof, or a key found');
@@ -164,19 +164,21 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
       }
       // A copy returning to its original: what was done since is written
       // on the original's copy first — asked again, it writes nothing more.
+      // `copy` makes the server leave those trackers out of the join: said
+      // only once their difference IS written. When it cannot be (the
+      // original's copy is not on the phone any more), the join is the
+      // ordinary one — its trackers are added, never lost (review of lot
+      // 5, I6).
+      var copy = false;
       if (_replays) {
         final replay = widget.replay;
-        if (replay != null) {
-          await replay();
-        } else {
-          await sync?.replayOntoOrigin();
-        }
+        copy = (replay != null ? await replay() : await sync?.replayOntoOrigin()) != null;
       }
       final found = widget.found;
       if (found != null) {
-        await _auth.keysJoin(found, requestId: _requestId, copy: _replays);
+        await _auth.keysJoin(found, requestId: _requestId, copy: copy);
       } else {
-        await _auth.join(widget.proof!.token, requestId: _requestId, copy: _replays);
+        await _auth.join(widget.proof!.token, requestId: _requestId, copy: copy);
       }
       if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
       return;

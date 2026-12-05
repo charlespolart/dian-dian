@@ -110,7 +110,7 @@ const copySchema = z.object({
 
 export type Copy = z.infer<typeof copySchema>;
 
-/** A copy as a phone sent it, or why not: a day that does not exist, a day or an id twice, a field unknown. */
+/** A copy as a phone sent it, without the days that do not exist — or why not: a day or an id twice, a field unknown. */
 export function parseCopy(raw: unknown): { ok: true; copy: Copy } | { ok: false } {
   const read = copySchema.safeParse(raw);
   if (!read.success) return { ok: false };
@@ -122,9 +122,13 @@ export function parseCopy(raw: unknown): { ok: true; copy: Copy } | { ok: false 
       if (ids.has(one)) return { ok: false };
       ids.add(one);
     }
+    // A day that does not exist (« 30 février »: the sync takes any day up
+    // to 31, so an account may hold one, unseen on the grid) is left out —
+    // never a reason to refuse the whole copy, which would leave that phone
+    // without an account for ever (review of lot 5, I7).
+    page.cells = page.cells.filter(([year, month, dayOfMonth]) => dayOfMonth <= daysInMonth(month, year));
     const days = new Set<string>();
     for (const [year, month, dayOfMonth] of page.cells) {
-      if (dayOfMonth > daysInMonth(month, year)) return { ok: false };
       const key = `${year}-${month}-${dayOfMonth}`;
       if (days.has(key)) return { ok: false };
       days.add(key);

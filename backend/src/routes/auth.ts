@@ -190,9 +190,13 @@ router.post('/invisible', validate(keySchema), async (req, res) => {
 // (lot 5): the answer names it (`userId`) and says `moved`, and the phone
 // files its key under that account. `found`: « Les retrouver ici » (case
 // 80), counted by where the key was.
-router.post('/key', validate(keySchema.extend({ found: z.enum(['device', 'synced']).optional() })), async (req, res) => {
+// `previous`: the refresh token this phone still holds for the account (an
+// app reinstalled on an iPhone finds it in the keychain): the session it
+// belongs to is replaced by the new one, instead of staying open as
+// « another device » until its tokens expire (review of lot 5, I5).
+router.post('/key', validate(keySchema.extend({ found: z.enum(['device', 'synced']).optional(), previous: z.string().min(1).max(512).optional() })), async (req, res) => {
   try {
-    const { id, key, found } = req.body as z.infer<typeof keySchema> & { found?: 'device' | 'synced' };
+    const { id, key, found, previous } = req.body as z.infer<typeof keySchema> & { found?: 'device' | 'synced'; previous?: string };
     const verdict = await resolveKey(db, id, key);
     if (!verdict.ok) {
       // Never known here (a database restored to before it): the phone keeps
@@ -207,6 +211,12 @@ router.post('/key', validate(keySchema.extend({ found: z.enum(['device', 'synced
     if (!user) { refuse(res, (await goneReason(verdict.userId)) ?? 'invalid'); return; } // it went between the two reads
     await touchLastSeen(user.id);
     if (found) await countAccount(db, `account.found_by_key.${found}`);
+    if (previous) {
+      // Only a session of this very account, named by a token the phone holds.
+      const [held] = await db.select({ sessionId: refreshTokens.sessionId }).from(refreshTokens)
+        .where(and(eq(refreshTokens.tokenHash, hashToken(previous)), eq(refreshTokens.userId, user.id))).limit(1);
+      if (held?.sessionId) await db.delete(sessions).where(and(eq(sessions.id, held.sessionId), eq(sessions.userId, user.id)));
+    }
     res.json({ ...(await issueSession(res, user)), ...(verdict.moved ? { moved: true } : {}) });
   } catch (err) {
     console.error('Key session error:', err);

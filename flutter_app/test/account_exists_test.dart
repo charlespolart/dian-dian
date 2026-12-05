@@ -53,6 +53,9 @@ void main() {
   late FakeStorage storage;
   late int replays;
 
+  /// Whether the difference can be written on the original's copy.
+  var canReplay = true;
+
   /// How many devices have the phone's account open.
   var devices = 1;
 
@@ -123,7 +126,7 @@ void main() {
                     return ready;
                   },
                   isCopy: () async => isCopy,
-                  replay: () async => replays++,
+                  replay: () async => canReplay ? replays++ : null,
                 ),
               )),
               child: const Text('open'),
@@ -348,6 +351,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(replays, 1, reason: 'what was done since is written on the original\'s copy first');
       expect(bodyOf('/api/auth/keys/join')['copy'], true);
+      expect(auth.userId, 'Y');
+    });
+
+    // Review of lot 5, I6: `copy` tells the server to leave the trackers
+    // that have an original out of the join. Said without their difference
+    // written first, everything done on them since would be lost.
+    testWidgets('the difference cannot be written (the original\'s copy is not on the phone any more): an ordinary join, never `copy`', (tester) async {
+      canReplay = false;
+      addTearDown(() => canReplay = true);
+      await pump(tester, found: found, isCopy: true);
+      summary = {...preview(added: 1, phoneTrackers: 3), 'replayed': 2};
+      await open(tester);
+      await tester.tap(find.text('Continuer'));
+      await tester.pumpAndSettle();
+      expect(bodyOf('/api/auth/keys/join').containsKey('copy'), isFalse, reason: 'its trackers are added — doubled, perhaps, but not lost');
       expect(auth.userId, 'Y');
     });
 
