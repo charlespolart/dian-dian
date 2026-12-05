@@ -278,7 +278,11 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
   /// identical) is brought back first, whole, from the copy. Returns what
   /// the server did not keep, to tell; null when it cannot be done now (no
   /// full copy of this account yet, no network): the copy stays for later.
-  Future<List<SyncOutcome>?> sendAbsorbed(String absorbedId) async {
+  ///
+  /// [absorbed]: the accounts absorbed into this session's (the server
+  /// said so) — the original of a copy may be one of them, its trackers
+  /// then this account's under the same ids (review of lot 5, M9).
+  Future<List<SyncOutcome>?> sendAbsorbed(String absorbedId, {Set<String> absorbed = const {}}) async {
     final store = _store;
     if (store == null || !_hasFullCopy) return null;
     final own = {for (final p in (await store.load()).pages) p.id};
@@ -294,7 +298,8 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
       // has an original is written here under the original's ids, as
       // gestures made offline — such a tracker is never made again.
       final origins = await late.originIds();
-      if (origins != null && await late.originAccount() == _userId) {
+      final originAccount = await late.originAccount();
+      if (origins != null && (originAccount == _userId || absorbed.contains(originAccount))) {
         final back = CopyIds(pages: origins.pages, legends: origins.legends);
         for (final m in queued.where((m) => m.pageId != null && origins.pages.containsKey(m.pageId))) {
           await store.record(m.kind, back.rekey(m.kind, m.data), offline: true);

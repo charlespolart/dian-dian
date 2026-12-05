@@ -80,6 +80,18 @@ void main() {
     expect(said(provisional(legends: [legend('lb', p, 'Non', 0), legend('la', p, 'Oui', 1)])), ['legends.reorder {pageId: O, ids: [LB, LA]}']);
   });
 
+  // Review of lot 5, M8: a legend made since is created at the end on the
+  // original; placed before older ones, it kept that last place.
+  test('a legend made since and placed before older ones keeps its place', () {
+    expect(said(provisional(legends: [legend('lc', p, 'Bof', 0), legend('la', p, 'Oui', 1), legend('lb', p, 'Non', 2)])), [
+      'legend.create {id: lc, pageId: O, color: #AAAAAA, label: Bof}',
+      'legends.reorder {pageId: O, ids: [lc, LA, LB]}',
+    ]);
+    expect(said(provisional(legends: [legend('la', p, 'Oui', 0), legend('lc', p, 'Bof', 1), legend('lb', p, 'Non', 2)])).last, 'legends.reorder {pageId: O, ids: [LA, lc, LB]}');
+    expect(said(provisional(legends: [legend('la', p, 'Oui', 0), legend('lb', p, 'Non', 1), legend('lc', p, 'Bof', 2), legend('ld', p, 'Si', 3)])).where((g) => g.startsWith('legends.reorder')), isEmpty,
+        reason: 'made at the end, in their order: no order to send');
+  });
+
   test('the tracker deleted since: deleted on the original too, if it has not changed there (the offline rule decides)', () {
     expect(said(copy([])), ['page.delete {id: O}']);
   });

@@ -210,6 +210,10 @@ class _AppShellState extends State<AppShell> {
   String? _sessionUserId;
   // Copies of accounts absorbed into this one, still waiting to send (H25).
   final List<String> _lateQueues = [];
+
+  /// The accounts whose copies are on this phone and that were absorbed
+  /// into the session's account, as the server last said.
+  Set<String> _absorbedHere = const {};
   // Session restored from storage but not yet confirmed by the network.
   // When it flips back to confirmed, the store is revalidated.
   bool _wasOffline = false;
@@ -331,7 +335,7 @@ class _AppShellState extends State<AppShell> {
     await sync.firstSync;
     for (final id in List.of(_lateQueues)) {
       if (!mounted || !auth.isAuthenticated) return;
-      final told = await sync.sendAbsorbed(id);
+      final told = await sync.sendAbsorbed(id, absorbed: _absorbedHere);
       if (told == null) continue; // not now: the copy stays for the next session
       _lateQueues.remove(id);
       if (told.isNotEmpty && mounted) await SyncOutcomesDialog.show(context, told, validating: context.read<PremiumProvider>().isProvisional);
@@ -711,6 +715,7 @@ class _AppShellState extends State<AppShell> {
         }
         if (strangers.isNotEmpty) await sync.forgetCopies(strangers.keys);
         final mine = absorbed ?? const <String>[];
+        _absorbedHere = mine.toSet();
         await sync.forgetCopies([for (final id in mine) if ((others[id] ?? 0) == 0) id]);
         _lateQueues
           ..clear()

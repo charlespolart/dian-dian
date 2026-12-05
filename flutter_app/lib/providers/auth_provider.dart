@@ -259,6 +259,10 @@ class AuthProvider extends ChangeNotifier {
     _applyProfile(profile);
     _hasKey = false;
     if (id != null) await _storage.forgetAccount(id);
+    // With an identity it is no copy of anything any more (the server
+    // forgets its original too): the original's copy, kept hidden on the
+    // phone for a return that will not happen, goes (review of lot 5, M10).
+    if (id != null) await _api.onOriginGone?.call(id);
     notifyListeners();
   }
 
@@ -1151,10 +1155,12 @@ class AuthProvider extends ChangeNotifier {
     // The refresh below then confirms it (profile, tokens) or ends it.
     plan as Enter;
     final entry = keys!.where((k) => k.userId == plan.userId).firstOrNull;
+    // A key that is only in the entry Apple synchronizes is written to this
+    // device's: a session is reopened by that one (review of lot 5, M11).
+    if (entry != null && !entry.device) await _storage.setInvisibleKey(plan.userId, entry.key);
     if (plan.userId != storedUserId) {
       // Its copy and its key are here, but no session yet (the key came by
       // the keychain, case 84): the account goes on, on this phone too.
-      if (entry != null && !entry.device) await _storage.setInvisibleKey(plan.userId, entry.key);
       await _storage.markInvisibleCreated(plan.userId);
       await _storage.deleteRefreshToken();
       await _storage.setUserId(plan.userId);
@@ -1380,6 +1386,8 @@ class AuthProvider extends ChangeNotifier {
   void dispose() {
     unawaited(_networkChanges?.cancel());
     _api.onOwnKeysJoin = null;
+    _api.onOwnJoin = null;
+    _api.onKeysMerged = null;
     _api.onSessionEnded = null;
     _api.onTokensRefreshed = null;
     _stopListening();

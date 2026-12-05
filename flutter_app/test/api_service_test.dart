@@ -589,6 +589,31 @@ void main() {
     expect(api.accessToken, isNull, reason: 'a dead token is not kept to be refused again');
   });
 
+  // Review of lot 5, M12: the keychain may be unreadable (a phone locked)
+  // at the moment a session ends or the person signs out.
+  test('signing out never throws, even when the keychain cannot be read', () async {
+    final keys = LockedKeys()..keys['u1'] = 'k'..created.add('u1');
+    final tokens = FakeTokens(refresh: 'r1')..userId = 'u1';
+    final api = ApiService.custom(client: MockClient((req) async => http.Response('{"ok":true}', 200)), tokens: tokens, keys: keys);
+    keys.locked = true;
+    await api.logout();
+    expect([api.accessToken, tokens.refresh, tokens.userId], [null, null, null]);
+  });
+
+  test('a session that ends is told even when the keychain cannot be written', () async {
+    final keys = LockedKeys()..keys['u1'] = 'k'..created.add('u1');
+    final api = ApiService.custom(
+      client: MockClient((req) async => http.Response('{"error":"Session ended","code":"account_deleted"}', 401)),
+      tokens: FakeTokens(refresh: 'r1')..userId = 'u1',
+      keys: keys,
+    );
+    final ends = <SessionEnd>[];
+    api.onSessionEnded = ends.add;
+    keys.locked = true;
+    await api.apiFetch('/api/pages');
+    expect(ends, [SessionEnd.accountDeleted]);
+  });
+
   test('an invisible account the server does not have yet goes to /invisible, never through a stray refresh token (review, minor 1)', () async {
     final keys = FakeKeys()..keys['u1'] = 'k';
     final paths = <String>[];
@@ -828,6 +853,17 @@ void main() {
     });
   });
 
+}
+
+/// A keychain that cannot be read or written (the phone is locked).
+class LockedKeys extends FakeKeys {
+  bool locked = false;
+  @override
+  Future<String?> invisibleKey(String userId) async => locked ? throw const KeychainUnavailable() : super.invisibleKey(userId);
+  @override
+  Future<void> forgetAccount(String userId) async => locked ? throw const KeychainUnavailable() : super.forgetAccount(userId);
+  @override
+  Future<bool> deletionAsked(String userId) async => locked ? throw const KeychainUnavailable() : super.deletionAsked(userId);
 }
 
 class FakeKeys implements KeyStore {

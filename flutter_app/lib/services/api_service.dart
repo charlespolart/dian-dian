@@ -747,16 +747,29 @@ class ApiService {
     _ended = true;
     _accessToken = null;
     _lastProfile = null;
-    final userId = await _tokens.getUserId();
-    // Deleted from this phone, now or by a deletion whose answer was lost.
-    if (end == SessionEnd.accountDeleted && (_deleting || (userId != null && await _keys.deletionAsked(userId)))) {
-      end = SessionEnd.deletedHere;
+    // The app learns the end whatever the keychain does: one that cannot be
+    // read or written now (the phone is locked) leaves entries behind, never
+    // a session ended that nobody was told of (review of lot 5, M12).
+    String? userId;
+    try {
+      userId = await _tokens.getUserId();
+      // Deleted from this phone, now or by a deletion whose answer was lost.
+      if (end == SessionEnd.accountDeleted && (_deleting || (userId != null && await _keys.deletionAsked(userId)))) {
+        end = SessionEnd.deletedHere;
+      }
+    } catch (e) {
+      debugPrint('Session end: keychain not read: ${e.runtimeType}');
+      if (end == SessionEnd.accountDeleted && _deleting) end = SessionEnd.deletedHere;
     }
     _lastEnd = end;
-    await _tokens.deleteRefreshToken();
-    if (!end.keepsCopy) {
-      if (userId != null) await _keys.forgetAccount(userId);
-      await _tokens.deleteUserId();
+    try {
+      await _tokens.deleteRefreshToken();
+      if (!end.keepsCopy) {
+        if (userId != null) await _keys.forgetAccount(userId);
+        await _tokens.deleteUserId();
+      }
+    } catch (e) {
+      debugPrint('Session end: keychain not written: ${e.runtimeType}');
     }
     if (notify) onSessionEnded?.call(end);
     return end;
@@ -943,17 +956,30 @@ class ApiService {
   /// forgotten with it — and one the server never had asks nothing of it
   /// (review, minor 2).
   Future<void> logout() async {
-    final userId = await _tokens.getUserId();
+    String? userId;
     try {
+      userId = await _tokens.getUserId();
       if (!await deletesOnPhoneOnly()) await apiFetch('/api/auth/logout', method: 'POST');
     } catch (e) {
       debugPrint('Logout request failed: ${e.runtimeType}');
-    } finally {
-      _accessToken = null;
-      _lastProfile = null;
-      await _tokens.deleteRefreshToken();
-      if (userId != null && await _keys.invisibleKey(userId) != null) await _keys.forgetAccount(userId);
-      await _tokens.deleteUserId();
+    }
+    _accessToken = null;
+    _lastProfile = null;
+    // Each on its own: a keychain that cannot be read or written now (the
+    // phone is locked) leaves the rest done (review of lot 5, M12).
+    for (final step in <Future<void> Function()>[
+      _tokens.deleteRefreshToken,
+      () async {
+        final id = userId;
+        if (id != null && await _keys.invisibleKey(id) != null) await _keys.forgetAccount(id);
+      },
+      _tokens.deleteUserId,
+    ]) {
+      try {
+        await step();
+      } catch (e) {
+        debugPrint('Logout: not removed from the phone now: ${e.runtimeType}');
+      }
     }
   }
 

@@ -371,6 +371,33 @@ void main() {
       ], reason: 'no tracker created: its day goes to the original\'s tracker');
       expect(pages.pages.map((p) => p.id), ['a']);
     });
+
+    // Review of lot 5, M9: the original itself was absorbed by the account
+    // the phone lands on (the other device joined an account that existed).
+    // Its trackers are that account's now, under the same ids: the copy's
+    // late queue is theirs all the same — never the tracker made again.
+    test('…and when the original went into the account landed on: the same, by the accounts absorbed into it', () async {
+      final (:sync, :page) = await provisional();
+      server.offline = true;
+      cells.setContext(pageId: page, year: 2026);
+      await cells.setCell(1, 4, '#BBBBBB');
+      await settle(sync);
+      await sync.clear(keepCopy: true);
+      server.offline = false;
+      server.sentMutations.clear();
+      server.pages.clear();
+      server.cells.clear();
+      server
+        ..addPage('a', title: 'Sport')
+        ..addCell('a', 2026, 1, 1, '#AAAAAA');
+      final landed = await started(userId: 'account'); // the account that absorbed the original
+      final told = await landed.sendAbsorbed('provisional', absorbed: {'origin', 'provisional'});
+      await settle(landed);
+      expect(told, isEmpty);
+      expect([for (final m in server.sentMutations) [m['kind'], (m['data'] as Map)['pageId'] ?? (m['data'] as Map)['id']]], [
+        ['cell.set', 'a'],
+      ], reason: 'no tracker created: its day goes to the tracker it copies');
+    });
   });
 
   test('a fresh phone shows the full copy after the first sync: every year, legends, activated', () async {

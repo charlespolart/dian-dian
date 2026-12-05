@@ -62,10 +62,16 @@ List<CopyGesture> copyDiff({
     for (final old in before) {
       if (!kept.contains(old.id)) gestures.add((kind: 'legend.delete', data: {'id': old.id}));
     }
+    // The order, when it is not the one these gestures leave by themselves:
+    // the legends the original keeps, in its order, then those made since —
+    // a creation goes to the end. So a legend made since and placed before
+    // older ones keeps its place (review of lot 5, M8).
     final order = [for (final l in now) idOf(l)];
-    final orderBefore = [for (final l in before) if (kept.contains(l.id)) l.id];
-    final orderNow = [for (final id in order) if (beforeById.containsKey(id)) id];
-    if (orderNow.join(',') != orderBefore.join(',')) gestures.add((kind: 'legends.reorder', data: {'pageId': o, 'ids': order}));
+    final left = [
+      for (final l in before) if (kept.contains(l.id)) l.id,
+      for (final id in order) if (!beforeById.containsKey(id)) id,
+    ];
+    if (order.join(',') != left.join(',')) gestures.add((kind: 'legends.reorder', data: {'pageId': o, 'ids': order}));
 
     // Its days.
     final cellsNow = {for (final year in (provisional.cells[page.id] ?? const {}).values) for (final c in year.values) _day(c): c};

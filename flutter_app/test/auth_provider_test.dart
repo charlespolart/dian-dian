@@ -366,6 +366,25 @@ void main() {
       expect([auth.isLoading, auth.isAuthenticated, auth.undecided, auth.userId], [false, true, false, 'u1']);
     });
 
+    // Review of lot 5, M11: the account's key is on the phone only in the
+    // entry Apple synchronizes (this device's was lost). The session is
+    // reopened by this device's entry: it gets the key back.
+    test('the stored account\'s key is only in the synchronized entry: it is written to this device\'s too', () async {
+      SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+      final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1', 'synced:u1': key, 'created:u1': 'yes'});
+      final auth = build(server({'/api/auth/refresh': http.Response(profile('u1'), 200)}), storage);
+      await settle();
+      expect([auth.isAuthenticated, storage.values['key:u1']], [true, key]);
+    });
+
+    test('a provider disposed leaves none of its hooks on the service (review of lot 5, M12)', () async {
+      final auth = build(server({}), FakeStorage());
+      await settle();
+      expect([api.onKeysMerged, api.onOwnJoin, api.onOwnKeysJoin, api.onSessionEnded, api.onTokensRefreshed].every((h) => h != null), isTrue);
+      auth.dispose();
+      expect([api.onKeysMerged, api.onOwnJoin, api.onOwnKeysJoin, api.onSessionEnded, api.onTokensRefreshed], everyElement(isNull));
+    });
+
     test('an end that is final is remembered: the next launch opens on the welcome screen with it, without showing the copy again', () async {
       SharedPreferences.setMockInitialValues({'current_account': 'u1'});
       final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1', 'key:u1': key, 'created:u1': 'yes'});
@@ -534,6 +553,26 @@ void main() {
         answer.complete(http.Response('{"state":"purged"}', 200));
         await settle();
         expect(storage.values.containsKey('synced:u1'), isFalse);
+      });
+
+      // Review of lot 5, M10: an account made from a copy that gets an
+      // identity is no copy of anything any more (the server forgets its
+      // original too): the original's copy, kept hidden for a return that
+      // will not happen, leaves the phone.
+      test('an account made from a copy gets an identity: its original\'s copy leaves the phone', () async {
+        SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+        final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1', 'key:u1': key, 'created:u1': 'yes'});
+        final auth = build(server({
+          '/api/auth/refresh': http.Response(profile('u1', copyOf: 'origin'), 200),
+          '/api/auth/copy/status': http.Response('{"state":"invisible","id":"origin","idle":false}', 200),
+          '/api/auth/attach': http.Response(jsonEncode({'userId': 'u1', 'email': 'a@b.fr', 'kind': 'attached', 'methods': ['email']}), 200),
+        }), storage);
+        final gone = <String>[];
+        api.onOriginGone = (id) async => gone.add(id);
+        await settle();
+        expect(gone, isEmpty, reason: 'provisional: its original\'s copy waits for the return');
+        await auth.attach('proof-token');
+        expect(gone, ['u1']);
       });
     });
 
