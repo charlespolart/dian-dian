@@ -3618,6 +3618,13 @@ async function main() {
     assert.deepEqual([revive.status, revive.json.code, typeof revive.json.at], [409, 'deleted', 'string']);
     assert.equal((await send(copyOf({ id: deleted.id, key: deleted.key }, deleted.id, [{ title: 'Sport', days: [1] }]))).json.code, 'account_deleted');
     assert.equal(await count('account.copy.refused_deleted'), refusedBefore + 1);
+    // …and counted where the app learns it: it asks what became of the account first, and never sends
+    // the copy of deleted data (review of lot 5, I8). A question that is not a copy's is not counted.
+    assert.equal((await postJson('/api/auth/copy/status', { id: deleted.id, copy: true })).json.state, 'deleted');
+    assert.equal(await count('account.copy.refused_deleted'), refusedBefore + 2);
+    await postJson('/api/auth/copy/status', { id: deleted.id });
+    await postJson('/api/auth/copy/status', { id: purged.id, copy: true });
+    assert.equal(await count('account.copy.refused_deleted'), refusedBefore + 2);
 
     // A copy of an attached account is not made an account… unless the person asked (case 55's second button).
     const ofAttached = account();

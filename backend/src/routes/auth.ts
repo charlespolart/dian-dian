@@ -260,10 +260,13 @@ const provisional = (fate: CopyFate) => fate.state === 'invisible' && !fate.idle
 
 // What became of the account a copy comes from: the phone never makes an
 // account of a copy without this answer. Says the kind of the account, never
-// what it holds; asking is not a contact.
-router.post('/copy/status', validate(z.object({ id: z.string().uuid() })), async (req, res) => {
+// what it holds; asking is not a contact. `copy`: the phone holds a copy of
+// it that wants to become an account — told `deleted`, it erases that copy
+// and sends nothing, so the refusal is counted here (review of lot 5, I8).
+router.post('/copy/status', validate(z.object({ id: z.string().uuid(), copy: z.boolean().optional() })), async (req, res) => {
   try {
     const fate = await copyFate(db, req.body.id);
+    if (fate.state === 'deleted' && req.body.copy === true) await countAccount(db, 'account.copy.refused_deleted');
     res.json(fate.state === 'deleted' ? { state: 'deleted', at: fate.at.toISOString() } : fate);
   } catch (err) {
     console.error('Copy status error:', err);

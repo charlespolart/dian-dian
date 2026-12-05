@@ -625,13 +625,15 @@ class ApiService {
   /// What became of the account a copy comes from (`POST /api/auth/copy/status`):
   /// `{state: invisible|attached|deleted|purged|unknown, id?, idle?, at?}`.
   /// Null when the server could not be asked: nothing is decided on a guess.
-  Future<Map<String, dynamic>?> copyStatus(String accountId) async {
+  /// [ofCopy]: asked for a copy on this phone that wants to become an
+  /// account — the server counts the copies it refuses as deleted data.
+  Future<Map<String, dynamic>?> copyStatus(String accountId, {bool ofCopy = false}) async {
     try {
       final response = await _client
           .post(
             Uri.parse('$baseUrl/api/auth/copy/status'),
             headers: {'Content-Type': 'application/json', ..._clientHeaders},
-            body: jsonEncode({'id': accountId}),
+            body: jsonEncode({'id': accountId, if (ofCopy) 'copy': true}),
           )
           .timeout(_timeout);
       if (response.statusCode != 200) return null;

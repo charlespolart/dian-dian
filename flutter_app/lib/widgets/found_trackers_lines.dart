@@ -9,6 +9,7 @@ import '../providers/language_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import 'press_scale.dart';
+import 'session_dialogs.dart';
 
 /// What the welcome screen found on the phone, above its four buttons
 /// (chantier 9, lot 5, case 80): one line per key, in the spec's words, and
@@ -99,6 +100,13 @@ class _FoundTrackersLinesState extends State<FoundTrackersLines> {
       for (final a in _found ?? const <FoundAccount>[]) ?foundLine(a, t: lang.t, now: now, date: lang.shortDate),
     ];
     final ended = auth.sessionEnded;
+    // A copy erased because its data had been deleted on request (case 86),
+    // not said yet by a session closing: said here, once.
+    if (ended == SessionEnd.copyDeleted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && auth.takeCopyDeleted()) SessionDialogs.sessionEnded(context, SessionEnd.copyDeleted, pending: 0, deletedAt: auth.copyDeletedAt);
+      });
+    }
     final endedText = ended == null || !ended.isFinal
         ? null
         : switch (ended) {

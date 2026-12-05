@@ -3,9 +3,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
 import 'package:dian_dian/data/network_gate.dart';
+import 'package:dian_dian/providers/auth_provider.dart';
 import 'package:dian_dian/providers/language_provider.dart';
+import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/widgets/connection_needed_dialog.dart';
+
+import 'auth_fakes.dart';
+import 'sync_fakes.dart';
 
 void main() {
   setUp(() {
@@ -61,6 +71,52 @@ void main() {
     );
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
+  });
+
+  // Review of lot 5, I10: the app is open on a copy without its key, and the
+  // gesture makes the server say what became of its account — it has an
+  // identity now. The copy's session ends there: the gesture must not go on
+  // over the welcome screen.
+  testWidgets('a gesture on a copy whose account turns out to have an identity: not started, and no « Il faut une connexion »', (tester) async {
+    const origin = '11111111-1111-4111-8111-111111111111';
+    SharedPreferences.setMockInitialValues({'current_account': origin});
+    var online = false;
+    final storage = FakeStorage();
+    final auth = AuthProvider.custom(
+      api: ApiService.custom(
+        client: MockClient((req) async {
+          if (!online) throw http.ClientException('no network');
+          return http.Response(jsonEncode({'state': 'attached'}), 200);
+        }),
+        tokens: storage,
+        keys: storage,
+      ),
+      ws: FakeWs(),
+      storage: storage,
+      copiesOnPhone: () async => {origin},
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect([auth.isAuthenticated, auth.copyOnly], [true, true]);
+    online = true;
+    final lang = LanguageProvider();
+    await lang.setLang(Language.fr);
+    bool? blocked;
+    await tester.pumpWidget(MultiProvider(
+      providers: [ChangeNotifierProvider.value(value: lang), ChangeNotifierProvider.value(value: auth)],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => blocked = await ConnectionNeededDialog.blockIfOffline(context),
+            child: const Text('buy'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('buy'));
+    await tester.pumpAndSettle();
+    expect([auth.isAuthenticated, auth.copyOnly, auth.sessionEnded], [false, false, SessionEnd.copyOfAccount]);
+    expect(blocked, isTrue, reason: 'there is no session to buy, restore or create an account in');
+    expect(find.text('Il faut une connexion'), findsNothing, reason: 'the end of the copy says why, on its own');
   });
 
   testWidgets('online, the gesture goes ahead without a word', (tester) async {

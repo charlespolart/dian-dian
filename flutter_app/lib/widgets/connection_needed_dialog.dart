@@ -36,6 +36,10 @@ class ConnectionNeededDialog {
         if (context.mounted) await (message == null ? showForGesture(context) : MessageDialog.show(context, message: message));
         return true;
       }
+      // The copy's session ended there (its account has an identity, or was
+      // deleted on request): nothing to buy, restore or attach in — its end
+      // says why, on its own (review of lot 5, I10).
+      if (!auth.isAuthenticated) return true;
     }
     if (!await NetworkGate.isOffline()) return false;
     if (context.mounted) await (message == null ? showForGesture(context) : MessageDialog.show(context, message: message));

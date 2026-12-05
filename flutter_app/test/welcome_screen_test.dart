@@ -330,6 +330,31 @@ void main() {
       expect((await SharedPreferences.getInstance()).getString('account_end_u1'), isNull);
     });
 
+    // Review of lot 5, I9: its data was deleted on request meanwhile — the
+    // copy is erased, and it is SAID (case 86), with nothing left behind to
+    // offer the same button again.
+    testWidgets('« Continuer sans compte… » on data deleted on request since: erased, said with its date, and the welcome screen is plain again', (tester) async {
+      SharedPreferences.setMockInitialValues({'current_account': 'u1', 'account_end_u1': 'identityAdded', 'account_apart_u1': true});
+      final client = MockClient((req) async {
+        asked.add(req);
+        if (req.url.path != '/api/auth/copy') return http.Response('{"error":"no route"}', 404);
+        return http.Response(jsonEncode({'error': 'deleted', 'code': 'deleted', 'at': '2026-03-03T10:00:00.000Z'}), 409);
+      });
+      await pump(tester, client: client, seed: (s) => s.values.addAll({'user': 'u1', 'key:u1': k1}));
+      authApi.copyOf = (userId) async => (body: {'pages': [{'id': 'p1', 'title': 'Sport', 'legends': <Object>[], 'cells': <Object>[]}], 'settings': <String, Object?>{}}, upTo: 0);
+      await tester.tap(find.text('Continuer sans compte avec les trackers de cet appareil'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ces trackers avaient été supprimés à votre demande le 3 mars. Ils ne sont pas rétablis.'), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Continuer sans compte avec les trackers de cet appareil'), findsNothing);
+      expect(find.byKey(const ValueKey('welcome.ended')), findsNothing, reason: 'nothing of that account is left to say or to offer');
+      final prefs = await SharedPreferences.getInstance();
+      expect([prefs.getString('account_end_u1'), prefs.getBool('account_apart_u1'), prefs.getString('current_account')], [null, null, null]);
+      expect([storage.values['user'], storage.values['key:u1']], [null, null]);
+      expect(auth.takeCopyDeleted(), isFalse, reason: 'said once');
+    });
+
     testWidgets('an end that is final is said again on the welcome screen, and its own key is not offered', (tester) async {
       SharedPreferences.setMockInitialValues({'current_account': 'u1', 'account_end_u1': 'identityAdded'});
       await pump(tester, client: server([]), seed: (s) => s.values.addAll({'user': 'u1', 'key:u1': k1}));

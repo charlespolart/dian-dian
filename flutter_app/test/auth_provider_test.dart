@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -520,6 +521,7 @@ void main() {
     late List<Map<String, Object?>> clones;
     var cloneFails = false;
     var cloned = <String>{}; // copies already on the phone when the app starts
+    Completer<void>? holdStatus; // the server's answer about the account, held back
     late Map<String, List<http.Response>> answers; // path → answers in turn (the last repeats); none: no network
     late FakeStorage storage;
 
@@ -542,6 +544,7 @@ void main() {
       api = ApiService.custom(
         client: MockClient((req) async {
           asked.add(req);
+          if (req.url.path == '/api/auth/copy/status' && holdStatus != null) await holdStatus!.future;
           final list = answers[req.url.path];
           if (list == null) throw http.ClientException('no network');
           final answer = list.length > 1 ? list.removeAt(0) : list.first;
@@ -575,6 +578,7 @@ void main() {
       clones = [];
       cloneFails = false;
       cloned = {};
+      holdStatus = null;
       answers = {};
       kept = {};
     });
@@ -676,6 +680,8 @@ void main() {
       final auth = await launch();
       expect([auth.isAuthenticated, auth.sessionEnded, SessionEnd.copyDeleted.keepsCopy], [false, SessionEnd.copyDeleted, false]);
       expect(auth.copyDeletedAt, DateTime.utc(2026, 3, 3, 10));
+      expect(jsonDecode(asked.single.body), {'id': origin, 'copy': true}, reason: 'asked as a copy: the server counts the one it refuses (review of lot 5, I8)');
+      expect([auth.takeCopyDeleted(), auth.takeCopyDeleted()], [true, false], reason: 'to be said once, wherever the app is then (review of lot 5, I9)');
       expect([copies, (await SharedPreferences.getInstance()).getString('current_account')], [isEmpty, null]);
     });
 
@@ -785,6 +791,20 @@ void main() {
       answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [made]};
       final auth = await launch(synced: true);
       await auth.settleCopy(now: true);
+      expect([auth.copyOnly, copies.length], [false, 1]);
+    });
+
+    // Review of lot 5, M5: the copy is being settled (the app just came
+    // back to the foreground) when a gesture asks for it now — told to wait
+    // behind the first, it would hear « Il faut une connexion » while online.
+    test('…even while the copy is already being settled: the gesture waits for it, then asks once more', () async {
+      answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [made]};
+      final auth = await launch(synced: true); // the ten minutes have just begun
+      holdStatus = Completer<void>();
+      final first = auth.settleCopy();
+      final gesture = auth.settleCopy(now: true);
+      holdStatus!.complete();
+      await Future.wait([first, gesture]);
       expect([auth.copyOnly, copies.length], [false, 1]);
     });
 

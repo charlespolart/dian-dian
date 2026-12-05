@@ -637,7 +637,6 @@ class AuthProvider extends ChangeNotifier {
   /// comes from ([settleCopy]).
   bool get copyOnly => _copyOnly;
   bool _copyOnly = false;
-  bool _settling = false;
 
   /// Case 85, to say once: these trackers come from a backup, as they were
   /// at [CopyNotice.at].
@@ -652,6 +651,18 @@ class AuthProvider extends ChangeNotifier {
   /// Case 86: when the data this copy held was deleted on request.
   DateTime? get copyDeletedAt => _copyDeletedAt;
   DateTime? _copyDeletedAt;
+
+  /// Whether a copy was just erased because its data had been deleted on
+  /// request, and it is still to say — once, wherever the app is then: a
+  /// session that had started says it as it closes, the welcome screen
+  /// otherwise (review of lot 5, I9).
+  bool takeCopyDeleted() {
+    final toSay = _copyDeletedToSay;
+    _copyDeletedToSay = false;
+    return toSay;
+  }
+
+  bool _copyDeletedToSay = false;
 
   static const _copyPendingKey = 'copy_pending';
 
@@ -683,14 +694,31 @@ class AuthProvider extends ChangeNotifier {
   /// (buying, restoring, creating an account) — an iPhone no longer waits
   /// for the key.
   Future<void> settleCopy({bool now = false}) async {
-    if (!_copyOnly || _settling) return;
-    _settling = true;
+    // One at a time. A gesture that needs the account now ([now]) waits
+    // for a settle already under way, then asks once more: answered at
+    // once, it would be told « Il faut une connexion » while online
+    // (review of lot 5, M5).
+    while (_settleInFlight != null) {
+      await _settleInFlight;
+      if (!now) return;
+    }
+    if (!_copyOnly) return;
+    final run = _settleOnce(now);
+    _settleInFlight = run;
+    try {
+      await run;
+    } finally {
+      if (identical(_settleInFlight, run)) _settleInFlight = null;
+    }
+  }
+
+  Future<void>? _settleInFlight;
+
+  Future<void> _settleOnce(bool now) async {
     try {
       await _settleCopy(now);
     } catch (e) {
       debugPrint('AuthProvider: the copy is not settled yet: ${e.runtimeType}');
-    } finally {
-      _settling = false;
     }
   }
 
@@ -721,7 +749,7 @@ class AuthProvider extends ChangeNotifier {
       return;
     }
 
-    final fate = await _api.copyStatus(origin);
+    final fate = await _api.copyStatus(origin, ofCopy: true);
     if (fate == null || !_copyOnly) return; // the server cannot be asked: nothing on a guess
     switch (fate['state']) {
       case 'attached':
@@ -769,9 +797,24 @@ class AuthProvider extends ChangeNotifier {
         // The key of the account that has an identity now opens nothing.
         await _storage.forgetAccount(origin);
       case _CopySent.deleted:
-        // Deleted meanwhile, on request: never brought back (case 86).
+        // Deleted meanwhile, on request: never brought back (case 86). The
+        // copy goes, it is said, and nothing of that account stays to offer
+        // this again: its end's mark, its id, its key.
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_endKey(origin));
+        await prefs.remove(_apartKey(origin));
+        try {
+          await _storage.forgetAccount(origin);
+          await _storage.deleteRefreshToken();
+          await _storage.deleteUserId();
+        } catch (e) {
+          debugPrint('AuthProvider: keychain not written: ${e.runtimeType}');
+        }
+        _found = _found.where((k) => k.userId != origin).toList();
         _sessionEnded = SessionEnd.copyDeleted;
         _endedUserId = origin;
+        _endedInvisible = false;
+        _copyDeletedToSay = true;
         await _rememberEnd(origin, SessionEnd.copyDeleted);
         notifyListeners();
       case _CopySent.attached:
@@ -883,6 +926,7 @@ class AuthProvider extends ChangeNotifier {
   void _endCopy(SessionEnd end) {
     _copyOnly = false;
     _api.withoutSession = false;
+    if (end == SessionEnd.copyDeleted) _copyDeletedToSay = true;
     _onSessionEnded(end);
   }
 

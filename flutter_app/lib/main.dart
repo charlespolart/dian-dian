@@ -748,6 +748,8 @@ class _AppShellState extends State<AppShell> {
       // not. The end is told when changes were waiting, or the account was
       // deleted on another device (H24).
       final end = auth.sessionEnded;
+      // Said by the window below: not once more by the welcome screen.
+      if (end == SessionEnd.copyDeleted) auth.takeCopyDeleted();
       context.read<SyncService>().clear(keepCopy: end?.keepsCopy ?? false).then((pending) {
         if (end != null && mounted) {
           SessionDialogs.sessionEnded(
