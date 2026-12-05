@@ -93,10 +93,10 @@ enum SessionEnd {
   merged,
 
   /// The invisible account was erased by the server after 12 months without
-  /// the app (30 days without a point, cases 61 and 62, lot 4): the copy is
-  /// kept, hidden — its return to the server is lot 5 — never erased as for
-  /// a deletion. With its copy still on the phone, the account comes back
-  /// instead (lot 5) and nothing ends: this end is for a phone without it.
+  /// the app (30 days without a point, cases 61 and 62, lot 4). With its
+  /// copy still on the phone the account comes back and nothing ends (lot
+  /// 5): this end only reaches a phone that has no copy of it — its key
+  /// entries, of no use any more, go with it.
   purged,
 
   /// The server does not know the account, or refuses its key, and the

@@ -24,8 +24,10 @@
 -- its key, or by « Continuer sans compte avec les trackers de cet
 -- appareil »), account.copy.returned (an account erased by the server that
 -- came back from its phone's copy), account.copy.refused_deleted (a copy of
--- data deleted on request: never revived), account.copy.replayed (a copy
--- that went back to its original with trackers changed on both sides).
+-- data deleted on request: never revived — counted when the phone asks
+-- what became of the account, or sends the copy), account.copy.replayed (a
+-- join that left at least one tracker of a copy to the phone's replay: a
+-- copy that went back to its original).
 
 \pset format aligned
 SET default_transaction_read_only = on;

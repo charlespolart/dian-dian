@@ -1793,8 +1793,8 @@ async function main() {
 
     // The privacy policy says what the site counts and where to object, in its four languages.
     for (const [lang, title, tag, updated] of [
-      ['en', 'Website Audience Measurement', 'campaign tag', 'December 4, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '4 décembre 2026'],
-      ['zh-CN', '网站访问统计', '推广标记', '2026年12月4日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月4日'],
+      ['en', 'Website Audience Measurement', 'campaign tag', 'December 5, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '5 décembre 2026'],
+      ['zh-CN', '网站访问统计', '推广标记', '2026年12月5日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月5日'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       assert.ok(policy.includes(title), `the ${lang} policy has its audience section`);
@@ -1831,6 +1831,20 @@ async function main() {
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
+    }
+    // After the review of lot 5 (M24 to M28): a copy of an account that got an identity becomes an
+    // account only at the person's request; what an Android backup holds is said as it is (the app's
+    // databases, not « only this copy »); one word for « you » in each Chinese policy.
+    for (const [lang, ...phrases] of [
+      ['fr', "qu'à votre demande", "seules les bases de données de l'app (dont cette copie) et ses préférences", 'son type (iPhone'],
+      ['en', 'only at your request', "only the app's databases (this copy among them) and its preferences"],
+      ['zh-CN', '只有在您提出要求时', 'Google 备份只包含应用的数据库（其中有这份副本）和偏好设置'],
+      ['zh-TW', '只有在您提出要求時', 'Google 備份只包含應用程式的資料庫（其中有這份副本）和偏好設定'],
+    ]) {
+      const policy = await (await site(`/privacy?lang=${lang}`)).text();
+      for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
+      if (lang.startsWith('zh')) assert.ok(!policy.includes('你'), `the ${lang} policy says 您 throughout`);
+      if (lang === 'fr') assert.ok(!policy.includes('son genre'), 'the kind of a device is its « type »');
     }
     const frPolicy = await (await site('/privacy?lang=fr')).text();
     assert.ok(frPolicy.includes("aucun outil d'analyse tiers") && !frPolicy.includes("outil d'analyse ou script"), 'the policy no longer says there is no analytics tool at all, only no third-party one');

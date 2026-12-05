@@ -287,8 +287,8 @@ La liste à faire à la fin :
   n'a pas été restauré), puis un transfert direct par câble, puis une
   réinstallation sur le même téléphone ; les mêmes, sauvegarde coupée
   (l'écran d'accueil). Un compte supprimé par « Supprimer mes données »
-  puis restauré d'une sauvegarde : « Ces trackers ont été supprimés à
-  votre demande… » et rien ne revient (cas 86).
+  puis restauré d'une sauvegarde : « Ces trackers avaient été supprimés à
+  votre demande le … Ils ne sont pas rétablis. » et rien ne revient (cas 86).
   Deux appareils sur un compte sans compte (cas 55) : « Supprimer mes
   données » sur l'un dit que l'autre sera effacé aussi ; « Créer mon
   compte » sur l'un prévient, et l'autre dit « Ce compte a maintenant un
