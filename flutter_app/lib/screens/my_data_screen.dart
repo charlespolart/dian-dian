@@ -68,7 +68,9 @@ class _MyDataScreenState extends State<MyDataScreen> {
       offline: engine?.isOffline ?? auth.isOffline,
       lastSyncAt: _lastSyncAt,
       devices: _devices,
-      purchaseWithoutAccount: auth.isInvisible && (premium?.isPremium ?? false),
+      // A purchase of the store — the spec's « un achat sans compte » —, not
+      // whatever makes the app Premium (review of lot 5, M16).
+      purchaseWithoutAccount: auth.isInvisible && (premium?.hasPurchase ?? false),
       othersFound: _others.isNotEmpty,
       now: DateTime.now(),
       t: lang.t,

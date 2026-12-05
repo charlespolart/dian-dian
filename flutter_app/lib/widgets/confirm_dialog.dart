@@ -79,7 +79,8 @@ class ConfirmDialog extends StatelessWidget {
             label: cancelLabel,
             bgColor: AppColors.inputBg,
             borderColor: AppColors.inputBorder,
-            textColor: AppColors.textMuted,
+            // Two choices of equal standing: the other one is not a muted way out.
+            textColor: confirmFirst ? AppColors.text : AppColors.textMuted,
             onTap: () => Navigator.of(context).pop(false),
           ),
           _buildButton(

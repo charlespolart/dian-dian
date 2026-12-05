@@ -101,16 +101,22 @@ MyData myData({
     final appleOnly = methods.isNotEmpty && methods.every((m) => m == 'apple');
     change = [MyDataLine('', t(appleOnly ? 'mydata.attached.appleOnly' : 'mydata.attached'))];
   } else {
+    // What follows a change of phone is said only for the platforms the
+    // spec words it for (the iPad reads the iPhone's): a browser, or a
+    // device that named nothing, is promised nothing of the kind (review of
+    // lot 5, M17).
+    final apple = device == 'iphone' || device == 'ipad';
     change = [
       MyDataLine(t('mydata.withAccount'), t('mydata.withAccount.value'), action: MyDataAction.createAccount),
       if (device == 'android') ...[
         MyDataLine(t('mydata.toOtherAndroid'), t('mydata.toOtherAndroid.value')),
         MyDataLine(t('mydata.toAnIphone'), t('mydata.needsAccount')),
-      ] else ...[
+      ] else if (apple) ...[
         MyDataLine(t('mydata.toIphone'), t('mydata.toIphone.value')),
         MyDataLine(t('mydata.toAndroid'), t('mydata.needsAccount')),
       ],
-      if (purchaseWithoutAccount) MyDataLine(t('mydata.premium'), t(device == 'android' ? 'mydata.premium.google' : 'mydata.premium.apple')),
+      if (purchaseWithoutAccount && (apple || device == 'android'))
+        MyDataLine(t('mydata.premium'), t(device == 'android' ? 'mydata.premium.google' : 'mydata.premium.apple')),
     ];
   }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -37,6 +38,9 @@ void main() {
   late List<http.Request> sent;
   late int logouts;
 
+  /// The server never answers which devices have the account.
+  var devicesHang = false;
+
   /// The account section of the settings, for an [invisible] or an attached
   /// account, with two trackers and three days coloured. [delete]: how the
   /// server answers the deletion.
@@ -70,6 +74,7 @@ void main() {
       api: ApiService.custom(
         client: MockClient((req) async {
           sent.add(req);
+          if (devicesHang && req.url.path == '/api/auth/devices') return Completer<http.Response>().future;
           return switch (req.url.path) {
             '/api/auth/refresh' || '/api/auth/key' => http.Response(profile, 200),
             '/api/auth/account' => delete?.call() ?? http.Response('{"ok":true}', 200),
@@ -504,6 +509,26 @@ void main() {
       await tester.tap(find.text('Supprimer mes données'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Ces données sont aussi ouvertes sur un autre appareil : elles y seront effacées aussi.'), findsOneWidget);
+    });
+
+    // Review of lot 5, M18: the confirmation waited for the server's list
+    // of devices, with nothing on screen — up to the request's own timeout.
+    testWidgets('a server slow to say which devices have the account: the confirmation opens all the same, without the sentence', (tester) async {
+      SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+      await pump(tester, invisible: true, other: (req) => http.Response('{}', 404));
+      devicesHang = true; // the server never says
+      addTearDown(() => devicesHang = false);
+      await tester.tap(find.text('Supprimer mes données'));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 50)); // what comes before the question is asked
+      }
+      await tester.pump(const Duration(seconds: 2)); // the question is given up
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100)); // the window opens
+      }
+      expect(find.text('Tapez DELETE pour confirmer'), findsOneWidget);
+      expect(find.textContaining('aussi ouvertes sur un autre appareil'), findsNothing);
+      await tester.pump(const Duration(seconds: 30)); // the request gives up on its own, later
     });
 
     testWidgets('…and not on a single device, nor for an account with an identity', (tester) async {

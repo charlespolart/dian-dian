@@ -56,6 +56,17 @@ void main() {
     expect(data(invisible: false, email: 'moi@exemple.fr', methods: ['email'], paid: true).change.map((l) => l.label), isNot(contains('Premium')));
   });
 
+  // Review of lot 5, M17: a device that is neither Apple's nor an Android
+  // (the browser, one that named nothing) read the iPhone's sentences.
+  test('on a device that is neither an iPhone, an iPad nor an Android: only what is true everywhere — with an account, everything comes back', () {
+    for (final device in ['web', 'other']) {
+      expect(said(data(device: device, paid: true).change), [
+        ['Avec un compte', 'tout revient, iPhone ou Android'],
+      ], reason: device);
+    }
+    expect(said(data(device: 'ipad').change)[1].first, 'Vers un autre iPhone', reason: 'the iPad reads the iPhone\'s');
+  });
+
   test('with an account: one sentence; an account that only has Apple reads how to reach Android instead', () {
     final d = data(invisible: false, email: 'moi@exemple.fr', methods: ['email', 'password']);
     expect(said(d.where).last, ['Compte', 'moi@exemple.fr']);
@@ -102,6 +113,17 @@ void main() {
   test('case 81: other trackers found on the phone stay offered here', () {
     expect([data(others: true).others, data().others], [true, false]);
     expect([fr('mydata.others'), fr('mydata.others.see'), fr('mydata.title')], ["D'autres trackers ont été retrouvés", 'Les voir', 'Mes données']);
+  });
+
+  // Review of lot 5, M20 to M22: the wording of the lot's translations.
+  test('simplified Chinese quotes a button\'s name as everywhere else in the app (“ ”), English says « phones » and « merged »', () {
+    for (final key in ['session.notFound.body', 'copy.restored.next']) {
+      final text = LanguageProvider.translationFor(Language.zhCN, key)!;
+      expect([text.contains('“恢复购买”'), text.contains('"')], [true, false], reason: key);
+    }
+    expect(LanguageProvider.translationFor(Language.en, 'mydata.change'), 'If I change phones');
+    expect(LanguageProvider.translationFor(Language.en, 'identity.otherDevice'), 'Your other device will have to sign in to this account, or will continue separately with its own trackers.');
+    expect(LanguageProvider.translationFor(Language.en, 'session.keysMerged'), 'Your trackers were merged with those from another of your devices.');
   });
 
   test('every text exists in the four languages', () {

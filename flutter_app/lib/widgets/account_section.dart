@@ -360,8 +360,13 @@ class AccountSection extends StatelessWidget {
       purchase: premium.hasPurchase,
       apple: defaultTargetPlatform == TargetPlatform.iOS,
     );
-    // Case 55: an invisible account open on another device is erased there too.
-    final devices = invisible ? await context.read<AuthProvider>().devices() : null;
+    // Case 55: an invisible account open on another device is erased there
+    // too. The confirmation does not wait for a server slow to say: nothing
+    // is on screen meanwhile, and nothing is said on a guess (review of lot
+    // 5, M18).
+    final devices = invisible
+        ? await context.read<AuthProvider>().devices().timeout(const Duration(seconds: 2), onTimeout: () => null)
+        : null;
     if (!context.mounted) return;
     final elsewhere = (devices?.length ?? 1) > 1;
     final confirmed = await showAppDialog<bool>(

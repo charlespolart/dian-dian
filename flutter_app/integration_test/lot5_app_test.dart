@@ -98,7 +98,7 @@ void main() {
     await settleFor(tester, const Duration(seconds: 2)); // the settings have slid in
     await tester.ensureVisible(find.text('My data'));
     await tester.tap(find.text('My data'));
-    await waitFor(tester, find.text('If I change phone'));
+    await waitFor(tester, find.text('If I change phones'));
     await waitFor(tester, find.text('My devices'), timeout: const Duration(seconds: 10));
     await settleFor(tester, const Duration(seconds: 3));
     for (final said in ['Where it is', 'On this iPhone', 'On the server', 'up to date', 'no account', 'This iPhone', 'To another iPhone']) {

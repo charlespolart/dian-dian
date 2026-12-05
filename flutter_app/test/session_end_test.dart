@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/services/api_service.dart';
+import 'package:dian_dian/theme/app_theme.dart';
 import 'package:dian_dian/widgets/session_dialogs.dart';
 
 void main() {
@@ -123,6 +124,8 @@ void main() {
     const apartLabel = 'Continuer sans compte avec les trackers de cet appareil';
     expect(tester.getCenter(find.text('Me connecter à ce compte')).dy, lessThan(tester.getCenter(find.text(apartLabel)).dy));
     expect(tester.widget<Text>(find.text(apartLabel)).textAlign, TextAlign.center);
+    // Two choices of equal standing (review of lot 5, M19): the second is no muted « cancel ».
+    expect(tester.widget<Text>(find.text(apartLabel)).style?.color, AppColors.text);
     await tester.tap(find.text('Continuer sans compte avec les trackers de cet appareil'));
     await tester.pumpAndSettle();
     expect(apart, 1);
