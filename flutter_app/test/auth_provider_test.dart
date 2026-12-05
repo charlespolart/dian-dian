@@ -865,6 +865,18 @@ void main() {
       expect([auth.copyOnly, copies.length], [false, 1]);
     });
 
+    // The reviewer of lot 5 on the ruling « 10 minutes at most »: nothing
+    // made the ten minutes end by themselves — an app left open stayed on
+    // the copy, « hors ligne », until it went to the background and back.
+    test('…and when the ten minutes are over the account is made, the app left open: no return to the foreground is needed', () async {
+      kept = {'copy_waiting_$origin': DateTime.now().millisecondsSinceEpoch - (10 * 60 * 1000 - 300)};
+      answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [made]};
+      final auth = await launch(synced: true);
+      expect([auth.copyOnly, copies], [true, isEmpty], reason: 'three tenths of a second left');
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      expect([auth.copyOnly, copies.length], [false, 1]);
+    });
+
     test('…unless a gesture needs an account on the server now', () async {
       answers = {'/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})], '/api/auth/copy': [made]};
       final auth = await launch(synced: true);

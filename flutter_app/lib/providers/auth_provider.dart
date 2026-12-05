@@ -700,6 +700,7 @@ class AuthProvider extends ChangeNotifier {
   /// How long an iPhone waits for the key the keychain may still copy,
   /// before making a provisional account of the copy.
   static const keyWait = Duration(minutes: 10);
+  Timer? _keyWaitTimer;
 
   /// What a copy open without its key becomes, once the server can say
   /// what its account is now — asked at launch, at each return to the
@@ -782,13 +783,21 @@ class AuthProvider extends ChangeNotifier {
         // the copy waits for it, rather than say « une sauvegarde » and then
         // have to return to the original.
         if (_storage.usesSyncedKeys && !now) {
-          final since = prefs.getInt(_copyWaitKey(origin));
+          var since = prefs.getInt(_copyWaitKey(origin));
           final nowMs = DateTime.now().millisecondsSinceEpoch;
           if (since == null) {
+            since = nowMs;
             await prefs.setInt(_copyWaitKey(origin), nowMs);
+          }
+          final left = keyWait.inMilliseconds - (nowMs - since);
+          if (left > 0) {
+            // The wait ends by itself, the app left open: without this the
+            // copy stayed « hors ligne » until the app came back to the
+            // foreground (the reviewer of lot 5, on « 10 minutes at most »).
+            _keyWaitTimer?.cancel();
+            _keyWaitTimer = Timer(Duration(milliseconds: left + 200), () => unawaited(settleCopy()));
             return;
           }
-          if (nowMs - since < keyWait.inMilliseconds) return;
         }
         _afterCopy(await _sendCopy(origin, said: true));
       case 'purged' || 'unknown':
@@ -1385,6 +1394,7 @@ class AuthProvider extends ChangeNotifier {
   @override
   void dispose() {
     unawaited(_networkChanges?.cancel());
+    _keyWaitTimer?.cancel();
     _api.onOwnKeysJoin = null;
     _api.onOwnJoin = null;
     _api.onKeysMerged = null;
