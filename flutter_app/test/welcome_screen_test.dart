@@ -286,6 +286,43 @@ void main() {
       expect(auth.isAuthenticated, isFalse);
     });
 
+    // Review of lot 5, M4: a refusal is not a missing network.
+    testWidgets('the key was spent since the screen looked (its account got an identity): the screen looks again and says that — not « Il faut une connexion »', (tester) async {
+      var peeks = 0;
+      final client = MockClient((req) async {
+        asked.add(req);
+        return switch (req.url.path) {
+          '/api/auth/keys/peek' => http.Response(jsonEncode({'keys': [peeks++ == 0 ? invisible('u1') : {'state': 'attached'}]}), 200),
+          '/api/auth/key' => http.Response('{"error":"x","code":"identity_added"}', 401),
+          _ => http.Response('{"error":"no route"}', 404),
+        };
+      });
+      await pump(tester, client: client, seed: (s) => s.values['key:u1'] = k1);
+      await tester.tap(find.text('Les retrouver ici'));
+      await tester.pumpAndSettle();
+      expect(find.text('Il faut une connexion pour les retrouver.'), findsNothing);
+      expect(find.text('Des trackers utilisés sur cet appareil sont maintenant dans un compte. Connectez-vous pour les retrouver.'), findsOneWidget);
+      expect(find.text('Les retrouver ici'), findsNothing);
+      expect(peeks, 2);
+    });
+
+    testWidgets('…and too many tries are said as such: « Connexion impossible, réessayez »', (tester) async {
+      final client = MockClient((req) async {
+        asked.add(req);
+        return switch (req.url.path) {
+          '/api/auth/keys/peek' => http.Response(jsonEncode({'keys': [invisible('u1')]}), 200),
+          '/api/auth/key' => http.Response('{"error":"Too many attempts"}', 429),
+          _ => http.Response('{"error":"no route"}', 404),
+        };
+      });
+      await pump(tester, client: client, seed: (s) => s.values['key:u1'] = k1);
+      await tester.tap(find.text('Les retrouver ici'));
+      await tester.pumpAndSettle();
+      expect(find.text('Connexion impossible, réessayez'), findsOneWidget);
+      expect(find.text('Il faut une connexion pour les retrouver.'), findsNothing);
+      expect(find.text('Les retrouver ici'), findsOneWidget, reason: 'still offered');
+    });
+
     testWidgets('a key of an account that has an identity now: « Connectez-vous pour les retrouver », no button', (tester) async {
       await pump(tester, client: server([{'state': 'attached'}]), seed: (s) => s.values['key:u1'] = k1);
       expect(find.text('Des trackers utilisés sur cet appareil sont maintenant dans un compte. Connectez-vous pour les retrouver.'), findsOneWidget);
@@ -353,6 +390,18 @@ void main() {
       expect([prefs.getString('account_end_u1'), prefs.getBool('account_apart_u1'), prefs.getString('current_account')], [null, null, null]);
       expect([storage.values['user'], storage.values['key:u1']], [null, null]);
       expect(auth.takeCopyDeleted(), isFalse, reason: 'said once');
+    });
+
+    // Review of lot 5, M6: with no copy of that account on the phone (the
+    // app was reinstalled since), there is nothing to go on apart with: the
+    // button failed with « Connexion impossible, réessayez », for ever.
+    testWidgets('…and without that account\'s copy on the phone, going on apart is not offered', (tester) async {
+      SharedPreferences.setMockInitialValues({'current_account': 'u1', 'account_end_u1': 'identityAdded', 'account_apart_u1': true});
+      await pump(tester, client: server([]), seed: (s) => s
+        ..values.addAll({'user': 'u1', 'key:u1': k1})
+        ..copies = {});
+      expect(find.text('Ce compte a maintenant un identifiant, créé depuis un autre appareil.'), findsOneWidget);
+      expect(find.text('Continuer sans compte avec les trackers de cet appareil'), findsNothing);
     });
 
     testWidgets('an end that is final is said again on the welcome screen, and its own key is not offered', (tester) async {

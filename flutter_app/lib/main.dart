@@ -317,6 +317,8 @@ class _AppShellState extends State<AppShell> {
     } finally {
       _foundOffered = false;
     }
+    // Another key may have arrived with that one: offered next.
+    if (mounted && _auth.isAuthenticated) unawaited(_maybeOfferFound());
   }
 
   /// Once the session has landed (lot 3): what an absorbed account's copy

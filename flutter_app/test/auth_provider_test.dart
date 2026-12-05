@@ -496,6 +496,45 @@ void main() {
         final storage = await launched({'/api/auth/refresh': http.Response(profile('u1', copyOf: 'origin'), 200)});
         expect(storage.values.containsKey('synced:u1'), isFalse);
       });
+
+      // Review of lot 5, M1: « once per launch » was one flag for every
+      // account. One entered later in the same launch had no synchronized
+      // entry until the app was started again.
+      test('each account its own: one entered later in the same launch (found by its key) gets its entry too', () async {
+        const other = 'k9k9k9k9k9k9k9k9k9k9k9k9k9k9k9k9k9k9k9k9k9k';
+        SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+        final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1', 'key:u1': key, 'created:u1': 'yes', 'key:u2': other});
+        final auth = build(server({'/api/auth/refresh': http.Response(profile('u1'), 200), '/api/auth/key': http.Response(profile('u2'), 200)}), storage);
+        await settle();
+        expect(storage.values['synced:u1'], key);
+        await auth.enterFound(const FoundAccount(entry: KeyEntry(userId: 'u2', key: other, device: true, synced: false), state: 'invisible', accountId: 'u2', trackers: 1, points: 1));
+        await settle();
+        expect([auth.userId, storage.values['synced:u2']], ['u2', other]);
+      });
+
+      // Review of lot 5, M2: the key is read before the server is asked
+      // about the original, and written after. Meanwhile the account may
+      // have got an identity here: nothing is written for it then.
+      test('the account got an identity while the server was asked: its key is not written back, on any device', () async {
+        SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+        final storage = FakeStorage()..values.addAll({'user': 'u1', 'refresh': 'r1', 'key:u1': key, 'created:u1': 'yes'});
+        final answer = Completer<http.Response>();
+        final auth = build((req) async {
+          asked.add(req.url.path);
+          return switch (req.url.path) {
+            '/api/auth/refresh' => http.Response(profile('u1', copyOf: 'origin'), 200),
+            '/api/auth/copy/status' => answer.future,
+            '/api/auth/attach' => http.Response(jsonEncode({'userId': 'u1', 'email': 'a@b.fr', 'kind': 'attached', 'methods': ['email']}), 200),
+            _ => http.Response('{}', 404),
+          };
+        }, storage);
+        await settle();
+        await auth.attach('proof-token');
+        expect(storage.values['key:u1'], isNull);
+        answer.complete(http.Response('{"state":"purged"}', 200));
+        await settle();
+        expect(storage.values.containsKey('synced:u1'), isFalse);
+      });
     });
 
     test('its account joined by the key into another: the phone goes on, on the one that stays, and it is said once', () async {
@@ -808,6 +847,39 @@ void main() {
       expect([auth.copyOnly, copies.length], [false, 1]);
     });
 
+    // Review of lot 5, M7: the copy had been sent (its answer lost) when
+    // the key of its account arrives after all. The account it was to
+    // become is not wanted any more: its pending mark and its key go — that
+    // key must never be offered later as « trackers of another device ».
+    test('the key arrives after the copy was sent: what was kept for the account it was to become goes', () async {
+      const pendingId = '99999999-9999-4999-8999-999999999999';
+      kept = {'copy_pending': jsonEncode({'origin': origin, 'id': pendingId, 'ids': <String, dynamic>{}, 'said': true, 'asked': false, 'firstUpTo': 4})};
+      storage.values['key:$pendingId'] = 'p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p0p';
+      answers = {
+        '/api/auth/key': [http.Response(jsonEncode({'accessToken': 'a', 'refreshToken': 'r', 'userId': origin, 'kind': 'invisible', 'methods': <String>[], 'email': null, 'copyOf': null}), 200)],
+      };
+      final auth = await launch(); // the copy cannot go again: no answer to /copy
+      expect(auth.copyOnly, isTrue);
+      storage.values['synced:$origin'] = 'KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK';
+      await auth.onForeground();
+      await settle();
+      final prefs = await SharedPreferences.getInstance();
+      expect([auth.copyOnly, auth.userId, prefs.getString('copy_pending'), storage.values['key:$pendingId']], [false, origin, null, null]);
+      expect(auth.foundKeys, isEmpty);
+      expect(auth.takeCopyNotice(), isNull, reason: 'the same account goes on: nothing came from a backup to say');
+    });
+
+    // Review of lot 5, M6: a copy that was on its way for ANOTHER account
+    // (left by an earlier state of the phone) made the first try fail.
+    test('a copy pending that is another account\'s is dropped, and this copy goes at the first try', () async {
+      kept = {'copy_pending': jsonEncode({'origin': 'someone-else', 'id': 'stale-id', 'ids': <String, dynamic>{}, 'said': false, 'asked': false})};
+      storage.values['key:stale-id'] = 'SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS';
+      answers = {'/api/auth/copy/status': [fate({'state': 'purged'})], '/api/auth/copy': [madeFresh]};
+      final auth = await launch();
+      expect([auth.copyOnly, copies.length, copies.single['origin'], copies.single['id'] != 'stale-id'], [false, 1, origin, true]);
+      expect(storage.values['key:stale-id'], isNull, reason: 'the key kept for the account that was never made goes');
+    });
+
     test('the key arrives meanwhile (the keychain copied it): the same account goes on, no provisional one (case 84)', () async {
       answers = {
         '/api/auth/copy/status': [fate({'state': 'invisible', 'id': origin, 'idle': false})],
@@ -932,6 +1004,24 @@ void main() {
       expect([first?.accountId, first?.trackers, first?.entry.synced], ['Y', 3, true]);
       expect(await auth.newlyFound(), isNull, reason: 'said once');
       expect((await auth.othersFound()).map((a) => a.accountId), ['Y'], reason: 'it stays offered in « Mes données » (case 81)');
+    });
+
+    // Review of lot 5, M3: two keys that arrive together were both marked
+    // as said, and only the first was.
+    test('two keys arrive together: each is offered, one after the other', () async {
+      const kZ = 'zZzZzZzZzZzZzZzZzZzZzZzZzZzZzZzZzZzZzZzZzZz';
+      Map<String, Object?> of(String id, int trackers) => {'state': 'invisible', 'id': id, 'trackers': trackers, 'points': 5, 'lastSeenAt': '2026-06-09T20:00:00.000Z', 'lastDevice': 'iphone'};
+      answers = {
+        '/api/auth/refresh': [http.Response(profile('B'), 200)],
+        '/api/auth/keys/peek': [http.Response(jsonEncode({'keys': [of('Y', 3), of('Z', 1)]}), 200)],
+      };
+      final auth = await launch();
+      storage.values['synced:Z'] = kZ; // the keychain brought a second one
+      await auth.onForeground();
+      expect(auth.foundKeys.map((k) => k.userId).toSet(), {'Y', 'Z'});
+      final said = [(await auth.newlyFound())?.accountId, (await auth.newlyFound())?.accountId, (await auth.newlyFound())?.accountId];
+      expect(said.take(2).toSet(), {'Y', 'Z'});
+      expect(said.last, isNull, reason: 'each once');
     });
 
     test('a key the welcome screen already offered is not announced as just arrived', () async {

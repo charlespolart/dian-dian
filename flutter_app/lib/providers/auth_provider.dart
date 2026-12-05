@@ -103,8 +103,14 @@ class AuthProvider extends ChangeNotifier {
   /// the account that has one, closed for whatever reason (review of lot
   /// 5, C1).
   bool get canContinueApart =>
-      _endedInvisible && (_sessionEnded == SessionEnd.identityAdded || _sessionEnded == SessionEnd.joined);
+      _endedInvisible && _endedCopyHere && (_sessionEnded == SessionEnd.identityAdded || _sessionEnded == SessionEnd.joined);
   bool _endedInvisible = false;
+
+  /// Whether the copy of the account that ended is on this phone: without
+  /// it (an app reinstalled since) there is nothing to go on apart with
+  /// (review of lot 5, M6).
+  bool _endedCopyHere = true;
+  Set<String> _copiesAtLaunch = const {};
   static String _apartKey(String userId) => 'account_apart_$userId';
 
   /// The keys the phone holds that are not this session's (chantier 9, lot
@@ -361,8 +367,12 @@ class AuthProvider extends ChangeNotifier {
     for (final account in await peekFound()) {
       final id = account.entry.userId;
       if (account.state == null || prefs.getBool(_saidKey(id)) == true) continue;
+      final worth = account.state == 'invisible' && account.trackers > 0 && account.accountId != _userId;
+      // One at a time: another key that arrived with it is said at the next
+      // look, not marked as said unsaid (review of lot 5, M3).
+      if (worth && toSay != null) continue;
       await prefs.setBool(_saidKey(id), true);
-      if (toSay == null && account.state == 'invisible' && account.trackers > 0 && account.accountId != _userId) toSay = account;
+      if (worth) toSay = account;
     }
     return toSay;
   }
@@ -736,6 +746,12 @@ class AuthProvider extends ChangeNotifier {
       await _storage.deleteRefreshToken();
       await _storage.setUserId(origin);
       await prefs.remove(_copyWaitKey(origin));
+      // A copy had been sent (its answer lost): the account it was to
+      // become is not wanted any more — its pending mark goes, and its key
+      // with it, never to be offered later as trackers of another device
+      // (review of lot 5, M7).
+      final pending = _pendingCopy(prefs);
+      if (pending != null) await _dropPendingCopy(prefs, pending.id);
       _copyOnly = false;
       _api.withoutSession = false;
       _hasKey = true;
@@ -829,14 +845,26 @@ class AuthProvider extends ChangeNotifier {
   /// same copy — never an empty account made in its place.
   Future<_CopySent> _sendCopy(String origin, {bool? said, bool asked = false}) async {
     final prefs = await SharedPreferences.getInstance();
+    Map<String, dynamic>? kept;
     final raw = prefs.getString(_copyPendingKey);
-    final pending = raw == null
-        ? <String, dynamic>{'origin': origin, 'id': const Uuid().v4(), 'ids': <String, dynamic>{}, 'said': said ?? false, 'asked': asked}
-        : (jsonDecode(raw) as Map).cast<String, dynamic>();
-    if (pending['origin'] != origin) {
-      await prefs.remove(_copyPendingKey); // another copy's: not this one
-      return _CopySent.notNow;
+    if (raw != null) {
+      try {
+        kept = (jsonDecode(raw) as Map).cast<String, dynamic>();
+      } catch (_) {
+        kept = null;
+      }
+      // Another copy's (left by an earlier state of the phone), or
+      // unreadable: dropped, with the key kept for the account it was to
+      // become — and this copy goes now, not at a second try (review of
+      // lot 5, M6).
+      if (kept == null || kept['origin'] != origin) {
+        final stale = kept?['id'];
+        await prefs.remove(_copyPendingKey);
+        if (stale is String) await _dropPendingCopy(prefs, stale);
+        kept = null;
+      }
     }
+    final pending = kept ?? <String, dynamic>{'origin': origin, 'id': const Uuid().v4(), 'ids': <String, dynamic>{}, 'said': said ?? false, 'asked': asked};
     if (asked) pending['asked'] = true;
     final id = pending['id'] as String;
     var key = await _storage.invisibleKey(id);
@@ -974,25 +1002,35 @@ class AuthProvider extends ChangeNotifier {
   /// what the phone remembers: that would bring back, on every device, a key
   /// an account made, joined or deleted elsewhere had just erased.
   Future<void> _keepSyncedEntry(Map<String, dynamic> profile) async {
-    if (_syncedChecked || profile['kind'] != 'invisible') return;
+    if (profile['kind'] != 'invisible') return;
     final id = profile['userId'];
-    if (id is! String) return;
+    if (id is! String || _syncedChecked.contains(id)) return;
     try {
       final key = await _storage.invisibleKey(id);
       if (key == null || !await _storage.invisibleCreated(id)) return;
       final copyOf = profile['copyOf'];
-      if (copyOf is String) {
+      // The answer that made the account of a copy says it itself.
+      if (profile['provisional'] == true) {
+        _syncedChecked.add(id);
+        return;
+      }
+      if (copyOf is String && profile['provisional'] != false) {
         final fate = await _api.copyStatus(copyOf);
         if (fate == null) return; // cannot be asked: nothing on a guess
         if (fate['state'] == 'invisible' && fate['idle'] != true) {
-          _syncedChecked = true;
+          _syncedChecked.add(id);
           return;
         }
         // Its original is gone: nothing left to return to — that copy
         // leaves the phone, and this account is an ordinary one.
         if (const {'deleted', 'purged', 'unknown'}.contains(fate['state'])) await _api.onOriginGone?.call(id);
       }
-      _syncedChecked = true;
+      _syncedChecked.add(id);
+      // The server was asked meanwhile: the account must still be the one
+      // the app is in, with this same key — it may have got an identity, or
+      // have been left, and its key must not come back on every device
+      // (review of lot 5, M2).
+      if (_userId != id || !isInvisible || await _storage.invisibleKey(id) != key) return;
       if ((await _storage.keysOnPhone()).any((k) => k.userId == id && k.synced)) return;
       await _storage.writeSynced(id, key);
     } catch (e) {
@@ -1000,8 +1038,10 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Once per launch and per account.
-  bool _syncedChecked = false;
+  /// The accounts checked at this launch: each once (review of lot 5, M1 —
+  /// one flag for all left an account entered later without its entry until
+  /// the app was started again).
+  final _syncedChecked = <String>{};
 
   Future<void> tryRestoreSession() async {
     _isLoading = true;
@@ -1028,6 +1068,7 @@ class AuthProvider extends ChangeNotifier {
     final pending = _pendingCopy(prefs);
     _pendingCopyId = pending?.id;
     final copiesHere = keys == null ? const <String>{} : await _copies();
+    _copiesAtLaunch = copiesHere;
     if (pending != null && storedUserId == pending.id) {
       if (copiesHere.contains(pending.id)) {
         // Its copy was made, its session kept: the account is this one.
@@ -1099,6 +1140,7 @@ class AuthProvider extends ChangeNotifier {
         _sessionEnded = welcome.ended!.end;
         _endedUserId = welcome.ended!.userId;
         _endedInvisible = prefs.getBool(_apartKey(welcome.ended!.userId)) ?? false;
+        _endedCopyHere = copiesHere.contains(welcome.ended!.userId);
       }
       _isLoading = false;
       notifyListeners();
@@ -1165,6 +1207,7 @@ class AuthProvider extends ChangeNotifier {
         case RefreshOutcome.notFound:
           _endedUserId = storedUserId;
           _endedInvisible = isInvisible;
+          _endedCopyHere = _copiesAtLaunch.contains(storedUserId);
           _isAuthenticated = false;
           _isOffline = false;
           _userId = null;
@@ -1206,6 +1249,8 @@ class AuthProvider extends ChangeNotifier {
     _sessionEnded = null;
     _ws.connect();
     notifyListeners();
+    // The server just said what this account is: its synchronized entry.
+    unawaited(_keepSyncedEntry(data));
   }
 
   void _applyProfile(Map<String, dynamic> data) {
@@ -1315,6 +1360,7 @@ class AuthProvider extends ChangeNotifier {
     _sessionEnded = end;
     _endedUserId = _userId;
     _endedInvisible = isInvisible;
+    _endedCopyHere = true; // a session that was running had its copy
     unawaited(_rememberEnd(_userId, end));
     _ws.disconnect();
     _userId = null;

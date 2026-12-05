@@ -76,13 +76,18 @@ class _FoundTrackersLinesState extends State<FoundTrackersLines> {
       _busy = true;
       _error = null;
     });
+    final auth = context.read<AuthProvider>();
     try {
-      await context.read<AuthProvider>().enterFound(account);
-    } on ApiException {
-      // The server refused: what the key is worth changed — asked again.
-      if (mounted) {
-        _asked = '';
-        setState(() => _error = lang.t('found.offline'));
+      await auth.enterFound(account);
+    } on ApiException catch (e) {
+      // A refusal is not a missing network (review of lot 5, M4). Too many
+      // tries: said as such. Anything else: what the key is worth changed
+      // since the screen looked — it looks again, and its line says it.
+      if (!mounted) return;
+      if (e.statusCode == 429 || e.statusCode >= 500) {
+        setState(() => _error = lang.t('email.network'));
+      } else {
+        await _look(auth, _asked);
       }
     } catch (_) {
       if (mounted) setState(() => _error = lang.t('found.offline'));
