@@ -26,7 +26,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/data/connectivity.dart';
 import 'package:dian_dian/data/local_store.dart';
+import 'package:dian_dian/data/new_tracker.dart';
+import 'package:dian_dian/data/tracker_catalogue.dart';
 import 'package:dian_dian/models/tracker_settings.dart';
+import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/auth_provider.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
 import 'package:dian_dian/providers/legends_provider.dart';
@@ -205,7 +208,7 @@ void main() {
     await one.legends.createLegend('#FF0000', 'Red');
     await one.cells.setCell(12, 31, '#FF0000', comment: 'nye');
     await one.cells.setCell(1, 1, '#FF0000');
-    final second = await one.pages.createPage('Second');
+    final second = await one.pages.createPage('Second', settings: NewTrackerSettings.custom(Cadence.occasional));
     await one.pages.reorderPages([second!.id, pageId]);
     expect(one.cells.filledDays, 2);
     await one.settle();
@@ -249,6 +252,23 @@ void main() {
     final there = two.pages.pages.firstWhere((p) => p.id == pageId);
     expect([there.cadence, there.reminder, there.fillConfirmedAt != null], [Cadence.occasional, Reminder.none, true]);
     expect(two.legends.legendsFor(pageId).single.inScale, isFalse);
+
+    // Made from a template, and one's own: the server takes them whole (chantier 5).
+    final cycle = templateById('cycle')!;
+    final made = await one.pages.createFirstTracker(
+      title: 'Cycle',
+      legends: [for (final l in cycle.form(TemplateForm.fresh)) (color: l.color, label: l.label(Language.en))],
+      settings: NewTrackerSettings.template(cycle),
+    );
+    await one.settle();
+    expect(one.sync.engine.value!.pendingCount, 0);
+    expect(one.sync.engine.value!.takeOutcomes(), isEmpty, reason: 'nothing refused: the third tracker of a free account');
+    await two.settle();
+    final cycleThere = two.pages.pages.firstWhere((p) => p.id == made!.page.id);
+    expect([cycleThere.template, cycleThere.templateForm, cycleThere.cadence, cycleThere.estimate], ['cycle', TemplateForm.fresh, Cadence.occasional, true]);
+    expect(two.legends.legendsFor(cycleThere.id).map((l) => l.templateSlot), [0, 1, 2]);
+    final secondThere = two.pages.pages.firstWhere((p) => p.id == second.id);
+    expect([secondThere.cadence, secondThere.reminder], [Cadence.occasional, Reminder.none], reason: 'one\'s own, made with its cadence');
 
     // Cleanup.
     await one.sync.clear();

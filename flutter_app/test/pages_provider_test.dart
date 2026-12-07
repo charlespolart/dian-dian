@@ -2,7 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/models/page_model.dart';
+import 'package:dian_dian/data/new_tracker.dart';
+import 'package:dian_dian/data/tracker_catalogue.dart';
 import 'package:dian_dian/models/tracker_settings.dart';
+import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
 
@@ -107,6 +110,49 @@ void main() {
     await p.updatePage('a', {'title': 'New'});
     expect(p.pages.single.title, 'New');
     expect(sink.log, [['page.update', {'id': 'a', 'title': 'New'}]]);
+  });
+
+  test('a tracker made from a template carries its settings, and each colour its place (chantier 5)', () async {
+    final p = withPages([]);
+    final cycle = templateById('cycle')!;
+    final created = (await p.createFirstTracker(
+      title: 'Cycle',
+      legends: [for (final l in cycle.form(TemplateForm.fresh)) (color: l.color, label: l.label(Language.en))],
+      settings: NewTrackerSettings.template(cycle),
+    ))!;
+    final page = p.pages.single;
+    expect([page.cadence, page.scale, page.reminder, page.template, page.templateForm, page.estimate],
+        [Cadence.occasional, true, Reminder.none, 'cycle', TemplateForm.fresh, true]);
+    expect(created.legends.map((l) => [l.inScale, l.nothing, l.templateSlot]), [[true, false, 0], [true, false, 1], [true, false, 2]]);
+    final sent = sink.log.single;
+    expect(sent[0], 'page.create');
+    final data = sent[1] as Map<String, dynamic>;
+    expect({for (final k in ['cadence', 'scale', 'reminder', 'template', 'templateForm', 'estimate']) k: data[k]},
+        {'cadence': 'occasional', 'scale': true, 'reminder': 'none', 'template': 'cycle', 'templateForm': 'new', 'estimate': true});
+    expect((data['legends'] as List).map((l) => [l['label'], l['inScale'], l['nothing'], l['templateSlot']]),
+        [['Heavy', true, false, 0], ['Medium', true, false, 1], ['Light', true, false, 2]]);
+  });
+
+  test('a Sport whose sheet said « only the days it happens »: that cadence, no reminder, its colours apart as the template has them', () async {
+    final p = withPages([]);
+    final sport = templateById('exercise')!;
+    await p.createFirstTracker(
+      title: 'Sport',
+      legends: [for (final l in sport.form(TemplateForm.fresh)) (color: l.color, label: l.label(Language.fr))],
+      settings: NewTrackerSettings.template(sport, cadence: Cadence.occasional, reminder: Reminder.none),
+    );
+    final data = sink.log.single[1] as Map<String, dynamic>;
+    expect([data['cadence'], data['reminder'], data.containsKey('estimate')], ['occasional', 'none', false]);
+    expect((data['legends'] as List).map((l) => [l['inScale'], l['nothing']]), [[true, false], [true, false], [false, true], [false, false]]);
+  });
+
+  test('a tracker of one\'s own: its cadence, and its reminder following it; its order asked later', () async {
+    final p = withPages([]);
+    await p.createPage('Pilule', settings: NewTrackerSettings.custom(Cadence.occasional));
+    expect([p.pages.single.cadence, p.pages.single.reminder, p.pages.single.scale], [Cadence.occasional, Reminder.none, null]);
+    expect(sink.log.single, ['page.create', {'id': p.pages.single.id, 'title': 'Pilule', 'cadence': 'occasional', 'reminder': 'none'}]);
+    await p.createPage('Humeur', settings: NewTrackerSettings.custom(Cadence.daily));
+    expect((sink.log.last[1] as Map)['reminder'], 'evening');
   });
 
   test('updateSettings changes a tracker\'s settings at once and writes only them (chantier 5)', () async {

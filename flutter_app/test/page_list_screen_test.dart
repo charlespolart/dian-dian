@@ -228,4 +228,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(fieldFocused(), isTrue);
   });
+
+  // Chantier 5, lot 1: after « Create », a template opens its tracker; one's own opens its legend first.
+  testWidgets('a template made from « + » opens its tracker at once', (tester) async {
+    phone(tester);
+    final h = ListHarness(vip: true);
+    await tester.pumpWidget(h.widget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mood'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('+ Create'));
+    await tester.tap(find.text('+ Create'));
+    await tester.pumpAndSettle();
+    expect(h.selected, [h.pages.pages.last.id]);
+    expect(h.pages.pages.last.template, 'mood');
+    expect(find.text('Or your own colors'), findsNothing, reason: 'no legend to open: it has its own');
+  });
+
+  testWidgets('one\'s own tracker opens its legend first, with the ready-made ones; then the tracker', (tester) async {
+    phone(tester);
+    final h = ListHarness(vip: true);
+    await tester.pumpWidget(h.widget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Pill');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Only the days it happens'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('+ Create'));
+    await tester.tap(find.text('+ Create'));
+    await tester.pumpAndSettle();
+    expect(find.text('Yes · A little · No'), findsOneWidget);
+    expect(h.selected, isEmpty, reason: 'the legend first');
+    await tester.tap(find.text('One color'));
+    await tester.pumpAndSettle();
+    expect(h.legends.legendsFor(h.pages.pages.last.id).single.label, 'Pill');
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(h.selected, [h.pages.pages.last.id]);
+  });
 }
+

@@ -1,43 +1,53 @@
+import '../models/tracker_settings.dart';
 import '../providers/language_provider.dart';
+import 'new_tracker.dart';
+import 'tracker_catalogue.dart';
 
-/// Ready-made trackers offered by the first-tracker flow (app 1.4.0).
-///
-/// Colors come from the Pinterest pin palettes (`marketing/common.py`) so the
-/// app looks like what we show there. Labels are translation keys resolved
-/// through [LanguageProvider.t]; the server stores the resolved strings.
+/// The tiles of the first-tracker flow: five templates of the catalogue, as
+/// they are today (labels and settings, chantier 5), and « Autre… ». The
+/// spec keeps six tiles on the welcome screen; the four new templates are
+/// offered by « + ».
 class FirstTrackerTemplate {
   final String id;
-  final List<String> colors;
 
-  /// "Other…": the user types the title; legends are Yes / A little / No.
+  /// « Autre… »: the user types the title; legends are Yes / A little / No.
   final bool customTitle;
 
-  const FirstTrackerTemplate({
-    required this.id,
-    required this.colors,
-    this.customTitle = false,
-  });
+  const FirstTrackerTemplate({required this.id, this.customTitle = false});
 
-  /// Tracker title, also the tile label (≤ 35 characters in every language).
-  String get titleKey => 'firstTracker.tpl.$id.title';
+  /// « Autre… »'s colours, as in app 1.4.0.
+  static const _otherColors = ['#8CE99A', '#FFEC99', '#FFA8A8'];
+
+  /// Its template; null for « Autre… ».
+  TrackerTemplate? get template => customTitle ? null : templateById(id);
+
+  List<String> get colors => [for (final l in template?.form(TemplateForm.fresh) ?? const <TemplateLegend>[]) l.color, if (customTitle) ..._otherColors];
 
   int get legendCount => colors.length;
 
-  /// Legend label at [index] (≤ 30 characters in every language).
+  /// « Autre… »'s title and labels (≤ 35 and 30 characters in every language).
+  String get titleKey => 'firstTracker.tpl.$id.title';
   String labelKey(int index) => 'firstTracker.tpl.$id.$index';
 
-  /// The legends to send to the server, resolved in the current language.
-  List<({String color, String label})> legends(LanguageProvider lang) => [
-        for (var i = 0; i < colors.length; i++)
-          (color: colors[i], label: lang.t(labelKey(i))),
-      ];
+  /// The tracker's title, also the tile label.
+  String title(LanguageProvider lang) => template?.title(lang.lang) ?? lang.t(titleKey);
+
+  /// The legends to create, in the current language.
+  List<({String color, String label})> legends(LanguageProvider lang) {
+    final t = template;
+    if (t == null) return [for (var i = 0; i < _otherColors.length; i++) (color: _otherColors[i], label: lang.t(labelKey(i)))];
+    return [for (final l in t.form(TemplateForm.fresh)) (color: l.color, label: l.label(lang.lang))];
+  }
+
+  /// The settings it is created with.
+  NewTrackerSettings get settings => template == null ? NewTrackerSettings.other : NewTrackerSettings.template(template!);
 }
 
 const firstTrackerTemplates = <FirstTrackerTemplate>[
-  FirstTrackerTemplate(id: 'mood', colors: ['#FFEC99', '#FFD43B', '#8CE99A', '#74C0FC', '#E599F7']),
-  FirstTrackerTemplate(id: 'sleep', colors: ['#1864AB', '#1C7ED6', '#4DABF7', '#A5D8FF', '#D0EBFF']),
-  FirstTrackerTemplate(id: 'exercise', colors: ['#51CF66', '#8CE99A', '#FFD8A8', '#74C0FC', '#FFA8A8']),
-  FirstTrackerTemplate(id: 'reading', colors: ['#FA5252', '#FF8787', '#FFA8A8', '#FFC9C9']),
-  FirstTrackerTemplate(id: 'habits', colors: ['#20C997', '#63E6BE', '#C3FAE8', '#FFD8A8', '#FFA94D']),
-  FirstTrackerTemplate(id: 'other', colors: ['#8CE99A', '#FFEC99', '#FFA8A8'], customTitle: true),
+  FirstTrackerTemplate(id: 'mood'),
+  FirstTrackerTemplate(id: 'sleep'),
+  FirstTrackerTemplate(id: 'exercise'),
+  FirstTrackerTemplate(id: 'reading'),
+  FirstTrackerTemplate(id: 'habits'),
+  FirstTrackerTemplate(id: 'other', customTitle: true),
 ];

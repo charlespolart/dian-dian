@@ -174,6 +174,9 @@ void main() {
     await tester.tap(find.text('Yes'));
     await tester.pumpAndSettle();
     expect(h.creations.single['title'], 'Water');
+    final made = h.creations.single;
+    expect([made['cadence'], made['scale'], made['reminder'], made.containsKey('template')], ['daily', true, 'evening', false],
+        reason: '« Other… »: every day, from more to less, in the evening, no template (chantier 5)');
   });
 
   testWidgets('Not today creates the tracker without a cell and opens it', (tester) async {
@@ -302,13 +305,28 @@ void main() {
     expect(h.of('page.update'), isEmpty);
   });
 
+  testWidgets('a tile makes its template as it is today, with its settings (chantier 5)', (tester) async {
+    phone(tester);
+    final h = Harness(now: () => oct15);
+    await tester.pumpWidget(h.widget);
+    await tester.tap(find.text('Sleep'));
+    await tester.pumpAndSettle();
+    expect(find.text('9 h or more'), findsOneWidget, reason: 'today\'s labels');
+    await tester.tap(find.text('8 h'));
+    await tester.pumpAndSettle();
+    final made = h.creations.single;
+    expect({for (final k in ['cadence', 'scale', 'reminder', 'template', 'templateForm']) k: made[k]},
+        {'cadence': 'daily', 'scale': true, 'reminder': 'morning', 'template': 'sleep', 'templateForm': 'new'});
+    expect((made['legends'] as List).map((l) => l['templateSlot']), [0, 1, 2, 3, 4]);
+  });
+
   testWidgets('renaming after the page exists writes its new title', (tester) async {
     phone(tester);
     final h = Harness(now: () => oct15);
     await tester.pumpWidget(h.widget);
     await tester.tap(find.text('Sleep'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('8 h+'));
+    await tester.tap(find.text('8 h'));
     await tester.pumpAndSettle();
     expect(h.creations.length, 1);
 

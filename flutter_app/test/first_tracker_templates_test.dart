@@ -1,37 +1,46 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/data/first_tracker_templates.dart';
+import 'package:dian_dian/data/tracker_catalogue.dart';
+import 'package:dian_dian/models/tracker_settings.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   final hex = RegExp(r'^#[0-9A-Fa-f]{6}$');
 
-  test('six templates, each with 3 to 12 distinct valid colors', () {
+  test('six tiles: five templates of the catalogue, as they are today, and « Other… » (chantier 5)', () {
     expect(firstTrackerTemplates.map((t) => t.id), ['mood', 'sleep', 'exercise', 'reading', 'habits', 'other']);
-    for (final t in firstTrackerTemplates) {
-      expect(t.legendCount, inInclusiveRange(3, 12), reason: t.id);
-      for (final c in t.colors) {
-        expect(hex.hasMatch(c), isTrue, reason: '${t.id} $c');
-      }
-      expect(t.colors.toSet().length, t.colors.length, reason: '${t.id}: duplicate color');
+    for (final t in firstTrackerTemplates.where((t) => !t.customTitle)) {
+      final template = templateById(t.id)!;
+      expect(t.template, same(template));
+      expect(t.colors, [for (final l in template.form(TemplateForm.fresh)) l.color], reason: t.id);
+      expect(t.settings.template, t.id);
+      expect([t.settings.cadence, t.settings.scale, t.settings.reminder, t.settings.templateForm], [template.cadence, template.scale, template.reminder, TemplateForm.fresh]);
     }
     expect(firstTrackerTemplates.where((t) => t.customTitle).single.id, 'other');
   });
 
-  test('every title and label exists in every language and fits the server limits', () {
+  test('« Other… »: Yes / A little / No, every day, from more to less, reminded in the evening, no template', () {
+    final other = firstTrackerTemplates.last;
+    expect(other.template, isNull);
+    expect([other.settings.cadence, other.settings.scale, other.settings.reminder, other.settings.template], [Cadence.daily, true, Reminder.evening, null]);
     for (final lang in Language.values) {
-      for (final t in firstTrackerTemplates) {
-        final title = LanguageProvider.translationFor(lang, t.titleKey);
-        expect(title, isNotNull, reason: '$lang ${t.titleKey}');
-        expect(title!.length, inInclusiveRange(1, 35), reason: '$lang ${t.titleKey}');
-        for (var i = 0; i < t.legendCount; i++) {
-          final label = LanguageProvider.translationFor(lang, t.labelKey(i));
-          expect(label, isNotNull, reason: '$lang ${t.labelKey(i)}');
-          expect(label!.length, inInclusiveRange(1, 30), reason: '$lang ${t.labelKey(i)}');
-        }
-        expect(LanguageProvider.translationFor(lang, t.labelKey(t.legendCount)), isNull,
-            reason: '${t.id}: a label beyond legendCount would never be shown');
+      expect(LanguageProvider.translationFor(lang, other.titleKey), isNotNull, reason: '$lang');
+      for (var i = 0; i < other.legendCount; i++) {
+        expect(LanguageProvider.translationFor(lang, other.labelKey(i)), isNotNull, reason: '$lang $i');
       }
+    }
+    for (final c in other.colors) {
+      expect(hex.hasMatch(c), isTrue);
+    }
+  });
+
+  test('the 1.4.0 texts of the five templates are gone: the catalogue holds their old labels', () {
+    for (final id in ['mood', 'sleep', 'exercise', 'reading', 'habits']) {
+      expect(LanguageProvider.translationFor(Language.fr, 'firstTracker.tpl.$id.title'), isNull, reason: id);
     }
   });
 
@@ -69,9 +78,11 @@ void main() {
     expect(LanguageProvider.formatLongDate(Language.zhTW, d), '10月15日 星期四');
   });
 
-  test('legends() resolves labels in order with the template colors', () {
+  test('legends() gives the catalogue\'s labels of today, in order, with their colours', () {
     final mood = firstTrackerTemplates.first;
-    final labels = [for (var i = 0; i < mood.legendCount; i++) LanguageProvider.translationFor(Language.en, mood.labelKey(i))];
-    expect(labels, ['Great', 'Good', 'Okay', 'Meh', 'Low']);
+    final lang = LanguageProvider();
+    expect(mood.legends(lang).map((l) => l.label), ['Great', 'Good', 'Okay', 'Meh', 'Low']);
+    expect(mood.title(lang), 'Mood');
+    expect(firstTrackerTemplates.last.legends(lang).map((l) => l.label), ['Yes', 'A little', 'No']);
   });
 }

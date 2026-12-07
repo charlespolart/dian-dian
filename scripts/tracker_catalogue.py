@@ -12,7 +12,7 @@ templates = [
                     leg('#8CE99A', lab('Okay', 'Bien', '还行', '還行')), leg('#74C0FC', lab('Meh', 'Bof', '一般')), leg('#E599F7', lab('Low', 'Mou', '低落'))]}},
  {'id': 'sleep', 'cadence': 'daily', 'scale': True, 'reminder': 'morning', 'estimate': False,
   'title': lab('Sleep', 'Sommeil', '睡眠'),
-  'usage': lab('Rounded to the nearest hour. Colour the day you wake up.', "Arrondi à l'heure la plus proche. On colorie le jour du réveil.", '按最接近的整点计。在醒来的那天涂色。', '按最接近的整點計。在醒來的那天塗色。'),
+  'usage': lab('Rounded to the nearest hour. Color the day you wake up.', "Arrondi à l'heure la plus proche. On colorie le jour du réveil.", '按最接近的整点计。在醒来的那天涂色。', '按最接近的整點計。在醒來的那天塗色。'),
   'forms': {
    'new': [leg('#1864AB', lab('9 h or more', '9 h et +', '9 小时及以上', '9 小時及以上')), leg('#1C7ED6', lab('8 h', '8 h', '8 小时', '8 小時')),
            leg('#4DABF7', lab('7 h', '7 h', '7 小时', '7 小時')), leg('#A5D8FF', lab('6 h', '6 h', '6 小时', '6 小時')),

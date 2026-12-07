@@ -1,0 +1,372 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../data/new_tracker.dart';
+import '../data/tracker_catalogue.dart';
+import '../models/page_model.dart';
+import '../models/tracker_settings.dart';
+import '../providers/language_provider.dart';
+import '../providers/pages_provider.dart';
+import '../services/events_service.dart';
+import '../theme/app_theme.dart';
+import 'app_dialog.dart';
+import 'press_scale.dart';
+import 'tracker_setting_choices.dart';
+import 'utf16_length_limit.dart';
+
+/// A tracker just made: a template's opens as it is; one's own opens its
+/// legend first ([custom]).
+class NewTracker {
+  final PageModel page;
+  final bool custom;
+  const NewTracker(this.page, {required this.custom});
+}
+
+/// « Nouveau tracker » (chantier 5, spec « La création »): start from a
+/// template — its sheet, where everything is ready and can be changed — or
+/// make one's own, whose cadence is asked as soon as it has a name. A name
+/// that is a template's is proposed under the field.
+class CreateTrackerDialog extends StatefulWidget {
+  /// Records a product event (tests); by default, EventsService.
+  final void Function(String event)? track;
+
+  const CreateTrackerDialog({super.key, this.track});
+
+  static Future<NewTracker?> show(BuildContext context, {void Function(String event)? track}) => showAppDialog<NewTracker?>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => CreateTrackerDialog(track: track),
+      );
+
+  @override
+  State<CreateTrackerDialog> createState() => _CreateTrackerDialogState();
+}
+
+class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
+  final _name = TextEditingController();
+  final _focus = FocusNode();
+  final _sheetName = TextEditingController();
+  bool _busy = false;
+
+  /// One's own tracker: the answer to « Vous allez le colorier… ».
+  Cadence? _cadence;
+
+  /// The template whose sheet is open, and what its sheet says.
+  TrackerTemplate? _sheet;
+  Cadence _sheetCadence = Cadence.daily;
+  Reminder _sheetReminder = Reminder.evening;
+  bool _sheetEstimate = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _name.addListener(() => setState(() {}));
+    _sheetName.addListener(() => setState(() {}));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focusOnceSettled());
+  }
+
+  /// The field takes focus once the dialog has fully appeared, not on its
+  /// first frame: the first keyboard of a session is prepared on the
+  /// platform's main thread and would freeze the entrance.
+  void _focusOnceSettled() {
+    if (!mounted) return;
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == null || animation.isCompleted) {
+      _focus.requestFocus();
+      return;
+    }
+    late final AnimationStatusListener listener;
+    listener = (status) {
+      if (status != AnimationStatus.completed) return;
+      animation.removeStatusListener(listener);
+      if (mounted) _focus.requestFocus();
+    };
+    animation.addStatusListener(listener);
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _focus.dispose();
+    _sheetName.dispose();
+    super.dispose();
+  }
+
+  void _track(String event) => (widget.track ?? (String e) => unawaited(EventsService().track(e)))(event);
+
+  void _openSheet(TrackerTemplate t) {
+    final lang = context.read<LanguageProvider>();
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _sheet = t;
+      _sheetName.text = t.title(lang.lang);
+      _sheetCadence = t.cadence;
+      _sheetReminder = t.reminder;
+      _sheetEstimate = t.estimate;
+    });
+  }
+
+  Future<void> _createTemplate() async {
+    final t = _sheet;
+    final title = _sheetName.text.trim();
+    if (t == null || title.isEmpty || _busy) return;
+    _busy = true;
+    final lang = context.read<LanguageProvider>();
+    final created = await context.read<PagesProvider>().createFirstTracker(
+      title: title,
+      legends: [for (final l in t.form(TemplateForm.fresh)) (color: l.color, label: l.label(lang.lang))],
+      settings: NewTrackerSettings.template(
+        t,
+        cadence: _sheetCadence,
+        reminder: _sheetReminder,
+        estimate: _sheetCadence == Cadence.occasional && _sheetEstimate,
+      ),
+    );
+    if (!mounted) return;
+    Navigator.of(context).pop(created == null ? null : NewTracker(created.page, custom: false));
+  }
+
+  Future<void> _createCustom() async {
+    final title = _name.text.trim();
+    final cadence = _cadence;
+    if (title.isEmpty || cadence == null || _busy) return;
+    _busy = true;
+    final page = await context.read<PagesProvider>().createPage(title, settings: NewTrackerSettings.custom(cadence));
+    if (page != null) _track('tracker_created.custom.${cadence.name}');
+    if (!mounted) return;
+    Navigator.of(context).pop(page == null ? null : NewTracker(page, custom: true));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.read<LanguageProvider>();
+    final sheet = _sheet;
+    return AppDialog(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: sheet == null ? _buildChoose(lang) : _buildSheet(lang, sheet),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Choose: a template, or one's own
+  // ---------------------------------------------------------------------------
+
+  Widget _buildChoose(LanguageProvider lang) {
+    final name = _name.text.trim();
+    final proposed = name.isEmpty ? null : templateNamed(name);
+    final ready = name.isNotEmpty && _cadence != null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Center(child: Text(lang.t('tracker.newTracker'), style: AppFonts.pixel(fontSize: 16, color: AppColors.title))),
+        const SizedBox(height: 16),
+        SettingTitle(lang.t('create.fromTemplate')),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [for (final t in trackerTemplates) _chip(t, lang)],
+        ),
+        const SizedBox(height: 16),
+        SettingTitle(lang.t('create.custom')),
+        TextField(
+          controller: _name,
+          focusNode: _focus,
+          // Server limit, counted the server's way (UTF-16 units, not characters).
+          inputFormatters: const [Utf16LengthLimit(35)],
+          style: AppFonts.dot(fontSize: 14, color: AppColors.inputText),
+          decoration: InputDecoration(
+            hintText: lang.t('tracker.titleHint'),
+            counterText: '',
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            isDense: true,
+          ),
+          onSubmitted: (_) => _createCustom(),
+        ),
+        if (proposed != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  lang
+                      .t('create.proposal')
+                      .replaceAll('{name}', proposed.title(lang.lang))
+                      .replaceAll('{labels}', [for (final l in proposed.form(TemplateForm.fresh)) l.label(lang.lang)].join(', ')),
+                  style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted),
+                ),
+              ),
+              const SizedBox(width: 8),
+              PressScale(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _openSheet(proposed),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Text(lang.t('create.take'), style: AppFonts.pixel(fontSize: 11, color: AppColors.accent)),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (name.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          SettingTitle(lang.t('create.question')),
+          CadenceChoices(value: _cadence, lang: lang, onChanged: (c) => setState(() => _cadence = c)),
+          const SizedBox(height: 4),
+          Text(lang.t('tracker.changeAnytime'), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+        ],
+        const SizedBox(height: 16),
+        // A Wrap: the two buttons go under each other rather than overflow a narrow phone.
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 20,
+          runSpacing: 8,
+          children: [
+            PressScale(
+              onTap: () => Navigator.of(context).pop(),
+              child: Text(lang.t('common.cancel'), style: AppFonts.pixel(fontSize: 12, color: AppColors.textMuted)),
+            ),
+            _createButton(lang, enabled: ready, onTap: _createCustom),
+          ],
+        ),
+        ),
+      ],
+    );
+  }
+
+  /// A template: its name and three colours of its palette.
+  Widget _chip(TrackerTemplate t, LanguageProvider lang) {
+    final colors = [for (final l in t.form(TemplateForm.fresh)) l.color];
+    return Semantics(
+      button: true,
+      child: PressScale(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _openSheet(t),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: AppColors.inputBg,
+            border: Border.all(color: AppColors.inputBorder),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(t.title(lang.lang), style: AppFonts.dot(fontSize: 12, color: AppColors.text)),
+              const SizedBox(width: 6),
+              for (final c in colors.take(3))
+                Container(
+                  width: 8,
+                  height: 8,
+                  margin: const EdgeInsets.only(left: 2),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: LegendPreview.colorOf(c)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _createButton(LanguageProvider lang, {required bool enabled, required VoidCallback onTap}) => PressScale(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: enabled ? AppColors.btnAdd : AppColors.inputBg,
+            border: Border.all(color: enabled ? AppColors.btnAddBorder : AppColors.inputBorder),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(lang.t('common.create'), style: AppFonts.pixel(fontSize: 12, color: enabled ? AppColors.btnAddText : AppColors.textMuted)),
+        ),
+      );
+
+  // ---------------------------------------------------------------------------
+  // A template's sheet
+  // ---------------------------------------------------------------------------
+
+  Widget _buildSheet(LanguageProvider lang, TrackerTemplate t) {
+    final form = t.form(TemplateForm.fresh);
+    final usage = t.usage(lang.lang);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Center(child: Text(lang.t('tracker.newTracker'), style: AppFonts.pixel(fontSize: 16, color: AppColors.title))),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _sheetName,
+          inputFormatters: const [Utf16LengthLimit(35)],
+          style: AppFonts.dot(fontSize: 14, color: AppColors.inputText),
+          decoration: InputDecoration(
+            hintText: lang.t('tracker.titleHint'),
+            counterText: '',
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            isDense: true,
+          ),
+        ),
+        const SizedBox(height: 12),
+        LegendPreview(
+          rows: [for (final l in form) (color: l.color, label: l.label(lang.lang), inScale: l.inScale)],
+          scale: t.scale,
+          lang: lang,
+        ),
+        if (usage != null) ...[
+          const SizedBox(height: 6),
+          Text(usage, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+        ],
+        const SizedBox(height: 12),
+        SettingTitle(lang.t('sheet.colorIt')),
+        CadenceChoices(
+          value: _sheetCadence,
+          lang: lang,
+          // « Seulement quand » has no reminder (the plan's amendment).
+          onChanged: (c) => setState(() {
+            _sheetCadence = c;
+            if (c == Cadence.occasional) _sheetReminder = Reminder.none;
+          }),
+        ),
+        const SizedBox(height: 8),
+        SettingTitle(lang.t('reminder.title')),
+        ReminderChoices(value: _sheetReminder, lang: lang, onChanged: (r) => setState(() => _sheetReminder = r)),
+        if (t.id == 'cycle' && _sheetCadence == Cadence.occasional) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: Text(lang.t('sheet.estimateCycle'), style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
+              Switch(
+                value: _sheetEstimate,
+                activeTrackColor: AppColors.accent,
+                onChanged: (v) => setState(() => _sheetEstimate = v),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 20,
+          runSpacing: 8,
+          children: [
+            PressScale(
+              onTap: () => setState(() => _sheet = null),
+              child: Text(lang.t('sheet.back'), style: AppFonts.pixel(fontSize: 12, color: AppColors.textMuted)),
+            ),
+            _createButton(lang, enabled: _sheetName.text.trim().isNotEmpty, onTap: _createTemplate),
+          ],
+        ),
+        ),
+      ],
+    );
+  }
+}

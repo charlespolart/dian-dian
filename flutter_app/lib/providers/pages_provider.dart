@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/change_sink.dart';
+import '../data/new_tracker.dart';
 import '../models/legend_model.dart';
 import '../models/page_model.dart';
 import '../models/tracker_settings.dart';
@@ -101,23 +102,45 @@ class PagesProvider extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   /// Creates a tracker at the end of the list, on the phone at once (offline
-  /// too, H2); the server receives it with the queue.
-  Future<PageModel?> createPage(String title) async {
+  /// too, H2); the server receives it with the queue. [settings]: those it
+  /// is made with (chantier 5; one's own tracker: its cadence).
+  Future<PageModel?> createPage(String title, {NewTrackerSettings? settings}) async {
     if (_refused()) return null;
-    final page = PageModel(
-      id: _uuid.v4(),
-      userId: userId,
-      title: title,
-      year: DateTime.now().year,
-      position: _pages.length,
-      createdAt: DateTime.now().toUtc().toIso8601String(),
+    final page = _withSettings(
+      PageModel(
+        id: _uuid.v4(),
+        userId: userId,
+        title: title,
+        year: DateTime.now().year,
+        position: _pages.length,
+        createdAt: DateTime.now().toUtc().toIso8601String(),
+      ),
+      settings,
     );
     _pages = [..._pages, page];
     notifyListeners();
     _audio.play(SoundCue.trackerCreate);
-    await _record('page.create', {'id': page.id, 'title': title});
+    await _record('page.create', {'id': page.id, 'title': title, ...?settings?.wire});
     return page;
   }
+
+  /// [page] with the settings it is created with.
+  static PageModel _withSettings(PageModel page, NewTrackerSettings? s) => s == null
+      ? page
+      : PageModel(
+          id: page.id,
+          userId: page.userId,
+          title: page.title,
+          year: page.year,
+          position: page.position,
+          createdAt: page.createdAt,
+          cadence: s.cadence,
+          scale: s.scale,
+          reminder: s.reminder,
+          template: s.template,
+          templateForm: s.templateForm,
+          estimate: s.estimate,
+        );
 
   /// Creates a tracker with its [legends]. With [replaces], an empty tracker
   /// of the user is deleted and the new one takes its place. When that
@@ -126,12 +149,15 @@ class PagesProvider extends ChangeNotifier {
   /// created and null is returned. [clientId], when given, is the new
   /// tracker's id: a retry of the same gesture finds it instead of a twin
   /// (returned without legends: the caller keeps the ones it shows).
+  /// [settings]: those it is made with, and each colour's (chantier 5: a
+  /// template, or « Autre… »).
   Future<CreatedPage?> createFirstTracker({
     required String title,
     required List<LegendDraft> legends,
     String? replaces,
     bool fallbackWithoutReplaces = true,
     String? clientId,
+    NewTrackerSettings? settings,
   }) async {
     if (_refused()) return null;
     final id = clientId ?? _uuid.v4();
@@ -143,17 +169,30 @@ class PagesProvider extends ChangeNotifier {
     if (replaces != null && replacedIndex == -1 && !fallbackWithoutReplaces) return null;
 
     final now = DateTime.now();
-    final page = PageModel(
-      id: id,
-      userId: userId,
-      title: title,
-      year: now.year,
-      position: replacedIndex == -1 ? _pages.length : _pages[replacedIndex].position,
-      createdAt: now.toUtc().toIso8601String(),
+    final page = _withSettings(
+      PageModel(
+        id: id,
+        userId: userId,
+        title: title,
+        year: now.year,
+        position: replacedIndex == -1 ? _pages.length : _pages[replacedIndex].position,
+        createdAt: now.toUtc().toIso8601String(),
+      ),
+      settings,
     );
     final rows = [
       for (var i = 0; i < legends.length; i++)
-        LegendModel(id: _uuid.v4(), pageId: id, color: legends[i].color, label: legends[i].label, position: i, createdAt: now.toUtc().toIso8601String()),
+        LegendModel(
+          id: _uuid.v4(),
+          pageId: id,
+          color: legends[i].color,
+          label: legends[i].label,
+          position: i,
+          createdAt: now.toUtc().toIso8601String(),
+          inScale: settings?.legendWire(i)['inScale'] as bool? ?? true,
+          nothing: settings?.legendWire(i)['nothing'] as bool? ?? false,
+          templateSlot: settings?.legendWire(i)['templateSlot'] as int?,
+        ),
     ];
     final next = [..._pages];
     if (replacedIndex != -1) {
@@ -171,7 +210,10 @@ class PagesProvider extends ChangeNotifier {
     await _record('page.create', {
       'id': id,
       'title': title,
-      'legends': [for (final l in rows) {'id': l.id, 'color': l.color, 'label': l.label}],
+      'legends': [
+        for (final (i, l) in rows.indexed) {'id': l.id, 'color': l.color, 'label': l.label, ...?settings?.legendWire(i)},
+      ],
+      ...?settings?.wire,
     });
     if (replacedIndex != -1) {
       await _record('pages.reorder', {'ids': [for (final p in _pages) p.id]});

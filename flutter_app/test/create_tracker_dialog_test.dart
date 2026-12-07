@@ -1,0 +1,171 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:dian_dian/providers/language_provider.dart';
+import 'package:dian_dian/providers/pages_provider.dart';
+import 'package:dian_dian/services/audio_service.dart';
+import 'package:dian_dian/widgets/create_tracker_dialog.dart';
+
+import 'helpers.dart';
+
+// Chantier 5, lot 1, task 6: creating a tracker — from a template's sheet,
+// or one's own with the cadence question.
+
+class CreateHarness {
+  final sink = RecordingSink();
+  final events = <String>[];
+  late final PagesProvider pages;
+  late final Widget widget;
+  NewTracker? result;
+  bool closed = false;
+
+  CreateHarness({Language? language}) {
+    pages = PagesProvider(audio: AudioService.silent(), sink: sink)..applyBootstrap([]);
+    final lang = LanguageProvider();
+    if (language != null) lang.setLang(language);
+    widget = MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: lang),
+        ChangeNotifierProvider.value(value: pages),
+      ],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await CreateTrackerDialog.show(context, track: events.add);
+              closed = true;
+            },
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Map<String, dynamic> get created => sink.log.single[1] as Map<String, dynamic>;
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  Future<CreateHarness> open(WidgetTester tester, {Language? language}) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final h = CreateHarness(language: language);
+    await tester.pumpWidget(h.widget);
+    await tester.pump();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    return h;
+  }
+
+  Future<void> tapText(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(text).last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('the nine templates are offered as chips', (tester) async {
+    await open(tester);
+    expect(find.text('Start from a template'), findsOneWidget);
+    for (final name in ['Mood', 'Sleep', 'Exercise', 'Reading', 'Habits', 'Cycle', 'Study', 'Spending', 'Emotions']) {
+      expect(find.text(name), findsOneWidget, reason: name);
+    }
+    expect(find.text('Or your own tracker'), findsOneWidget);
+  });
+
+  testWidgets('a template opens its sheet; « Create » without touching anything makes it with its settings, and opens it', (tester) async {
+    final h = await open(tester);
+    await tapText(tester, 'Cycle');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Cycle', reason: 'its name, editable');
+    for (final text in ['Heavy', 'Medium', 'Light', 'TOP', 'BOTTOM', 'Not medical advice, not contraception.', 'Estimate the next periods',
+        'Morning 9:00 am, evening 8:30 pm (in Settings › Reminders)', '‹ Templates']) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue, reason: 'on for Cycle');
+    await tapText(tester, '+ Create');
+    expect(h.closed, isTrue);
+    expect(h.result!.custom, isFalse, reason: 'a template opens the tracker');
+    expect({for (final k in ['title', 'cadence', 'scale', 'reminder', 'template', 'templateForm', 'estimate']) k: h.created[k]},
+        {'title': 'Cycle', 'cadence': 'occasional', 'scale': true, 'reminder': 'none', 'template': 'cycle', 'templateForm': 'new', 'estimate': true});
+    expect((h.created['legends'] as List).map((l) => l['templateSlot']), [0, 1, 2]);
+    expect(h.events, isEmpty, reason: 'a template is counted by the server, without the account');
+  });
+
+  testWidgets('on a template\'s sheet: renamed, « Only the days it happens » puts the reminder to No', (tester) async {
+    final h = await open(tester);
+    await tapText(tester, 'Exercise');
+    expect(find.text('APART'), findsNWidgets(2), reason: 'Rest and Sick');
+    await tester.enterText(find.byType(TextField), 'Running');
+    await tapText(tester, 'Only the days it happens');
+    await tapText(tester, '+ Create');
+    expect([h.created['title'], h.created['cadence'], h.created['reminder'], h.created['template']], ['Running', 'occasional', 'none', 'exercise']);
+  });
+
+  testWidgets('the reminder of a template\'s sheet can be changed', (tester) async {
+    final h = await open(tester);
+    await tapText(tester, 'Mood');
+    await tapText(tester, 'Morning');
+    await tapText(tester, '+ Create');
+    expect(h.created['reminder'], 'morning');
+  });
+
+  testWidgets('« ‹ Templates » goes back to the chips', (tester) async {
+    final h = await open(tester);
+    await tapText(tester, 'Sleep');
+    expect(find.text('Rounded to the nearest hour. Colour the day you wake up.'.replaceAll('Colour', 'Color')), findsOneWidget);
+    await tapText(tester, '‹ Templates');
+    expect(find.text('Start from a template'), findsOneWidget);
+    expect(h.sink.log, isEmpty);
+  });
+
+  testWidgets('one\'s own tracker: the question comes with the name, nothing chosen; « Create » waits for an answer', (tester) async {
+    final h = await open(tester);
+    expect(find.text('You will color it…'), findsNothing, reason: 'no name yet');
+    await tester.enterText(find.byType(TextField), 'Pill');
+    await tester.pumpAndSettle();
+    expect(find.text('You will color it…'), findsOneWidget);
+    expect(find.text('Every day, even the days without'), findsOneWidget);
+    expect(find.text('An empty day = not noted yet · reminder in the evening'), findsOneWidget);
+    expect(find.text('An empty day = nothing that day · no reminder'), findsOneWidget);
+    expect(find.text('You can change this anytime in the tracker\'s settings.'), findsOneWidget);
+    await tapText(tester, '+ Create');
+    expect([h.closed, h.sink.log], [false, isEmpty], reason: 'no answer yet');
+    await tapText(tester, 'Only the days it happens');
+    await tapText(tester, '+ Create');
+    expect(h.result!.custom, isTrue, reason: 'its legend opens next');
+    expect(h.created, {'id': h.result!.page.id, 'title': 'Pill', 'cadence': 'occasional', 'reminder': 'none'});
+    expect(h.events, ['tracker_created.custom.occasional']);
+  });
+
+  testWidgets('a name that is a template\'s, in any language and case, is proposed under the field; it can be ignored', (tester) async {
+    final h = await open(tester);
+    await tester.enterText(find.byType(TextField), 'sport');
+    await tester.pumpAndSettle();
+    expect(find.text('"Exercise" is also a template (Workout, A little, Rest, Sick).'), findsOneWidget);
+    await tapText(tester, 'Every day, even the days without');
+    await tapText(tester, '+ Create');
+    expect([h.created['title'], h.created['template'], h.created['cadence']], ['sport', null, 'daily'], reason: 'kept as one\'s own');
+    expect(h.events, ['tracker_created.custom.daily']);
+  });
+
+  testWidgets('« TAKE » opens the proposed template\'s sheet', (tester) async {
+    await open(tester, language: Language.fr);
+    await tester.enterText(find.byType(TextField), 'HUMEUR');
+    await tester.pumpAndSettle();
+    expect(find.text('« Humeur » est aussi un modèle (Génial, Super, Bien, Bof, Mou).'), findsOneWidget);
+    await tapText(tester, 'PRENDRE');
+    expect(find.text('‹ Modèles'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Humeur');
+  });
+
+  testWidgets('« Cancel » makes nothing', (tester) async {
+    final h = await open(tester);
+    await tapText(tester, 'Cancel');
+    expect([h.closed, h.result, h.sink.log], [true, null, isEmpty]);
+  });
+}

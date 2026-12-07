@@ -17,16 +17,16 @@ import '../providers/premium_provider.dart';
 import '../services/audio_service.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
-import '../widgets/app_dialog.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/ad_banner.dart';
 import '../widgets/download_app_banner.dart';
 import '../widgets/global_stats_dialog.dart';
 import '../widgets/swipe_nav.dart';
 import '../widgets/slide_switcher.dart';
+import '../widgets/create_tracker_dialog.dart';
+import '../widgets/legend_editor_dialog.dart';
 import '../widgets/paywall_dialog.dart';
 import '../widgets/marquee_text.dart';
-import '../widgets/utf16_length_limit.dart';
 import '../widgets/drag_feedback.dart';
 import '../widgets/keep_trackers_dialog.dart';
 import '../widgets/press_scale.dart';
@@ -199,13 +199,10 @@ class _PageListScreenState extends State<PageListScreen> {
       }
     }
 
-    final created = await showAppDialog<PageModel?>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const _CreateTrackerDialog(),
-    );
+    final made = await CreateTrackerDialog.show(context);
 
-    if (created != null && mounted) {
+    if (made != null && mounted) {
+      final created = made.page;
       // The new card is not an "appearance": the morph opens the tracker from
       // it once it has painted (centred fallback if it is off screen).
       _seenIds.add(created.id);
@@ -213,6 +210,14 @@ class _PageListScreenState extends State<PageListScreen> {
       setState(() {});
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
+      if (made.custom) {
+        // One's own tracker opens its legend first (chantier 5): ready-made
+        // legends in one gesture, or its own colours; then the tracker.
+        context.read<LegendsProvider>().setPageId(created.id);
+        context.read<CellsProvider>().setContext(pageId: created.id, year: _selectedYear);
+        await LegendEditorDialog.show(context, pageId: created.id);
+        if (!mounted) return;
+      }
       _openTracker(created);
     }
   }
@@ -910,162 +915,6 @@ class _MiniGrid extends StatelessWidget {
     return CustomPaint(
       painter: _MiniGridPainter(cells, year),
       child: const SizedBox.expand(),
-    );
-  }
-}
-
-/// "New tracker" prompt that owns the create request — the button shows a
-/// spinner once the network call has been running for [_spinnerDelay], so
-/// fast networks never flash one. Pops with the created [PageModel] on
-/// success or `null` on cancel/failure.
-class _CreateTrackerDialog extends StatefulWidget {
-  const _CreateTrackerDialog();
-
-  @override
-  State<_CreateTrackerDialog> createState() => _CreateTrackerDialogState();
-}
-
-class _CreateTrackerDialogState extends State<_CreateTrackerDialog> {
-  static const _spinnerDelay = Duration(milliseconds: 250);
-
-  final _controller = TextEditingController();
-  final _focus = FocusNode();
-  Timer? _spinnerTimer;
-  bool _busy = false;
-  bool _showSpinner = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _focusOnceSettled());
-  }
-
-  /// The field takes focus once the dialog has fully appeared, not on its
-  /// first frame: the first keyboard of a session is prepared on the
-  /// platform's main thread and would freeze the entrance.
-  void _focusOnceSettled() {
-    if (!mounted) return;
-    final animation = ModalRoute.of(context)?.animation;
-    if (animation == null || animation.isCompleted) {
-      _focus.requestFocus();
-      return;
-    }
-    late final AnimationStatusListener listener;
-    listener = (status) {
-      if (status != AnimationStatus.completed) return;
-      animation.removeStatusListener(listener);
-      if (mounted) _focus.requestFocus();
-    };
-    animation.addStatusListener(listener);
-  }
-
-  @override
-  void dispose() {
-    _spinnerTimer?.cancel();
-    _controller.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  Future<void> _create() async {
-    if (_busy) return;
-    final title = _controller.text.trim();
-    if (title.isEmpty) return;
-
-    setState(() => _busy = true);
-    _spinnerTimer = Timer(_spinnerDelay, () {
-      if (mounted) setState(() => _showSpinner = true);
-    });
-
-    final created = await context.read<PagesProvider>().createPage(title);
-
-    _spinnerTimer?.cancel();
-    if (!mounted) return;
-    Navigator.of(context).pop(created);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final lang = context.read<LanguageProvider>();
-    return AppDialog(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              lang.t('tracker.newTracker'),
-              style: AppFonts.pixel(fontSize: 16, color: AppColors.title),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _controller,
-              focusNode: _focus,
-              // Server limit, counted the server's way (UTF-16 units, not characters).
-              inputFormatters: const [Utf16LengthLimit(35)],
-              enabled: !_busy,
-              style: AppFonts.dot(fontSize: 14, color: AppColors.inputText),
-              decoration: InputDecoration(
-                hintText: lang.t('tracker.titleHint'),
-                counterText: '',
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                isDense: true,
-              ),
-              onSubmitted: (_) => _create(),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                PressScale(
-                  onTap: _busy ? null : () => Navigator.of(context).pop(),
-                  child: Text(
-                    lang.t('common.cancel'),
-                    style: AppFonts.pixel(
-                      fontSize: 12,
-                      color: _busy ? AppColors.dotEmpty : AppColors.textMuted,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 20),
-                PressScale(
-                  onTap: _create,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.btnAdd,
-                      border: Border.all(color: AppColors.btnAddBorder),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: _showSpinner
-                        ? SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.5,
-                              color: AppColors.btnAddText,
-                            ),
-                          )
-                        : Text(
-                            lang.t('common.create'),
-                            style: AppFonts.pixel(
-                              fontSize: 12,
-                              color: AppColors.btnAddText,
-                            ),
-                          ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

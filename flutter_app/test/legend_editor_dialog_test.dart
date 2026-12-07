@@ -225,8 +225,8 @@ void main() {
   // --- Chantier 5, lot 1, task 7: the order of the colours -----------------
 
   group('the order of the colours', () {
-    Future<OrderHarness> openOrder(WidgetTester tester, {Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool verifyOrder = false, Language? language, bool days = true}) async {
-      final h = OrderHarness(page: page, legends: legends, verifyOrder: verifyOrder, language: language, days: days);
+    Future<OrderHarness> openOrder(WidgetTester tester, {Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool verifyOrder = false, Language? language, bool days = true, String title = 'Mood'}) async {
+      final h = OrderHarness(page: page, legends: legends, verifyOrder: verifyOrder, language: language, days: days, title: title);
       await tester.pumpWidget(h.widget);
       await tester.pump();
       await tester.tap(find.text('open'));
@@ -378,6 +378,39 @@ void main() {
       expect(find.text('Mood no longer has the template\'s legend: same calculations, with more general sentences.'), findsOneWidget);
     });
 
+    testWidgets('an empty legend offers ready-made ones in one gesture; the first two go from more to less without a question', (tester) async {
+      final h = await openOrder(tester, legends: const [], days: false);
+      expect(find.text('Or your own colors'), findsOneWidget);
+      await tester.tap(find.text('Yes · A little · No'));
+      await tester.pumpAndSettle();
+      expect(h.sink.log.map((e) => e[0]), ['legend.create', 'legend.create', 'legend.create', 'page.settings']);
+      expect(h.sink.log.take(3).map((e) => (e[1] as Map)['label']), ['Yes', 'A little', 'No']);
+      expect(h.sink.log.last, ['page.settings', {'id': 'p', 'scale': true}]);
+      final colors = [for (final e in h.sink.log.take(3)) (e[1] as Map)['color'] as String];
+      expect(colors.toSet(), hasLength(3), reason: 'three shades of one hue');
+      expect(find.text('TOP'), findsOneWidget);
+      expect(find.text('Yes · A little · No'), findsNothing, reason: 'the legend is no longer empty');
+      expect(find.textContaining('these colors go'), findsNothing, reason: 'no question');
+    });
+
+    testWidgets('« A lot · A little · None »', (tester) async {
+      final h = await openOrder(tester, legends: const [], days: false);
+      await tester.tap(find.text('A lot · A little · None'));
+      await tester.pumpAndSettle();
+      expect(h.sink.log.take(3).map((e) => (e[1] as Map)['label']), ['A lot', 'A little', 'None']);
+    });
+
+    testWidgets('« One color » is named after the tracker, cut to 30, and asks nothing', (tester) async {
+      final h = await openOrder(tester, legends: const [], days: false, title: 'Méditation du matin avant le travail');
+      await tester.tap(find.text('One color'));
+      await tester.pumpAndSettle();
+      expect(h.sink.log, hasLength(1));
+      expect((h.sink.log.single[1] as Map)['label'], 'Méditation du matin avant le t');
+      // The long label scrolls after a 2 s delay that nothing cancels: unmounted, it runs out.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 3));
+    });
+
     testWidgets('the hint of the palette speaks the app\'s language', (tester) async {
       await openOrder(tester, language: Language.fr);
       expect(find.text('appui long pour modifier'), findsOneWidget);
@@ -394,8 +427,8 @@ class OrderHarness {
   late final CellsProvider cells;
   late final Widget widget;
 
-  OrderHarness({Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool verifyOrder = false, Language? language, bool days = true}) {
-    pages = PagesProvider(audio: AudioService.silent(), sink: sink)..applyBootstrap([{...pageJson('p', title: 'Mood'), ...page}]);
+  OrderHarness({Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool verifyOrder = false, Language? language, bool days = true, String title = 'Mood'}) {
+    pages = PagesProvider(audio: AudioService.silent(), sink: sink)..applyBootstrap([{...pageJson('p', title: title), ...page}]);
     this.legends = LegendsProvider(audio: AudioService.silent(), sink: sink)
       ..applyBootstrap({'p': legends ?? [legendJson('l1', 'p', '#FFEC99', 0, label: 'Great'), legendJson('l2', 'p', '#FFD43B', 1, label: 'Good')]})
       ..setPageId('p');

@@ -106,7 +106,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   /// screen 2), else the template name.
   String _title(LanguageProvider lang) {
     final typed = _titleController.text.trim();
-    return typed.isNotEmpty ? typed : lang.t(_template!.titleKey);
+    return typed.isNotEmpty ? typed : _template!.title(lang);
   }
 
   void _choose(FirstTrackerTemplate t) {
@@ -215,6 +215,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
         await pages.createFirstTracker(
           title: _title(lang),
           legends: _template!.legends(lang),
+          settings: _template!.settings,
           replaces: replaceablePageId(pages.pages, legends.legendsFor),
           fallbackWithoutReplaces: pages.pages.length < widget.maxTrackers,
           clientId: _clientId,
@@ -338,7 +339,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
           children: [
             for (final t in firstTrackerTemplates)
               _Tile(
-                label: lang.t(t.titleKey),
+                label: t.title(lang),
                 colors: t.colors,
                 placeholder: t.customTitle,
                 plusLabel: '+ ${lang.t('firstTracker.titleField')}',

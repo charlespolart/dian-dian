@@ -19,6 +19,7 @@ import 'confirm_dialog.dart';
 import 'drag_feedback.dart';
 import 'utf16_length_limit.dart';
 import 'press_scale.dart';
+import 'tracker_setting_choices.dart';
 
 /// Dialog for managing legends: list, add, delete, reorder — and, since
 /// chantier 5, the order of the colours: the question of the second colour,
@@ -296,13 +297,7 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
         ],
 
         if (legends.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              lang.t('tracker.noLegends'),
-              style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted),
-            ),
-          )
+          _buildReadyMade(lang)
         else
           Column(
             children: List.generate(legends.length, (i) {
@@ -382,6 +377,10 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
         const SizedBox(height: 16),
 
         // Color of the legend to add
+        if (legends.isEmpty) ...[
+          SettingTitle(lang.t('legend.ready.own')),
+          const SizedBox(height: 4),
+        ],
         _buildPalettePicker(lang),
 
         const SizedBox(height: 12),
@@ -606,6 +605,49 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
         textAlign: TextAlign.center,
         style: AppFonts.dot(fontSize: 11, color: color ?? AppColors.textMuted),
       );
+
+  /// The ready-made legends' colours: one hue, from dark to light — never a
+  /// green « good » and a red « bad » (spec « Les modèles »).
+  static const _readyColors = ['#7048E8', '#B197FC', '#E5DBFF'];
+
+  /// An empty legend: ready-made ones, in one gesture (chantier 5). Starting
+  /// points, not templates: no words of their own, no « nothing » colour.
+  Widget _buildReadyMade(LanguageProvider lang) {
+    final title = _page?.title ?? '';
+    Widget ready(String text, List<String> labels) => Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: SettingChoice(title: text, selected: false, onTap: () => _applyReady(labels)),
+        );
+    final yes = [lang.t('legend.ready.yes'), lang.t('legend.ready.little'), lang.t('legend.ready.no')];
+    final lot = [lang.t('legend.ready.lot'), lang.t('legend.ready.little'), lang.t('legend.ready.none')];
+    return Column(
+      children: [
+        ready(yes.join(' · '), yes),
+        ready(lot.join(' · '), lot),
+        ready(lang.t('legend.ready.one'), [_cut(title.isEmpty ? lang.t('legend.ready.one') : title, 30)]),
+      ],
+    );
+  }
+
+  /// [text] in at most [units] UTF-16 units, never cutting a character in two.
+  static String _cut(String text, int units) {
+    if (text.length <= units) return text;
+    var end = units;
+    if (text.codeUnitAt(end - 1) >= 0xD800 && text.codeUnitAt(end - 1) <= 0xDBFF) end--;
+    return text.substring(0, end);
+  }
+
+  /// Makes a ready-made legend; with more than one colour, it goes from more
+  /// to less without a question.
+  Future<void> _applyReady(List<String> labels) async {
+    final pages = context.read<PagesProvider?>();
+    final legends = _prov;
+    for (final (i, label) in labels.indexed) {
+      await legends.createLegend(_readyColors[i], label);
+    }
+    if (labels.length > 1) await pages?.updateSettings(widget.pageId, scale: true);
+    _refresh();
+  }
 
   /// TOP on the first colour of the scale, BOTTOM on its last, APART on a
   /// colour out of it; nothing when the colours are not a scale.
