@@ -74,3 +74,13 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // The Android restore key (chantier 9, lot 6, case 89): Credential
+    // Manager, at the versions google_sign_in_android already brings into
+    // the app — nothing new in the APK. To raise with that plugin.
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    // RestoreKeyCodeTest (the JVM, no phone): ./gradlew :app:testDebugUnitTest
+    testImplementation("junit:junit:4.13.2")
+}
