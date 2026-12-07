@@ -4246,6 +4246,35 @@ async function main() {
     await sql`delete from restore_challenges`;
   }
 
+  // --- validation, as it was before zod 4 (2026-12-07) -------------------------
+  // The dependency was raised for a security advisory; what the routes accept
+  // must not move with it. A refusal still lists what is wrong; an id is any
+  // 8-4-4-4-12 hexadecimal, as it always was (zod 4's own `uuid` also checks
+  // the variant bits: `guid` is the check of before); an address is trimmed
+  // then checked; and an integer no number column could hold is now a 400
+  // instead of a 500.
+  {
+    const refused = await postJson('/api/auth/copy/status', { id: 'not-an-id' });
+    assert.equal(refused.status, 400);
+    assert.equal(refused.json.error, 'Invalid data');
+    assert.ok(Array.isArray(refused.json.details) && refused.json.details.length === 1, JSON.stringify(refused.json));
+    assert.deepEqual([refused.json.details[0].path, typeof refused.json.details[0].message], [['id'], 'string']);
+    for (const id of ['00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111111', '3F2504E0-4F89-41D3-7A0C-0305E82C3301']) {
+      const known = await postJson('/api/auth/copy/status', { id });
+      assert.deepEqual([known.status, known.json.state], [200, 'unknown'], `an id of any version or variant: ${id}`);
+    }
+    for (const id of ['3f2504e04f8941d39a0c0305e82c3301', '{3f2504e0-4f89-41d3-9a0c-0305e82c3301}', ' 3f2504e0-4f89-41d3-9a0c-0305e82c3301']) {
+      assert.equal((await postJson('/api/auth/copy/status', { id })).status, 400, `not an id: ${id}`);
+    }
+    assert.equal((await postJson('/api/auth/email/code', { email: '  Padded@Example.com  ' })).status, 200, 'an address is trimmed before it is checked');
+    for (const email of ['a@b', 'a b@example.com', 'a..b@example.com', 'é@example.com', '']) {
+      assert.equal((await postJson('/api/auth/email/code', { email })).status, 400, `not an address: ${email}`);
+    }
+    const huge = await call('POST', '/api/pages', { title: 'Trop', position: 2 ** 53 });
+    assert.equal(huge.status, 400, `an integer past the safe range is refused, not passed to the database: ${JSON.stringify(huge.json)}`);
+    if (sql) await sql`delete from email_codes where address = 'padded@example.com'`;
+  }
+
   // --- lot 6, switched off: a server started with RESTORE_KEYS=off ------------
   // (not the server under test: give its address in SMOKE_RESTORE_OFF_BASE.)
   // The four routes are not there, and an Android is no longer told anything.

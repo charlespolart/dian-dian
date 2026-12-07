@@ -72,7 +72,7 @@ router.post('/:pageId', validate(createLegendSchema), async (req, res) => {
 });
 
 const reorderSchema = z.object({
-  ids: z.array(z.string().uuid()),
+  ids: z.array(z.guid()),
 });
 
 // Reorder legends

@@ -151,7 +151,7 @@ const refuse = (res: Response, code: EndCode) => res.status(401).json({ error: '
 // base64url): offline at first launch it already writes under the account's
 // final id, and the account is born at the first network (case 5).
 const keySchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   key: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'A key is 32 bytes in base64url'),
 });
 
@@ -277,7 +277,7 @@ const provisional = (fate: CopyFate) => fate.state === 'invisible' && !fate.idle
 // what it holds; asking is not a contact. `copy`: the phone holds a copy of
 // it that wants to become an account — told `deleted`, it erases that copy
 // and sends nothing, so the refusal is counted here (review of lot 5, I8).
-router.post('/copy/status', validate(z.object({ id: z.string().uuid(), copy: z.boolean().optional() })), async (req, res) => {
+router.post('/copy/status', validate(z.object({ id: z.guid(), copy: z.boolean().optional() })), async (req, res) => {
   try {
     const fate = await copyFate(db, req.body.id);
     if (fate.state === 'deleted' && req.body.copy === true) await countAccount(db, 'account.copy.refused_deleted');
@@ -411,7 +411,7 @@ const codeRefusalText: Record<CodeRefusal, string> = {
 // account and the same first answer (case 22).
 router.post('/email/verify', validate(emailSchema.extend({
   code: z.string().regex(/^\d{6}$/),
-  requestId: z.string().uuid(),
+  requestId: z.guid(),
 })), async (req, res) => {
   try {
     const address = normalizeEmail(req.body.email);
@@ -772,7 +772,7 @@ const CHANGE_UNDO_MS = 7 * 24 * 60 * 60 * 1000;
 router.post('/email/change', requireAuth, validate(z.object({
   newEmail: z.string().trim().email('Invalid email').max(255),
   newCode: z.string().regex(/^\d{6}$/),
-  requestId: z.string().uuid().optional(),
+  requestId: z.guid().optional(),
 })), async (req, res) => {
   try {
     if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
@@ -885,9 +885,9 @@ const proveSchema = z.object({
   code: z.string().regex(/^\d{6}$/).optional(),
   provider: z.enum(['apple', 'google']).optional(),
   identityToken: z.string().min(10).optional(),
-  requestId: z.string().uuid(),
+  requestId: z.guid(),
   // An account not created yet (its creation refused for the limit, case 6).
-  id: z.string().uuid().optional(),
+  id: z.guid().optional(),
   key: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
 }).refine((b) => (b.email !== undefined) !== (b.provider !== undefined), 'An address or a provider')
   .refine((b) => b.email === undefined || b.code !== undefined, 'An address comes with its code')
@@ -1241,8 +1241,8 @@ async function carriesPurchase(tx: Tx, userId: string): Promise<boolean> {
 // same answer with a fresh session.
 router.post('/join', optionalAuth, validate(z.object({
   token: z.string().min(20).max(100).optional(),
-  id: z.string().uuid().optional(),
-  requestId: z.string().uuid(),
+  id: z.guid().optional(),
+  requestId: z.guid(),
   key: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   ...copyFlag,
 }).refine((b) => (b.token === undefined) !== (b.id === undefined), 'A token, or the id of the account')), async (req, res) => {
@@ -1349,7 +1349,7 @@ type KeysJoinRecord = { keysJoin: true; added: number; sessionId: string; purcha
 // there. Proved by both keys, without a session: the join ends the phone's
 // own (`keys_merged`), and the same request again, its answer lost, gets
 // the same answer with a session in place of the lost one.
-router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, requestId: z.string().uuid(), ...copyFlag })), async (req, res) => {
+router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, requestId: z.guid(), ...copyFlag })), async (req, res) => {
   try {
     const { from, into, requestId, copy } = req.body as { from: z.infer<typeof keySchema>; into: z.infer<typeof keySchema>; requestId: string; copy?: boolean };
     const refused = (status: number, code: string) => { res.status(status).json({ error: 'The join was refused', code }); };
@@ -1431,7 +1431,7 @@ router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, 
 // that changed the address, with that request's token. The old, proved
 // address is told, with no undo link: write to support. The same request
 // again gets the same answer.
-router.post('/merge', requireAuth, validate(tokenSchema.extend({ requestId: z.string().uuid() })), async (req, res) => {
+router.post('/merge', requireAuth, validate(tokenSchema.extend({ requestId: z.guid() })), async (req, res) => {
   try {
     const me = req.userId!;
     if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
@@ -1508,7 +1508,7 @@ router.post('/invitation', requireAuth, validate(z.object({ threshold: z.union([
 // The copies a phone still holds of accounts absorbed into this one (H25):
 // their queues go under this account, then the copies are erased. Says
 // nothing of any other account.
-router.post('/absorbed', requireAuth, validate(z.object({ ids: z.array(z.string().uuid()).max(20) })), async (req, res) => {
+router.post('/absorbed', requireAuth, validate(z.object({ ids: z.array(z.guid()).max(20) })), async (req, res) => {
   try {
     res.json({ ids: await absorbedInto(db, req.body.ids, req.userId!) });
   } catch (err) {
@@ -1811,7 +1811,7 @@ router.post('/restore-key/options', requireAuth, async (req, res) => {
 // never with another public key. `refreshToken`: the session's own, as
 // proof that the phone holds the session and not its access token alone.
 const RESTORE_KEYS_KEPT = 3;
-router.post('/restore-key', requireAuth, validate(z.object({ response: z.record(z.unknown()), refreshToken: z.string().min(1).max(512).optional() })), async (req, res) => {
+router.post('/restore-key', requireAuth, validate(z.object({ response: z.record(z.string(), z.unknown()), refreshToken: z.string().min(1).max(512).optional() })), async (req, res) => {
   try {
     if (!env.RESTORE_KEYS) { restoreOff(res); return; }
     if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
@@ -1886,9 +1886,9 @@ router.post('/restore/options', async (_req, res) => {
 // `requestId`: the same request asked again (its answer was lost) replaces
 // the session it had opened.
 router.post('/restore', validate(z.object({
-  response: z.record(z.unknown()),
-  requestId: z.string().uuid(),
-  holds: z.array(z.string().uuid()).max(20).optional(),
+  response: z.record(z.string(), z.unknown()),
+  requestId: z.guid(),
+  holds: z.array(z.guid()).max(20).optional(),
   key: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'A key is 32 bytes in base64url').optional(),
 })), async (req, res) => {
   try {

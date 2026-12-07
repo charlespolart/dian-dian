@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { maxFreeTrackers } from '../lib/premium.js';
 
 export const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
-export const id = z.string().uuid();
+export const id = z.guid();
 export const date = { year: z.number().int().min(2000).max(2100), month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) };
 export const palette = z.array(z.array(hex).length(6)).min(1).max(7);
 
@@ -71,7 +71,7 @@ const envelope = z.object({
   kind: z.enum(mutationKinds as [MutationKind, ...MutationKind[]]),
   waited: z.boolean(),
   base: z.number().int().min(0).nullable(),
-  data: z.record(z.unknown()),
+  data: z.record(z.string(), z.unknown()),
 }).strict();
 
 /** A change as sent by a phone, or null when it cannot be read. */

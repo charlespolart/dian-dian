@@ -37,6 +37,9 @@ jobs:
         working-directory: backend
       - run: npm run build
         working-directory: backend
+      # A high or critical advisory in the dependency tree fails the check. It
+      # used to be ignored (`continue-on-error`), and one critical and four
+      # high ones piled up unseen until 2026-12-07. When one has no fix yet,
+      # say so here and name it, rather than switch the whole step off again.
       - run: npm audit --audit-level=high
         working-directory: backend
-        continue-on-error: true

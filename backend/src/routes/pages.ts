@@ -44,10 +44,10 @@ const createPageSchema = z.object({
   legends: z.array(legendInputSchema).max(12).default([]),
   // 1.4.0: an empty page of the caller (no legend, no cell) deleted in the
   // same transaction — a dormant account's "My Tracker" is reused, not doubled.
-  replaces: z.string().uuid().optional(),
+  replaces: z.guid().optional(),
   // 1.4.0: idempotency key; the same key on a retry returns the page
   // already created (200) instead of a twin.
-  clientId: z.string().uuid().optional(),
+  clientId: z.guid().optional(),
 });
 type CreatePageBody = z.infer<typeof createPageSchema>;
 
@@ -152,7 +152,7 @@ router.post('/', validate(createPageSchema), async (req, res) => {
 // choice (≤ maxFreeTrackers), stored on the pages so every device agrees.
 // An empty list clears the choice (the app falls back to the most active).
 const keepSchema = z.object({
-  ids: z.array(z.string().uuid()).max(maxFreeTrackers),
+  ids: z.array(z.guid()).max(maxFreeTrackers),
 });
 
 router.put('/keep', validate(keepSchema), async (req, res) => {
@@ -179,7 +179,7 @@ router.put('/keep', validate(keepSchema), async (req, res) => {
 });
 
 const reorderPagesSchema = z.object({
-  ids: z.array(z.string().uuid()).max(500),
+  ids: z.array(z.guid()).max(500),
 });
 
 // Reorder pages in one request + one transaction. The pre-1.3.0 client sent

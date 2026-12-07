@@ -139,7 +139,7 @@ router.post('/offer/moved/seen', requireAuth, async (req, res) => {
 // « Reprendre mes trackers » (case 38): a copy, all or nothing; the same
 // request again gets the same answer.
 router.post('/take-back', requireAuth, async (req, res) => {
-  const parsed = z.object({ requestId: z.string().uuid() }).safeParse(req.body);
+  const parsed = z.object({ requestId: z.guid() }).safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'requestId is required' });
     return;
