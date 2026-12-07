@@ -193,11 +193,16 @@ class TipFacts {
   /// The tracker is « tous les jours » (or its habit was never asked).
   final bool daily;
 
-  /// The empty days of the last seven (yesterday first) visible on the screen.
+  /// The tracker has a legend: without one, a touched day asks for a legend
+  /// first (tips 1 and 2 would teach nothing).
+  final bool hasLegend;
+
+  /// The empty days from yesterday back to seven days ago (yesterday first),
+  /// visible in the year on screen.
   final List<DateTime> recentEmpty;
 
-  /// The empty days of the last seven after the tracker's first point
-  /// (yesterday first): the brush's targets.
+  /// The empty days of today and the six before, after the tracker's first
+  /// point (the latest first): the brush's targets (the mock-ups frame today).
   final List<DateTime> brushDays;
 
   /// Coloured days of this tracker, every year.
@@ -215,6 +220,7 @@ class TipFacts {
   const TipFacts({
     required this.screen,
     this.daily = true,
+    this.hasLegend = true,
     this.recentEmpty = const [],
     this.brushDays = const [],
     this.colouredDays = 0,
@@ -252,8 +258,8 @@ TipId? nextTip({
 }
 
 bool _holds(TipId id, TipFacts f, TipRecord r) => switch (id) {
-      TipId.otherDay => f.screen == TipScreen.tracker && f.daily && f.recentEmpty.isNotEmpty,
-      TipId.todayButton => f.screen == TipScreen.tracker && f.daily && r.usageDays >= 2 && f.todayEmpty,
+      TipId.otherDay => f.screen == TipScreen.tracker && f.daily && f.hasLegend && f.recentEmpty.isNotEmpty,
+      TipId.todayButton => f.screen == TipScreen.tracker && f.daily && f.hasLegend && r.usageDays >= 2 && f.todayEmpty,
       TipId.brush => f.screen == TipScreen.tracker && f.daily && f.lastColour != null && (f.brushDays.length >= 2 || r.count(Usage.fillGrid) >= 3),
       TipId.comment => f.screen == TipScreen.dayWindow && f.cellsTotal >= 5 && !f.hasComment,
       TipId.trackerSettings => f.screen == TipScreen.tracker && f.colouredDays >= 10 && r.usageDays >= 4,

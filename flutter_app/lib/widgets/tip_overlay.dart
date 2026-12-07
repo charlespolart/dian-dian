@@ -127,8 +127,10 @@ class TipOverlay extends StatefulWidget {
 }
 
 class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
-  /// The blink: 0.66 s shown, 0.44 s at 22 %, in steps.
-  late final _blink = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+  /// The blink: 0.66 s shown, 0.44 s at 22 %, in two steps driven by a
+  /// timer — two frames a cycle, never a frame each vsync.
+  Timer? _blink;
+  bool _dim = false;
   late final _arrive = AnimationController(vsync: this, duration: AppMotion.quick);
   late final _leave = AnimationController(vsync: this, duration: AppMotion.quick);
   late final _finger = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
@@ -149,7 +151,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
       _arrive.value = 1;
     } else {
       _arrive.forward();
-      _blink.repeat();
+      _blinkStep(dim: false);
       if (widget.finger != null) {
         _finger.addStatusListener((s) {
           if (s == AnimationStatus.completed && mounted) setState(() => _fingerGone = true);
@@ -166,8 +168,16 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
     if (widget.success && !old.success) _succeed();
   }
 
+  void _blinkStep({required bool dim}) {
+    _blink = Timer(dim ? const Duration(milliseconds: 440) : const Duration(milliseconds: 660), () {
+      if (!mounted || widget.success) return;
+      setState(() => _dim = !dim);
+      _blinkStep(dim: !dim);
+    });
+  }
+
   void _succeed() {
-    _blink.stop();
+    _blink?.cancel();
     _successTimer?.cancel();
     final hold = widget.successSentence != null ? const Duration(milliseconds: 2500) : const Duration(milliseconds: 1200);
     _successTimer = Timer(hold, () async {
@@ -184,7 +194,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
   @override
   void dispose() {
     _successTimer?.cancel();
-    _blink.dispose();
+    _blink?.cancel();
     _arrive.dispose();
     _leave.dispose();
     _finger.dispose();
@@ -220,11 +230,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
             if (success)
               KeyedSubtree(key: const Key('tip.frame.done'), child: frames)
             else
-              AnimatedBuilder(
-                animation: _blink,
-                builder: (_, child) => Opacity(key: const Key('tip.frame.blink'), opacity: _blink.value < 0.6 ? 1 : 0.22, child: child),
-                child: frames,
-              ),
+              Opacity(key: const Key('tip.frame.blink'), opacity: _dim ? 0.22 : 1, child: frames),
             if (widget.finger != null && !_fingerGone && !success) _ghost(widget.finger!, reduced),
             CustomMultiChildLayout(
               // 11 pt from the targets themselves, as the mock-ups (their frames are 3 pt out).
@@ -248,8 +254,11 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
 
   Widget _bubble(bool success) {
     final edge = success ? AppColors.okText : AppColors.accent;
-    return Container(
+    return Semantics(
       key: const Key('tip.bubble'),
+      container: true,
+      liveRegion: true,
+      child: Container(
       padding: const EdgeInsets.fromLTRB(13, 10, 13, 10),
       decoration: BoxDecoration(
         color: AppColors.shell,
@@ -276,7 +285,9 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
-              child: GestureDetector(
+              child: Semantics(
+                button: true,
+                child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.onUnderstood,
                 child: Container(
@@ -289,10 +300,12 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
                   child: Text(widget.understood, style: AppFonts.pixel(fontSize: 9, color: AppColors.text)),
                 ),
               ),
+              ),
             ),
           ],
         ],
       ),
+    ),
     );
   }
 

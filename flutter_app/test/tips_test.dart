@@ -11,6 +11,7 @@ DateTime day(int d, [int m = 12]) => DateTime(2026, m, d);
 /// A daily tracker opened today, yesterday empty, nothing known.
 TipFacts tracker({
   bool daily = true,
+  bool hasLegend = true,
   List<DateTime>? recentEmpty,
   List<DateTime> brushDays = const [],
   int colouredDays = 1,
@@ -23,6 +24,7 @@ TipFacts tracker({
     TipFacts(
       screen: TipScreen.tracker,
       daily: daily,
+      hasLegend: hasLegend,
       recentEmpty: recentEmpty ?? [day(8)],
       brushDays: brushDays,
       colouredDays: colouredDays,
@@ -113,6 +115,11 @@ void main() {
 
     test('the first that qualifies, in the path\'s order', () {
       expect(next(tracker(brushDays: [day(8), day(7)], colouredDays: 10), record: used({}, usageDays: 4)), TipId.otherDay);
+    });
+
+    test('a tracker without a legend: neither 1 nor 2 (a touched day would ask for a legend first)', () {
+      expect(next(tracker(hasLegend: false)), isNull);
+      expect(next(tracker(hasLegend: false), record: used({Usage.fillGrid: 1}, usageDays: 2)), isNull);
     });
 
     test('trackers « seulement quand ça arrive »: none of 1, 2, 3; 8 still', () {

@@ -29,7 +29,8 @@ void main() {
   });
 
   test('8 pt from the edges and inside the safe area, whatever the target', () {
-    for (final screen in const [Size(360, 640), Size(390, 844), Size(844, 390)]) {
+    // Phones are held in portrait (orientation_policy.dart); tablets turn.
+    for (final screen in const [Size(320, 568), Size(390, 844), Size(834, 1194), Size(1194, 834)]) {
       for (final target in [Rect.fromLTWH(2, 2, 20, 20), Rect.fromLTWH(screen.width - 22, screen.height - 22, 20, 20), Rect.fromLTWH(screen.width / 2, 40, 20, 20)]) {
         for (final side in AxisDirection.values) {
           final p = place([target], screen, side, safe: const EdgeInsets.only(top: 24, bottom: 20));
@@ -50,9 +51,9 @@ void main() {
     expect(overlaps(p.rect, days), isFalse);
   });
 
-  test('landscape, a target at the bottom asked below: above it instead', () {
-    final target = Rect.fromLTWH(400, 340, 40, 30);
-    final p = place([target], const Size(844, 390), AxisDirection.down);
+  test('a tablet in landscape, a target at the bottom asked below: above it instead', () {
+    final target = Rect.fromLTWH(400, 784, 40, 30);
+    final p = place([target], const Size(1194, 834), AxisDirection.down);
     expect(p.side, AxisDirection.up);
     expect(p.rect.bottom, target.top - 11);
   });
@@ -134,6 +135,30 @@ void main() {
       expect(frameOpacity(tester), 0.22);
       await tester.pump(const Duration(milliseconds: 420));
       expect(frameOpacity(tester), 1);
+    });
+
+    testWidgets('the blink costs two frames a cycle, not one every frame', (tester) async {
+      await tester.pumpWidget(overlay());
+      await tester.pump(const Duration(milliseconds: 250)); // the arrival is over
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets('reduce motion: the success leaves at once after its 1.2 s', (tester) async {
+      await tester.pumpWidget(overlay(reduce: true, success: true));
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(finished, 0);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(finished, 1);
+    });
+
+    testWidgets('read aloud: the bubble is announced, « COMPRIS » is a button', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(overlay());
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.getSemantics(find.byKey(const Key('tip.bubble'))), containsSemantics(isLiveRegion: true));
+      expect(tester.getSemantics(find.text('COMPRIS')), containsSemantics(isButton: true));
+      semantics.dispose();
     });
 
     testWidgets('reduce motion: the frame stays, the bubble does not grow', (tester) async {
