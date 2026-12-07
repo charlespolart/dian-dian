@@ -4246,6 +4246,124 @@ async function main() {
     await sql`delete from restore_challenges`;
   }
 
+  // --- a sign-in that crosses a closing ------------------------------------------
+  // What ends the sessions of an account because its way in changed — a
+  // password changed, an identity given (its keys go), an identity taken
+  // back, an address changed — must not leave behind a session opened at
+  // the same instant by the way in of before. The sign-in checked its proof
+  // against the account as it was; it now waits for the account's row, and
+  // reads its proof again once it holds it (review of lot 6: « a sign-in
+  // racing a closing », older than the lot). Each case holds the closing's
+  // transaction open while the sign-in arrives: no luck involved.
+  if (sql && envFlag(process.env.OAUTH_TEST_TOKENS, false)) {
+    const stamp = Date.now();
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    /** A transaction held open until released: a closing that has not committed yet. */
+    const held = async (work: (tx: Json) => Promise<void>) => {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      let ready = () => {};
+      const isReady = new Promise<void>((resolve) => { ready = resolve; });
+      const done = sql.begin(async (tx) => {
+        await work(tx);
+        ready();
+        await gate;
+      });
+      await isReady;
+      return async () => { release(); await done; };
+    };
+    const sessionsOf = async (userId: string) => Number((await sql`select count(*)::int as n from sessions where user_id = ${userId}`)[0].n);
+
+    // A password changed: a sign-in with the password of before, already checked, opens nothing.
+    const argon2 = (await import('argon2')).default;
+    const pwMail = `smoke-race-pw-${stamp}@example.com`;
+    const owner = await codeSignIn(pwMail);
+    await givePassword(pwMail, 'Tigre-du-Bengale-7');
+    const newHash = await argon2.hash('Lion-des-Neiges-8', { type: argon2.argon2id });
+    let commit = await held(async (tx) => {
+      await tx`update users set password_hash = ${newHash}, password_changed_at = now() where id = ${owner.userId}`;
+      await tx`delete from sessions where user_id = ${owner.userId}`;
+    });
+    let racing = postJson('/api/auth/login', { email: pwMail, password: 'Tigre-du-Bengale-7' });
+    await pause(700); // its password was checked against the one of before; it waits for the account
+    await commit();
+    let late = await racing;
+    assert.deepEqual([late.status, late.json.code], [401, 'wrong_password'], `a sign-in with the password of before: ${JSON.stringify(late.json).slice(0, 120)}`);
+    assert.equal(await sessionsOf(owner.userId), 0, 'no session left behind the closing');
+    assert.equal((await postJson('/api/auth/login', { email: pwMail, password: 'Lion-des-Neiges-8' })).status, 200, 'the new password signs in');
+
+    // An identity given to an account without one (its keys go): a key already checked opens nothing.
+    const keyed = await newInvisible();
+    commit = await held(async (tx) => {
+      await tx`update users set email = ${`smoke-race-key-${stamp}@example.com`}, email_verified = true where id = ${keyed.id}`;
+      await tx`delete from account_keys where user_id = ${keyed.id}`;
+      await tx`delete from sessions where user_id = ${keyed.id}`;
+    });
+    racing = postJson('/api/auth/key', { id: keyed.id, key: keyed.key });
+    await pause(500);
+    await commit();
+    late = await racing;
+    assert.deepEqual([late.status, late.json.code], [401, 'identity_added'], `a key of before: ${JSON.stringify(late.json).slice(0, 120)}`);
+    assert.equal(await sessionsOf(keyed.id), 0);
+
+    // An identity taken back from an account (an address change undone removes what was linked since).
+    const token = `test:google:race-${stamp}:smoke-race-g-${stamp}@example.com:true`;
+    const linked = await postJson('/api/auth/oauth', { provider: 'google', identityToken: token });
+    assert.equal(linked.status, 201, JSON.stringify(linked.json));
+    commit = await held(async (tx) => {
+      await tx`select id from users where id = ${linked.json.userId} for update`;
+      await tx`delete from oauth_accounts where user_id = ${linked.json.userId}`;
+      await tx`delete from sessions where user_id = ${linked.json.userId}`;
+    });
+    racing = postJson('/api/auth/oauth', { provider: 'google', identityToken: token });
+    await pause(500);
+    await commit();
+    late = await racing;
+    assert.deepEqual([late.status, late.json.code], [503, 'try_again'], `an identity of before: ${JSON.stringify(late.json).slice(0, 120)}`);
+    assert.equal(await sessionsOf(linked.json.userId), 0);
+
+    // An address changed: a code for the address of before, already checked, opens nothing — and is not spent.
+    const codeMail = `smoke-race-code-${stamp}@example.com`;
+    const mover = await codeSignIn(codeMail);
+    await knownCode(codeMail, '123456');
+    commit = await held(async (tx) => {
+      await tx`update users set email = ${`smoke-race-moved-${stamp}@example.com`} where id = ${mover.userId}`;
+      await tx`delete from sessions where user_id = ${mover.userId}`;
+    });
+    racing = postJson('/api/auth/email/verify', { email: codeMail, code: '123456', requestId: randomUUID() });
+    await pause(500);
+    await commit();
+    late = await racing;
+    assert.deepEqual([late.status, late.json.code], [503, 'try_again'], `a code for the address of before: ${JSON.stringify(late.json).slice(0, 120)}`);
+    assert.equal(await sessionsOf(mover.userId), 0);
+    const [code] = await sql`select used_at from email_codes where address = ${codeMail}`;
+    assert.equal(code.used_at, null, 'the code was not spent by the sign-in that opened nothing');
+
+    // The other way round: a sign-in that came first — it holds the account's row and has made its
+    // session, not committed yet — is waited for by « Déconnecter mes autres appareils », which then
+    // closes that session with the others.
+    const asker = await codeSignIn(`smoke-race-first-${stamp}@example.com`);
+    let made = '';
+    commit = await held(async (tx) => {
+      await tx`select id from users where id = ${asker.userId} for update`;
+      [{ id: made }] = await tx`insert into sessions (user_id) values (${asker.userId}) returning id`;
+    });
+    const closing = fetch(`${BASE}/api/auth/sessions/close-others`, { method: 'POST', headers: { Authorization: `Bearer ${asker.accessToken}` } });
+    await pause(400);
+    await commit();
+    assert.equal((await closing).status, 200);
+    assert.equal((await sql`select count(*)::int as n from sessions where id = ${made}`)[0].n, 0, 'the session a sign-in was making is closed with the others');
+    assert.equal(await sessionsOf(asker.userId), 1, 'only the phone that asked stays');
+
+    // And nothing changes for a sign-in that crosses nothing: each of the four ways in still opens.
+    assert.equal((await postJson('/api/auth/login', { email: pwMail, password: 'Lion-des-Neiges-8' })).status, 200);
+    const plain = await newInvisible();
+    assert.equal((await postJson('/api/auth/key', { id: plain.id, key: plain.key })).status, 200);
+
+    await sql`delete from users where id in ${sql([owner.userId, keyed.id, linked.json.userId, mover.userId, plain.id, asker.userId])}`;
+    await sql`delete from email_codes where address in ${sql([pwMail, codeMail])}`;
+  }
+
   // --- validation, as it was before zod 4 (2026-12-07) -------------------------
   // The dependency was raised for a security advisory; what the routes accept
   // must not move with it. A refusal still lists what is wrong; an id is any

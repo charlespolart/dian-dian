@@ -109,7 +109,12 @@ async function newRefreshToken(userId: string, sessionId: string, tx: Tx | typeo
  * purge of sessions without a token never sees one between the two (lot 1
  * review, minor 11), and a session opened by a code commits with the code.
  */
-async function openSession(tx: Tx, userId: string, provedBy?: ProofKind, device: Device | null = null): Promise<{ sessionId: string; accessToken: string; refreshToken: string }> {
+async function openSession(tx: Tx, userId: string, provedBy?: ProofKind, device: Device | null = null, stillOpens?: StillOpens): Promise<{ sessionId: string; accessToken: string; refreshToken: string }> {
+  // The account's row first — as a closing takes it (lib/closeSessions.ts) —
+  // then what proved this sign-in, read again: it was checked against the
+  // account as it was, and the account may have changed meanwhile.
+  const [account] = await lockAccounts(tx, [userId]);
+  if (!account || (stillOpens && !(await stillOpens(tx, account)))) throw new SessionNotOpened();
   const sessionId = await newSession(userId, tx, device);
   if (provedBy) await tx.update(sessions).set({ provedAt: new Date(), provedBy }).where(eq(sessions.id, sessionId));
   const { token } = await newRefreshToken(userId, sessionId, tx);
@@ -117,6 +122,24 @@ async function openSession(tx: Tx, userId: string, provedBy?: ProofKind, device:
 }
 
 const PROOF_MS = 10 * 60 * 1000;
+
+/**
+ * A sign-in that crosses a closing. What closes the sessions of an account
+ * because its way in changed — a password changed, an identity given (its
+ * keys go), an identity taken back, an address changed — must not leave
+ * behind a session opened at the same instant by the way in of before. So
+ * a session is opened holding the account's row, which every closing holds
+ * too: the sign-in either comes first, and its session is closed with the
+ * others, or waits, and then reads its proof again ([StillOpens]) on the
+ * account as it is now. When the proof no longer holds — or the account is
+ * gone — no session is opened ([SessionNotOpened]) and the route answers
+ * as it would have, had the sign-in come a moment later.
+ */
+type StillOpens = (tx: Tx, account: typeof users.$inferSelect) => boolean | Promise<boolean>;
+class SessionNotOpened extends Error {}
+
+/** The answer to a sign-in whose proof moved under it and has no better word: ask again. */
+const tryAgain = (res: Response) => { res.status(503).json({ error: 'The account changed meanwhile: try again', code: 'try_again' }); };
 
 /**
  * Whether the session has a restore key (chantier 9, lot 6, case 89), said
@@ -132,8 +155,8 @@ async function restoreKeyField(req: { headers: Record<string, unknown> }, sessio
 }
 
 /** Opens a session: access + refresh tokens, the cookie, and the response body. */
-async function issueSession(res: Response, user: ProfileUser, provedBy?: ProofKind) {
-  const { accessToken, refreshToken } = await db.transaction((tx) => openSession(tx, user.id, provedBy, deviceOf(res.req)));
+async function issueSession(res: Response, user: ProfileUser, provedBy?: ProofKind, stillOpens?: StillOpens) {
+  const { accessToken, refreshToken } = await db.transaction((tx) => openSession(tx, user.id, provedBy, deviceOf(res.req), stillOpens));
   setRefreshCookie(res, refreshToken);
   return { accessToken, refreshToken, ...(await profileOf(user)), ...(await restoreKeyField(res.req, null)) };
 }
@@ -156,6 +179,18 @@ const keySchema = z.object({
 });
 
 
+/**
+ * The refusal of a key that opened its account a moment ago and no longer
+ * does (its account received an identity, or went, while the session was
+ * being opened): what the key is worth now.
+ */
+async function refuseKeyNow(res: Response, id: string, key: string): Promise<void> {
+  const now = await resolveKey(db, id, key);
+  if (now.ok) { tryAgain(res); return; }
+  if (now.code === 'unknown') { res.status(401).json({ error: 'Unknown account', code: 'unknown' }); return; }
+  refuse(res, now.code);
+}
+
 // Create an invisible account, or answer again a creation whose answer was
 // lost (same id, same key: a session, no second account).
 router.post('/invisible', validate(keySchema), async (req, res) => {
@@ -167,7 +202,12 @@ router.post('/invisible', validate(keySchema), async (req, res) => {
     if (existing) {
       if (await opensWith(db, id, key)) {
         await touchLastSeen(id);
-        res.json(await issueSession(res, existing));
+        try {
+          res.json(await issueSession(res, existing, undefined, (tx) => opensWith(tx, id, key)));
+        } catch (err) {
+          if (!(err instanceof SessionNotOpened)) throw err;
+          await refuseKeyNow(res, id, key);
+        }
         return;
       }
       const [held] = await db.select({ userId: accountKeys.userId }).from(accountKeys).where(eq(accountKeys.userId, id)).limit(1);
@@ -231,7 +271,12 @@ router.post('/key', validate(keySchema.extend({ found: z.enum(['device', 'synced
         .where(and(eq(refreshTokens.tokenHash, hashToken(previous)), eq(refreshTokens.userId, user.id))).limit(1);
       if (held?.sessionId) await db.delete(sessions).where(and(eq(sessions.id, held.sessionId), eq(sessions.userId, user.id)));
     }
-    res.json({ ...(await issueSession(res, user)), ...(verdict.moved ? { moved: true } : {}) });
+    try {
+      res.json({ ...(await issueSession(res, user, undefined, (tx) => opensWith(tx, user.id, key))), ...(verdict.moved ? { moved: true } : {}) });
+    } catch (err) {
+      if (!(err instanceof SessionNotOpened)) throw err;
+      await refuseKeyNow(res, id, key);
+    }
   } catch (err) {
     console.error('Key session error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -309,7 +354,12 @@ router.post('/copy', async (req, res) => {
     const itsAccount = async (existing: typeof users.$inferSelect) => {
       await touchLastSeen(copy.id);
       const original = existing.copyOf === null ? null : await copyFate(db, existing.copyOf);
-      res.json({ ...(await issueSession(res, existing)), provisional: original !== null && provisional(original) });
+      try {
+        res.json({ ...(await issueSession(res, existing, undefined, (tx) => opensWith(tx, copy.id, copy.key))), provisional: original !== null && provisional(original) });
+      } catch (err) {
+        if (!(err instanceof SessionNotOpened)) throw err;
+        await refuseKeyNow(res, copy.id, copy.key);
+      }
     };
     const [existing] = await db.select().from(users).where(eq(users.id, copy.id)).limit(1);
     if (existing) {
@@ -415,6 +465,8 @@ router.post('/email/verify', validate(emailSchema.extend({
 })), async (req, res) => {
   try {
     const address = normalizeEmail(req.body.email);
+    // The address the code proves is still the account's once its row is held.
+    const stillTheAddress: StillOpens = (_tx, account) => account.email !== null && normalizeEmail(account.email) === address;
     const outcome = await db.transaction(async (tx) => {
       const checked = await verifyEmailCode(tx, address, req.body.code, req.body.requestId);
       if (!checked.ok) return { refused: checked.code };
@@ -429,7 +481,7 @@ router.post('/email/verify', validate(emailSchema.extend({
         const [user] = await tx.select().from(users).where(eq(users.id, checked.userId)).limit(1);
         if (!lost || !user || !user.email || normalizeEmail(user.email) !== address) return { refused: 'expired' as const };
         await tx.delete(sessions).where(eq(sessions.id, lost.id));
-        const opened = await openSession(tx, user.id, 'code', deviceOf(req));
+        const opened = await openSession(tx, user.id, 'code', deviceOf(req), stillTheAddress);
         await recordCodeUse(tx, address, { sessionId: opened.sessionId });
         return { user, opened, created: checked.created, passwordNotice: checked.passwordNotice };
       }
@@ -450,7 +502,7 @@ router.post('/email/verify', validate(emailSchema.extend({
         passwordNotice = user.passwordHash !== null;
         await tx.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
       }
-      const opened = await openSession(tx, user!.id, 'code', deviceOf(req));
+      const opened = await openSession(tx, user!.id, 'code', deviceOf(req), stillTheAddress);
       await recordCodeUse(tx, address, { userId: user!.id, sessionId: opened.sessionId, created, passwordNotice });
       await countAccount(tx, created ? 'account.created.code' : 'account.signin.code');
       await clearLoginFailures(tx, address); // a code proves the address: the password count starts again
@@ -474,6 +526,10 @@ router.post('/email/verify', validate(emailSchema.extend({
       passwordNotice: outcome.passwordNotice,
     });
   } catch (err) {
+    // The address moved to another account, or left this one, while the code
+    // was being checked: the transaction is undone — the code is not spent —
+    // and the person asks again.
+    if (err instanceof SessionNotOpened) { tryAgain(res); return; }
     console.error('E-mail verify error:', err);
     res.status(500).json({ error: 'Server error' });
   }
@@ -501,7 +557,13 @@ router.post('/login', validate(loginSchema), async (req, res) => {
       return;
     }
     await clearLoginFailures(db, address);
-    res.json(await issueSession(res, user, 'password'));
+    try {
+      // The password that matched is still the account's.
+      res.json(await issueSession(res, user, 'password', (_tx, account) => account.passwordHash === user.passwordHash));
+    } catch (err) {
+      if (!(err instanceof SessionNotOpened)) throw err;
+      res.status(401).json({ error: 'Invalid email or password', code: 'wrong_password' });
+    }
   } catch (err) {
     console.error('Login error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -660,8 +722,18 @@ router.post('/oauth', validate(oauthSchema), async (req, res) => {
     const claims = await claimsOf(res, provider, identityToken);
     if (!claims) return;
 
+    // The identity is still this account's once its row is held.
+    const stillLinked = (userId: string): StillOpens => async (tx) => (await linkedUser(tx, provider, claims.subject))?.id === userId;
     const known = await linkedUser(db, provider, claims.subject);
-    if (known) { res.json(await issueSession(res, known, 'provider')); return; }
+    if (known) {
+      try {
+        res.json(await issueSession(res, known, 'provider', stillLinked(known.id)));
+      } catch (err) {
+        if (!(err instanceof SessionNotOpened)) throw err;
+        tryAgain(res);
+      }
+      return;
+    }
 
     const address = claims.email ? normalizeEmail(claims.email) : null;
     const owner = address ? await findUserByEmail(db, address) : undefined;
@@ -705,7 +777,15 @@ router.post('/oauth', validate(oauthSchema), async (req, res) => {
     if (!created) {
       // A twin request linked it meanwhile: that account.
       const twin = await linkedUser(db, provider, claims.subject);
-      if (twin) { res.json(await issueSession(res, twin, 'provider')); return; }
+      if (twin) {
+        try {
+          res.json(await issueSession(res, twin, 'provider', stillLinked(twin.id)));
+        } catch (err) {
+          if (!(err instanceof SessionNotOpened)) throw err;
+          tryAgain(res);
+        }
+        return;
+      }
       res.status(500).json({ error: 'Server error' });
       return;
     }
@@ -751,7 +831,16 @@ router.post('/oauth/link', validate(z.object({
     });
     if ('refused' in outcome) { res.status(400).json({ error: codeRefusalText[outcome.refused as CodeRefusal], code: outcome.refused }); return; }
     if ('taken' in outcome) { res.status(409).json({ error: 'This identity belongs to another account', code: 'identity_taken' }); return; }
-    res.json({ ...(await issueSession(res, outcome.user, outcome.provedBy)), passwordNotice: outcome.passwordNotice });
+    try {
+      const linkedTo = outcome.user.id;
+      res.json({
+        ...(await issueSession(res, outcome.user, outcome.provedBy, async (tx) => (await linkedUser(tx, provider, claims.subject))?.id === linkedTo)),
+        passwordNotice: outcome.passwordNotice,
+      });
+    } catch (err) {
+      if (!(err instanceof SessionNotOpened)) throw err;
+      tryAgain(res);
+    }
   } catch (err) {
     console.error('OAuth link error:', err);
     res.status(500).json({ error: 'Server error' });

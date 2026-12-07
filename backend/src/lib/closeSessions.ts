@@ -1,6 +1,6 @@
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import type { Tx } from './revs.js';
-import { endedSessions, refreshTokens, restoreKeys, sessions } from '../db/schema.js';
+import { endedSessions, refreshTokens, restoreKeys, sessions, users } from '../db/schema.js';
 import type { EndReason } from './sessions.js';
 import { closeSessionSockets } from './ws.js';
 
@@ -12,6 +12,9 @@ import { closeSessionSockets } from './ws.js';
  * the closing, so that no token escapes the memory. Returns the sessions
  * closed; [afterCommit] then closes their live channels — call it once the
  * transaction is committed.
+ *
+ * The account's row is locked first, then its sessions — the order of every
+ * transaction that takes both.
  *
  * And the Android restore keys (chantier 9, lot 6, case 89):
  * - EVERY session of the account is locked, the one that stays included,
@@ -31,6 +34,11 @@ export async function closeSessions(
   { except, reason }: { except?: string | null; reason: Exclude<EndReason, 'invalid'> },
 ): Promise<{ closed: string[]; afterCommit: () => void }> {
   const where = and(eq(sessions.userId, userId), except ? ne(sessions.id, except) : undefined);
+  // The account's row first, as every opening of a session takes it
+  // (routes/auth.ts, `openSession`): a sign-in on its way either opened its
+  // session before — it is closed below with the others — or waits for this
+  // closing, and then reads its proof again on the account as it is now.
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
   await tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, userId)).for('update');
   if (except) await tx.delete(restoreKeys).where(eq(restoreKeys.sessionId, except));
   const closing = (await tx.select({ id: sessions.id }).from(sessions).where(where).for('update')).map((s) => s.id);
