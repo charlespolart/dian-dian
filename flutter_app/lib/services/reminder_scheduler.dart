@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -56,7 +57,7 @@ class CacheGrantedSeen implements GrantedSeen {
 /// trackers, of the free limit or of the language, the plan is made again
 /// and handed to [Reminders] — only when it changed, and only once the
 /// phone has its full copy (this year and the one before).
-class ReminderScheduler {
+class ReminderScheduler extends ChangeNotifier {
   ReminderScheduler({
     required Reminders reminders,
     required PagesProvider pages,
@@ -101,6 +102,10 @@ class ReminderScheduler {
   ReminderSettings _settings = const ReminderSettings();
   ReminderSettings get settings => _settings;
 
+  /// Whether the phone allows the notifications, as last read; null before.
+  bool? get granted => _granted;
+  bool? _granted;
+
   String? _userId;
   DateTime? _createdAt;
   tz.Location? _location;
@@ -129,6 +134,17 @@ class ReminderScheduler {
     await p.setInt(_eveningKey, s.eveningMinutes);
     await p.setBool(_namesKey, s.nameTrackers);
     if (wasOn && !s.enabled) unawaited(_track('reminder.disabled'));
+    notifyListeners();
+    await reschedule();
+  }
+
+  /// After a request to the system, or a return from its settings: the
+  /// permission read again, and the plan sent if it now can be.
+  Future<void> permissionChanged() async {
+    _granted = await _reminders.granted();
+    if (_granted!) await _seen.write(true);
+    notifyListeners();
+    _applied = null;
     await reschedule();
   }
 
@@ -215,12 +231,14 @@ class ReminderScheduler {
     }
 
     // The permission, as the phone says it now.
-    if (await _reminders.granted()) {
+    _granted = await _reminders.granted();
+    if (_granted!) {
       await _seen.write(true);
     } else if (await _seen.read()) {
       await _seen.write(false);
       unawaited(_track('reminder.permission_revoked'));
     }
+    notifyListeners();
     _applied = null;
     await reschedule();
   }

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../data/reminder_texts.dart';
 import '../models/tracker_settings.dart';
 import '../providers/language_provider.dart';
+import '../services/reminder_scheduler.dart';
 import '../theme/app_theme.dart';
 import 'press_scale.dart';
 
@@ -129,9 +132,25 @@ class ReminderChoices extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Text(lang.t('reminder.times'), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+          Text(_times(context), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
         ],
       );
+}
+
+/// The hours of this phone's reminders, or that they are off here
+/// (chantier 4); without the reminders' cycle (a screen alone in a test),
+/// the default hours.
+extension on ReminderChoices {
+  String _times(BuildContext context) {
+    final scheduler = context.watch<ReminderScheduler?>();
+    if (scheduler == null) return lang.t('reminder.times');
+    final s = scheduler.settings;
+    if (!s.enabled) return lang.t('reminder.timesOff');
+    return lang
+        .t('reminder.timesAt')
+        .replaceAll('{morning}', reminderTime(s.morningMinutes, lang.lang))
+        .replaceAll('{evening}', reminderTime(s.eveningMinutes, lang.lang));
+  }
 }
 
 /// A legend as shown before it exists, or beside its settings: each colour

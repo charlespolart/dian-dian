@@ -101,6 +101,16 @@ class DianDianApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => LegendsProvider()),
         ChangeNotifierProvider(create: (_) => PremiumProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        // The reminders' cycle (chantier 4): read by the shell and by Réglages › Rappels.
+        ChangeNotifierProvider(
+          create: (ctx) => ReminderScheduler(
+            reminders: Reminders(),
+            pages: ctx.read<PagesProvider>(),
+            cells: ctx.read<CellsProvider>(),
+            premium: ctx.read<PremiumProvider>(),
+            language: ctx.read<LanguageProvider>(),
+          ),
+        ),
         // Owns the session's data: the copy on the phone, its queue and the
         // sync (offline sync, chantier 10); the three data providers above
         // only hold what the screens show.
@@ -260,13 +270,7 @@ class _AppShellState extends State<AppShell> {
   late final SyncService _sync;
 
   /// The reminders' cycle (chantier 4).
-  late final ReminderScheduler _reminders = ReminderScheduler(
-    reminders: Reminders(),
-    pages: context.read<PagesProvider>(),
-    cells: context.read<CellsProvider>(),
-    premium: context.read<PremiumProvider>(),
-    language: context.read<LanguageProvider>(),
-  );
+  late final ReminderScheduler _reminders = context.read<ReminderScheduler>();
   StreamSubscription<ReminderMoment>? _reminderTaps;
 
   /// A reminder tapped before the landing's windows were said.

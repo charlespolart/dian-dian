@@ -25,6 +25,7 @@ import '../widgets/connection_needed_dialog.dart';
 import '../widgets/session_dialogs.dart';
 import '../widgets/account_section.dart';
 import '../widgets/ad_choices_row.dart';
+import '../widgets/reminders_settings.dart';
 
 class SettingsScreen extends StatelessWidget {
   final VoidCallback onBack;
@@ -131,8 +132,13 @@ class SettingsScreen extends StatelessWidget {
 
                         const SizedBox(height: 24),
 
+                        // Reminders section (chantier 4): beside Sons and Vibrations.
+                        const RemindersSettings(),
+
+                        const SizedBox(height: 24),
+
                         // Links section
-                        _buildSectionTitle('Links'),
+                        _buildSectionTitle(lang.t('settings.links')),
                         const SizedBox(height: 8),
                         _buildLinkTile(
                           label: lang.t('settings.about'),
