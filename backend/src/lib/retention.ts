@@ -7,6 +7,7 @@
 import { and, asc, eq, gt, isNull, lt, max, sql } from 'drizzle-orm';
 import { db as database } from '../db/index.js';
 import { deletions, endedSessions, events, subscriptionEvents, syncMutations, users, deletedAccounts } from '../db/schema.js';
+import { holdCodesOf } from './joinAccounts.js';
 import { countAccount } from './accountCounts.js';
 import { closeSessions } from './closeSessions.js';
 import { dropOffersOf } from './offers.js';
@@ -245,6 +246,7 @@ export async function eraseInvisibleAccounts(now: Date, { batch = ERASURE_BATCH,
 
 async function eraseOne(id: string, verdict: { running: boolean; ended: Date | null }, now: Date): Promise<boolean> {
   const done = await database.transaction(async (tx) => {
+    await holdCodesOf(tx, [id]); // before the account (lock order: lib/joinAccounts.ts)
     const [locked] = await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for('update');
     if (!locked) return null;
     // Checked again under the lock: the app may have spoken since, a purchase come back, an identity been given.

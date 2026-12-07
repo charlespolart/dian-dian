@@ -21,9 +21,16 @@ test('an e-mail sent is a success', async () => {
 test('a provider that does not answer gives up after the delay: no route waits on it, no account row stays held', async () => {
   let seen: AbortSignal | undefined;
   const hung: Sender = {
+    // A real request keeps the process alive by its socket; this one by a
+    // timer of its own — `AbortSignal.timeout`'s keeps nothing alive, and
+    // Node 22 (the server's, the CI's) would end the file with it pending.
     send: (_payload, options) => new Promise((_resolve, reject) => {
       seen = options?.signal;
-      options?.signal?.addEventListener('abort', () => reject(options.signal!.reason));
+      const alive = setInterval(() => {}, 1000);
+      options?.signal?.addEventListener('abort', () => {
+        clearInterval(alive);
+        reject(options.signal!.reason);
+      });
     }),
   };
   const started = Date.now();

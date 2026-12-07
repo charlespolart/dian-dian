@@ -15,11 +15,11 @@ import { accountKind } from '../lib/accountKind.js';
 import { sqlState } from '../lib/pgError.js';
 import { goneReason, newSession, touchLastSeen, type EndReason } from '../lib/sessions.js';
 import { deviceOf, type Device } from '../lib/device.js';
-import { absorbedInto, joinAccounts, lockAccounts, replaceable, summarize } from '../lib/joinAccounts.js';
+import { absorbedInto, holdCodesOf, joinAccounts, lockAccounts, replaceable, summarize } from '../lib/joinAccounts.js';
 import { countAccount, laterKind } from '../lib/accountCounts.js';
 import { closeSessions } from '../lib/closeSessions.js';
 import type { Tx } from '../lib/revs.js';
-import { and, gt, inArray, lt } from 'drizzle-orm';
+import { and, asc, gt, inArray, lt } from 'drizzle-orm';
 import { signAccessToken, generateRefreshToken, hashToken } from '../lib/jwt.js';
 import { validate } from '../middleware/validate.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
@@ -138,6 +138,12 @@ const PROOF_MS = 10 * 60 * 1000;
  */
 type StillOpens = (tx: Tx, account: typeof users.$inferSelect) => boolean | Promise<boolean>;
 class SessionNotOpened extends Error {}
+
+/** The live (unused) identity proofs [fromUserId] made, held: before any account (lock order). */
+async function holdLiveProofs(tx: Tx, fromUserId: string): Promise<void> {
+  await tx.select({ id: identityProofs.id }).from(identityProofs)
+    .where(and(eq(identityProofs.fromUserId, fromUserId), isNull(identityProofs.usedAt))).orderBy(asc(identityProofs.id)).for('update');
+}
 
 /**
  * The account's row, held as a closing holds it (lib/closeSessions.ts):
@@ -625,9 +631,9 @@ router.post('/proof', requireAuth, validate(z.object({
       const refused = await db.transaction(async (tx) => {
         const checked = await verifyEmailCode(tx, address, req.body.code);
         if (!checked.ok) return checked.code;
-        await clearLoginFailures(tx, address);
         // The code proves the address: an account of today's is verified now.
         await tx.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
+        await clearLoginFailures(tx, address); // last, as everywhere (lock order)
         return null;
       });
       if (refused) { res.status(400).json({ error: codeRefusalText[refused], code: refused }); return; }
@@ -680,8 +686,8 @@ router.post('/password', requireAuth, validate(z.object({ password: text({ max: 
     const address = normalizeEmail(user.email);
     const { updated, closing } = await db.transaction(async (tx) => {
       const [row] = await tx.update(users).set({ passwordHash, passwordChangedAt: new Date() }).where(eq(users.id, user.id)).returning();
-      await clearLoginFailures(tx, address);
       const ended = user.passwordHash === null ? null : await closeSessions(tx, user.id, { except: req.sessionId, reason: 'password_changed' });
+      await clearLoginFailures(tx, address); // last (lock order)
       return { updated: row, closing: ended };
     });
     closing?.afterCommit();
@@ -851,9 +857,9 @@ router.post('/oauth/link', validate(z.object({
       // The code proves the address: an account of today learns it has a password (case 70), once.
       const passwordNotice = !owner.emailVerified && owner.passwordHash !== null;
       const [user] = await tx.update(users).set({ emailVerified: true }).where(eq(users.id, owner.id)).returning();
-      await clearLoginFailures(tx, address);
       // The address still the account's once it is held (an address change crossing the link).
       const opened = await openSession(tx, user.id, 'code', deviceOf(req), (_inner, account) => account.email !== null && normalizeEmail(account.email) === address);
+      await clearLoginFailures(tx, address); // last (lock order)
       return { user, passwordNotice, opened };
     });
     if ('refused' in outcome) { res.status(400).json({ error: codeRefusalText[outcome.refused as CodeRefusal], code: outcome.refused }); return; }
@@ -917,6 +923,9 @@ router.post('/email/change', requireAuth, validate(z.object({
     }
 
     const outcome = await db.transaction(async (tx) => {
+      // The account's live proofs first: a merge holds its proof before the
+      // accounts, and an offer made here replaces them (lock order).
+      await holdLiveProofs(tx, user.id);
       const checked = await verifyEmailCode(tx, newAddress, req.body.newCode);
       if (!checked.ok) return { refused: checked.code };
       if (await isHeldAddress(tx, newAddress, user.id)) return { taken: true as const };
@@ -1069,6 +1078,12 @@ router.post('/identity/prove', optionalAuth, validate(proveSchema), async (req, 
     }
 
     const outcome = await db.transaction(async (tx) => {
+      // The phone's live proofs first — a join or a merge holds its proof
+      // before the accounts, and this one replaces them (review of the
+      // out-of-lot batch: an older lock cycle).
+      await holdLiveProofs(tx, fromUserId);
+      /** The address a code proved: its count of failed passwords starts again, last (lock order). */
+      let clears: string | null = null;
       let kind: 'email' | 'apple' | 'google';
       let address: string | null = null;
       let subject: string | null = null;
@@ -1084,7 +1099,7 @@ router.post('/identity/prove', optionalAuth, validate(proveSchema), async (req, 
           if (!owner.emailVerified) await tx.update(users).set({ emailVerified: true }).where(eq(users.id, owner.id));
           target = owner.id;
         }
-        await clearLoginFailures(tx, proved);
+        clears = proved;
         return null;
       };
       if (body.email !== undefined) {
@@ -1129,6 +1144,7 @@ router.post('/identity/prove', optionalAuth, validate(proveSchema), async (req, 
         tokenHash: hashToken(token), fromUserId, sessionId, requestId: body.requestId, kind, address, subject, providerEmail,
         targetUserId: target, passwordNotice, keyHash, expiresAt: new Date(Date.now() + IDENTITY_PROOF_MS),
       });
+      if (clears) await clearLoginFailures(tx, clears);
       return { token, exists: target !== null, passwordNotice };
     });
     if ('held' in outcome) { res.status(409).json({ error: 'This address was just replaced on an account', code: 'held_address' }); return; }
@@ -1651,8 +1667,9 @@ router.post('/identity/disown', requireAuth, validate(z.object({ token: z.string
       if (!proof || proof.usedAt || proof.expiresAt.getTime() < Date.now() || !proof.targetUserId || !proof.passwordNotice) return null;
       const [target] = await tx.update(users).set({ passwordHash: null, passwordChangedAt: new Date() })
         .where(eq(users.id, proof.targetUserId)).returning();
-      if (target?.email) await clearLoginFailures(tx, normalizeEmail(target.email));
-      return closeSessions(tx, proof.targetUserId, { reason: 'password_changed' });
+      const closing = await closeSessions(tx, proof.targetUserId, { reason: 'password_changed' });
+      if (target?.email) await clearLoginFailures(tx, normalizeEmail(target.email)); // last (lock order)
+      return closing;
     });
     if (!outcome) { res.status(400).json({ error: 'Unknown or spent proof', code: 'invalid_proof' }); return; }
     outcome.afterCommit();
@@ -1704,8 +1721,9 @@ router.post('/reset-password', validate(emailSchema.extend({
       const user = await findUserByEmail(tx, address);
       if (!user) return { refused: 'expired' as const };
       await tx.update(users).set({ passwordHash, passwordChangedAt: new Date(), emailVerified: true }).where(eq(users.id, user.id));
-      await clearLoginFailures(tx, address);
-      return { closing: await closeSessions(tx, user.id, { reason: 'password_changed' }) };
+      const closing = await closeSessions(tx, user.id, { reason: 'password_changed' });
+      await clearLoginFailures(tx, address); // last (lock order)
+      return { closing };
     });
     if ('refused' in outcome) {
       res.status(400).json({ error: outcome.refused === 'code_spent' ? 'Too many attempts, request a new code' : 'Invalid or expired code', code: outcome.refused });
@@ -1728,6 +1746,9 @@ router.delete('/account', requireAuth, async (req, res) => {
     // remembered as ended by a deletion: another phone of the account learns
     // it at its next request or renewal and erases its copy (H24, case 50).
     const closing = await db.transaction(async (tx) => {
+      // The codes that name the account first, then the account: the order of
+      // a code's check, whose row the deletion's cascade would wait for.
+      await holdCodesOf(tx, [req.userId!]);
       const ended = await closeSessions(tx, req.userId!, { reason: 'account_deleted' });
       await dropOffersOf(tx, req.userId!); // the offers of its trackers go with it (case 39)
       await forgetBuyer(tx, req.userId!); // no buyer any more of a purchase held elsewhere

@@ -4511,12 +4511,98 @@ async function main() {
       assert.equal(naming, 'did not wait', 'a row naming the account is not held up by a closing');
     }
 
+    // Older lock cycles, found by the same review: each request takes its rows in the order of the
+    // transaction it can cross — played here by hand, in two steps around the request — so that
+    // neither ends as a deadlock's victim.
+    /** [first], then — once the request waits on a lock — [second], in one transaction. */
+    const crossing = async (first: (tx: postgres.Sql) => Promise<unknown>, second: (tx: postgres.Sql) => Promise<unknown>, request: () => Promise<{ status: number; json: Json }>) => {
+      let step = () => {};
+      const stepGate = new Promise<void>((resolve) => { step = resolve; });
+      let holding = () => {};
+      const isHolding = new Promise<void>((resolve) => { holding = resolve; });
+      const other = sql.begin(async (h) => {
+        const tx = h as unknown as postgres.Sql;
+        await first(tx);
+        holding();
+        await stepGate;
+        await second(tx);
+      }).then(() => 'committed', (err) => String(err?.message ?? err));
+      await isHolding;
+      const answer = request();
+      await untilALockWaits();
+      step();
+      return { other: await other, answer: await answer };
+    };
+    const failedLogin = (address: string) => sql`insert into login_failures (address, failures) values (${address}, 1) on conflict (address) do update set failures = 1`;
+    // A code proving the address (`/proof`, `/email/verify`) against a password change: the account first,
+    // the count of failed passwords last — never the other way round.
+    const cycleMail = `smoke-cycle-pw-${stamp}@example.com`;
+    const cycler = await codeSignIn(cycleMail);
+    const passwordChange = {
+      first: (tx: postgres.Sql) => tx`update users set password_changed_at = now() where id = ${cycler.userId}`,
+      second: (tx: postgres.Sql) => tx`delete from login_failures where address = ${cycleMail}`,
+    };
+    await failedLogin(cycleMail);
+    await knownCode(cycleMail, '123456');
+    let crossed2 = await crossing(passwordChange.first, passwordChange.second, () => bearer(cycler.accessToken, '/api/auth/proof', { code: '123456' }));
+    assert.deepEqual([crossed2.other, crossed2.answer.status], ['committed', 200], `a proof by code across a password change: ${JSON.stringify(crossed2.answer.json).slice(0, 120)}`);
+    await failedLogin(cycleMail);
+    await knownCode(cycleMail, '123456');
+    crossed2 = await crossing(passwordChange.first, passwordChange.second, () => postJson('/api/auth/email/verify', { email: cycleMail, code: '123456', requestId: randomUUID() }));
+    assert.deepEqual([crossed2.other, crossed2.answer.status], ['committed', 200], `a sign-in by code across a password change: ${JSON.stringify(crossed2.answer.json).slice(0, 120)}`);
+    // A new proof of an identity against the join of the one before (« Continuer »): the phone's proofs
+    // first, then the account — as the join takes them.
+    const proofMail = `smoke-cycle-proof-${stamp}@example.com`;
+    const proofOwner = await codeSignIn(proofMail);
+    await sql`update users set email_verified = false where id = ${proofOwner.userId}`; // a proof verifies it: it writes to the account
+    const prover = await newInvisible();
+    await knownCode(proofMail, '123456');
+    const firstProof = await bearer(prover.json.accessToken, '/api/auth/identity/prove', { email: proofMail, code: '123456', requestId: randomUUID() });
+    assert.equal(firstProof.status, 200, JSON.stringify(firstProof.json));
+    await sql`update users set email_verified = false where id = ${proofOwner.userId}`;
+    await knownCode(proofMail, '654321');
+    crossed2 = await crossing(
+      (tx) => tx`select id from identity_proofs where from_user_id = ${prover.id} and used_at is null for update`,
+      (tx) => tx`select id from users where id in ${sql([prover.id, proofOwner.userId])} order by id for update`,
+      () => bearer(prover.json.accessToken, '/api/auth/identity/prove', { email: proofMail, code: '654321', requestId: randomUUID() }),
+    );
+    assert.deepEqual([crossed2.other, crossed2.answer.status], ['committed', 200], `a proof across the join of the one before: ${JSON.stringify(crossed2.answer.json).slice(0, 120)}`);
+    // An address change asked again while the account merge it offered runs: the account's proofs first,
+    // then the accounts — as the merge takes them.
+    const mergeMail = `smoke-cycle-merge-${stamp}@example.com`;
+    const mergeHolder = await codeSignIn(mergeMail);
+    const [fullPage] = await sql`insert into pages (user_id, title) values (${mergeHolder.userId}, 'Plein') returning id`;
+    await sql`insert into cells (page_id, year, month, day, color) values (${fullPage.id}, 2026, 1, 1, '#AAAAAA')`; // a point: offered, not absorbed
+    const mergeAsker = await codeSignIn(`smoke-cycle-asker-${stamp}@example.com`);
+    await knownCode(mergeMail, '123456');
+    const offered = await bearer(mergeAsker.accessToken, '/api/auth/email/change', { newEmail: mergeMail, newCode: '123456' });
+    assert.deepEqual([offered.status, offered.json.code], [409, 'account_exists'], JSON.stringify(offered.json));
+    await knownCode(mergeMail, '654321');
+    crossed2 = await crossing(
+      (tx) => tx`select id from identity_proofs where from_user_id = ${mergeAsker.userId} and used_at is null for update`,
+      (tx) => tx`select id from users where id in ${sql([mergeAsker.userId, mergeHolder.userId])} order by id for update`,
+      () => bearer(mergeAsker.accessToken, '/api/auth/email/change', { newEmail: mergeMail, newCode: '654321' }),
+    );
+    assert.deepEqual([crossed2.other, crossed2.answer.status], ['committed', 409], `an address change across the merge it offered: ${JSON.stringify(crossed2.answer.json).slice(0, 120)}`);
+    // An account deleted while a code of its address is being checked again: the codes of the account
+    // first, then the account — as the code's check takes them.
+    const goneMail = `smoke-cycle-gone-${stamp}@example.com`;
+    const goner = await codeSignIn(goneMail); // its code row now names the account
+    crossed2 = await crossing(
+      (tx) => tx`select address from email_codes where address = ${goneMail} for update`,
+      (tx) => tx`select id from users where id = ${goner.userId} for no key update`,
+      () => fetch(`${BASE}/api/auth/account`, { method: 'DELETE', headers: { Authorization: `Bearer ${goner.accessToken}` } })
+        .then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) as Json })),
+    );
+    assert.deepEqual([crossed2.other, crossed2.answer.status], ['committed', 200], `an account deleted across a code's check: ${JSON.stringify(crossed2.answer.json).slice(0, 120)}`);
+
     // And nothing changes for a sign-in that crosses nothing: each of the four ways in still opens.
     assert.equal((await postJson('/api/auth/login', { email: pwMail, password: 'Lion-des-Neiges-8' })).status, 200);
     const plain = await newInvisible();
     assert.equal((await postJson('/api/auth/key', { id: plain.id, key: plain.key })).status, 200);
 
-    await sql`delete from users where id in ${sql([owner.userId, keyed.id, linked.json.userId, mover.userId, plain.id, asker.userId, firstAnswer.json.userId, joinOwner.userId, keysInto.id, keysFrom.id, joiner.id, linkOwner.userId, undoOwner.userId])}`;
+    await sql`delete from users where id in ${sql([owner.userId, keyed.id, linked.json.userId, mover.userId, plain.id, asker.userId, firstAnswer.json.userId, joinOwner.userId, keysInto.id, keysFrom.id, joiner.id, linkOwner.userId, undoOwner.userId, cycler.userId, proofOwner.userId, prover.id, mergeHolder.userId, mergeAsker.userId])}`;
+    await sql`delete from login_failures where address = ${cycleMail}`;
     await sql`delete from email_codes where address = ${linkMail}`;
     await sql`delete from email_codes where address in ${sql([pwMail, codeMail])}`;
   }

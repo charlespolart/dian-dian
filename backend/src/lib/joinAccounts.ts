@@ -20,7 +20,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { db as database } from '../db/index.js';
 import {
-  accountNotices, cells, deletedAccounts, deletions, events, legends, oauthAccounts, pages,
+  accountNotices, cells, deletedAccounts, deletions, emailCodes, events, legends, oauthAccounts, pages,
   subscriptionEvents, subscriptions, syncMutations, users,
 } from '../db/schema.js';
 import { closeSessions } from './closeSessions.js';
@@ -196,7 +196,20 @@ async function copyReturns(ex: Executor, copyOf: string | null, into: string): P
  * finds the absorbed account gone). Returns the rows found.
  */
 export async function lockAccounts(tx: Tx, ids: string[]) {
+  await holdCodesOf(tx, ids);
   return tx.select().from(users).where(inArray(users.id, ids)).orderBy(asc(users.id)).for('update');
+}
+
+/**
+ * The e-mail codes that name [ids] (the account a code opened, kept for its
+ * replay), held before the accounts: a code's check holds its row, then the
+ * account; a deletion — or a join, which deletes the account that goes —
+ * would otherwise hold the account, then wait for that row in the cascade
+ * (review of the out-of-lot batch: an older lock cycle).
+ */
+export async function holdCodesOf(tx: Tx, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await tx.select({ address: emailCodes.address }).from(emailCodes).where(inArray(emailCodes.userId, ids)).orderBy(asc(emailCodes.address)).for('update');
 }
 
 export type JoinResult = {
