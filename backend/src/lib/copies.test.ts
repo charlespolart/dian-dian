@@ -54,3 +54,14 @@ test('the free choice is kept for three trackers at most, the first that asked',
   assert.ok(read.ok);
   assert.deepEqual(read.copy.pages.map((p) => p.keepFree), [true, false, true, true, false]);
 });
+
+test('a copy carries its trackers\' settings and their colours\' (chantier 5)', () => {
+  const read = parseCopy(body({ pages: [page(10, {
+    cadence: 'occasional', scale: true, reminder: 'none', template: 'cycle', templateForm: 'new', estimate: true, fillConfirmed: true,
+    legends: [{ id: ID(110), color: '#A61E4D', label: 'Abondantes', inScale: true, nothing: false, templateSlot: 0 }],
+  })] }));
+  assert.ok(read.ok);
+  assert.ok(!parseCopy(body({ pages: [page(10, { template: 'astrology', templateForm: 'new' })] })).ok, 'a template the catalogue has');
+  assert.ok(!parseCopy(body({ pages: [page(10, { cadence: 'weekly' })] })).ok);
+});
+

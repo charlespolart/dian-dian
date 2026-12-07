@@ -23,6 +23,7 @@ import { daysInMonth } from './dates.js';
 import { hashToken } from './jwt.js';
 import { maxFreeTrackers } from './premium.js';
 import type { Tx } from './revs.js';
+import { templateOf } from './recognize.js';
 
 type Executor = Tx | typeof database;
 
@@ -89,9 +90,21 @@ const copyPage = z.object({
   title: text({ min: 1, max: 35 }),
   palette: palette.nullable().optional(),
   keepFree: z.boolean().optional(),
-  legends: z.array(z.object({ id, color: hex, label: text({ min: 1, max: 30 }) }).strict()).max(12),
+  // Its settings (chantier 5), as the phone has them: they go with it.
+  cadence: z.enum(['daily', 'occasional']).optional(),
+  scale: z.boolean().optional(),
+  reminder: z.enum(['none', 'morning', 'evening']).optional(),
+  template: z.string().max(30).optional(),
+  templateForm: z.enum(['new', 'old']).optional(),
+  estimate: z.boolean().optional(),
+  fillConfirmed: z.boolean().optional(),
+  legends: z.array(z.object({
+    id, color: hex, label: text({ min: 1, max: 30 }),
+    inScale: z.boolean().optional(), nothing: z.boolean().optional(), templateSlot: z.number().int().min(0).max(11).optional(),
+  }).strict()).max(12),
   cells: z.array(copyCell).max(37_000),
-}).strict();
+}).strict().refine((p) => (p.template === undefined && p.templateForm === undefined)
+  || (p.template !== undefined && p.templateForm !== undefined && templateOf(p.template)?.forms[p.templateForm] !== undefined));
 
 const copySchema = z.object({
   /** The account to make: its id and key, chosen by the phone. */
@@ -157,13 +170,18 @@ export async function receiveCopy(tx: Tx, copy: Copy, { copyOf }: { copyOf: stri
   }).returning();
   await tx.insert(accountKeys).values({ userId: copy.id, keyHash: hashToken(copy.key) });
   if (copy.pages.length === 0) return user;
+  const now = new Date();
   await tx.insert(pages).values(copy.pages.map((p, position) => ({
     id: p.id, userId: copy.id, title: p.title, position, palette: p.palette ? JSON.stringify(p.palette) : null,
     keepFree: p.keepFree === true, originId: copyOf === null ? null : p.origin ?? null, rev: 1, editRev: 1, contentRev: 1,
+    cadence: p.cadence ?? null, scale: p.scale ?? null, reminder: p.reminder ?? 'evening', template: p.template ?? null,
+    templateForm: p.templateForm ?? null, estimate: p.estimate ?? false, fillConfirmedAt: p.fillConfirmed ? now : null,
   })));
-  const legendRows = copy.pages.flatMap((p) => p.legends.map((l, position) => ({ id: l.id, pageId: p.id, color: l.color, label: l.label, position, rev: 1, editRev: 1 })));
+  const legendRows = copy.pages.flatMap((p) => p.legends.map((l, position) => ({
+    id: l.id, pageId: p.id, color: l.color, label: l.label, position, rev: 1, editRev: 1,
+    inScale: l.inScale ?? true, nothing: l.nothing ?? false, templateSlot: l.templateSlot ?? null,
+  })));
   if (legendRows.length > 0) await tx.insert(legends).values(legendRows);
-  const now = new Date();
   const cellRows = copy.pages.flatMap((p) => p.cells.map(([year, month, dayOfMonth, color, comment, updatedAt]) => ({
     pageId: p.id, year, month, day: dayOfMonth, color, comment: comment || null,
     updatedAt: updatedAt === undefined ? now : new Date(Math.min(updatedAt, now.getTime())), rev: 1, editRev: 1,

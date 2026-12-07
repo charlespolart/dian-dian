@@ -75,3 +75,15 @@ test('a copy without a single point brings no tracker of its own, and still leav
   const d = decide([held('p1', 'a1', empty), held('p3', null, empty)], [held('a1', null)], { copy: true });
   assert.deepEqual([d.added, d.twins, d.replayed.map((t) => t.id)], [[], [], ['p1']]);
 });
+
+test('a twin never asked takes the settings of the phone\'s identical tracker; one already asked keeps its own (chantier 5)', () => {
+  const asked = { cadence: 'occasional', scale: true, reminder: 'none', template: 'cycle', templateForm: 'new', estimate: true, fillConfirmedAt: null };
+  const phoneLegends = [{ color: '#AAAAAA', label: 'Bien', position: 0, inScale: true, nothing: false, templateSlot: 0 },
+    { color: '#BBBBBB', label: 'Bof', position: 1, inScale: false, nothing: false, templateSlot: null }];
+  const phone = [{ ...held('p1', null, { legends: phoneLegends }), ...asked }, { ...held('p2', null, { title: 'Lecture' }), ...asked, cadence: 'daily' }];
+  const account = [held('a1', null), { ...held('a2', null, { title: 'Lecture' }), cadence: 'occasional' }];
+  const d = decide(phone, account);
+  assert.deepEqual(d.twins, ['a1', 'a2']);
+  assert.deepEqual(d.settle.map((s) => [s.twin.id, s.from.id]), [['a1', 'p1']], 'a2 was asked already: its answer stays');
+  assert.deepEqual(decide([held('p1', null)], account).settle, [], 'nothing to give');
+});

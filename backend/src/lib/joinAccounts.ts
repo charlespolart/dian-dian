@@ -147,16 +147,23 @@ export async function trackersOf(ex: Executor, userId: string): Promise<Tracker[
  */
 export function decide<T extends Tracker>(phone: T[], account: Tracker[], { copy = false } = {}) {
   const replayed = copy ? phone.filter((t) => t.originId !== null) : [];
-  if (hasNoPoint(phone)) return { added: [] as T[], twins: [] as string[], replayed };
+  if (hasNoPoint(phone)) return { added: [] as T[], twins: [] as string[], replayed, settle: [] as { twin: Tracker; from: T }[] };
   const added: T[] = [];
   const twins: string[] = [];
+  // A twin never asked (chantier 5) takes the settings of the phone's tracker that has some.
+  const settle: { twin: Tracker; from: T }[] = [];
   for (const t of copy ? phone.filter((p) => p.originId === null) : phone) {
     const twin = account.find((a) => sameTracker(a, t));
-    if (twin) twins.push(twin.id);
-    else added.push(t);
+    if (twin) {
+      twins.push(twin.id);
+      if (!asked(twin) && asked(t) && !settle.some((s) => s.twin.id === twin.id)) settle.push({ twin, from: t });
+    } else added.push(t);
   }
-  return { added, twins, replayed };
+  return { added, twins, replayed, settle };
 }
+
+/** A tracker whose settings were set: answered, or made from a template. */
+const asked = (t: TrackerSettings) => t.cadence !== null || t.template !== null;
 
 export type JoinSummary = {
   phone: { trackers: number; points: number; premium: boolean };
@@ -266,7 +273,7 @@ export async function joinAccounts(
   if (!absorbed || !staying) throw new Error('joinAccounts: an account is missing');
 
   const [phone, account] = await Promise.all([trackersOf(tx, from), trackersOf(tx, into)]);
-  const { added, twins, replayed } = decide(phone, account, { copy: copy && await copyReturns(tx, absorbed.copyOf, into) });
+  const { added, twins, replayed, settle } = decide(phone, account, { copy: copy && await copyReturns(tx, absorbed.copyOf, into) });
   if (replayed.length > 0) await countAccount(tx, 'account.copy.replayed');
 
   // A number above both counters: everything that moved is new to the
@@ -278,6 +285,20 @@ export async function joinAccounts(
   // join's number: a deletion of it queued elsewhere is set aside (H21)
   // rather than deleting what the phone brought.
   if (twins.length > 0) await tx.update(pages).set({ contentRev: rev, rev }).where(inArray(pages.id, twins));
+  for (const { twin, from: t } of settle) {
+    await tx.update(pages).set({
+      cadence: t.cadence, scale: t.scale, reminder: t.reminder, template: t.template, templateForm: t.templateForm,
+      estimate: t.estimate, fillConfirmedAt: t.fillConfirmedAt,
+    }).where(eq(pages.id, twin.id));
+    // Identical legends, in the same order: each colour takes its own.
+    const theirs = [...t.legends].sort((a, b) => a.position - b.position);
+    const mine = await tx.select({ id: legends.id }).from(legends).where(eq(legends.pageId, twin.id)).orderBy(asc(legends.position), asc(legends.createdAt));
+    for (const [i, row] of mine.entries()) {
+      const l = theirs[i];
+      if (!l) break;
+      await tx.update(legends).set({ inScale: l.inScale ?? true, nothing: l.nothing ?? false, templateSlot: l.templateSlot ?? null, rev }).where(eq(legends.id, row.id));
+    }
+  }
 
   if (added.length > 0) {
     const last = account.reduce((max, t) => Math.max(max, t.position), -1);

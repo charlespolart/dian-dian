@@ -1302,7 +1302,10 @@ async function main() {
     await addTracker(a.userId, 'Sport', [[1, '#AAAAAA', null], [2, '#BBBBBB', 'dur']]);
     await addTracker(a.userId, 'Humeur', [[3, '#AAAAAA', null]]);
     const b = await newInvisible();
-    await addTracker(b.id, 'Sport', [[2, '#BBBBBB', 'dur'], [1, '#AAAAAA', '']]); // identical, in another order, '' for no comment
+    const phoneSport = await addTracker(b.id, 'Sport', [[2, '#BBBBBB', 'dur'], [1, '#AAAAAA', '']]); // identical, in another order, '' for no comment
+    // …answered on the phone (chantier 5), never on the account: the account's twin takes its settings.
+    await sql`update pages set cadence = 'occasional', scale = false, reminder = 'none' where id = ${phoneSport}`;
+    await sql`update legends set in_scale = false where page_id = ${phoneSport} and label = 'Non'`;
     await addTracker(b.id, 'Lecture', [[5, '#AAAAAA', 'roman']]);
     await addTracker(b.id, 'Humeur', [[4, '#BBBBBB', null]]); // the same name, not the same tracker
     await addTracker(b.id, 'Vide', []);
@@ -1325,6 +1328,9 @@ async function main() {
     assert.deepEqual([joined.json.userId, joined.json.added, typeof joined.json.accessToken], [a.userId, 3, 'string']);
     const titles = (await sql`select title from pages where user_id = ${a.userId} order by position, title`).map((r) => r.title);
     assert.deepEqual([...titles].sort(), ['Humeur', 'Humeur', 'Lecture', 'Sport', 'Vide'], 'three added, the identical one not twice');
+    const [twin] = await sql`select cadence, scale, reminder from pages where id = ${sportBefore.id}`;
+    assert.deepEqual({ ...twin }, { cadence: 'occasional', scale: false, reminder: 'none' }, 'the twin takes the phone\'s settings');
+    assert.deepEqual((await sql`select label, in_scale from legends where page_id = ${sportBefore.id} order by position`).map((r) => [r.label, r.in_scale]), [['Oui', true], ['Non', false]]);
     assert.equal((await sql`select count(*)::int as n from pages where user_id = ${a.userId} and keep_free`)[0].n, 0, 'the join chooses nothing');
     const [lecture] = await sql`select c.comment from cells c join pages p on p.id = c.page_id where p.user_id = ${a.userId} and p.title = 'Lecture'`;
     assert.equal(lecture.comment, 'roman', 'points and comments intact');
@@ -4714,6 +4720,26 @@ async function main() {
       await send('legend.update', { id: first, color: '#CCCCCC' });
       assert.equal((await sql`select color from cells where page_id = ${twinsPage}`)[0].color, '#CCCCCC', 'no longer shared: recoloured as always');
       await sql`delete from pages where id in (${twinsPage}, ${cycleId})`; // a free account: room for the next trackers
+    }
+
+    // A copy of the phone's trackers (no account on this phone, or a join) keeps their settings.
+    {
+      const copyPage = randomUUID();
+      const copied = await postJson('/api/auth/copy', {
+        id: randomUUID(), key: randomBytes(32).toString('base64url'), origin: randomUUID(),
+        pages: [{
+          id: copyPage, title: 'Cycle', cadence: 'occasional', scale: true, reminder: 'none', template: 'cycle', templateForm: 'new', estimate: true, fillConfirmed: true,
+          legends: [{ id: randomUUID(), color: '#A61E4D', label: 'Abondantes', inScale: true, nothing: false, templateSlot: 0 },
+            { id: randomUUID(), color: '#AAAAAA', label: 'Spotting', inScale: false }],
+          cells: [],
+        }],
+      });
+      assert.equal(copied.status, 201, JSON.stringify(copied.json));
+      const got = await fetch(`${BASE}/api/sync?since=0`, { headers: { Authorization: `Bearer ${copied.json.accessToken}` } }).then((r) => r.json()) as Json;
+      const cp = got.pages.find((p: Json) => p.id === copyPage);
+      assert.deepEqual([cp.cadence, cp.scale, cp.reminder, cp.template, cp.templateForm, cp.estimate, cp.fillConfirmedAt !== null], ['occasional', true, 'none', 'cycle', 'new', true, true]);
+      assert.deepEqual(got.legends.map((l: Json) => [l.label, l.inScale, l.nothing, l.templateSlot]), [['Abondantes', true, false, 0], ['Spotting', false, false, null]]);
+      if (sql) await sql`delete from users where id = ${copied.json.userId}`;
     }
 
     // An app 1.4.0's first tracker, from its Sport template (old labels, in French): recognised at creation.
