@@ -13,6 +13,7 @@ import 'swipe_nav.dart';
 import 'press_scale.dart';
 import 'utf16_length_limit.dart';
 import 'grid_geometry.dart';
+import '../data/legend_colors.dart';
 
 class CellEditorDialog extends StatefulWidget {
   final int month;
@@ -147,13 +148,9 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
     return Color(int.parse('FF$cleaned', radix: 16));
   }
 
-  String? _legendLabelForColor(String color, List<LegendModel> legends) {
-    try {
-      return legends.firstWhere((l) => l.color == color).label;
-    } catch (_) {
-      return null;
-    }
-  }
+  /// The first legend of that colour names the day (two identical colours
+  /// count as the first one's — chantier 5, as the stats count them).
+  String? _legendLabelForColor(String color, List<LegendModel> legends) => legendOfColor(legends, color)?.label;
 
   @override
   void dispose() {

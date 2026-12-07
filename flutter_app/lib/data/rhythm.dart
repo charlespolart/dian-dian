@@ -1,0 +1,135 @@
+import 'dart:math' as math;
+
+import '../models/legend_model.dart';
+import '../models/page_model.dart';
+import '../models/year_cells.dart';
+import 'legend_colors.dart';
+
+/// Whether a tracker « seulement quand » speaks in days or in times.
+enum RhythmUnit { days, times }
+
+/// A run of the subject's days (one forgotten day inside may be part of it).
+class Episode {
+  final DateTime start;
+  final DateTime end;
+  const Episode(this.start, this.end);
+
+  /// Its length in days, from its first to its last.
+  int get days => end.difference(start).inDays + 1;
+}
+
+/// The rhythm of a tracker (chantier 5, spec « Le rythme », amended after
+/// the choices review): its subject's days, made into episodes; the habitual
+/// gap between their starts; whether it speaks in days or in times. Nothing
+/// is stored: computed from the days each time.
+class Rhythm {
+  /// The colours of the subject (upper case).
+  final Set<String> subjectColors;
+
+  /// Every episode, in order.
+  final List<Episode> episodes;
+  final RhythmUnit unit;
+
+  /// The median of the last six gaps between episode starts, in the twelve
+  /// months up to the rhythm's end; null before three gaps.
+  final double? habitualGap;
+
+  /// The subject's last day up to today, any year; null: never coloured.
+  final DateTime? lastDay;
+
+  /// The subject's days, for counting them.
+  final List<DateTime> _days;
+
+  const Rhythm._(this.subjectColors, this.episodes, this.unit, this.habitualGap, this.lastDay, this._days);
+
+  /// One forgotten day does not cut an episode when the habitual gap is at
+  /// least this (Cycle, Migraine); below it (Lecture one evening in two),
+  /// each run is an episode. Also the gap from which a tracker speaks in times.
+  static const _longGap = 6;
+
+  /// The rhythm of [page] from [cellsByYear] (every year the phone has).
+  /// [until]: the end of the period looked at — today, or the 31 December of
+  /// a past year shown — the unit and the habitual gap look at the twelve
+  /// months before it.
+  static Rhythm of({
+    required PageModel page,
+    required List<LegendModel> legends,
+    required Map<int, YearCells> cellsByYear,
+    required DateTime today,
+    DateTime? until,
+  }) {
+    final subject = _subjectOf(page, legends);
+    final days = <DateTime>[
+      for (final year in cellsByYear.values)
+        for (final c in year.values)
+          if (subject.contains(c.color.toUpperCase())) DateTime.utc(c.year, c.month, c.day),
+    ]..sort();
+    final now = _day(today);
+    final end = _day(until ?? today);
+    DateTime? last;
+    for (final d in days) {
+      if (!d.isAfter(now)) last = d;
+    }
+
+    final runs = _runs(days, hole: 0);
+    final merged = _runs(days, hole: 1);
+    final cycle = page.template == 'cycle';
+    final mergedGap = _habitualGap(merged, end);
+    final episodes = cycle || (mergedGap != null && mergedGap >= _longGap) ? merged : runs;
+    final gap = _habitualGap(episodes, end);
+    final unit = cycle || (gap != null && gap >= _longGap) ? RhythmUnit.times : RhythmUnit.days;
+    return Rhythm._(subject, episodes, unit, gap, last, days);
+  }
+
+  /// How many in [year]: the subject's days, or the episodes begun in it.
+  int countIn(int year) => unit == RhythmUnit.times
+      ? episodes.where((e) => e.start.year == year).length
+      : _days.where((d) => d.year == year).length;
+
+  /// Days from the subject's last day to [today]; null: never coloured.
+  int? daysSinceLast(DateTime today) {
+    final last = lastDay;
+    return last == null ? null : _day(today).difference(last).inDays;
+  }
+
+  /// The subject: the tracker without its « nothing » colour, and without its
+  /// colours apart when its colours go from more to less. A colour two
+  /// legends share is the first one's; a day in a colour no legend has is
+  /// not the subject's.
+  static Set<String> _subjectOf(PageModel page, List<LegendModel> legends) {
+    final subject = <String>{};
+    for (final l in legends) {
+      final first = legendOfColor(legends, l.color)!;
+      if (first.nothing || (page.scale == true && !first.inScale)) continue;
+      subject.add(first.color.toUpperCase());
+    }
+    return subject;
+  }
+
+  /// Consecutive days as runs; [hole]: how many days without may lie inside one.
+  static List<Episode> _runs(List<DateTime> days, {required int hole}) {
+    final out = <Episode>[];
+    for (final d in days) {
+      if (out.isNotEmpty && d.difference(out.last.end).inDays <= hole + 1) {
+        if (d.isAfter(out.last.end)) out[out.length - 1] = Episode(out.last.start, d);
+      } else {
+        out.add(Episode(d, d));
+      }
+    }
+    return out;
+  }
+
+  /// The median of the last six gaps between starts of the episodes begun in
+  /// the twelve months up to [end]; null before three gaps.
+  static double? _habitualGap(List<Episode> episodes, DateTime end) {
+    final from = DateTime.utc(end.year - 1, end.month, end.day);
+    final starts = [for (final e in episodes) if (e.start.isAfter(from) && !e.start.isAfter(end)) e.start];
+    if (starts.length < 4) return null;
+    final gaps = [for (var i = 1; i < starts.length; i++) starts[i].difference(starts[i - 1]).inDays];
+    final last = gaps.sublist(math.max(0, gaps.length - 6))..sort();
+    final mid = last.length ~/ 2;
+    return last.length.isOdd ? last[mid].toDouble() : (last[mid - 1] + last[mid]) / 2;
+  }
+
+  static DateTime _day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+}
