@@ -46,6 +46,53 @@ void main() {
   });
   tearDown(() => SettingsSink.sink = null);
 
+  group('whether the Premium state is known (chantier 11: no ad consent asked before)', () {
+    test('a fresh phone does not know it until the server says it', () async {
+      final p = await provider();
+      await p.onAccount('u1', serverKnows: true);
+      expect(p.premiumKnown, isFalse);
+      await p.applyServerPremium(false); // a free account: no change of value, known all the same
+      expect(p.premiumKnown, isTrue);
+    });
+
+    test('the state kept for this account is known at once', () async {
+      final p = await provider(prefs: {'is_premium': false, 'is_premium_account': 'u1'});
+      await p.onAccount('u1', serverKnows: true);
+      expect(p.premiumKnown, isTrue);
+    });
+
+    test('a state kept by app 1.4.0 (no account with it) is this account\'s', () async {
+      final p = await provider(prefs: {'is_premium': true});
+      await p.onAccount('u1', serverKnows: true);
+      expect([p.premiumKnown, p.isPremium], [true, true]);
+    });
+
+    test('the state kept for another account is not, until the server says it', () async {
+      final p = await provider(prefs: {'is_premium': true, 'is_premium_account': 'u2'});
+      await p.onAccount('u1', serverKnows: true);
+      expect(p.premiumKnown, isFalse);
+      await p.applyServerPremium(true);
+      expect(p.premiumKnown, isTrue);
+    });
+
+    test('a server answer for the account before does not make the next one known', () async {
+      final p = await provider();
+      await p.onAccount('u1', serverKnows: true);
+      await p.applyServerPremium(false);
+      await p.onAccount('u2', serverKnows: true);
+      expect(p.premiumKnown, isFalse);
+    });
+
+    test('turning known tells the listeners', () async {
+      final p = await provider();
+      await p.onAccount('u1', serverKnows: true);
+      var told = 0;
+      p.addListener(() => told++);
+      await p.applyServerPremium(false);
+      expect(told, greaterThan(0));
+    });
+  });
+
   test('the server saying "not premium" revokes a cached premium (lapsed subscription)', () async {
     final p = await provider(prefs: {'is_premium': true, 'is_premium_account': 'u1'});
     await p.onAccount('u1', serverKnows: true);
