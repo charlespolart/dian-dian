@@ -6,7 +6,7 @@ import '../providers/language_provider.dart';
 import '../providers/premium_provider.dart';
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
-import 'premium_gate_dialog.dart';
+import 'paywall_dialog.dart';
 import 'press_scale.dart';
 import '../services/audio_service.dart';
 
@@ -37,8 +37,7 @@ class CursorOption {
 Future<void> showCursorPickerDialog(BuildContext context) {
   final premium = context.read<PremiumProvider>();
   if (!premium.isPremium) {
-    final lang = context.read<LanguageProvider>();
-    PremiumGateDialog.show(context, feature: lang.t('premium.feature.cursor'), event: 'cursor');
+    PaywallDialog.show(context, wall: Wall.cursor);
     return Future.value();
   }
   return showAppDialog(

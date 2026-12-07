@@ -3,12 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:provider/provider.dart';
 
-import '../providers/language_provider.dart';
 import '../providers/premium_provider.dart';
 import '../services/ad_consent.dart';
 import '../services/ad_service.dart';
 import '../theme/app_theme.dart';
-import 'premium_gate_dialog.dart';
+import 'paywall_dialog.dart';
 
 /// A banner ad shown only for free users on mobile. With a [width] (the
 /// space it may fill, landscape tablets), the banner is the anchored
@@ -133,11 +132,10 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
 
     if (!_isLoaded || _bannerAd == null) return const SizedBox.shrink();
 
-    final lang = context.read<LanguageProvider>();
     return AdBannerFrame(
       adSize: Size(_bannerAd!.size.width.toDouble(), _bannerAd!.size.height.toDouble()),
       ad: AdWidget(ad: _bannerAd!),
-      onClose: () => PremiumGateDialog.show(context, feature: lang.t('premium.feature.noAds'), event: 'no_ads'),
+      onClose: () => PaywallDialog.show(context, wall: Wall.noAds),
     );
   }
 }

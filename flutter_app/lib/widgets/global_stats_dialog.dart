@@ -12,7 +12,7 @@ import '../providers/premium_provider.dart';
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
 import 'marquee_text.dart';
-import 'premium_gate_dialog.dart';
+import 'paywall_dialog.dart';
 import 'press_scale.dart';
 
 class GlobalStatsDialog extends StatelessWidget {
@@ -23,8 +23,7 @@ class GlobalStatsDialog extends StatelessWidget {
   static Future<void> show(BuildContext context, {required int year}) async {
     final premium = context.read<PremiumProvider>();
     if (!premium.isPremium) {
-      final lang = context.read<LanguageProvider>();
-      await PremiumGateDialog.show(context, feature: lang.t('premium.feature.stats'), event: 'global_stats');
+      await PaywallDialog.show(context, wall: Wall.globalStats);
       return;
     }
     return showAppDialog(

@@ -6,7 +6,7 @@ import '../providers/premium_provider.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
-import 'premium_gate_dialog.dart';
+import 'paywall_dialog.dart';
 import 'press_scale.dart';
 import '../services/audio_service.dart';
 
@@ -50,7 +50,7 @@ class _ThemePickerDialog extends StatelessWidget {
                   onTap: () {
                     if (isLocked) {
                       Navigator.of(context).pop();
-                      PremiumGateDialog.show(context, feature: lang.t('premium.feature.themes'), event: 'themes');
+                      PaywallDialog.show(context, wall: Wall.themes);
                       return;
                     }
                     context.read<AudioService?>()?.play(SoundCue.select);

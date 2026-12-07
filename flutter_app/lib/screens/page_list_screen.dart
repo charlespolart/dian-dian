@@ -24,7 +24,7 @@ import '../widgets/download_app_banner.dart';
 import '../widgets/global_stats_dialog.dart';
 import '../widgets/swipe_nav.dart';
 import '../widgets/slide_switcher.dart';
-import '../widgets/premium_gate_dialog.dart';
+import '../widgets/paywall_dialog.dart';
 import '../widgets/marquee_text.dart';
 import '../widgets/utf16_length_limit.dart';
 import '../widgets/drag_feedback.dart';
@@ -194,12 +194,7 @@ class _PageListScreenState extends State<PageListScreen> {
     if (!premium.isPremium) {
       final totalPages = context.read<PagesProvider>().pages.length;
       if (totalPages >= PremiumProvider.maxFreeTrackers) {
-        final lang = context.read<LanguageProvider>();
-        await PremiumGateDialog.show(
-          context,
-          feature: lang.t('premium.trackerLimit'),
-          event: 'tracker_limit',
-        );
+        await PaywallDialog.show(context, wall: Wall.trackerLimit);
         return;
       }
     }
@@ -227,8 +222,7 @@ class _PageListScreenState extends State<PageListScreen> {
     final premium = context.read<PremiumProvider>();
     final pages = context.read<PagesProvider>().pages;
     if (premium.lockedTrackerIds(pages).contains(page.id)) {
-      final lang = context.read<LanguageProvider>();
-      PremiumGateDialog.show(context, feature: lang.t('premium.trackerLimit'), event: 'locked_tracker');
+      PaywallDialog.show(context, wall: Wall.lockedTracker);
       return;
     }
 
@@ -344,11 +338,7 @@ class _PageListScreenState extends State<PageListScreen> {
                     if (!context.watch<PremiumProvider>().isPremium)
                       PressScale(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => PremiumGateDialog.show(
-                          context,
-                          feature: lang.t('premium.upgrade'),
-                          event: 'list_upgrade',
-                        ),
+                        onTap: () => PaywallDialog.show(context, wall: Wall.listUpgrade),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,

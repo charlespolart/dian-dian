@@ -15,7 +15,7 @@ import '../providers/theme_provider.dart';
 import '../widgets/language_picker_dialog.dart';
 import '../widgets/cursor_picker_dialog.dart';
 import '../widgets/in_app_web_page.dart';
-import '../widgets/premium_gate_dialog.dart';
+import '../widgets/paywall_dialog.dart';
 import '../widgets/theme_picker_dialog.dart';
 import '../widgets/top_bar.dart';
 import '../widgets/contact_dialog.dart';
@@ -268,7 +268,7 @@ class SettingsScreen extends StatelessWidget {
     return _buildLinkTile(
       label: lang.t('premium.free'),
       onTap: () =>
-          PremiumGateDialog.show(context, feature: lang.t('premium.upgrade'), event: 'settings_upgrade'),
+          PaywallDialog.show(context, wall: Wall.settingsUpgrade),
     );
   }
 

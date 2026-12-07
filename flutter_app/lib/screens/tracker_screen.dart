@@ -20,7 +20,7 @@ import '../widgets/export_image_builder.dart';
 import '../widgets/marquee_text.dart';
 import '../widgets/dashed_border.dart';
 import '../widgets/legend_editor_dialog.dart';
-import '../widgets/premium_gate_dialog.dart';
+import '../widgets/paywall_dialog.dart';
 import '../widgets/message_dialog.dart';
 import '../widgets/slide_switcher.dart';
 import '../widgets/morph_anchors.dart';
@@ -208,8 +208,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   void _showDetailedStats() {
     final premium = context.read<PremiumProvider>();
     if (!premium.isPremium) {
-      final lang = context.read<LanguageProvider>();
-      PremiumGateDialog.show(context, feature: lang.t('premium.feature.stats'), event: 'stats');
+      PaywallDialog.show(context, wall: Wall.stats);
       return;
     }
     final cellsProv = context.read<CellsProvider>();
@@ -232,8 +231,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
 
     final premium = context.read<PremiumProvider>();
     if (!premium.isPremium) {
-      final lang = context.read<LanguageProvider>();
-      await PremiumGateDialog.show(context, feature: lang.t('premium.feature.export'), event: 'export');
+      await PaywallDialog.show(context, wall: Wall.export);
       return;
     }
 
@@ -295,7 +293,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         widget.onBack();
-        PremiumGateDialog.show(context, feature: lang.t('premium.trackerLimit'), event: 'locked_tracker');
+        PaywallDialog.show(context, wall: Wall.lockedTracker);
       });
       return const SizedBox.shrink();
     }
