@@ -4715,10 +4715,16 @@ async function main() {
       const second = randomUUID();
       await send('page.create', { id: twinsPage, title: 'Sport', legends: [{ id: first, color: '#AAAAAA', label: 'Course' }, { id: second, color: '#AAAAAA', label: 'Muscu' }] });
       await send('cell.set', { pageId: twinsPage, year: 2026, month: 3, day: 1, color: '#AAAAAA', comment: null });
-      await send('legend.update', { id: second, color: '#BBBBBB' });
-      assert.equal((await sql`select color from cells where page_id = ${twinsPage}`)[0].color, '#AAAAAA', 'the day stays the first legend\'s');
+      // The days count as the first legend's: recolouring it carries them (final review, M4)…
       await send('legend.update', { id: first, color: '#CCCCCC' });
-      assert.equal((await sql`select color from cells where page_id = ${twinsPage}`)[0].color, '#CCCCCC', 'no longer shared: recoloured as always');
+      assert.equal((await sql`select color from cells where page_id = ${twinsPage}`)[0].color, '#CCCCCC', 'the first legend takes its days along');
+      // …recolouring a later one that shares the first's colour leaves them.
+      const third = randomUUID();
+      await send('legend.create', { id: third, pageId: twinsPage, color: '#CCCCCC', label: 'Yoga' });
+      await send('legend.update', { id: third, color: '#DDDDDD' });
+      assert.equal((await sql`select color from cells where page_id = ${twinsPage}`)[0].color, '#CCCCCC', 'the day stays the first legend\'s');
+      await send('legend.update', { id: second, color: '#BBBBBB' });
+      assert.equal((await sql`select color from cells where page_id = ${twinsPage}`)[0].color, '#CCCCCC', 'nothing of the second\'s');
       await sql`delete from pages where id in (${twinsPage}, ${cycleId})`; // a free account: room for the next trackers
     }
 
@@ -4787,6 +4793,14 @@ async function main() {
       }
       assert.equal(await serverDb.transaction((tx) => applyRecognition(tx, owner.id, asked.id)), false);
       assert.deepEqual({ ...(await sql`select cadence, template from pages where id = ${asked.id}`)[0] }, { cadence: 'occasional', template: null });
+      // …so does one whose order, reminder or cadence's confirmation was set, its cadence still never asked (final review, M5).
+      for (const [column, value] of [['scale', false], ['reminder', 'morning'], ['fill_confirmed_at', new Date()]] as const) {
+        await sql`update pages set cadence = null, scale = null, reminder = 'evening', fill_confirmed_at = null where id = ${asked.id}`;
+        await sql`update pages set ${sql(column)} = ${value} where id = ${asked.id}`;
+        assert.equal(await serverDb.transaction((tx) => applyRecognition(tx, owner.id, asked.id)), false, column);
+        assert.equal((await sql`select template from pages where id = ${asked.id}`)[0].template, null, column);
+      }
+      await sql`delete from pages where id = ${asked.id}`;
     }
     if (sql) await sql`delete from users where id = ${owner.id}`;
   }

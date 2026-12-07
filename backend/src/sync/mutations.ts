@@ -13,7 +13,7 @@
 import { z } from 'zod';
 import { text } from '../lib/textLength.js';
 import { maxFreeTrackers } from '../lib/premium.js';
-import { templateOf } from '../lib/recognize.js';
+import { onlyKnownTemplate } from '../lib/recognize.js';
 
 export const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 export const id = z.guid();
@@ -23,11 +23,6 @@ export const palette = z.array(z.array(hex).length(6)).min(1).max(7);
 /** A tracker's settings (chantier 5): once asked, never back to « never asked » (null). */
 const cadence = z.enum(['daily', 'occasional']);
 const reminder = z.enum(['none', 'morning', 'evening']);
-
-/** A tracker made from a template names it with its form; both are the catalogue's. */
-const knownTemplate = (d: { template?: string; templateForm?: string }) =>
-  (d.template === undefined && d.templateForm === undefined)
-  || (d.template !== undefined && d.templateForm !== undefined && templateOf(d.template)?.forms[d.templateForm] !== undefined);
 
 /** The data of each kind of change. */
 export const mutationData = {
@@ -48,7 +43,7 @@ export const mutationData = {
       id, color: hex, label: text({ min: 1, max: 30 }),
       inScale: z.boolean().optional(), nothing: z.boolean().optional(), templateSlot: z.number().int().min(0).max(11).optional(),
     }).strict()).max(12).optional(),
-  }).strict().refine(knownTemplate),
+  }).strict().transform(onlyKnownTemplate),
   'page.update': z.object({ id, title: text({ min: 1, max: 35 }).optional(), palette: palette.nullable().optional() }).strict(),
   // A later change of a tracker's settings (chantier 5): never its template;
   // `fillConfirmed` when its cadence was answered (the safety net of lot 2).

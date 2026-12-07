@@ -210,6 +210,9 @@ class _PageListScreenState extends State<PageListScreen> {
       setState(() {});
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
+      // A template's legend is on screen at once, as the first-tracker flow
+      // does it: offline, no server read would bring it (final review, I1).
+      if (made.legends.isNotEmpty) context.read<LegendsProvider>().setLegends(created.id, made.legends);
       if (made.custom) {
         // One's own tracker opens its legend first (chantier 5): ready-made
         // legends in one gesture, or its own colours; then the tracker.

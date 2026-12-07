@@ -93,12 +93,22 @@ test('a creation carries its settings, and its colours theirs', () => {
   assert.notEqual(parseMutation(raw('page.create', { id: ID2, title: 'Pilule' })), null, 'without settings, as before');
 });
 
-test('a creation\'s settings are what the app knows: values, an existing template and its form', () => {
+test('a creation\'s settings are what the app knows: values', () => {
   assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'X', cadence: 'weekly' })), null);
   assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'X', reminder: 'noon' })), null);
-  assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'X', template: 'astrology', templateForm: 'new' })), null, 'no such template');
-  assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'X', template: 'cycle', templateForm: 'old' })), null, 'Cycle has no old form');
-  assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'X', template: 'cycle' })), null, 'a template comes with its form');
+});
+
+test('a template this server does not know (a later app\'s) is left out: the tracker and its settings are kept (final review, M6)', () => {
+  for (const data of [
+    { template: 'astrology', templateForm: 'new' },
+    { template: 'cycle', templateForm: 'old' },
+    { template: 'cycle' },
+  ]) {
+    const m = parseMutation(raw('page.create', { id: ID2, title: 'X', cadence: 'occasional', ...data }));
+    assert.notEqual(m, null, JSON.stringify(data));
+    assert.deepEqual([m!.data.template, m!.data.templateForm, m!.data.cadence, m!.data.title], [undefined, undefined, 'occasional', 'X'], JSON.stringify(data));
+  }
+  assert.deepEqual(parseMutation(raw('page.create', { id: ID2, title: 'X', template: 'cycle', templateForm: 'new' }))!.data.template, 'cycle');
 });
 
 test('a later change of settings: what it may change, never the template, never back to « never asked »', () => {

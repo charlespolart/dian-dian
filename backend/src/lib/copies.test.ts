@@ -61,7 +61,9 @@ test('a copy carries its trackers\' settings and their colours\' (chantier 5)', 
     legends: [{ id: ID(110), color: '#A61E4D', label: 'Abondantes', inScale: true, nothing: false, templateSlot: 0 }],
   })] }));
   assert.ok(read.ok);
-  assert.ok(!parseCopy(body({ pages: [page(10, { template: 'astrology', templateForm: 'new' })] })).ok, 'a template the catalogue has');
+  const later = parseCopy(body({ pages: [page(10, { template: 'astrology', templateForm: 'new', cadence: 'occasional' })] }));
+  assert.ok(later.ok, 'a template a later app knows: the copy is kept (final review, M6)');
+  assert.deepEqual(later.ok && [later.copy.pages[0].template, later.copy.pages[0].templateForm, later.copy.pages[0].cadence], [undefined, undefined, 'occasional']);
   assert.ok(!parseCopy(body({ pages: [page(10, { cadence: 'weekly' })] })).ok);
 });
 

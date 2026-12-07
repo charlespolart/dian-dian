@@ -61,24 +61,28 @@ class SettingChoice extends StatelessWidget {
 
 /// « Tous les jours, même les jours sans » / « Seulement les jours où ça
 /// arrive », with their hints; [value] null: nothing chosen yet.
+/// [reminderHints]: the hints also say the reminder that follows (one's own
+/// tracker); false where a row of its own shows the reminder (a template's
+/// sheet — final review, M3).
 class CadenceChoices extends StatelessWidget {
   final Cadence? value;
   final ValueChanged<Cadence> onChanged;
   final LanguageProvider lang;
-  const CadenceChoices({super.key, required this.value, required this.onChanged, required this.lang});
+  final bool reminderHints;
+  const CadenceChoices({super.key, required this.value, required this.onChanged, required this.lang, this.reminderHints = true});
 
   @override
   Widget build(BuildContext context) => Column(
         children: [
           SettingChoice(
             title: lang.t('cadence.daily'),
-            hint: lang.t('cadence.dailyHint'),
+            hint: lang.t(reminderHints ? 'cadence.dailyHint' : 'trackerSettings.dailyHint'),
             selected: value == Cadence.daily,
             onTap: () => onChanged(Cadence.daily),
           ),
           SettingChoice(
             title: lang.t('cadence.occasional'),
-            hint: lang.t('cadence.occasionalHint'),
+            hint: lang.t(reminderHints ? 'cadence.occasionalHint' : 'trackerSettings.occasionalHint'),
             selected: value == Cadence.occasional,
             onTap: () => onChanged(Cadence.occasional),
           ),

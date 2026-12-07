@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../data/new_tracker.dart';
 import '../data/tracker_catalogue.dart';
+import '../models/legend_model.dart';
 import '../models/page_model.dart';
 import '../models/tracker_settings.dart';
 import '../providers/language_provider.dart';
@@ -16,12 +17,16 @@ import 'press_scale.dart';
 import 'tracker_setting_choices.dart';
 import 'utf16_length_limit.dart';
 
-/// A tracker just made: a template's opens as it is; one's own opens its
-/// legend first ([custom]).
+/// A tracker just made: a template's opens as it is, with [legends]; one's
+/// own opens its legend first ([custom]).
 class NewTracker {
   final PageModel page;
   final bool custom;
-  const NewTracker(this.page, {required this.custom});
+
+  /// The legends made with it (a template's), for the screen at once: no
+  /// server read brings them while offline (final review, I1).
+  final List<LegendModel> legends;
+  const NewTracker(this.page, {required this.custom, this.legends = const []});
 }
 
 /// « Nouveau tracker » (chantier 5, spec « La création »): start from a
@@ -125,7 +130,7 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
       ),
     );
     if (!mounted) return;
-    Navigator.of(context).pop(created == null ? null : NewTracker(created.page, custom: false));
+    Navigator.of(context).pop(created == null ? null : NewTracker(created.page, custom: false, legends: created.legends));
   }
 
   Future<void> _createCustom() async {
@@ -144,8 +149,11 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
     final lang = context.read<LanguageProvider>();
     final sheet = _sheet;
     return AppDialog(
+      // The buttons out of the body that scrolls: in view above the keyboard
+      // (final review, M2).
+      footer: sheet == null ? _chooseButtons(lang) : _sheetButtons(lang),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
         child: sheet == null ? _buildChoose(lang) : _buildSheet(lang, sheet),
       ),
     );
@@ -158,7 +166,6 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
   Widget _buildChoose(LanguageProvider lang) {
     final name = _name.text.trim();
     final proposed = name.isEmpty ? null : templateNamed(name);
-    final ready = name.isNotEmpty && _cadence != null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,27 +226,40 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
           const SizedBox(height: 4),
           Text(lang.t('tracker.changeAnytime'), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
         ],
-        const SizedBox(height: 16),
-        // A Wrap: the two buttons go under each other rather than overflow a narrow phone.
-        SizedBox(
-          width: double.infinity,
-          child: Wrap(
+      ],
+    );
+  }
+
+  /// A Wrap: the two buttons go under each other rather than overflow a narrow phone.
+  Widget _buttons(List<Widget> children) => SizedBox(
+        width: double.infinity,
+        child: Wrap(
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 20,
           runSpacing: 8,
-          children: [
-            PressScale(
-              onTap: () => Navigator.of(context).pop(),
-              child: Text(lang.t('common.cancel'), style: AppFonts.pixel(fontSize: 12, color: AppColors.textMuted)),
-            ),
-            _createButton(lang, enabled: ready, onTap: _createCustom),
-          ],
+          children: children,
         ),
-        ),
-      ],
-    );
+      );
+
+  Widget _chooseButtons(LanguageProvider lang) {
+    final ready = _name.text.trim().isNotEmpty && _cadence != null;
+    return _buttons([
+      PressScale(
+        onTap: () => Navigator.of(context).pop(),
+        child: Text(lang.t('common.cancel'), style: AppFonts.pixel(fontSize: 12, color: AppColors.textMuted)),
+      ),
+      _createButton(lang, enabled: ready, onTap: _createCustom),
+    ]);
   }
+
+  Widget _sheetButtons(LanguageProvider lang) => _buttons([
+        PressScale(
+          onTap: () => setState(() => _sheet = null),
+          child: Text(lang.t('sheet.back'), style: AppFonts.pixel(fontSize: 12, color: AppColors.textMuted)),
+        ),
+        _createButton(lang, enabled: _sheetName.text.trim().isNotEmpty, onTap: _createTemplate),
+      ]);
 
   /// A template: its name and three colours of its palette.
   Widget _chip(TrackerTemplate t, LanguageProvider lang) {
@@ -327,6 +347,7 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
         CadenceChoices(
           value: _sheetCadence,
           lang: lang,
+          reminderHints: false,
           // « Seulement quand » has no reminder (the plan's amendment).
           onChanged: (c) => setState(() {
             _sheetCadence = c;
@@ -349,23 +370,6 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
             ],
           ),
         ],
-        const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          child: Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 20,
-          runSpacing: 8,
-          children: [
-            PressScale(
-              onTap: () => setState(() => _sheet = null),
-              child: Text(lang.t('sheet.back'), style: AppFonts.pixel(fontSize: 12, color: AppColors.textMuted)),
-            ),
-            _createButton(lang, enabled: _sheetName.text.trim().isNotEmpty, onTap: _createTemplate),
-          ],
-        ),
-        ),
       ],
     );
   }

@@ -360,6 +360,19 @@ void main() {
       expect(find.text('Two identical colors: counted as one.'), findsNothing);
     });
 
+    testWidgets('recolouring the first of two identical colours carries its days: they count as its own (final review, M4)', (tester) async {
+      final h = await openOrder(tester, page: {'scale': false}, legends: [
+        legendJson('l1', 'p', '#FFEC99', 0, label: 'Run'),
+        legendJson('l2', 'p', '#FFEC99', 1, label: 'Gym'),
+      ]);
+      await tester.tap(find.text('Run'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('palette.0,3')));
+      await tester.pumpAndSettle();
+      expect(h.sink.log, [['legend.update', {'id': 'l1', 'color': '#E6F4EA'}]]);
+      expect(h.cells.getCell(1, 1)!.color, '#E6F4EA');
+    });
+
     testWidgets('a template that lost its shape says it in one line; the colour added named when removing it brings the shape back', (tester) async {
       await openOrder(tester, page: {'scale': true, 'cadence': 'occasional', 'template': 'cycle', 'templateForm': 'new', 'estimate': true}, legends: [
         {...legendJson('l1', 'p', '#A61E4D', 0, label: 'Heavy'), 'templateSlot': 0},

@@ -23,7 +23,7 @@ import { daysInMonth } from './dates.js';
 import { hashToken } from './jwt.js';
 import { maxFreeTrackers } from './premium.js';
 import type { Tx } from './revs.js';
-import { templateOf } from './recognize.js';
+import { onlyKnownTemplate } from './recognize.js';
 
 type Executor = Tx | typeof database;
 
@@ -103,8 +103,7 @@ const copyPage = z.object({
     inScale: z.boolean().optional(), nothing: z.boolean().optional(), templateSlot: z.number().int().min(0).max(11).optional(),
   }).strict()).max(12),
   cells: z.array(copyCell).max(37_000),
-}).strict().refine((p) => (p.template === undefined && p.templateForm === undefined)
-  || (p.template !== undefined && p.templateForm !== undefined && templateOf(p.template)?.forms[p.templateForm] !== undefined));
+}).strict().transform(onlyKnownTemplate);
 
 const copySchema = z.object({
   /** The account to make: its id and key, chosen by the phone. */

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../data/legend_colors.dart';
 import '../data/tracker_shape.dart';
 import '../models/legend_model.dart';
 import '../models/page_model.dart';
@@ -479,10 +480,11 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
     }
     if (_taken) setState(() => _taken = false);
     if (legend != null) {
-      // Recolor the edited legend and its cells; stay on the editor. A
-      // colour another legend shares keeps its days: they are that one's too.
+      // Recolor the edited legend and its cells; stay on the editor. A colour
+      // an earlier legend shares keeps its days: they count as that first
+      // one's; the first one's recolour carries them (final review, M4).
       final oldColor = legend.color as String;
-      final shared = _takenBy(oldColor, except: legend.id as String);
+      final shared = legendOfColor(_models, oldColor)?.id != legend.id;
       final cells = context.read<CellsProvider>();
       await _prov.updateLegend(legend.id as String, color: hex);
       if (oldColor != hex && !shared) {

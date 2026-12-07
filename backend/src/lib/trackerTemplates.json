@@ -681,7 +681,7 @@
             "nothing": false
           },
           {
-            "color": "#EDF2FF",
+            "color": "#DBE4FF",
             "labels": {
               "en": "None",
               "fr": "Rien",
@@ -759,7 +759,7 @@
             "nothing": false
           },
           {
-            "color": "#FFF4E6",
+            "color": "#FFE8CC",
             "labels": {
               "en": "$0",
               "fr": "0 €",

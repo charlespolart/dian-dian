@@ -131,6 +131,7 @@ void main() {
     final h = await open(tester, page: {'cadence': 'daily'});
     await tapText(tester, 'Morning');
     expect(h.settings, {'id': 'p', 'reminder': 'morning'});
+    await tapText(tester, 'Morning'); // the one it has: nothing to send (final review, M8)
     await tapText(tester, 'Every day');
     expect(h.sink.log.where((e) => e[0] == 'page.settings'), hasLength(1), reason: 'the cadence it has: nothing to change');
   });
@@ -174,6 +175,27 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Books');
     await tapText(tester, 'Close');
     expect(h.sink.log.single, ['page.update', {'id': 'p', 'title': 'Books'}]);
+  });
+
+  testWidgets('a name typed is kept however the panel closes: outside it, or by back (final review, M1)', (tester) async {
+    final h = await open(tester);
+    await tester.enterText(find.byType(TextField), 'Books');
+    await tester.tapAt(const Offset(4, 4)); // the barrier
+    await tester.pumpAndSettle();
+    expect(find.text('Tracker settings'), findsNothing);
+    expect(h.sink.log.single, ['page.update', {'id': 'p', 'title': 'Books'}]);
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Novels');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Tracker settings'), findsNothing);
+    expect(h.sink.log.last, ['page.update', {'id': 'p', 'title': 'Novels'}]);
+  });
+
+  testWidgets('« Close » stays in view, under the body that scrolls', (tester) async {
+    await open(tester);
+    expect(find.ancestor(of: find.text('Close'), matching: find.byType(SingleChildScrollView)), findsNothing);
   });
 
   testWidgets('« Edit the legend › » opens the legend', (tester) async {

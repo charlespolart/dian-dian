@@ -241,12 +241,16 @@ export async function applyMutation(tx: Tx, userId: string, m: Mutation): Promis
         return applied({ element: rev, content: rev, account: rev }, [['legend:deleted', { id: d.id, pageId: legend!.pageId }]]);
       }
       const events: Outgoing[] = [];
-      // A colour another legend of the tracker shares (two identical colours,
-      // made before the editor forbade them): its days are that legend's too —
-      // they stay as they are (chantier 5; CONFIRMATION 21).
+      // A colour an earlier legend of the tracker shares (two identical
+      // colours, made before the editor forbade them): its days count as that
+      // first legend's — they stay as they are. The first one's recolour
+      // takes them along (chantier 5; CONFIRMATION 21; final review, M4).
       const [shared] = d.color !== undefined && d.color !== legend!.color
         ? await tx.select({ id: legends.id }).from(legends)
-          .where(and(eq(legends.pageId, legend!.pageId), ne(legends.id, legend!.id), sql`lower(${legends.color}) = lower(${legend!.color})`)).limit(1)
+          .where(and(
+            eq(legends.pageId, legend!.pageId), ne(legends.id, legend!.id), sql`lower(${legends.color}) = lower(${legend!.color})`,
+            sql`(${legends.position}, ${legends.id}) < (${legend!.position}, ${legend!.id})`,
+          )).limit(1)
         : [];
       const recolour = d.color !== undefined && d.color !== legend!.color && !shared;
       if (recolour) {

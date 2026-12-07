@@ -232,7 +232,7 @@ void main() {
   // Chantier 5, lot 1: after « Create », a template opens its tracker; one's own opens its legend first.
   testWidgets('a template made from « + » opens its tracker at once', (tester) async {
     phone(tester);
-    final h = ListHarness(vip: true);
+    final h = ListHarness(); // two trackers: a free account has room for a third
     await tester.pumpWidget(h.widget);
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.add_rounded));
@@ -244,12 +244,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(h.selected, [h.pages.pages.last.id]);
     expect(h.pages.pages.last.template, 'mood');
+    expect(h.legends.legendsFor(h.pages.pages.last.id).map((l) => l.label), ['Great', 'Good', 'Okay', 'Meh', 'Low'],
+        reason: 'its legend on screen at once, offline too: no server read brings it (final review, I1)');
     expect(find.text('Or your own colors'), findsNothing, reason: 'no legend to open: it has its own');
   });
 
   testWidgets('one\'s own tracker opens its legend first, with the ready-made ones; then the tracker', (tester) async {
     phone(tester);
-    final h = ListHarness(vip: true);
+    final h = ListHarness(); // two trackers: a free account has room for a third
     await tester.pumpWidget(h.widget);
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.add_rounded));

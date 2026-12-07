@@ -7,15 +7,30 @@ import { fold, recognize } from './recognize.js';
 const catalogue = JSON.parse(readFileSync(new URL('./trackerTemplates.json', import.meta.url), 'utf8'));
 const LANGS = ['en', 'fr', 'zh-CN', 'zh-TW'];
 
-test('every form of every template is recognised from its labels, in each of the four languages', () => {
+// The legends app 1.4.0 made (its first-tracker flow): the only ones a tracker
+// without settings can carry. Any other match would be an accident — a
+// person's own Heavy / Medium / Light read as a Cycle (final review, I2).
+const MADE_BY_1_4_0: Record<string, string> = { mood: 'new', sleep: 'old', exercise: 'old', reading: 'old', habits: 'old' };
+
+test('the legends app 1.4.0 made are recognised, in each of the four languages', () => {
+  for (const [id, form] of Object.entries(MADE_BY_1_4_0)) {
+    const legends = catalogue.templates.find((t: { id: string }) => t.id === id).forms[form] as { labels: Record<string, string> }[];
+    for (const lang of LANGS) {
+      assert.deepEqual(recognize(legends.map((l) => l.labels[lang])), { template: id, form }, `${id} ${form} ${lang}`);
+    }
+  }
+});
+
+test('a legend 1.4.0 never made is never recognised: the new templates, the new forms', () => {
   for (const t of catalogue.templates) {
     for (const [form, legends] of Object.entries(t.forms) as [string, { labels: Record<string, string> }[]][]) {
+      if (MADE_BY_1_4_0[t.id] === form) continue;
       for (const lang of LANGS) {
-        const found = recognize(legends.map((l) => l.labels[lang]));
-        assert.deepEqual(found && 'template' in found ? [found.template, found.form] : found, [t.id, form], `${t.id} ${form} ${lang}`);
+        assert.equal(recognize(legends.map((l) => l.labels[lang])), null, `${t.id} ${form} ${lang}`);
       }
     }
   }
+  assert.equal(recognize(['Heavy', 'Medium', 'Light']), null, 'a person\'s own scale, never a Cycle');
 });
 
 test('the labels count, in their order; case, accents and spaces aside', () => {

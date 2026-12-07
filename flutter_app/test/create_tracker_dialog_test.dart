@@ -163,6 +163,24 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Humeur');
   });
 
+  testWidgets('on a sheet, the cadence\'s hints say nothing of the reminder: its own row says it (final review, M3)', (tester) async {
+    await open(tester);
+    await tapText(tester, 'Sleep');
+    expect(find.text('Empty day = not noted yet'), findsOneWidget);
+    expect(find.text('Empty day = nothing that day'), findsOneWidget);
+    expect(find.textContaining('reminder in the evening'), findsNothing, reason: 'Sleep reminds in the morning');
+  });
+
+  testWidgets('the buttons stay in view, under the body that scrolls, on both views (final review, M2)', (tester) async {
+    await open(tester);
+    Finder scrolled(String text) => find.ancestor(of: find.text(text), matching: find.byType(SingleChildScrollView));
+    expect(scrolled('+ Create'), findsNothing);
+    expect(scrolled('Cancel'), findsNothing);
+    await tapText(tester, 'Cycle');
+    expect(scrolled('+ Create'), findsNothing);
+    expect(scrolled('‹ Templates'), findsNothing);
+  });
+
   testWidgets('« Cancel » makes nothing', (tester) async {
     final h = await open(tester);
     await tapText(tester, 'Cancel');

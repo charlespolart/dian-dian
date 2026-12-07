@@ -80,7 +80,10 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
     await context.read<PagesProvider>().updateSettings(widget.pageId, reminder: before);
   }
 
-  Future<void> _setReminder(Reminder reminder) async {
+  Future<void> _setReminder(PageModel page, Reminder reminder) async {
+    // The one it has: nothing to send — a change would set aside another
+    // phone's change of this tracker made offline (final review, M8).
+    if (page.reminder == reminder) return;
     setState(() => _reminderBefore = null);
     await context.read<PagesProvider>().updateSettings(widget.pageId, reminder: reminder);
   }
@@ -97,11 +100,13 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
     await LegendEditorDialog.show(context, pageId: widget.pageId, verifyOrder: true);
   }
 
-  /// The name, kept when the panel closes (a blank one changes nothing).
-  void _close(PageModel page) {
+  /// The name, kept however the panel closes — « Fermer », outside it, or
+  /// back — like every other setting here (a blank one changes nothing;
+  /// final review, M1).
+  void _saveName() {
+    final page = _pageOf(context.read<PagesProvider>());
     final name = _name.text.trim();
-    if (name.isNotEmpty && name != page.title) context.read<PagesProvider>().updatePage(widget.pageId, {'title': name});
-    Navigator.of(context).pop();
+    if (page != null && name.isNotEmpty && name != page.title) context.read<PagesProvider>().updatePage(widget.pageId, {'title': name});
   }
 
   @override
@@ -110,7 +115,22 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
     final page = _pageOf(context.watch<PagesProvider>());
     final legends = [...context.watch<LegendsProvider>().legendsFor(widget.pageId)]..sort((a, b) => a.position.compareTo(b.position));
     if (page == null) return const SizedBox.shrink();
-    return AppDialog(
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _saveName();
+      },
+      child: AppDialog(
+      // Out of the body that scrolls: always in view (final review, M1).
+      footer: Center(
+        child: PressScale(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => Navigator.of(context).pop(),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(lang.t('trackerSettings.close'), style: AppFonts.pixel(fontSize: 12, color: AppColors.accent)),
+          ),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -166,7 +186,7 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
             ],
             const SizedBox(height: 10),
             SettingTitle(lang.t('reminder.title')),
-            ReminderChoices(value: page.reminder, lang: lang, onChanged: _setReminder),
+            ReminderChoices(value: page.reminder, lang: lang, onChanged: (r) => _setReminder(page, r)),
             if (_reminderBefore != null) ...[
               const SizedBox(height: 6),
               Row(
@@ -203,19 +223,9 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
             ],
             const SizedBox(height: 14),
             Text(lang.t('trackerSettings.closing'), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
-            const SizedBox(height: 14),
-            Center(
-              child: PressScale(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _close(page),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  child: Text(lang.t('trackerSettings.close'), style: AppFonts.pixel(fontSize: 12, color: AppColors.accent)),
-                ),
-              ),
-            ),
           ],
         ),
+      ),
       ),
     );
   }

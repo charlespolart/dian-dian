@@ -504,6 +504,11 @@ class LocalStore {
         'legends': [for (final l in legends) {'id': l['id'], 'color': l['color'], 'label': l['label'], ..._legendSettingsOf(l)}],
         ..._pageSettingsOf(p),
       }, pageId: id, title: p['title'] as String);
+      // Its cadence confirmed, which a creation cannot carry: right after it,
+      // on the same element, it leaves once the creation is answered (H28).
+      if (p['fill_confirmed_at'] != null) {
+        await queue('page.settings', {'id': id, 'fillConfirmed': true}, pageId: id, title: p['title'] as String);
+      }
       creatingPages.add(id);
       lacking.add(id);
       for (final c in await txn.query('cells', where: 'page_id = ? AND color IS NOT NULL', whereArgs: [id], orderBy: 'year, month, day')) {
@@ -975,11 +980,21 @@ class LocalStore {
     }
   }
 
-  /// Whether another legend of [pageId] than [legendId] has [color] (case
-  /// aside): two identical colours made before the editor forbade them.
-  Future<bool> _shared(Transaction txn, String pageId, String color, String legendId) async => (await txn.query('legends',
-          columns: ['id'], where: 'page_id = ? AND id != ? AND upper(color) = upper(?)', whereArgs: [pageId, legendId, color], limit: 1))
-      .isNotEmpty;
+  /// Whether a legend of [pageId] before [legendId] (by position, then id)
+  /// has [color], case aside: two identical colours made before the editor
+  /// forbade them. The days count as that first one's: recolouring a later
+  /// one leaves them, recolouring the first carries them (final review, M4).
+  Future<bool> _shared(Transaction txn, String pageId, String color, String legendId) async {
+    final mine = await txn.query('legends', columns: ['position'], where: 'id = ?', whereArgs: [legendId]);
+    if (mine.isEmpty) return false;
+    final position = mine.first['position'] as int;
+    return (await txn.query('legends',
+            columns: ['id'],
+            where: 'page_id = ? AND id != ? AND upper(color) = upper(?) AND (position < ? OR (position = ? AND id < ?))',
+            whereArgs: [pageId, legendId, color, position, position, legendId],
+            limit: 1))
+        .isNotEmpty;
+  }
 
   /// Whether changes that waited (made or kept offline) are still queued.
   Future<bool> hasWaited() async =>
