@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The reminders' small icon (chantier 4): the app's grid of dots, white
+     only, as Android draws a notification icon from its shape alone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2.6,5a2.4,2.4 0,1 1,4.8,0a2.4,2.4 0,1 1,-4.8,0zM9.6,5a2.4,2.4 0,1 1,4.8,0a2.4,2.4 0,1 1,-4.8,0zM16.6,5a2.4,2.4 0,1 1,4.8,0a2.4,2.4 0,1 1,-4.8,0zM2.6,12a2.4,2.4 0,1 1,4.8,0a2.4,2.4 0,1 1,-4.8,0zM9.6,12a2.4,2.4 0,1 1,4.8,0a2.4,2.4 0,1 1,-4.8,0zM16.6,12a2.4,2.4 0,1 1,4.8,0a2.4,2.4 0,1 1,-4.8,0zM2.6,19a2.4,2.4 0,1 1,4.8,0a2.4,2.4 0,1 1,-4.8,0zM9.6,19a2.4,2.4 0,1 1,4.8,0a2.4,2.4 0,1 1,-4.8,0zM16.6,19a2.4,2.4 0,1 1,4.8,0a2.4,2.4 0,1 1,-4.8,0z" />
+</vector>

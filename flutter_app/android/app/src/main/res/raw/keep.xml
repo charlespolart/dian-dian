@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The reminders' icon is named only in Dart (flutter_local_notifications):
+     without this, a release that shrinks the resources removes it and the
+     reminders fail without a word. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_notification" />

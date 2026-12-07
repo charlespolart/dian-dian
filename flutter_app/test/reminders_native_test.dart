@@ -25,4 +25,18 @@ void main() {
     final delegate = File('ios/Runner/AppDelegate.swift').readAsStringSync();
     expect(delegate, contains('UNUserNotificationCenter.current().delegate'));
   });
+
+  test('Android: a monochrome icon of its own, kept when the release shrinks the resources (its name lives only in Dart)', () {
+    final icon = File('android/app/src/main/res/drawable/ic_notification.xml').readAsStringSync();
+    expect(icon, contains('<vector'));
+    expect(RegExp(r'fillColor="#FF[0-9A-F]{6}"').allMatches(icon).every((m) => m.group(0) == 'fillColor="#FFFFFFFF"'), isTrue, reason: 'white only');
+    expect(File('android/app/src/main/res/raw/keep.xml').readAsStringSync(), contains('@drawable/ic_notification'));
+  });
+
+  test('Android: the app answers whether a second request must be explained first', () {
+    final activity = File('android/app/src/main/kotlin/app/mydiandian/MainActivity.kt').readAsStringSync();
+    expect(activity, contains('app.mydiandian/notifications'));
+    expect(activity, contains('shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)'));
+  });
 }
+
