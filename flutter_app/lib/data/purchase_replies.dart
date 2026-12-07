@@ -103,7 +103,9 @@ PurchaseReply? purchaseReply(PurchaseAttempt a, {required bool invisible, requir
   final answer = a.answer;
   final found = _found(answer);
   final offer = _map(answer?['offer']);
-  final double = _map(answer?['double']);
+  // The server's word on a purchase too many; the SDK's when the server
+  // could not be asked (chantier 2).
+  final double = _checked(answer) ? _map(answer?['double']) : a.sdkDouble;
   if (_checked(answer) && found.any((f) => f['alreadyOwned'] == true)) {
     // Case 31, first path: the store had it already — then as a restore.
     final fromAccount = found.any((f) => f['cameFrom'] == 'attached');

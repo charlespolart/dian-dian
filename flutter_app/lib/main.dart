@@ -55,6 +55,7 @@ import 'services/api_service.dart';
 import 'services/sync_service.dart';
 import 'services/ws_service.dart';
 import 'widgets/purchase_reply_dialog.dart';
+import 'widgets/double_payment_watcher.dart';
 import 'data/purchase_replies.dart';
 import 'widgets/premium_notice_dialog.dart';
 
@@ -842,7 +843,9 @@ class _AppShellState extends State<AppShell> {
         final target = systemBackTarget(_screen);
         if (target != null) _navigate(target);
       },
-      child: DottedBackground(
+      // A lifetime paid on top of a renewing subscription, said at launch (case 26, chantier 2).
+      child: DoublePaymentWatcher(
+        child: DottedBackground(
         child: Consumer<AuthProvider>(
           builder: (context, auth, _) {
             if (auth.isLoading) return const _LoadingScreen();
@@ -908,6 +911,7 @@ class _AppShellState extends State<AppShell> {
               ),
             );
           },
+        ),
         ),
       ),
     );
