@@ -123,6 +123,18 @@ void main() {
     expect(rig.shown, [true]);
   });
 
+  test('an existing user: « une seule fois » — « Pas maintenant » ends it (the spec, as the final review read it)', () async {
+    final rig = Rig()..existing = true;
+    await rig.proposer.dayColoured();
+    await settle();
+    rig.taken = false;
+    rig.now = DateTime(2026, 12, 20, 21);
+    await rig.proposer.dayColoured();
+    await settle();
+    expect(rig.shown, [true]);
+    expect((await SharedPreferences.getInstance()).getString('reminders_prompt'), 'done');
+  });
+
   test('the day it showed is kept, for the windows that must not follow it the same day (chantiers 6 and 8)', () async {
     final rig = Rig();
     expect(await ReminderProposer.shownOn(), isNull);

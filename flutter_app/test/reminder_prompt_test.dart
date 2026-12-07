@@ -78,7 +78,7 @@ void main() {
 
   testWidgets('the request: straight to the system when nothing needs explaining', (tester) async {
     final device = FakeNotificationsDevice()..isGranted = false;
-    final reminders = Reminders.custom(device: device);
+    final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
     final events = <String>[];
     bool? ok;
     await pump(tester, (context) => TextButton(
@@ -94,7 +94,7 @@ void main() {
 
   testWidgets('after a first refusal on Android, the explanation first, then the second and last request', (tester) async {
     final device = FakeNotificationsDevice()..isGranted = false..explanation = true..answer = false;
-    final reminders = Reminders.custom(device: device);
+    final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
     final events = <String>[];
     bool? ok;
     await pump(tester, (context) => TextButton(
@@ -114,7 +114,7 @@ void main() {
 
   testWidgets('already allowed: nothing asked', (tester) async {
     final device = FakeNotificationsDevice();
-    final reminders = Reminders.custom(device: device);
+    final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
     bool? ok;
     await pump(tester, (context) => TextButton(
           onPressed: () async => ok = await askReminderPermission(context, reminders, (_) {}),
@@ -132,5 +132,36 @@ void main() {
     expect(reminderTime(20 * 60 + 30, Language.en), '8:30 pm');
     expect(reminderTime(12 * 60, Language.en), '12:00 pm');
     expect(reminderTime(20 * 60 + 30, Language.zhCN), '20:30');
+  });
+
+  testWidgets('M10b: a refusal counts when a dialog could show — iOS once; Android twice, the second after its explanation', (tester) async {
+    for (final android in [false, true]) {
+      final device = FakeNotificationsDevice()..isGranted = false..answer = false;
+      final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
+      final events = <String>[];
+      await pump(tester, (context) => TextButton(onPressed: () => askReminderPermission(context, reminders, events.add), child: const Text('open')));
+      for (var i = 0; i < 3; i++) {
+        device.explanation = android && i == 1; // Android explains before its second and last dialog
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        if (find.text('Continue').evaluate().isNotEmpty) {
+          await tester.tap(find.text('Continue'));
+          await tester.pumpAndSettle();
+        }
+      }
+      expect(events, List.filled(android ? 2 : 1, 'reminder.permission_denied'), reason: android ? 'Android' : 'iOS');
+    }
+  });
+
+  testWidgets('M9: the system says yes but the reminders\' channel stays off: not allowed, not counted as granted', (tester) async {
+    final device = FakeNotificationsDevice()..channelOff = true;
+    final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
+    final events = <String>[];
+    bool? ok;
+    await pump(tester, (context) => TextButton(onPressed: () async => ok = await askReminderPermission(context, reminders, events.add), child: const Text('open')));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(ok, isFalse);
+    expect(events, isNot(contains('reminder.permission_granted')));
   });
 }

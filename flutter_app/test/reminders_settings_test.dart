@@ -24,7 +24,7 @@ class SettingsRig {
   final device = FakeNotificationsDevice();
   final sink = RecordingSink();
   final events = <String>[];
-  late final Reminders reminders = Reminders.custom(device: device);
+  late final Reminders reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
   late final PagesProvider pages = PagesProvider(audio: AudioService.silent(), sink: sink)
     ..applyBootstrap([
       {...pageJson('h', title: 'Humeur'), 'reminder': 'evening'},
@@ -42,7 +42,7 @@ class SettingsRig {
       events.add(e);
       return true;
     },
-    grantedSeen: MemoryGrantedSeen(),
+    grantedSeen: MemoryInstallMark(),
     debounce: Duration.zero,
   );
   int? picked;
@@ -156,5 +156,14 @@ void main() {
   test('the settings\' « Links » title speaks the four languages (it was English in all of them)', () {
     expect([for (final l in Language.values) LanguageProvider.translationFor(l, 'settings.links')], ['Links', 'Liens', '链接', '連結']);
   });
-}
 
+  testWidgets('M9: allowed by the system but the channel off: « Turn on » gives way to the phone\'s settings', (tester) async {
+    final rig = await open(tester, enabled: true);
+    rig.device.channelOff = true;
+    await rig.scheduler.permissionChanged();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Turn on'));
+    await tester.pumpAndSettle();
+    expect(find.text("Open the phone's settings"), findsOneWidget);
+  });
+}

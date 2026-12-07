@@ -49,10 +49,10 @@ class _RemindersSettingsState extends State<RemindersSettings> {
     }
     // On here: the prompt never comes again; the system is asked as its « Oui » does.
     await ReminderProposer.close();
-    await scheduler.update(scheduler.settings.copyWith(enabled: true));
-    if (!mounted) return;
-    await askReminderPermission(context, _reminders, (e) => unawaited(EventsService().track(e)));
-    await scheduler.permissionChanged();
+    await scheduler.turnOn(
+      nameTrackers: scheduler.settings.nameTrackers,
+      ask: () async => mounted && await askReminderPermission(context, _reminders, (e) => unawaited(EventsService().track(e))),
+    );
   }
 
   Future<void> _allow(ReminderScheduler scheduler) async {
@@ -60,9 +60,10 @@ class _RemindersSettingsState extends State<RemindersSettings> {
       await _reminders.openSettings();
       return;
     }
-    final ok = await askReminderPermission(context, _reminders, (e) => unawaited(EventsService().track(e)));
-    if (mounted) setState(() => _askedHere = !ok);
+    await askReminderPermission(context, _reminders, (e) => unawaited(EventsService().track(e)));
     await scheduler.permissionChanged();
+    // Still not allowed (refused, or Android's channel off): the phone's settings next.
+    if (mounted) setState(() => _askedHere = scheduler.granted != true);
   }
 
   Future<void> _pick(ReminderScheduler scheduler, {required bool morning}) async {

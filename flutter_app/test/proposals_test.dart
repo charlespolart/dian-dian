@@ -156,4 +156,16 @@ void main() {
       expect([claimed, shown], [<int>[], 0]);
     });
   });
+
+  test('M11: « one proposal per opening » — an app left running for days opens anew each day', () {
+    var now = DateTime(2026, 12, 7, 20);
+    final slot = OpeningSlot(clock: () => now);
+    expect(slot.taken, isFalse);
+    slot.take();
+    expect(slot.taken, isTrue);
+    now = DateTime(2026, 12, 7, 23, 59);
+    expect(slot.taken, isTrue, reason: 'the same day');
+    now = DateTime(2026, 12, 8, 8);
+    expect(slot.taken, isFalse, reason: 'the next day');
+  });
 }

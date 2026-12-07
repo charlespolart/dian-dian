@@ -27,8 +27,8 @@ late tz.Location paris;
 class Rig {
   final device = FakeNotificationsDevice();
   final events = <String>[];
-  final seen = MemoryGrantedSeen();
-  late final Reminders reminders = Reminders.custom(device: device);
+  final seen = MemoryInstallMark();
+  late final Reminders reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
   late final PagesProvider pages;
   late final CellsProvider cells;
   final premium = PremiumProvider();
@@ -237,4 +237,95 @@ void main() {
     expect(rig.scheduler.tapTarget(ReminderMoment.evening), isNull);
     expect(rig.scheduled, isEmpty, reason: 'its only tracker with a reminder is locked');
   });
+
+  // --- After the final review ---------------------------------------------
+
+  test('I1: « Oui » turns them on, asks, and knows the answer: the settings never say « off » after it', () async {
+    final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+    rig.device.isGranted = false;
+    await rig.start(enabled: false);
+    expect(rig.scheduler.granted, isFalse);
+    await rig.scheduler.turnOn(nameTrackers: true, ask: () async {
+      rig.device.isGranted = true;
+      return true;
+    });
+    expect([rig.scheduler.settings.enabled, rig.scheduler.settings.nameTrackers, rig.scheduler.granted], [true, true, true]);
+    expect(await rig.seen.read(), isTrue, reason: 'a later withdrawal is told');
+    expect(rig.scheduled, hasLength(4));
+  });
+
+  test('I2: the earlier creation day wins across launches (born offline Monday, seen by the server Tuesday)', () async {
+    SharedPreferences.setMockInitialValues({'account_created_at_u1': DateTime.utc(2026, 12, 7, 21).toIso8601String()});
+    final rig = Rig(trackers: [trackerJson('Humeur', 'evening')], at: tz.TZDateTime(paris, 2026, 12, 8, 14));
+    await rig.reminders.start(channelName: 'Rappels');
+    await rig.scheduler.load();
+    await rig.scheduler.update(rig.scheduler.settings.copyWith(enabled: true));
+    await rig.scheduler.sessionStarted('u1', accountCreatedAt: DateTime.utc(2026, 12, 8, 9));
+    expect(rig.scheduled.first, '1 evening 12-8', reason: 'Tuesday is J1, not the creation day');
+  });
+
+  test('M1: the channel takes the app\'s language at each opening', () async {
+    final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+    await rig.reminders.start(channelName: 'Reminders'); // the shell starts before the saved language is read
+    await rig.language.setLang(Language.fr);
+    await rig.scheduler.sessionStarted('u1', accountCreatedAt: DateTime.utc(2026, 11, 1));
+    expect(rig.device.channel, 'Rappels');
+  });
+
+  test('M2: a tap never counts an abandoned tracker as waiting', () async {
+    final rig = Rig(trackers: [
+      trackerJson('Humeur', 'evening'),
+      trackerJson('Lecture', 'evening', createdAt: '2026-06-01T00:00:00.000Z'),
+    ]);
+    await rig.start();
+    expect(rig.scheduler.tapTarget(ReminderMoment.evening), 'Humeur');
+  });
+
+  test('M5: one thing at a time — a session that ends while a plan goes out leaves nothing behind; two openings count once', () async {
+    final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+    await rig.start();
+    final again = rig.scheduler.reschedule();
+    final end = rig.scheduler.sessionEnded();
+    await Future.wait([again, end]);
+    expect(rig.scheduled, isEmpty);
+    final other = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+    await other.start();
+    other.now = tz.TZDateTime(paris, 2026, 12, 9, 10);
+    other.events.clear();
+    await Future.wait([other.scheduler.opened(), other.scheduler.opened()]);
+    expect(other.events.where((e) => e == 'app.open'), hasLength(1), reason: 'two openings at once: the 9th counted once');
+  });
+
+  test('M6: the settings are read before the session\'s plan, whoever comes first', () async {
+    SharedPreferences.setMockInitialValues({'reminders_enabled': true});
+    final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+    await rig.reminders.start(channelName: 'Rappels');
+    await rig.scheduler.sessionStarted('u1', accountCreatedAt: DateTime.utc(2026, 11, 1));
+    expect(rig.scheduled, hasLength(4), reason: 'on, as kept — not the defaults');
+  });
+
+  test('M7: a reminder gone before a day coloured is still counted at the next opening', () async {
+    final rig = Rig(trackers: [trackerJson('Humeur', 'evening'), trackerJson('Eau', 'evening')]);
+    await rig.start();
+    final evening = rig.device.scheduled[1]!.textId;
+    rig.now = tz.TZDateTime(paris, 2026, 12, 8, 20, 35); // the 20:30 reminder went, the app still open
+    rig.cells.setContext(pageId: 'Humeur', year: 2026);
+    await rig.cells.setCell(12, 8, '#AAAAAA');
+    await settle();
+    rig.now = tz.TZDateTime(paris, 2026, 12, 8, 21);
+    await rig.scheduler.opened();
+    expect(rig.events, contains('reminder.open_2h'));
+    final used = jsonDecode((await SharedPreferences.getInstance()).getString('reminders_texts_used')!) as Map;
+    expect(used[evening], startsWith('2026-12-08'));
+  });
+
+  test('M10c: with the reminders off, a withdrawn permission is not theirs to count', () async {
+    final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+    await rig.start(enabled: false);
+    expect(await rig.seen.read(), isFalse, reason: 'allowed by default (Android 12-), never asked by the reminders');
+    rig.device.isGranted = false;
+    await rig.scheduler.opened();
+    expect(rig.events, isNot(contains('reminder.permission_revoked')));
+  });
 }
+

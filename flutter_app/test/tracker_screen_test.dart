@@ -46,7 +46,7 @@ class TrackerHarness {
     Map<int, List<CellModel>>? days,
     int year = 2026,
     DateTime Function()? now,
-    bool openToday = false,
+    ValueNotifier<int>? openToday,
   }) {
     final client = MockClient((req) async => http.Response('{"error":"x"}', 404));
     final api = ApiService.custom(client: client, tokens: FakeTokens());
@@ -87,7 +87,11 @@ class TrackerHarness {
         if (audio != null) ChangeNotifierProvider<AudioService>.value(value: audio),
       ],
       child: MaterialApp(
-        home: TrackerScreen(anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now, openToday: openToday),
+        home: ValueListenableBuilder<int>(
+          valueListenable: openToday ?? ValueNotifier(0),
+          builder: (_, tap, _) => TrackerScreen(
+              anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now, openToday: tap),
+        ),
       ),
     );
   }
@@ -539,7 +543,22 @@ void main() {
   // Chantier 4: a tapped reminder opens the day it asks for.
   testWidgets('opened from a reminder, the tracker shows today\'s day editor at once', (tester) async {
     tabletPortrait(tester);
-    await tester.pumpWidget(TrackerHarness(openToday: true).widget);
+    await tester.pumpWidget(TrackerHarness(openToday: ValueNotifier(1)).widget);
+    await tester.pumpAndSettle();
+    expect(find.byType(CellEditorDialog), findsOneWidget);
+  });
+
+  testWidgets('a second reminder tapped the next day on the tracker still open: the editor again, never on a mere rebuild', (tester) async {
+    tabletPortrait(tester);
+    final tap = ValueNotifier(1);
+    await tester.pumpWidget(TrackerHarness(openToday: tap).widget);
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(CellEditorDialog))).pop();
+    await tester.pumpAndSettle();
+    tap.notifyListeners(); // a rebuild, the same tap
+    await tester.pumpAndSettle();
+    expect(find.byType(CellEditorDialog), findsNothing);
+    tap.value = 2;
     await tester.pumpAndSettle();
     expect(find.byType(CellEditorDialog), findsOneWidget);
   });

@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -16,40 +14,6 @@ import '../providers/pages_provider.dart';
 import '../providers/premium_provider.dart';
 import 'events_service.dart';
 import 'reminders.dart';
-
-/// « The phone has allowed the notifications on this install »: kept out of
-/// the backups (Android's include list, iOS's caches), so that settings
-/// restored onto a new phone are never read as a permission withdrawn.
-abstract class GrantedSeen {
-  Future<bool> read();
-  Future<void> write(bool value);
-}
-
-/// [GrantedSeen] in a file of the app's cache directory.
-class CacheGrantedSeen implements GrantedSeen {
-  Future<File> _file() async => File('${(await getApplicationCacheDirectory()).path}/reminders_granted_seen');
-
-  @override
-  Future<bool> read() async {
-    try {
-      return await (await _file()).exists();
-    } catch (_) {
-      return false;
-    }
-  }
-
-  @override
-  Future<void> write(bool value) async {
-    try {
-      final f = await _file();
-      if (value) {
-        await f.writeAsString('1');
-      } else if (await f.exists()) {
-        await f.delete();
-      }
-    } catch (_) {}
-  }
-}
 
 /// The reminders' cycle (chantier 4, spec « Le cycle, entièrement local »,
 /// amended after the choices review): at each opening, after each day set or
@@ -66,7 +30,7 @@ class ReminderScheduler extends ChangeNotifier {
     required LanguageProvider language,
     DateTime Function()? clock,
     Future<bool> Function(String event)? track,
-    GrantedSeen? grantedSeen,
+    InstallMark? grantedSeen,
     Duration debounce = const Duration(seconds: 1),
   })  : _reminders = reminders,
         _pages = pages,
@@ -75,7 +39,9 @@ class ReminderScheduler extends ChangeNotifier {
         _language = language,
         _clock = clock ?? DateTime.now,
         _track = track ?? EventsService().track,
-        _seen = grantedSeen ?? CacheGrantedSeen(),
+        // « The phone allowed them on this install »: settings restored onto
+        // a new phone are never read as a permission withdrawn.
+        _seen = grantedSeen ?? CacheInstallMark('reminders_granted_seen'),
         _debounce = debounce;
 
   final Reminders _reminders;
@@ -85,7 +51,7 @@ class ReminderScheduler extends ChangeNotifier {
   final LanguageProvider _language;
   final DateTime Function() _clock;
   final Future<bool> Function(String event) _track;
-  final GrantedSeen _seen;
+  final InstallMark _seen;
   final Duration _debounce;
 
   static const _enabledKey = 'reminders_enabled';
@@ -95,8 +61,8 @@ class ReminderScheduler extends ChangeNotifier {
   static const _lastOpenKey = 'reminders_last_open';
   static const _finalAtKey = 'reminders_final_at';
   static const _planKey = 'reminders_plan';
+  static const _pastKey = 'reminders_past';
   static const _textsKey = 'reminders_texts_used';
-  static const _open2hKey = 'reminders_open_2h';
   static const _openDayKey = 'app_open_day';
 
   ReminderSettings _settings = const ReminderSettings();
@@ -112,20 +78,37 @@ class ReminderScheduler extends ChangeNotifier {
   Timer? _timer;
   String? _applied;
   bool _listening = false;
+  Future<void>? _loaded;
 
-  /// The settings of this phone.
-  Future<void> load() async {
-    final p = await SharedPreferences.getInstance();
-    _settings = ReminderSettings(
-      enabled: p.getBool(_enabledKey) ?? false,
-      morningMinutes: p.getInt(_morningKey) ?? 9 * 60,
-      eveningMinutes: p.getInt(_eveningKey) ?? 20 * 60 + 30,
-      nameTrackers: p.getBool(_namesKey) ?? false,
-    );
+  /// One thing at a time (final review, M5): a plan going out, an opening, a
+  /// session's end never interleave their reads and writes.
+  Future<void> _queue = Future.value();
+
+  /// Which session the work belongs to: a session that ended or changed
+  /// stops what was started for it.
+  int _session = 0;
+
+  Future<void> _serial(Future<void> Function() work) {
+    final next = _queue.then((_) => work());
+    _queue = next.catchError((Object e) => debugPrint('Reminders: $e'));
+    return next;
   }
+
+  /// The settings of this phone, read once — before any plan (final review, M6).
+  Future<void> load() => _loaded ??= () async {
+        final p = await SharedPreferences.getInstance();
+        _settings = ReminderSettings(
+          enabled: p.getBool(_enabledKey) ?? false,
+          morningMinutes: p.getInt(_morningKey) ?? 9 * 60,
+          eveningMinutes: p.getInt(_eveningKey) ?? 20 * 60 + 30,
+          nameTrackers: p.getBool(_namesKey) ?? false,
+        );
+        notifyListeners();
+      }();
 
   /// New settings: kept, and the plan made again (switched off: cleared).
   Future<void> update(ReminderSettings s) async {
+    await load();
     final wasOn = _settings.enabled;
     _settings = s;
     final p = await SharedPreferences.getInstance();
@@ -138,21 +121,36 @@ class ReminderScheduler extends ChangeNotifier {
     await reschedule();
   }
 
+  /// « Oui » (the prompt's, or the switch in Réglages): on, with the names as
+  /// chosen, the system asked by [ask], and its answer known at once (final
+  /// review, I1).
+  Future<void> turnOn({required bool nameTrackers, required Future<bool> Function() ask}) async {
+    await update(_settings.copyWith(enabled: true, nameTrackers: nameTrackers));
+    await ask();
+    await permissionChanged();
+  }
+
   /// After a request to the system, or a return from its settings: the
   /// permission read again, and the plan sent if it now can be.
-  Future<void> permissionChanged() async {
-    _granted = await _reminders.granted();
-    if (_granted!) await _seen.write(true);
-    notifyListeners();
-    _applied = null;
-    await reschedule();
-  }
+  Future<void> permissionChanged() => _serial(() async {
+        _granted = await _reminders.granted();
+        if (_granted! && _settings.enabled) await _seen.write(true);
+        notifyListeners();
+        _applied = null;
+        await _reschedule();
+      });
 
   /// A session landed: its account, then an opening.
   Future<void> sessionStarted(String userId, {DateTime? accountCreatedAt}) async {
+    await load();
+    final session = ++_session;
     _userId = userId;
     _applied = null;
-    _createdAt = accountCreatedAt ?? await AuthProvider.accountCreatedAtOf(userId);
+    // The earlier of what this run knows and what the phone kept: an account
+    // born offline on Monday is seen by the server on Tuesday (final review, I2).
+    final kept = await AuthProvider.accountCreatedAtOf(userId);
+    if (session != _session) return;
+    _createdAt = [accountCreatedAt, kept].whereType<DateTime>().fold<DateTime?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
     if (!_listening) {
       _listening = true;
       for (final source in [_pages, _cells, _premium]) {
@@ -164,10 +162,10 @@ class ReminderScheduler extends ChangeNotifier {
   }
 
   /// A session ended: its reminders named its trackers — they go.
-  Future<void> sessionEnded() async {
+  Future<void> sessionEnded() {
+    _session++;
     _userId = null;
     _timer?.cancel();
-    _applied = null;
     if (_listening) {
       _listening = false;
       for (final source in [_pages, _cells, _premium]) {
@@ -175,9 +173,13 @@ class ReminderScheduler extends ChangeNotifier {
       }
       _language.removeListener(_languageChanged);
     }
-    await _reminders.clear();
-    final p = await SharedPreferences.getInstance();
-    await p.remove(_planKey);
+    return _serial(() async {
+      _applied = null;
+      await _reminders.clear();
+      final p = await SharedPreferences.getInstance();
+      await p.remove(_planKey);
+      await p.remove(_pastKey);
+    });
   }
 
   void _changed() {
@@ -191,60 +193,80 @@ class ReminderScheduler extends ChangeNotifier {
     _changed();
   }
 
-  /// An opening of the app (a launch, or a return from the background): what
-  /// the plan kept says, the day's `app.open`, the permission, then the plan.
-  Future<void> opened() async {
-    if (_userId == null) return;
-    final now = _clock();
-    _location = await _reminders.location();
-    final p = await SharedPreferences.getInstance();
-    final kept = [
-      for (final j in (jsonDecode(p.getString(_planKey) ?? '[]') as List)) ?KeptReminder.fromJson(j),
-    ];
-    final reminders = kept.where((k) => k.moment != ReminderMoment.last).toList();
+  /// The kept plan's reminders whose time has passed move to the past: their
+  /// texts count as used, the last message as gone, and the next opening
+  /// reads them — even after a plan made in between (final review, M7).
+  Future<void> _harvest(SharedPreferences p, DateTime now) async {
+    final kept = [for (final j in (jsonDecode(p.getString(_planKey) ?? '[]') as List)) ?KeptReminder.fromJson(j)];
+    final passed = [for (final k in kept) if (k.at.isBefore(now)) k];
+    if (passed.isEmpty) return;
+    final past = [for (final j in (jsonDecode(p.getString(_pastKey) ?? '[]') as List)) ?KeptReminder.fromJson(j)];
+    final known = {for (final k in past) '${k.id}@${k.at.toUtc().toIso8601String()}'};
     final used = {
       for (final e in (jsonDecode(p.getString(_textsKey) ?? '{}') as Map).entries) e.key as String: DateTime.parse(e.value as String),
     };
-    final logged = (jsonDecode(p.getString(_open2hKey) ?? '[]') as List).cast<String>().toSet();
-    for (final k in kept) {
-      if (!k.at.isBefore(now)) continue;
+    for (final k in passed) {
+      if (known.add('${k.id}@${k.at.toUtc().toIso8601String()}')) past.add(k);
       if (k.moment == ReminderMoment.last) {
-        // The last message went: at most one more in 60 days.
         await p.setString(_finalAtKey, k.at.toUtc().toIso8601String());
-        if (now.difference(k.at) <= const Duration(hours: 48)) unawaited(_track('reminder.final_open_48h'));
       } else {
-        final on = tz.TZDateTime.from(k.at, _location!);
-        used[k.textId] = DateTime.utc(on.year, on.month, on.day);
-        final key = '${k.id}@${k.at.toUtc().toIso8601String()}';
-        if (now.difference(k.at) <= const Duration(hours: 2) && logged.add(key)) unawaited(_track('reminder.open_2h'));
+        used[k.textId] = _dayOf(k.at);
       }
     }
-    if (reminders.length == 3 && reminders.every((k) => k.at.isBefore(now))) unawaited(_track('reminder.silence_return'));
+    await p.setString(_pastKey, jsonEncode([for (final k in past) {'id': k.id, 'at': k.at.toUtc().toIso8601String(), 'moment': k.moment.name, 'textId': k.textId}]));
     await p.setString(_textsKey, jsonEncode({for (final e in used.entries) e.key: e.value.toIso8601String()}));
-    await p.setString(_open2hKey, jsonEncode(logged.toList()));
-    await p.setInt(_lastOpenKey, now.millisecondsSinceEpoch);
-
-    // The day's opening, noted only once the server has it.
-    final today = _dayOf(now);
-    if (p.getString(_openDayKey) != today.toIso8601String() && await _track('app.open')) {
-      await p.setString(_openDayKey, today.toIso8601String());
-    }
-
-    // The permission, as the phone says it now.
-    _granted = await _reminders.granted();
-    if (_granted!) {
-      await _seen.write(true);
-    } else if (await _seen.read()) {
-      await _seen.write(false);
-      unawaited(_track('reminder.permission_revoked'));
-    }
-    notifyListeners();
-    _applied = null;
-    await reschedule();
+    await p.setString(_planKey, jsonEncode([
+      for (final k in kept)
+        if (!k.at.isBefore(now)) {'id': k.id, 'at': k.at.toUtc().toIso8601String(), 'moment': k.moment.name, 'textId': k.textId},
+    ]));
   }
 
+  /// An opening of the app (a launch, or a return from the background): what
+  /// the reminders gone since say, the day's `app.open`, the permission, the
+  /// channel's name, then the plan.
+  Future<void> opened() => _serial(() async {
+        if (_userId == null) return;
+        final session = _session;
+        final now = _clock();
+        _location = await _reminders.location();
+        await _reminders.renameChannel(_language.t('reminder.channel'));
+        final p = await SharedPreferences.getInstance();
+        await _harvest(p, now);
+        final past = [for (final j in (jsonDecode(p.getString(_pastKey) ?? '[]') as List)) ?KeptReminder.fromJson(j)];
+        final reminders = [for (final k in past) if (k.moment != ReminderMoment.last) k];
+        if (reminders.any((k) => now.difference(k.at) <= const Duration(hours: 2))) unawaited(_track('reminder.open_2h'));
+        if (past.any((k) => k.moment == ReminderMoment.last && now.difference(k.at) <= const Duration(hours: 48))) {
+          unawaited(_track('reminder.final_open_48h'));
+        }
+        if (reminders.length >= 3) unawaited(_track('reminder.silence_return'));
+        await p.remove(_pastKey);
+        await p.setInt(_lastOpenKey, now.millisecondsSinceEpoch);
+
+        // The day's opening, noted only once the server has it.
+        final today = _dayOf(now);
+        if (p.getString(_openDayKey) != today.toIso8601String() && await _track('app.open')) {
+          await p.setString(_openDayKey, today.toIso8601String());
+        }
+
+        // The permission, as the phone says it now — theirs to count only
+        // while the reminders are on (final review, M10).
+        _granted = await _reminders.granted();
+        if (_settings.enabled) {
+          if (_granted!) {
+            await _seen.write(true);
+          } else if (await _seen.read()) {
+            await _seen.write(false);
+            unawaited(_track('reminder.permission_revoked'));
+          }
+        }
+        notifyListeners();
+        if (session != _session) return;
+        _applied = null;
+        await _reschedule();
+      });
+
   DateTime _dayOf(DateTime instant) {
-    final local = tz.TZDateTime.from(instant, _location ?? tz.local);
+    final local = tz.TZDateTime.from(instant, _location ?? tz.UTC);
     return DateTime.utc(local.year, local.month, local.day);
   }
 
@@ -274,12 +296,16 @@ class ReminderScheduler extends ChangeNotifier {
   }
 
   /// The plan made again and handed to the phone, when it changed.
-  Future<void> reschedule() async {
+  Future<void> reschedule() => _serial(_reschedule);
+
+  Future<void> _reschedule() async {
     if (_userId == null || !ready) return;
+    final session = _session;
     final location = _location ?? await _reminders.location();
     _location = location;
     final now = tz.TZDateTime.from(_clock(), location);
     final p = await SharedPreferences.getInstance();
+    await _harvest(p, now);
     final today = _dayOf(now);
     final trackers = _trackers();
     final coloured = {
@@ -302,7 +328,7 @@ class ReminderScheduler extends ChangeNotifier {
       colouredThisMonth: coloured,
     );
     final signature = jsonEncode([for (final r in plan) [r.id, r.at.toUtc().toIso8601String(), r.textId, r.body]]);
-    if (signature == _applied) return;
+    if (signature == _applied || session != _session) return;
     final done = await _reminders.apply(plan, channelName: _language.t('reminder.channel'));
     // Not allowed by the phone: nothing went, so the same plan goes as soon as it is.
     _applied = done ? signature : null;
@@ -315,10 +341,8 @@ class ReminderScheduler extends ChangeNotifier {
     if (moment == ReminderMoment.last) return null;
     final wanted = moment == ReminderMoment.morning ? Reminder.morning : Reminder.evening;
     final today = _dayOf(_clock());
-    final empty = [
-      for (final t in _trackers())
-        if (t.reminder == wanted && !t.locked && !t.days.contains(today)) t.id,
-    ];
+    // The plan's own rule: an abandoned tracker is not waiting (final review, M2).
+    final empty = [for (final t in _trackers()) if (isWaiting(t, wanted, today)) t.id];
     return empty.length == 1 ? empty.single : null;
   }
 }

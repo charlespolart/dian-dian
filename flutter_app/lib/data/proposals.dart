@@ -53,6 +53,21 @@ class JoinLandingSayer {
   }
 }
 
+/// « Un seul par ouverture » (chantier 9, lot 3): what's new, the
+/// reminders, the invitation, the Premium pop-up — one of them per opening.
+/// An opening lasts until the end of its calendar day: an app left running
+/// for days opens anew each day (final review, M11).
+class OpeningSlot {
+  OpeningSlot({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  final DateTime Function() _clock;
+  DateTime? _takenOn;
+
+  static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  bool get taken => _takenOn == _day(_clock());
+  void take() => _takenOn = _day(_clock());
+}
+
 /// The invitation to create an account (case 11): never over another
 /// screen, and claimed from the server only when it can show — the server
 /// remembers it once, whatever the device. Claimed while a screen opened

@@ -1,3 +1,4 @@
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
@@ -17,7 +18,7 @@ void main() {
 
   test('a plan: the four places emptied, then exactly the plan scheduled, its moment as the payload', () async {
     final device = FakeNotificationsDevice();
-    final reminders = Reminders.custom(device: device);
+    final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
     await reminders.start(channelName: 'Rappels');
     expect(await reminders.apply([r(1, 8, ReminderMoment.evening), r(9, 18, ReminderMoment.last)], channelName: 'Rappels'), isTrue);
     expect(device.log.skip(1), ['cancel 1,2,3,9', 'schedule 1', 'schedule 9']);
@@ -29,7 +30,7 @@ void main() {
 
   test('not allowed by the phone: nothing scheduled, what was is cancelled', () async {
     final device = FakeNotificationsDevice();
-    final reminders = Reminders.custom(device: device);
+    final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
     await reminders.start(channelName: 'Rappels');
     await reminders.apply([r(1, 8, ReminderMoment.evening)], channelName: 'Rappels');
     device.isGranted = false;
@@ -39,7 +40,7 @@ void main() {
 
   test('a session that ends takes its reminders with it', () async {
     final device = FakeNotificationsDevice();
-    final reminders = Reminders.custom(device: device);
+    final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
     await reminders.start(channelName: 'Rappels');
     await reminders.apply([r(1, 8, ReminderMoment.evening)], channelName: 'Rappels');
     await reminders.clear();
@@ -48,7 +49,7 @@ void main() {
 
   test('the phone\'s time zone, read at each opening; one the database does not know gives the phone\'s offset', () async {
     final device = FakeNotificationsDevice();
-    final reminders = Reminders.custom(device: device);
+    final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
     await reminders.start(channelName: 'Rappels');
     expect((await reminders.location()).name, 'Europe/Paris');
     device.zone = 'Asia/Tokyo';
@@ -60,7 +61,7 @@ void main() {
 
   test('a tap, and the tap that opened the app, come out as their moment', () async {
     final device = FakeNotificationsDevice()..launch = 'evening';
-    final reminders = Reminders.custom(device: device);
+    final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
     await reminders.start(channelName: 'Rappels');
     expect(await reminders.takeLaunch(), ReminderMoment.evening);
     expect(await reminders.takeLaunch(), isNull, reason: 'read once');
@@ -74,12 +75,35 @@ void main() {
 
   test('asking: the explanation first when the phone says so, then the system', () async {
     final device = FakeNotificationsDevice()..isGranted = false..explanation = true;
-    final reminders = Reminders.custom(device: device);
+    final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
     await reminders.start(channelName: 'Rappels');
     expect(await reminders.needsExplanation(), isTrue);
     expect(await reminders.request(), isTrue);
     expect(device.log.last, 'request');
     await reminders.renameChannel('Reminders');
     expect(device.channel, 'Reminders');
+  });
+
+  test('M15: a tap handed over before anyone listens waits for the first listener', () async {
+    final device = FakeNotificationsDevice();
+    final reminders = Reminders.custom(device: device, refused: MemoryInstallMark());
+    await reminders.start(channelName: 'Reminders');
+    device.tap('evening');
+    final heard = <ReminderMoment>[];
+    final listening = reminders.taps.listen(heard.add);
+    await Future<void>.delayed(Duration.zero);
+    expect(heard, [ReminderMoment.evening]);
+    device.tap('morning');
+    await Future<void>.delayed(Duration.zero);
+    expect(heard, [ReminderMoment.evening, ReminderMoment.morning], reason: 'once heard, never twice');
+    await listening.cancel();
+  });
+
+  test('M9: Android — the reminders\' channel turned off in the phone\'s settings counts as not allowed', () {
+    AndroidNotificationChannel channel(String id, Importance i) => AndroidNotificationChannel(id, 'Rappels', importance: i);
+    expect(PluginNotificationsDevice.channelOpen([channel('reminders', Importance.defaultImportance)]), isTrue);
+    expect(PluginNotificationsDevice.channelOpen([channel('reminders', Importance.none)]), isFalse);
+    expect(PluginNotificationsDevice.channelOpen(const []), isTrue, reason: 'not made yet: the first reminder makes it');
+    expect(PluginNotificationsDevice.channelOpen([channel('other', Importance.none)]), isTrue);
   });
 }

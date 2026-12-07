@@ -141,6 +141,26 @@ void main() {
     expect(await AuthProvider.accountCreatedAtOf(auth.userId!), born);
   });
 
+  test('M13: a deleted account takes the birth date the phone kept; another end leaves it', () async {
+    for (final code in ['session_revoked', 'account_deleted']) {
+      SharedPreferences.setMockInitialValues({'account_created_at_u1': '2026-12-01T08:00:00.000Z'});
+      final storage = FakeStorage()
+        ..values['user'] = 'u1'
+        ..values['refresh'] = 'r1';
+      final auth = build((req) async {
+        if (req.url.path == '/api/auth/refresh') {
+          return http.Response(jsonEncode({'accessToken': 'a1', 'refreshToken': 'r2', 'userId': 'u1', 'email': null, 'kind': 'invisible', 'methods': []}), 200);
+        }
+        return http.Response(jsonEncode({'error': 'Session ended', 'code': code}), 401);
+      }, storage);
+      await settle();
+      await api.apiFetch('/api/pages');
+      await settle();
+      expect(auth.isAuthenticated, isFalse, reason: code);
+      expect(await AuthProvider.accountCreatedAtOf('u1'), code == 'account_deleted' ? isNull : isNotNull, reason: code);
+    }
+  });
+
   test('a session end, whatever it is, forgets the address kept on the phone (case 68)', () async {
     for (final code in ['password_changed', 'session_revoked', 'account_deleted']) {
       final storage = FakeStorage()

@@ -9,8 +9,8 @@ import UserNotifications
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     // The reminders (chantier 4, flutter_local_notifications): the app
-    // answers the notification centre — a tap reaches it, and a reminder due
-    // while it is open still shows.
+    // answers the notification centre — a tap reaches it, and the app says
+    // what shows while it is open (nothing: no reminder over the open app).
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }

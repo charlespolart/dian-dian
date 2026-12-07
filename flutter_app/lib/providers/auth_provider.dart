@@ -645,6 +645,10 @@ class AuthProvider extends ChangeNotifier {
       if (_endedInvisible) await prefs.setBool(_apartKey(userId), true);
     }
     if (!end.keepsCopy) await prefs.remove(_markerKey);
+    // The account is gone: the birth date the phone kept goes with it (final review, M13).
+    if (userId != null && const {SessionEnd.accountDeleted, SessionEnd.deletedHere, SessionEnd.purged}.contains(end)) {
+      await prefs.remove(_createdKey(userId));
+    }
   }
 
   /// What the keys found on the phone are worth (case 80), asked of the

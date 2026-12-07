@@ -141,10 +141,7 @@ List<PlannedReminder> planReminders({
 
   /// The trackers of [moment] waiting on [d]: not locked, not abandoned that
   /// day, not coloured that day.
-  List<ReminderTracker> waiting(Reminder moment, DateTime d) => [
-        for (final t in trackers)
-          if (t.reminder == moment && !t.locked && !t.days.contains(d) && !_abandoned(t, d)) t,
-      ];
+  List<ReminderTracker> waiting(Reminder moment, DateTime d) => [for (final t in trackers) if (isWaiting(t, moment, d)) t];
 
   final planned = <PlannedReminder>[];
   for (var i = 0; i < _horizon && planned.length < _ahead; i++) {
@@ -190,6 +187,12 @@ List<PlannedReminder> planReminders({
   }
   return planned;
 }
+
+/// Whether [t] waits for [moment]'s reminder on [d] (`DateTime.utc(y, m, d)`):
+/// its moment, not locked, not coloured that day, not abandoned that day.
+/// The plan and a tapped reminder judge alike.
+bool isWaiting(ReminderTracker t, Reminder moment, DateTime d) =>
+    t.reminder == moment && !t.locked && !t.days.contains(d) && !_abandoned(t, d);
 
 /// No day for [_abandonedAfter] days on [d], and made at least that long before it.
 bool _abandoned(ReminderTracker t, DateTime d) {

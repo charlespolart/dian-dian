@@ -444,10 +444,12 @@ La liste à faire à la fin :
     lendemain, le soir à 20 h 30 (Android peut le retarder jusqu'à une
     heure), sans nom de tracker par défaut ;
   - la proposition après le premier jour colorié, jamais pendant
-    l'accueil ; « Pas maintenant », puis une seule fois un autre jour ;
-    « Oui » puis le dialogue du système ; sur Android, refuser une fois,
-    redire « Oui » : l'écran d'explication puis le dernier dialogue ;
-    refusé deux fois : la ligne de Réglages et « Ouvrir les réglages » ;
+    l'accueil ; « Pas maintenant », puis une seule fois un autre jour (un
+    compte d'avant cette version : plus jamais) ; « Oui » puis le dialogue
+    du système, et aussitôt Réglages › Rappels sans la ligne « coupées » ;
+    sur Android, refuser une fois, redire « Oui » : l'écran d'explication
+    puis le dernier dialogue ; refusé deux fois : la ligne de Réglages et
+    « Ouvrir les réglages » ;
   - Sommeil le matin, Humeur le soir : deux rappels par jour au plus ;
     colorier Humeur avant 20 h 30 fait taire le soir ; colorier sur un
     autre téléphone puis ouvrir celui-ci (synchro) aussi ;
@@ -455,11 +457,16 @@ La liste à faire à la fin :
     dernière ouverture, le dernier message (et pas avant 60 jours le
     suivant) ;
   - un tap : le tracker et l'éditeur du jour quand un seul tracker du
-    moment est vide, sinon la liste ; au démarrage à froid aussi (iOS avec
-    UIScene compris) ; une fenêtre ouverte : le tap attend qu'elle se ferme ;
+    moment est vide (un tracker abandonné ne compte pas), sinon la liste ;
+    au démarrage à froid aussi (iOS avec UIScene compris) ; une fenêtre
+    ouverte : le tap attend qu'elle se ferme ; le lendemain, un tap sur le
+    même tracker resté ouvert rouvre l'éditeur ;
   - « Nommer mes trackers » : les noms, aussi sur l'écran verrouillé ;
     l'icône (une grille de points) dans la barre d'Android ; aucun rappel
-    par-dessus l'app ouverte sur iPhone ;
+    par-dessus l'app ouverte sur iPhone ; sur Android, un rappel dû pendant
+    que l'app est ouverte s'affiche (accepté) et part dès que le tracker est
+    colorié ; la catégorie s'appelle « Rappels » (« 提醒 ») dans les
+    réglages du téléphone ;
   - redémarrer le téléphone avec des rappels en attente : ils restent
     (Android) ; éteint pendant un moment dû, le rappel en retard part au
     rallumage (accepté) ; une mise à jour de l'app par-dessus elle-même
@@ -469,7 +476,8 @@ La liste à faire à la fin :
     passage à l'heure d'été ou d'hiver garde 20 h 30 ;
   - couper les notifications dans les réglages du téléphone, revenir dans
     l'app : la ligne de Réglages › Rappels, « Activer », puis « Ouvrir les
-    réglages du téléphone ».
+    réglages du téléphone » ; sur Android, couper seulement la catégorie
+    « Rappels » : la même ligne.
 - chantier 5, lot 1 (réglages et création), sur un iPhone et un Android,
   en français et en chinois :
   - le serveur au premier démarrage après le déploiement : dans son journal,

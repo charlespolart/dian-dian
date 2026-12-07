@@ -21,7 +21,7 @@ void main() {
     expect(gradle, contains('coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'));
   });
 
-  test('iOS: the app is the notification centre\'s delegate (a tap opens it, a reminder shows while it is open)', () {
+  test('iOS: the app is the notification centre\'s delegate (a tap opens it; while open, the app says what shows — nothing)', () {
     final delegate = File('ios/Runner/AppDelegate.swift').readAsStringSync();
     expect(delegate, contains('UNUserNotificationCenter.current().delegate'));
   });

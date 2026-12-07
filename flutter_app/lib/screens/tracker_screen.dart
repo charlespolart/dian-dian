@@ -61,12 +61,14 @@ class TrackerScreen extends StatefulWidget {
     this.anchors,
     this.entrance = TrackerEntrance.none,
     this.now = DateTime.now,
-    this.openToday = false,
+    this.openToday = 0,
   });
 
   /// Opened from a tapped reminder (chantier 4): today's day editor opens at
-  /// once — the reminder asked for one colour.
-  final bool openToday;
+  /// once — the reminder asked for one colour. A count of the taps, 0 for
+  /// none: each new one opens it, also on the tracker already open the
+  /// next day; a mere rebuild never does.
+  final int openToday;
 
   /// Today, for the STATS block of a tracker « seulement quand » (tests).
   final DateTime Function() now;
@@ -194,7 +196,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   void didUpdateWidget(TrackerScreen old) {
     super.didUpdateWidget(old);
     // A reminder tapped while this tracker was already open.
-    if (widget.openToday && !old.openToday) WidgetsBinding.instance.addPostFrameCallback((_) => _openTodayFromReminder());
+    if (widget.openToday != 0 && widget.openToday != old.openToday) WidgetsBinding.instance.addPostFrameCallback((_) => _openTodayFromReminder());
   }
 
   void _openTodayFromReminder() {
@@ -205,7 +207,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_revealArmed) {
-      if (widget.openToday) WidgetsBinding.instance.addPostFrameCallback((_) => _openTodayFromReminder());
+      if (widget.openToday != 0) WidgetsBinding.instance.addPostFrameCallback((_) => _openTodayFromReminder());
       _revealArmed = true;
       if (widget.entrance == TrackerEntrance.morph && !AppMotion.reduced(context)) {
         _reveal.forward();

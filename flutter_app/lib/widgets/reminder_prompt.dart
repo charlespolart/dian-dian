@@ -129,7 +129,7 @@ class _ReminderPromptState extends State<ReminderPrompt> {
 /// The system's request after a « Oui » (the prompt's, or the switch in
 /// Réglages): already allowed, nothing is asked; after a first refusal on
 /// Android, an explanation first, then the second and last request. True
-/// when the phone allows the reminders.
+/// when the phone allows the reminders (on Android, their channel too).
 Future<bool> askReminderPermission(BuildContext context, Reminders reminders, void Function(String event) track) async {
   if (await reminders.granted()) return true;
   if (await reminders.needsExplanation()) {
@@ -168,7 +168,12 @@ Future<bool> askReminderPermission(BuildContext context, Reminders reminders, vo
     );
     if (go != true) return false;
   }
-  final ok = await reminders.request();
-  track(ok ? 'reminder.permission_granted' : 'reminder.permission_denied');
-  return ok;
+  final answer = await reminders.ask();
+  // A refusal is counted only when a dialog could show (final review, M10).
+  if (answer.allowed) {
+    track('reminder.permission_granted');
+  } else if (answer.dialog) {
+    track('reminder.permission_denied');
+  }
+  return answer.allowed;
 }

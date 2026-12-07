@@ -1,5 +1,4 @@
 import 'package:dian_dian/data/reminder_plan.dart';
-import 'package:dian_dian/services/reminder_scheduler.dart';
 import 'package:dian_dian/services/reminders.dart';
 
 /// A phone's notifications, in memory: what was scheduled and cancelled,
@@ -13,6 +12,9 @@ class FakeNotificationsDevice implements NotificationsDevice {
   String zone = 'Europe/Paris';
   String? launch;
   String? channel;
+
+  /// Android: the reminders' channel turned off in the phone's settings.
+  bool channelOff = false;
   void Function(String? payload)? _onTap;
 
   @override
@@ -34,7 +36,7 @@ class FakeNotificationsDevice implements NotificationsDevice {
   @override
   Future<void> schedule(PlannedReminder r, {required String channelName}) async {
     scheduled[r.id] = r;
-    channel = channelName;
+    channel ??= channelName; // as the plugin: created when missing, never renamed by a schedule
     log.add('schedule ${r.id}');
   }
 
@@ -47,7 +49,7 @@ class FakeNotificationsDevice implements NotificationsDevice {
   }
 
   @override
-  Future<bool> granted() async => isGranted;
+  Future<bool> granted() async => isGranted && !channelOff;
 
   @override
   Future<bool> needsExplanation() async => explanation;
@@ -66,8 +68,8 @@ class FakeNotificationsDevice implements NotificationsDevice {
   Future<void> renameChannel(String name) async => channel = name;
 }
 
-/// « Granted, seen on this install », in memory.
-class MemoryGrantedSeen implements GrantedSeen {
+/// A mark of this install, in memory.
+class MemoryInstallMark implements InstallMark {
   bool value = false;
   @override
   Future<bool> read() async => value;

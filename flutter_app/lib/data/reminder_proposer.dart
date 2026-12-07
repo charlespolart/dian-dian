@@ -17,7 +17,8 @@ class PromptAnswer {
 /// shell so that its order can be tested: after a day coloured, on the list
 /// or a tracker with nothing above, as this opening's one proposal; « Pas
 /// maintenant » brings it back once, at a coloured day of a later day, then
-/// never; « Oui » ends it for good, whatever the system answers.
+/// never — for an existing user, never; « Oui » ends it for good, whatever
+/// the system answers.
 class ReminderProposer {
   ReminderProposer({
     required this.mayShowNow,
@@ -104,14 +105,17 @@ class ReminderProposer {
       final previous = prefs.getString(_stateKey);
       track('reminder.prompt_shown');
       await prefs.setString(_shownKey, _day(clock()));
-      final answer = await show(existing: await existingUser());
+      final existing = await existingUser();
+      final answer = await show(existing: existing);
       if (answer.yes) {
         track('reminder.prompt_yes');
         await prefs.setString(_stateKey, 'done');
         await onYes(answer.nameTrackers);
       } else {
         track('reminder.prompt_later');
-        await prefs.setString(_stateKey, previous == null ? 'later:${_day(clock())}' : 'done');
+        // New users get one more screen another day; an existing user's is
+        // « une seule fois » (spec, « Utilisateurs existants »).
+        await prefs.setString(_stateKey, previous == null && !existing ? 'later:${_day(clock())}' : 'done');
       }
     } finally {
       _showing = false;

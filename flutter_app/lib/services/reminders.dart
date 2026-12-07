@@ -1,13 +1,52 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../data/reminder_plan.dart';
+
+/// A mark of this install, kept out of the backups (Android's include list,
+/// iOS's caches): it goes with a reinstall, as the phone's permission does,
+/// and never comes back on a new phone with the restored settings.
+abstract class InstallMark {
+  Future<bool> read();
+  Future<void> write(bool value);
+}
+
+/// [InstallMark] as a file of the app's cache directory.
+class CacheInstallMark implements InstallMark {
+  CacheInstallMark(this.name);
+  final String name;
+
+  Future<File> _file() async => File('${(await getApplicationCacheDirectory()).path}/$name');
+
+  @override
+  Future<bool> read() async {
+    try {
+      return await (await _file()).exists();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> write(bool value) async {
+    try {
+      final f = await _file();
+      if (value) {
+        await f.writeAsString('1');
+      } else if (await f.exists()) {
+        await f.delete();
+      }
+    } catch (_) {}
+  }
+}
 
 /// What the phone does with notifications, behind a seam for tests (the
 /// plugin is [PluginNotificationsDevice]).
@@ -23,7 +62,8 @@ abstract class NotificationsDevice {
   Future<void> schedule(PlannedReminder r, {required String channelName});
   Future<void> cancel(List<int> ids);
 
-  /// Whether the phone lets the app show notifications.
+  /// Whether the phone lets the app show notifications — on Android, the
+  /// reminders' own channel too (final review, M9).
   Future<bool> granted();
 
   /// Android: a first refusal was given, the second request must be
@@ -44,14 +84,24 @@ abstract class NotificationsDevice {
 /// [planReminders], clears it when a session ends, asks the system, and says
 /// which moment a tapped reminder was.
 class Reminders {
-  static Reminders instance = Reminders.custom(device: PluginNotificationsDevice());
+  static Reminders instance = Reminders.custom(device: PluginNotificationsDevice(), refused: CacheInstallMark('reminders_refused'));
   factory Reminders() => instance;
-  Reminders.custom({required NotificationsDevice device}) : _device = device;
+  Reminders.custom({required NotificationsDevice device, required InstallMark refused})
+      : _device = device,
+        _refused = refused;
 
   final NotificationsDevice _device;
-  final _taps = StreamController<ReminderMoment>.broadcast();
+
+  /// The system's dialog was refused on this install: iOS shows it once,
+  /// Android twice (the second after an explanation).
+  final InstallMark _refused;
+  late final _taps = StreamController<ReminderMoment>.broadcast(onListen: _hearUnheard);
   bool _launchRead = false;
   Future<void>? _started;
+
+  /// A tap the plugin handed over before anyone listened (a cold start
+  /// still on its way): kept for the first listener (final review, M15).
+  ReminderMoment? _unheard;
 
   /// Every place a reminder can take: the three reminders and the last message.
   static const ids = [1, 2, 3, 9];
@@ -59,13 +109,30 @@ class Reminders {
   /// The moments tapped while the app runs.
   Stream<ReminderMoment> get taps => _taps.stream;
 
-  Future<void> start({required String channelName}) => _started ??= () async {
-        tzdata.initializeTimeZones();
-        await _device.init(onTap: (payload) {
-          final moment = _moment(payload);
-          if (moment != null) _taps.add(moment);
-        }, channelName: channelName);
-      }();
+  Future<void> start({required String channelName}) => _started ??= _device.init(onTap: (payload) {
+        final moment = _moment(payload);
+        if (moment == null) return;
+        if (_taps.hasListener) {
+          _taps.add(moment);
+        } else {
+          _unheard = moment;
+        }
+      }, channelName: channelName);
+
+  void _hearUnheard() {
+    final moment = _unheard;
+    _unheard = null;
+    if (moment != null) scheduleMicrotask(() => _taps.add(moment));
+  }
+
+  /// The time-zone database, read at the first need — never before the
+  /// app's first frame (final review, M14).
+  static bool _zones = false;
+  static void _loadZones() {
+    if (_zones) return;
+    tzdata.initializeTimeZones();
+    _zones = true;
+  }
 
   static ReminderMoment? _moment(String? payload) => ReminderMoment.values.where((m) => m.name == payload).firstOrNull;
 
@@ -79,6 +146,7 @@ class Reminders {
   /// The phone's time zone now (it may have travelled); one the database does
   /// not know gives a zone at the phone's present offset.
   Future<tz.Location> location() async {
+    _loadZones();
     try {
       return tz.getLocation(await _device.timeZone());
     } catch (_) {
@@ -105,6 +173,17 @@ class Reminders {
   Future<bool> granted() => _device.granted();
   Future<bool> needsExplanation() => _device.needsExplanation();
   Future<bool> request() => _device.request();
+
+  /// The system asked (« Oui », « Activer »): whether the phone now allows
+  /// the reminders, and whether a dialog could show for it — past iOS's one
+  /// and Android's two, the answer comes at once and is no refusal of its
+  /// own (final review, M10).
+  Future<({bool allowed, bool dialog})> ask() async {
+    final dialog = await _device.needsExplanation() || !await _refused.read();
+    final allowed = await _device.request() && await _device.granted();
+    if (!allowed && dialog) await _refused.write(true);
+    return (allowed: allowed, dialog: dialog);
+  }
   Future<void> openSettings() => _device.openSettings();
   Future<void> renameChannel(String name) => _device.renameChannel(name);
 }
@@ -187,9 +266,22 @@ class PluginNotificationsDevice implements NotificationsDevice {
 
   @override
   Future<bool> granted() async {
-    if (_android) return await _androidPlugin?.areNotificationsEnabled() ?? false;
+    if (_android) {
+      final android = _androidPlugin;
+      if (android == null || !(await android.areNotificationsEnabled() ?? false)) return false;
+      try {
+        return channelOpen(await android.getNotificationChannels() ?? const []);
+      } catch (_) {
+        return true; // no channels before Android 8
+      }
+    }
     return (await _iosPlugin?.checkPermissions())?.isEnabled ?? false;
   }
+
+  /// Android lets a person turn off one channel of an app: the reminders'
+  /// channel off is no permission (final review, M9). Not made yet: open.
+  static bool channelOpen(List<AndroidNotificationChannel> channels) =>
+      channels.where((c) => c.id == _channelId).every((c) => c.importance != Importance.none);
 
   @override
   Future<bool> needsExplanation() async {
