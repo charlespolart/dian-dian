@@ -483,6 +483,7 @@ class ApiService {
     final key = await _keys.invisibleKey(userId);
     if (key == null) return null;
     final created = await _keys.invisibleCreated(userId);
+    final signOuts = _signOuts;
     try {
       final response = await _client
           .post(
@@ -492,6 +493,7 @@ class ApiService {
           )
           .timeout(_timeout);
       if (response.statusCode == 200 || response.statusCode == 201) {
+        if (signOuts != _signOuts) return RefreshOutcome.offline; // signed out meanwhile
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         final opened = data['userId'];
         if (opened is String && opened != userId) {
@@ -677,9 +679,15 @@ class ApiService {
     }
   }
 
+  /// Raised by each sign-out: a renewal, or an opening by the account key,
+  /// that was on its way when the person signed out is not kept when its
+  /// answer arrives — signed out stays signed out.
+  int _signOuts = 0;
+
   Future<RefreshOutcome> _doRefresh() async {
     final refreshToken = await _tokens.getRefreshToken();
     if (refreshToken == null) return RefreshOutcome.invalid;
+    final signOuts = _signOuts;
 
     try {
       final response = await _client
@@ -691,6 +699,7 @@ class ApiService {
           .timeout(_timeout);
 
       if (response.statusCode == 200) {
+        if (signOuts != _signOuts) return RefreshOutcome.offline; // signed out meanwhile
         await _sessionOpened(jsonDecode(response.body) as Map<String, dynamic>);
         return RefreshOutcome.ok;
       }
@@ -1066,7 +1075,11 @@ class ApiService {
 
   Future<void> _closeLeftSessions() async {
     try {
-      final left = await _leftSessions();
+      // Never the session a code just opened, while the person is still on
+      // the screen that follows it: it is closed if they leave, or if the
+      // app is killed there — not under them.
+      final held = _pending?['refreshToken'];
+      final left = [for (final token in await _leftSessions()) if (token != held) token];
       if (left.isEmpty) return;
       final still = <String>[];
       for (final token in left) {
@@ -1099,8 +1112,17 @@ class ApiService {
 
   /// Keeps [refreshToken] to close its session on the server later.
   Future<void> _leaveToClose(String refreshToken) async {
-    final left = [...await _leftSessions(), refreshToken];
+    final left = [for (final token in await _leftSessions()) if (token != refreshToken) token, refreshToken];
     await _keys.setRestoreNote('close', jsonEncode(left.length > 5 ? left.sublist(left.length - 5) : left));
+  }
+
+  /// The session of [refreshToken] is no longer to close: it was, or the
+  /// app opened on it.
+  Future<void> _noLongerToClose(String refreshToken) async {
+    final left = await _leftSessions();
+    if (!left.contains(refreshToken)) return;
+    final now = [for (final token in left) if (token != refreshToken) token];
+    await _keys.setRestoreNote('close', now.isEmpty ? null : jsonEncode(now));
   }
 
   /// The session is over. The refused token goes; the account id stays
@@ -1231,11 +1253,23 @@ class ApiService {
       ok: const {200, 201},
     );
     _holdPending(data);
+    // To close on the server unless the app opens on it: kept at once, so
+    // that an app killed on the next screen does not leave a session open
+    // there for eighteen months ([closeLeftSessions] at the next launch).
+    final token = data['refreshToken'];
+    if (token is String) {
+      try {
+        await _leaveToClose(token);
+      } catch (e) {
+        debugPrint('Pending session not noted: ${e.runtimeType}');
+      }
+    }
     return data;
   }
 
   /// A session a code opened, held in memory only until the app opens on it
-  /// ([commitPending]): killed or left before, the phone keeps nothing of it.
+  /// ([commitPending]): killed or left before, the phone keeps nothing of
+  /// it but its token, to close it on the server.
   Map<String, dynamic>? _pending;
 
   void _holdPending(Map<String, dynamic> data) {
@@ -1249,6 +1283,17 @@ class ApiService {
   Future<void> commitPending() async {
     final data = _pending;
     if (data == null) return;
+    // No longer to close — first: should the app die between the two, the
+    // session is left open on the server, never closed under a phone that
+    // kept it.
+    final token = data['refreshToken'];
+    if (token is String) {
+      try {
+        await _noLongerToClose(token);
+      } catch (e) {
+        debugPrint('Pending session still noted: ${e.runtimeType}');
+      }
+    }
     _pending = null;
     await _sessionOpened(data);
   }
@@ -1256,18 +1301,23 @@ class ApiService {
   /// The person left before the app opened: the session is closed on the
   /// server and forgotten here.
   Future<void> abandonPending() async {
-    if (_pending == null) return;
+    final data = _pending;
+    if (data == null) return;
     _pending = null;
     final token = _accessToken;
     _accessToken = null;
     _lastProfile = null;
     if (token == null) return;
     try {
-      await _client
+      final response = await _client
           .post(Uri.parse('$baseUrl/api/auth/logout'), headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token', ..._clientHeaders})
           .timeout(_timeout);
+      // Told: nothing left to close. Otherwise its token stays noted, and
+      // the server is told when the network returns ([closeLeftSessions]).
+      final refresh = data['refreshToken'];
+      if (refresh is String && response.statusCode != 429 && response.statusCode < 500) await _noLongerToClose(refresh);
     } catch (e) {
-      debugPrint('Abandoned session not closed: ${e.runtimeType}');
+      debugPrint('Abandoned session not closed now: ${e.runtimeType}');
     }
   }
 
@@ -1338,6 +1388,7 @@ class ApiService {
   /// forgotten with it — and one the server never had asks nothing of it
   /// (review, minor 2).
   Future<void> logout() async {
+    _signOuts++;
     String? userId;
     // The session's token, when the server could not be told now: it is
     // told later ([closeLeftSessions], lot 6).

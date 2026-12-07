@@ -1308,6 +1308,135 @@ void main() {
     });
   });
 
+  // After the review of lot 6 (2026-12-07), what it set aside as « older than the lot »: a session
+  // nobody entered must not stay open on the server, and an answer that arrives after a sign-out
+  // must not bring the person back.
+  group('a session opened and not entered, an answer that arrives after a sign-out', () {
+    const opened = {'accessToken': 'a1', 'refreshToken': 'r1', 'userId': 'u1', 'kind': 'attached', 'methods': ['email'], 'created': false, 'passwordNotice': true};
+    late FakeKeys keys;
+    late FakeTokens tokens;
+    late List<http.Request> sent;
+    var online = true;
+
+    ApiService build() => ApiService.custom(
+          client: MockClient((req) async {
+            sent.add(req);
+            if (!online) throw http.ClientException('no network');
+            if (req.url.path == '/api/auth/email/verify') return http.Response(jsonEncode(opened), 200);
+            if (req.url.path == '/api/auth/logout') return http.Response('{"ok":true}', 200);
+            return http.Response('{"error":"no route"}', 404);
+          }),
+          tokens: tokens, keys: keys,
+        );
+    Future<ApiService> pending() async {
+      final api = build();
+      await api.verifyEmailCode(email: 'moi@exemple.fr', code: '123456', requestId: 'r-1');
+      sent.clear();
+      return api;
+    }
+
+    List<String> left() => [for (final t in jsonDecode(keys.notes['close'] ?? '[]') as List) t as String];
+
+    setUp(() {
+      keys = FakeKeys();
+      tokens = FakeTokens();
+      sent = [];
+      online = true;
+    });
+
+    test('a session a code opened is to be closed, until the app opens on it', () async {
+      final api = await pending();
+      expect(left(), ['r1'], reason: 'kept on the phone at once: the app may be killed on the next screen');
+      await api.commitPending();
+      expect([left(), tokens.refresh], [isEmpty, 'r1'], reason: 'entered: it is the phone\'s session now');
+      await api.closeLeftSessions();
+      expect(sent, isEmpty);
+    });
+
+    test('the app killed before it opened on that session: the next launch closes it on the server', () async {
+      await pending();
+      final relaunched = build(); // nothing in memory any more
+      await relaunched.closeLeftSessions();
+      expect([sent.single.url.path, jsonDecode(sent.single.body), sent.single.headers.containsKey('Authorization')], ['/api/auth/logout', {'refreshToken': 'r1'}, false]);
+      expect(left(), isEmpty);
+    });
+
+    test('while the person is still deciding, the session held is not closed under them', () async {
+      final api = await pending();
+      await api.closeLeftSessions(); // the network came back, the app is on the notice of case 70
+      expect([sent, left()], [isEmpty, ['r1']]);
+      await api.commitPending();
+      expect(tokens.refresh, 'r1');
+    });
+
+    test('the person leaves instead: the session is closed now — or, offline, when the network returns', () async {
+      var api = await pending();
+      await api.abandonPending();
+      expect([sent.single.url.path, left(), api.accessToken], ['/api/auth/logout', isEmpty, null]);
+
+      keys.notes.clear();
+      api = await pending();
+      online = false;
+      await api.abandonPending();
+      expect([left(), api.accessToken, tokens.refresh], [['r1'], null, null], reason: 'not told: kept to close later');
+      online = true;
+      sent.clear();
+      await api.closeLeftSessions();
+      expect([jsonDecode(sent.single.body), left()], [{'refreshToken': 'r1'}, isEmpty]);
+    });
+
+    test('a renewal that answers after the sign-out does not bring the session back', () async {
+      final slow = Completer<void>();
+      final store = FakeTokens(refresh: 'r1')..userId = 'u1';
+      final api = ApiService.custom(
+        client: MockClient((req) async {
+          if (req.url.path == '/api/auth/refresh') {
+            await slow.future;
+            return http.Response(jsonEncode({'accessToken': 'a2', 'refreshToken': 'r2', 'userId': 'u1', 'kind': 'attached'}), 200);
+          }
+          if (req.url.path == '/api/auth/logout') return http.Response('{"ok":true}', 200);
+          return http.Response('{"error":"expired"}', 401);
+        }),
+        tokens: store, keys: FakeKeys(),
+      );
+      final reading = api.apiFetch('/api/pages').then<Object?>((r) => r, onError: (Object e) => e); // its token ran out: a renewal starts
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final out = api.logout();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      slow.complete(); // the renewal's answer arrives now
+      await out;
+      expect(await reading, isA<ApiUnreachable>(), reason: 'the request it was for is not sent again');
+      expect([store.refresh, store.userId, api.accessToken], [null, null, null], reason: 'signed out stays signed out');
+    });
+
+    test('an account key that reopens the session after the sign-out began does not either', () async {
+      final slow = Completer<void>();
+      final store = FakeTokens()..userId = 'u1';
+      final held = FakeKeys()
+        ..keys['u1'] = 'k'
+        ..created.add('u1');
+      final api = ApiService.custom(
+        client: MockClient((req) async {
+          if (req.url.path == '/api/auth/key') {
+            await slow.future;
+            return http.Response(jsonEncode({'accessToken': 'a2', 'refreshToken': 'r2', 'userId': 'u1', 'kind': 'invisible'}), 200);
+          }
+          if (req.url.path == '/api/auth/logout') return http.Response('{"ok":true}', 200);
+          return http.Response('{"error":"expired"}', 401);
+        }),
+        tokens: store, keys: held,
+      );
+      final reading = api.apiFetch('/api/pages').then<Object?>((r) => r, onError: (Object e) => e);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final out = api.logout();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      slow.complete();
+      await out;
+      await reading;
+      expect([store.refresh, api.accessToken], [null, null]);
+    });
+  });
+
   group('the e-mail by code (chantier 9, lot 2)', () {
     tearDown(() => ApiService.acceptLanguage = null);
 
