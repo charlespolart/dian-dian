@@ -593,13 +593,18 @@ l'app n'affiche pas l'écran de suivi d'Apple (ATT) : l'identifiant
 publicitaire n'y est pas lisible. La bannière elle-même reste une demande
 sans réglage (`AdRequest()`) : le SDK applique le choix de lui-même.
 
-**Base légale.** Le consentement, recueilli par le formulaire certifié de
-Google (TCF) là où il est requis (article 82 de la loi Informatique et
-Libertés, recommandation de la CNIL sur les applications mobiles ; Google
-exige depuis 2024 un formulaire certifié pour servir autre chose que des
-annonces limitées dans l'Espace économique européen, au Royaume-Uni et en
-Suisse). Hors de ces pays, Google décide seul de ce qu'il collecte et en
-est responsable.
+**Base légale.** Le consentement (article 6.1.a ; pour la lecture et
+l'écriture sur l'appareil, article 82 de la loi Informatique et Libertés et
+recommandation de la CNIL sur les applications mobiles), recueilli par le
+formulaire certifié de Google (TCF) là où il est requis — Google exige
+depuis 2024 un formulaire certifié pour servir autre chose que des annonces
+limitées dans l'Espace économique européen, au Royaume-Uni et en Suisse.
+Le même formulaire affiche les finalités pour lesquelles les partenaires
+publicitaires invoquent leur intérêt légitime (article 6.1.f, options du
+TCF actives par défaut, réglages AdMob ci-dessous), que la personne peut
+refuser une à une ; ces partenaires en sont responsables. Hors de ces
+pays, Google décide seul de ce qu'il collecte et en est responsable.
+Politique de confidentialité : sections 3 et 8.
 
 **Écart.** Fermé par le chantier 11 (2026-12-07). Jusque-là, l'app ne
 demandait aucun consentement. Le « message de

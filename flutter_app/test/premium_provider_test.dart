@@ -83,6 +83,14 @@ void main() {
       expect(p.premiumKnown, isFalse);
     });
 
+    test('an account forgotten leaves nothing the next one could take for its own (review m2)', () async {
+      final p = await provider(prefs: {'is_premium': true}); // a phone upgraded from 1.4.0: no account with it
+      await p.forgetAccount(); // deleted elsewhere, or erased by the server
+      await p.onAccount('u2', serverKnows: true);
+      expect(p.premiumKnown, isFalse, reason: 'u2 may be Premium: the server says it first');
+      expect(p.isPremium, isFalse);
+    });
+
     test('turning known tells the listeners', () async {
       final p = await provider();
       await p.onAccount('u1', serverKnows: true);

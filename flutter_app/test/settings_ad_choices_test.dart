@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -94,6 +95,20 @@ void main() {
     await tester.tap(find.text('Choix publicitaires'));
     await tester.pumpAndSettle();
     expect(find.text('Connexion impossible, réessayez'), findsOneWidget);
+  });
+
+  testWidgets('a double tap opens Google\'s choices once (review m5)', (tester) async {
+    device.choices = true;
+    await pump(tester, prefs: free);
+    device.choicesGate = Completer<void>(); // Google's form is open
+    await tester.tap(find.text('Choix publicitaires'));
+    await tester.pump();
+    await tester.tap(find.text('Choix publicitaires'));
+    await tester.pump();
+    device.choicesGate!.complete();
+    await tester.pumpAndSettle();
+    expect(device.count('showChoices'), 1);
+    expect(find.text('Connexion impossible, réessayez'), findsNothing);
   });
 
   test('the four languages say it as the spec does', () {

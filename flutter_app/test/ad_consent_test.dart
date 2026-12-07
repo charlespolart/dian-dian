@@ -72,10 +72,16 @@ void main() {
 
     test('the form waits until nothing covers the screen', () async {
       device.required = true;
-      final looks = [false, false, true];
       var looked = 0;
-      expect(await consent().ready(isOnTop: () => looks[looked++]), isTrue);
-      expect([looked, device.count('showForm')], [3, 1]);
+      var lookedAtForm = -1;
+      final c = consent();
+      final done = c.ready(isOnTop: () {
+        looked++;
+        if (device.count('showForm') > 0 && lookedAtForm < 0) lookedAtForm = looked - 1;
+        return looked >= 3;
+      });
+      expect(await done, isTrue);
+      expect([device.count('showForm'), lookedAtForm], [1, 3], reason: 'shown after the third look, not before');
     });
 
     test('a banner gone before the form gives up alone; the form comes at the next ready, still one request', () async {
@@ -87,6 +93,11 @@ void main() {
       expect([device.count('update'), device.count('showForm'), started], [1, 1, 1]);
     });
 
+    test('no form required: a caller gone (or Premium) while Google answered starts nothing (review m1)', () async {
+      expect(await consent().ready(isOnTop: () => null), isFalse);
+      expect(started, 0);
+    });
+
     test('two banners at once (the list, then a tracker): one form, the one gone does not strand the other', () async {
       device.required = true;
       final c = consent();
@@ -95,17 +106,25 @@ void main() {
       final tracker = c.ready(isOnTop: onTop);
       listGone = true;
       expect(await tracker, isTrue);
-      expect(await list, anyOf(isTrue, isFalse));
+      expect(await list, isFalse, reason: 'the banner gone gives up');
       expect(await c.ready(isOnTop: onTop), isTrue);
       expect([device.count('update'), device.count('showForm'), started], [1, 1, 1]);
     });
 
-    test('the row follows Google, after the launch request and after the form', () async {
-      device
-        ..required = true
-        ..choices = true;
+    test('the row follows Google after the launch request', () async {
+      device.choices = true;
       final c = consent();
       expect(c.choicesRequired.value, isFalse);
+      await c.ready(isOnTop: onTop);
+      expect(c.choicesRequired.value, isTrue);
+    });
+
+    test('and after the form, where Google decides it (review m7)', () async {
+      device
+        ..required = true
+        ..choices = false
+        ..choicesAfterForm = true;
+      final c = consent();
       await c.ready(isOnTop: onTop);
       expect(c.choicesRequired.value, isTrue);
     });

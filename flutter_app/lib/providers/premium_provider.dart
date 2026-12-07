@@ -191,7 +191,14 @@ class PremiumProvider extends ChangeNotifier {
     _account = null;
     _provisional = null;
     _pending = null;
-    await _setServerPremium(false);
+    // Nothing kept of the server's answer: written « false » without an
+    // account, the next account would take it for its own and be « known
+    // free » at once — the consent form for a Premium one (review, m2).
+    _serverPremium = false;
+    _knownFor = null;
+    await prefs.remove(_prefKey);
+    await prefs.remove(_prefAccountKey);
+    notifyListeners();
   }
 
   /// What the SDK says of the account: a « yes » the server has not given

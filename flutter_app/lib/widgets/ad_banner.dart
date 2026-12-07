@@ -57,16 +57,24 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
     final route = ModalRoute.of(context);
     _asking = true;
     AdConsent().ready(isOnTop: () {
-      // Gone, or Premium meanwhile (a purchase under the paywall): no form.
-      if (!mounted || context.read<PremiumProvider>().isPremium) return null;
+      // Gone, Premium meanwhile (a purchase under the paywall), or another
+      // account whose state is not known yet (a join under a window — final
+      // review, I1): no form, no ads.
+      if (!mounted || !_free()) return null;
       final state = WidgetsBinding.instance.lifecycleState;
       if (state != null && state != AppLifecycleState.resumed) return false;
       return route?.isCurrent ?? true; // a dialog or a screen over it: wait
     }).then((allowed) {
       _asking = false;
-      if (!allowed || !mounted || _bannerAd != null || context.read<PremiumProvider>().isPremium) return;
+      if (!allowed || !mounted || _bannerAd != null || !_free()) return;
       _loadAd();
     });
+  }
+
+  /// The account's state is known, and free.
+  bool _free() {
+    final premium = context.read<PremiumProvider>();
+    return premium.premiumKnown && !premium.isPremium;
   }
 
   @override
@@ -89,7 +97,8 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
     if (width != null && width >= AdSize.banner.width) {
       size = await AdSize.getLargeAnchoredAdaptiveBannerAdSizeWithOrientation(Orientation.landscape, width.truncate()) ??
           AdSize.banner;
-      if (!mounted || _bannerAd != null) return;
+      // A rotation meanwhile: the call for the new width makes the banner (review, m6).
+      if (!mounted || _bannerAd != null || widget.width != width) return;
     }
     _bannerAd = BannerAd(
       adUnitId: adUnitId,
@@ -118,8 +127,9 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
   Widget build(BuildContext context) {
     if (kIsWeb || AdService().isDisabled) return const SizedBox.shrink();
 
-    final isPremium = context.watch<PremiumProvider>().isPremium;
-    if (isPremium) return const SizedBox.shrink();
+    // Premium, or not known yet (another account just joined): no banner shown.
+    final premium = context.watch<PremiumProvider>();
+    if (premium.isPremium || !premium.premiumKnown) return const SizedBox.shrink();
 
     if (!_isLoaded || _bannerAd == null) return const SizedBox.shrink();
 

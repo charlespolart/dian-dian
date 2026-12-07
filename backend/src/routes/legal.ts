@@ -201,6 +201,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>To protect the service</strong> (legitimate interest): limit abuse and be able to notice an attack.</li>
       <li><strong>To improve the app</strong> (legitimate interest): the product events and usage statistics of section 7, the website audience measurement of section 6, and the measurement of sales.</li>
       <li><strong>To answer you</strong> (legitimate interest) when you write to us.</li>
+      <li><strong>To fund the free version</strong> (your consent, where it is required): the banner ads of section 8. Google's advertising partners may also rely on their legitimate interest for some purposes; Google's form shows them, and you can refuse them one by one.</li>
     </ul>
     <p>We do <strong>not</strong> sell your data or use it for profiling. We send no marketing email.</p>
     <h2>4. Who Your Data Is Entrusted To</h2>
@@ -289,6 +290,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Pour protéger le service</strong> (intérêt légitime) : limiter les abus et pouvoir constater une attaque.</li>
       <li><strong>Pour améliorer l'app</strong> (intérêt légitime) : les événements produit et les statistiques d'usage de la section 7, la mesure d'audience du site de la section 6, et la mesure des ventes.</li>
       <li><strong>Pour vous répondre</strong> (intérêt légitime) quand vous nous écrivez.</li>
+      <li><strong>Pour financer la version gratuite</strong> (votre consentement, là où il est requis) : les bannières publicitaires de la section 8. Les partenaires publicitaires de Google peuvent aussi invoquer leur intérêt légitime pour certaines finalités ; le formulaire de Google les affiche, et vous pouvez les refuser une à une.</li>
     </ul>
     <p>Nous ne <strong>vendons pas</strong> vos données et ne les utilisons pas à des fins de profilage. Nous n'envoyons aucun e-mail publicitaire.</p>
     <h2>4. À qui vos données sont confiées</h2>
@@ -377,6 +379,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>保护服务</strong>（正当利益）：限制滥用并能够发现攻击。</li>
       <li><strong>改进应用</strong>（正当利益）：第 7 节所述的产品事件和使用统计、第 6 节所述的网站访问统计，以及销售统计。</li>
       <li><strong>回复您</strong>（正当利益）：当您写信给我们时。</li>
+      <li><strong>为免费版提供资金</strong>（在需要时，基于您的同意）：第 8 节所述的横幅广告。Google 的广告合作伙伴也可能基于其正当利益处理某些用途；Google 的表单会列出这些用途，您可以逐项拒绝。</li>
     </ul>
     <p>我们<strong>不会</strong>出售您的数据或将其用于用户画像，也不发送任何广告邮件。</p>
     <h2>4. 数据交给谁保管</h2>
@@ -465,6 +468,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>保護服務</strong>（正當利益）：限制濫用並能夠發現攻擊。</li>
       <li><strong>改進應用程式</strong>（正當利益）：第 7 節所述的產品事件和使用統計、第 6 節所述的網站流量統計，以及銷售統計。</li>
       <li><strong>回覆您</strong>（正當利益）：當您寫信給我們時。</li>
+      <li><strong>為免費版提供資金</strong>（在需要時，基於您的同意）：第 8 節所述的橫幅廣告。Google 的廣告合作夥伴也可能基於其正當利益處理某些用途；Google 的表單會列出這些用途，您可以逐項拒絕。</li>
     </ul>
     <p>我們<strong>不會</strong>出售您的資料，也不會用它建立您的個人側寫；我們不寄送任何廣告郵件。</p>
     <h2>4. 資料交給誰保管</h2>

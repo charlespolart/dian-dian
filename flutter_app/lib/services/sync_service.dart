@@ -642,7 +642,11 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
       copy = await store.load();
       if (generation != _generation) return;
     } while (writes != _writes || _recording.isNotEmpty);
-    _hasFullCopy = await store.hasFullCopy();
+    final full = await store.hasFullCopy();
+    // The session may have ended during that read too: its copy is not
+    // applied to the next one, nor its Premium state (review of chantier 11, m3).
+    if (generation != _generation) return;
+    _hasFullCopy = full;
     _pages.userId = _userId ?? '';
     _pages.applyPages(copy.pages);
     _legends.applyCopy(copy.legends);

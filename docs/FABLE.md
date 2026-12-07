@@ -80,7 +80,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 | 8 | Astuces : les fonctions cachées montrées une à une, carnet d'astuces, événements | `2026-11-25-feature-tips-design.md` ; maquettes https://claude.ai/artifact/3HsujtgXLrre5FbtaViGmE | lot 1 : deux champs du bootstrap (backend, avant l'app) ; 5 lot 1 si déjà là (la roue des réglages pour l'astuce 8) ; lot 2 (astuces du zoom) : 7 ; les événements avec le registre RGPD ; le lot 1 juste après les rappels (4), *mon choix* du 2026-11-25 | à estimer |
 | 9 | Entrer sans mur : compte sans identité créé en coulisse, écran d'accueil à quatre boutons, e-mail par code, créer son compte ou rejoindre le sien, Premium sans compte (achat, restauration, reprise des trackers par l'achat), annonces entre deux téléphones, clé dans le trousseau iCloud, écran « Mes données », clé de restauration Android en dernier lot | `2026-11-25-account-later-design.md` ; cas illustrés `2026-11-26-sans-compte-hors-ligne-stories.html` | 10 (il s'appuie sur la copie du téléphone) ; passe avant 2 (le paywall doit connaître le compte invisible) | à estimer, gros ; le plan commence par les vérifications RevenueCat en bac à sable et sur appareils |
 | 10 | Utiliser l'app sans réseau, avec ou sans compte : copie complète sur le téléphone, file des modifications, « le serveur gagne » en cas de conflit, sessions qui durent | `2026-11-26-offline-sync-design.md` ; mêmes cas illustrés | 3 | fait le 2026-11-27 (plan `docs/superpowers/plans/2026-11-27-offline-sync.md`), relu, fusionné ; essais sur deux téléphones à la fin de la release |
-| 11 | Consentement publicitaire : le formulaire de Google affiché avant la première bannière AdMob là où il est requis (Espace économique européen, Royaume-Uni, Suisse), un moyen de revenir sur son choix dans les réglages, et l'écran de suivi d'Apple si le formulaire le demande. Ajouté le 2026-11-26 : l'app affiche aujourd'hui la publicité sans rien demander | spec à écrire ; le constat et ses sources : `docs/REGISTRE.md`, fiche 9 | 9 (son écran d'accueil décide du moment où la première bannière peut apparaître) ; le message de consentement publié dans AdMob (fait le 2026-11-26) | construit le 2026-12-07 (spec `docs/superpowers/specs/2026-12-07-ad-consent-design.md`, plan `docs/superpowers/plans/2026-12-07-ad-consent.md`) ; essais sur appareil à la fin de la release |
+| 11 | Consentement publicitaire : le formulaire de Google affiché avant la première bannière AdMob d'un compte gratuit là où il est requis (Espace économique européen, Royaume-Uni, Suisse), « Choix publicitaires » dans les réglages, rien pour un compte Premium ; pas d'écran de suivi d'Apple (le formulaire ne le demande pas : aucun message « IDFA » publié dans AdMob — décidé le 2026-12-07). Ajouté le 2026-11-26 : l'app affichait la publicité sans rien demander | `2026-12-07-ad-consent-design.md` ; le constat et ses sources : `docs/REGISTRE.md`, fiche 9 | 9 (son écran d'accueil décide du moment où la première bannière peut apparaître) ; le message de consentement publié dans AdMob (fait le 2026-11-26) | construit le 2026-12-07 (spec `docs/superpowers/specs/2026-12-07-ad-consent-design.md`, plan `docs/superpowers/plans/2026-12-07-ad-consent.md`) ; essais sur appareil à la fin de la release |
 | — | Registre RGPD du projet et politique de confidentialité, en quatre langues ; purge des événements produit au-delà de 13 mois. **Construit le 2026-11-26** : `docs/REGISTRE.md` (onze fiches, les écarts connus), la politique réécrite, la purge, un moyen de tenir une opposition aux événements, les polices du site servies par le site | plan `docs/superpowers/plans/2026-11-26-rgpd-register.md` | — | fait |
 
 Chaque spec finit par une section « Relecture » (du 2026-11-23, ou du
@@ -377,8 +377,18 @@ La liste à faire à la fin :
   n'a jamais choisi (sinon, réinstaller). Sur un Android **et** sur un
   iPhone :
   - un compte gratuit : rien sur l'écran d'accueil ni à la création du
-    premier tracker ; le formulaire de Google en arrivant sur la liste,
-    avant toute bannière, puis la bannière ;
+    premier tracker ; le formulaire de Google au premier écran avec
+    bannière — le tracker que la création du premier tracker ouvre, ou la
+    liste —, avant toute bannière, puis la bannière ;
+  - avec « Nouveautés » (ou une invitation) ouvert à ce moment : le
+    formulaire attend qu'il soit fermé ;
+  - un compte **Premium** sur une installation neuve, et après une
+    nouvelle connexion : jamais de formulaire, même dans les premières
+    secondes (avant que le serveur ait dit qu'il est Premium) ;
+  - sur un iPhone neuf où le trousseau ramène la clé d'un compte sans
+    adresse (cas 82) : « Ce compte existe déjà », puis « Continuer » vers
+    un compte **Premium** — le formulaire qui attendait sous la fenêtre ne
+    s'affiche pas, aucune bannière ;
   - « Accepter » puis, après réinitialisation, « Refuser » : la bannière
     reste dans les deux cas ; « Gérer les options » aussi ;
   - Réglages → « Choix publicitaires » (juste après « Politique de

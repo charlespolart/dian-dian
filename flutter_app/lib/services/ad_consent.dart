@@ -200,6 +200,9 @@ class AdConsent {
         }
       }
       if (_form != null && !await _form!) return false;
+      // The caller looked at last before a form; with none, it may have gone,
+      // or turned Premium, while Google answered (final review, m1).
+      if (isOnTop() == null) return false;
       if (!await _device.canRequestAds()) return false;
       return await (_started ??= _start());
     } catch (e) {

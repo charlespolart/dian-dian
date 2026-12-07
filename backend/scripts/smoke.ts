@@ -1911,10 +1911,10 @@ async function main() {
     // Chantier 11: Google's consent form before the first banner where it is required, the way back
     // in the settings, the choice kept on the phone, no Apple tracking prompt, nothing for Premium.
     for (const [lang, ...phrases] of [
-      ['fr', 'avec le formulaire de Google', '« Choix publicitaires »', 'Votre choix est gardé sur votre téléphone', "ne demande pas l'autorisation de suivi d'Apple", 'aucune demande publicitaire à Google'],
-      ['en', "with Google's form", '“Ad privacy choices”', 'Your choice is kept on your phone', "does not ask for Apple's tracking permission", 'makes no ad request to Google for them'],
-      ['zh-CN', '通过 Google 的表单征求您的同意', '“广告隐私选择”', '您的选择保存在您的手机上', '不会请求 Apple 的跟踪授权', '不会为他们向 Google 发出任何广告请求'],
-      ['zh-TW', '透過 Google 的表單徵求您的同意', '「廣告隱私選擇」', '您的選擇保存在您的手機上', '不會請求 Apple 的追蹤授權', '不會為他們向 Google 發出任何廣告請求'],
+      ['fr', 'Pour financer la version gratuite</strong> (votre consentement, là où il est requis)', 'avec le formulaire de Google', '« Choix publicitaires »', 'Votre choix est gardé sur votre téléphone', "ne demande pas l'autorisation de suivi d'Apple", 'aucune demande publicitaire à Google'],
+      ['en', 'To fund the free version</strong> (your consent, where it is required)', "with Google's form", '“Ad privacy choices”', 'Your choice is kept on your phone', "does not ask for Apple's tracking permission", 'makes no ad request to Google for them'],
+      ['zh-CN', '为免费版提供资金</strong>（在需要时，基于您的同意）', '通过 Google 的表单征求您的同意', '“广告隐私选择”', '您的选择保存在您的手机上', '不会请求 Apple 的跟踪授权', '不会为他们向 Google 发出任何广告请求'],
+      ['zh-TW', '為免費版提供資金</strong>（在需要時，基於您的同意）', '透過 Google 的表單徵求您的同意', '「廣告隱私選擇」', '您的選擇保存在您的手機上', '不會請求 Apple 的追蹤授權', '不會為他們向 Google 發出任何廣告請求'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
