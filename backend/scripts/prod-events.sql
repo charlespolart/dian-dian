@@ -14,7 +14,9 @@
 -- .error (plan: monthly, yearly, lifetime). A trial is not told apart from a
 -- paid start here: read trial starts in subscription_events. The other names
 -- (purchase.with_account, restore.*, premium.*, after_purchase.*, offer.*,
--- invitation.*) are listed in docs/REGISTRE.md, fiche 7.
+-- invitation.*, tracker_created.*, tracker.order_answered.*, and since
+-- chantier 4 app.open — once a day per device — and reminder.*) are listed in
+-- docs/REGISTRE.md, fiche 7.
 
 \pset format aligned
 SET default_transaction_read_only = on;

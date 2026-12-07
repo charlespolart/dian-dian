@@ -73,7 +73,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 | 1 | Compteur de visites du site, avec le regroupement du `ct` Apple par source | `2026-11-23-landing-visits-design.md`, ROADMAP §3 | rien (backend seul) | 3 à 4 jours |
 | 2 | Refonte du paywall et du mur des 3 trackers (un seul écran par mur, essai affiché selon l'éligibilité), événements du parcours d'achat ; dans la même version de l'app, le correctif des jours invalides de l'éditeur de jour (`docs/CONFIRMATION.md`, point 27) | `docs/PRICING.md` | les prix en stores (Charles, 1er décembre) | construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-paywall.md`) ; essais en bac à sable à la fin de la release |
 | 3 | Outillage Android : AGP 9.1.1, Gradle 9.3.1, Kotlin 2.4.0, `compileSdk = 37` écrit à la main, R8 déjà actif (Dart ≥ 3.12 est acquis : Flutter 3.47.5, Dart 3.13.4) ; fait tôt et testé sur appareil avant d'empiler le reste (plus de release dédiée, voir « Une seule release ») | `ANDROID_RELEASE_PLAN.md` §8 | rien | fait le 2026-11-26 (plan `docs/superpowers/plans/2026-11-26-android-tooling.md`) ; R8 était déjà actif ; fusionné le 2026-11-27 ; essai sur appareil à la fin de la release |
-| 4 | Rappels (notifications locales, matin et soir, section Rappels, écran de demande) | `2026-11-23-reminders-design.md` | 3 (le plugin le plus récent exige AGP 9) ; 5, lot 1 (le remplissage et le moment du rappel se règlent à la création et dans les réglages du tracker) ; la date de création du compte dans le bootstrap (backend, avant l'app) | à estimer |
+| 4 | Rappels (notifications locales, matin et soir, section Rappels, écran de demande) | `2026-11-23-reminders-design.md` | 3 (le plugin le plus récent exige AGP 9) ; 5, lot 1 (le remplissage et le moment du rappel se règlent à la création et dans les réglages du tracker) ; la date de création du compte dans le bootstrap (backend, avant l'app) | construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-reminders.md`) ; essais sur appareil à la fin de la release |
 | 5 | Stats plus utiles, en trois lots : réglages et création, avec le chargement de l'année précédente (lot 1), page Stats (lot 2), estimation et liens (lot 3) | `2026-11-24-stats-design.md` | lot 1 : rien ; lots 2 et 3 : le lot 1 | lot 1 construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-stats-lot1.md`) ; l'année précédente n'a pas eu besoin d'un chargement à part (la copie du téléphone tient toutes les années, chantier 10) ; lots 2 et 3 à estimer |
 | 6 | Pop-up premium occasionnelle | `2026-11-23-premium-popup-design.md` | 4 (passe après l'écran des rappels), 5 lot 2 (`stats_ready` dévoile une stat Premium prête) et lot 3 (`link_found`) | à estimer |
 | 7 | Voir un tracker par mois et par semaine (zoom), et plier la barre d'un glissement | `2026-11-25-tracker-zoom-design.md` ; page d'essai https://claude.ai/artifact/TonXNPhgKSxYvDwVet948j (version 2) | la fusion de `feat/comment-badge` (même fichier, `tracker_grid.dart`) ; après la pop-up (6), *mon choix* du 2026-11-25 | à estimer |
@@ -438,6 +438,38 @@ La liste à faire à la fin :
     de ligne dans les réglages, la bannière comme avant ;
   - les rapports d'AdMob (« Confidentialité et messagerie ») montrent les
     choix quelques heures plus tard.
+- chantier 4 (rappels), sur un iPhone et sur un Android 13 ou plus (et un
+  Android plus ancien si possible), en français et en chinois :
+  - un nouveau compte : aucun rappel le jour de sa création ; le
+    lendemain, le soir à 20 h 30 (Android peut le retarder jusqu'à une
+    heure), sans nom de tracker par défaut ;
+  - la proposition après le premier jour colorié, jamais pendant
+    l'accueil ; « Pas maintenant », puis une seule fois un autre jour ;
+    « Oui » puis le dialogue du système ; sur Android, refuser une fois,
+    redire « Oui » : l'écran d'explication puis le dernier dialogue ;
+    refusé deux fois : la ligne de Réglages et « Ouvrir les réglages » ;
+  - Sommeil le matin, Humeur le soir : deux rappels par jour au plus ;
+    colorier Humeur avant 20 h 30 fait taire le soir ; colorier sur un
+    autre téléphone puis ouvrir celui-ci (synchro) aussi ;
+  - trois rappels sans ouvrir l'app : plus rien ; dix jours après la
+    dernière ouverture, le dernier message (et pas avant 60 jours le
+    suivant) ;
+  - un tap : le tracker et l'éditeur du jour quand un seul tracker du
+    moment est vide, sinon la liste ; au démarrage à froid aussi (iOS avec
+    UIScene compris) ; une fenêtre ouverte : le tap attend qu'elle se ferme ;
+  - « Nommer mes trackers » : les noms, aussi sur l'écran verrouillé ;
+    l'icône (une grille de points) dans la barre d'Android ; aucun rappel
+    par-dessus l'app ouverte sur iPhone ;
+  - redémarrer le téléphone avec des rappels en attente : ils restent
+    (Android) ; éteint pendant un moment dû, le rappel en retard part au
+    rallumage (accepté) ; une mise à jour de l'app par-dessus elle-même
+    garde les rappels ;
+  - se déconnecter efface les rappels (plus aucun nom de l'ancien compte) ;
+  - changer de fuseau (voyage) puis ouvrir l'app : les heures suivent ; le
+    passage à l'heure d'été ou d'hiver garde 20 h 30 ;
+  - couper les notifications dans les réglages du téléphone, revenir dans
+    l'app : la ligne de Réglages › Rappels, « Activer », puis « Ouvrir les
+    réglages du téléphone ».
 - chantier 5, lot 1 (réglages et création), sur un iPhone et un Android,
   en français et en chinois :
   - le serveur au premier démarrage après le déploiement : dans son journal,

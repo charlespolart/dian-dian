@@ -188,6 +188,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Invitation:</strong> which invitation to create an account was shown (after 3, then 7 colored days), so that it is never shown again.</li>
       <li><strong>Account counts:</strong> every week, with no identifier at all, how many accounts were created, attached, joined, deleted or erased, how many sign-in codes were never typed, how many purchases were made without an account and how many Premium were taken back.</li>
       <li><strong>Tracker content:</strong> the trackers, colored days, legend entries and comments you create, and each tracker's settings (how you color it, whether its colors go from more to less, its reminder, the template it was made from). You choose what you write in them. To give the settings of a template to a tracker made before they existed, the server compares its legend's labels with the templates' once.</li>
+      <li><strong>Reminders:</strong> if you turn them on, your phone itself shows them, at most twice a day. Their settings (on or off, the hours, whether to name your trackers) and what was scheduled stay on your phone; nothing about them is sent to our server, except the counters of section 7. They name your trackers only if you choose "Name my trackers" — and then on the lock screen too.</li>
       <li><strong>Settings:</strong> the theme, language and cursor you chose.</li>
       <li><strong>Purchases:</strong> the plan you bought, the store, the dates, the price and the store's country, whether it was a trial or a test purchase, why a subscription ended, the store's and RevenueCat's identifiers of the purchase, and the account it was bought under. We never have access to your payment information.</li>
       <li><strong>Purchase made without an account:</strong> we remember which accounts without an address carried each purchase, and which account made it. If that purchase then arrives on another phone (by restoring the purchases of the same Apple or Google account), that phone can take a copy of the trackers of those accounts without an address; it can neither change nor erase them. This memory goes with the account without an address, and when it gets an address or an Apple or Google sign-in. A purchase shared through Apple's Family Sharing never gives one.</li>
@@ -230,7 +231,7 @@ const privacy: Record<Lang, string> = {
     <h2 id="events">7. Product Events and Usage Statistics</h2>
     <p>To know where the app stops its users, it reports a few events to us, linked to your account.</p>
     <ul>
-      <li><strong>What is reported:</strong> the name of a screen or an action — for example a limit of the free version being shown, the Premium screen opened, the formula chosen on the Premium screen, a purchase started then completed, cancelled, pending or failed, what the app says after a purchase or a restore, or the invitation to create an account —, the platform (iOS, Android), the app's version and the date. Never the content of your trackers.</li>
+      <li><strong>What is reported:</strong> the name of a screen or an action — for example a limit of the free version being shown, the Premium screen opened, the formula chosen on the Premium screen, a purchase started then completed, cancelled, pending or failed, what the app says after a purchase or a restore, the invitation to create an account, the app being opened (once a day) or how the reminders are answered (offered, accepted, tapped) —, the platform (iOS, Android), the app's version and the date. Never the content of your trackers.</li>
       <li><strong>Why:</strong> to adjust the limits of the free version and the Premium screen, and fix what gets in the way.</li>
       <li><strong>How long:</strong> 13 months at most, then they are deleted. They are deleted with your account if you delete it.</li>
       <li><strong>For whom:</strong> Dian Dian only. They are never shared.</li>
@@ -277,6 +278,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Invitation :</strong> laquelle des invitations à créer un compte a été montrée (après 3, puis 7 jours coloriés), pour ne jamais la remontrer.</li>
       <li><strong>Comptage des comptes :</strong> chaque semaine, sans aucun identifiant, combien de comptes ont été créés, rattachés, réunis, supprimés ou effacés, combien de codes de connexion n'ont jamais été saisis, combien d'achats ont été faits sans compte et combien de Premium ont été repris.</li>
       <li><strong>Contenu de vos trackers :</strong> les trackers, les jours coloriés, les légendes et les commentaires que vous créez, et les réglages de chaque tracker (comment vous le coloriez, si ses couleurs vont du plus au moins, son rappel, le modèle dont il vient). Vous choisissez ce que vous y notez. Pour donner les réglages d'un modèle à un tracker créé avant qu'ils existent, le serveur compare une fois les libellés de sa légende à ceux des modèles.</li>
+      <li><strong>Rappels :</strong> si vous les activez, c'est votre téléphone lui-même qui les affiche, deux fois par jour au plus. Leurs réglages (activés ou non, les heures, nommer vos trackers ou non) et ce qui a été programmé restent sur votre téléphone ; rien n'en est envoyé à notre serveur, sauf les compteurs de la section 7. Ils ne nomment vos trackers que si vous choisissez « Nommer mes trackers » — et alors sur l'écran verrouillé aussi.</li>
       <li><strong>Réglages :</strong> le thème, la langue et le curseur choisis.</li>
       <li><strong>Achats :</strong> la formule achetée, le store, les dates, le prix et le pays du store, s'il s'agissait d'un essai ou d'un achat de test, pourquoi un abonnement a pris fin, les identifiants de l'achat chez le store et chez RevenueCat, et le compte sous lequel il a été fait. Nous n'avons jamais accès à votre moyen de paiement.</li>
       <li><strong>Achat fait sans compte :</strong> nous retenons quels comptes sans adresse ont porté chaque achat, et quel compte l'a fait. Si cet achat arrive ensuite sur un autre téléphone (en restaurant les achats du même compte Apple ou Google), celui-ci peut prendre une copie des trackers de ces comptes sans adresse ; il ne peut ni les modifier ni les effacer. Ce souvenir part avec le compte sans adresse, et quand il reçoit une adresse ou une connexion Apple ou Google. Un achat partagé par le Partage familial d'Apple n'en donne jamais.</li>
@@ -319,7 +321,7 @@ const privacy: Record<Lang, string> = {
     <h2 id="events">7. Événements produit et statistiques d'usage</h2>
     <p>Pour savoir où l'app arrête ses utilisateurs, elle nous signale quelques événements, liés à votre compte.</p>
     <ul>
-      <li><strong>Ce qui est signalé :</strong> le nom d'un écran ou d'une action — par exemple une limite de la version gratuite affichée, l'écran Premium ouvert, la formule choisie dans l'écran Premium, un achat lancé puis réussi, annulé, en attente ou en échec, ce que dit l'app après un achat ou une restauration, ou l'invitation à créer un compte —, la plateforme (iOS, Android), la version de l'app et la date. Jamais le contenu de vos trackers.</li>
+      <li><strong>Ce qui est signalé :</strong> le nom d'un écran ou d'une action — par exemple une limite de la version gratuite affichée, l'écran Premium ouvert, la formule choisie dans l'écran Premium, un achat lancé puis réussi, annulé, en attente ou en échec, ce que dit l'app après un achat ou une restauration, l'invitation à créer un compte, l'ouverture de l'app (une fois par jour) ou la réponse aux rappels (proposés, acceptés, touchés) —, la plateforme (iOS, Android), la version de l'app et la date. Jamais le contenu de vos trackers.</li>
       <li><strong>Pourquoi :</strong> régler les limites de la version gratuite et l'écran Premium, et corriger ce qui gêne.</li>
       <li><strong>Combien de temps :</strong> 13 mois au plus, puis ils sont effacés. Ils sont effacés avec votre compte si vous le supprimez.</li>
       <li><strong>Pour qui :</strong> Dian Dian seulement. Ils ne sont jamais partagés.</li>
@@ -366,6 +368,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>邀请：</strong>已显示过哪一次创建账户的邀请（在 3 个、然后 7 个上色日之后），以便不再重复显示。</li>
       <li><strong>账户计数：</strong>每周统计，不含任何标识符：创建、关联、合并、删除或清除了多少账户，多少登录验证码从未被输入，多少购买是在没有账户的情况下进行的，以及多少高级版被取回。</li>
       <li><strong>追踪器内容：</strong>您创建的追踪器、上色的日期、图例和备注，以及每个追踪器的设置（上色方式、颜色是否从多到少、提醒、来自哪个模板）。记录什么由您决定。为了把模板的设置赋予在设置出现之前创建的追踪器，服务器会将其图例的标签与模板比对一次。</li>
+      <li><strong>提醒：</strong>如果您开启提醒，由您的手机自己显示，每天最多两次。提醒的设置（是否开启、时间、是否显示追踪器名称）和已安排的内容都只保存在您的手机上；除了第 7 节的计数之外，不会发送到我们的服务器。只有当您选择「显示追踪器名称」时，提醒才会显示您的追踪器名称，锁屏上也会显示。</li>
       <li><strong>设置：</strong>您选择的主题、语言和光标。</li>
       <li><strong>购买：</strong>所购方案、应用商店、日期、价格和商店所在的国家/地区，是否为试用或测试购买，订阅结束的原因，该购买在商店和 RevenueCat 的标识符，以及进行购买的账户。我们无法获取您的支付信息。</li>
       <li><strong>未使用账户进行的购买：</strong>我们会记住哪些没有地址的账户承载过每一笔购买，以及由哪个账户进行了购买。如果这笔购买之后出现在另一部手机上（通过恢复同一 Apple 或 Google 账号的购买），那部手机可以获取这些没有地址的账户中追踪器的副本，但不能修改或删除它们。这份记录会随没有地址的账户一同删除，也会在该账户获得地址或 Apple、Google 登录方式时删除。通过 Apple 家人共享分享的购买绝不会提供副本。</li>
@@ -408,7 +411,7 @@ const privacy: Record<Lang, string> = {
     <h2 id="events">7. 产品事件与使用统计</h2>
     <p>为了解应用在哪些地方让用户受阻，应用会向我们报告少量与您账户关联的事件。</p>
     <ul>
-      <li><strong>报告的内容：</strong>某个界面或操作的名称（例如：显示免费版的某项限制、打开高级版页面、在高级版页面选择的方案、发起的购买及其结果（完成、取消、待确认或失败）、购买或恢复后应用显示的内容，或创建账户的邀请）、平台（iOS、Android）、应用版本和日期。绝不包含您追踪器的内容。</li>
+      <li><strong>报告的内容：</strong>某个界面或操作的名称（例如：显示免费版的某项限制、打开高级版页面、在高级版页面选择的方案、发起的购买及其结果（完成、取消、待确认或失败）、购买或恢复后应用显示的内容、创建账户的邀请、打开应用（每天一次）或对提醒的回应（提出、接受、点开））、平台（iOS、Android）、应用版本和日期。绝不包含您追踪器的内容。</li>
       <li><strong>目的：</strong>调整免费版的限制和高级版页面，并修复造成阻碍的问题。</li>
       <li><strong>保留期限：</strong>最多 13 个月，之后删除。如果您删除账户，它们会随账户一并删除。</li>
       <li><strong>接收方：</strong>仅限点点，绝不与他人分享。</li>
@@ -455,6 +458,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>邀請：</strong>已顯示過哪一次建立帳戶的邀請（在 3 個、然後 7 個上色日之後），以便不再重複顯示。</li>
       <li><strong>帳戶計數：</strong>每週統計，不含任何識別碼：建立、連結、合併、刪除或清除了多少帳戶，多少登入驗證碼從未被輸入，多少購買是在沒有帳戶的情況下進行的，以及多少進階版被取回。</li>
       <li><strong>追蹤器內容：</strong>您建立的追蹤器、上色的日期、圖例和備註，以及每個追蹤器的設定（上色方式、顏色是否從多到少、提醒、來自哪個模板）。記錄什麼由您決定。為了把模板的設定賦予在設定出現之前建立的追蹤器，伺服器會將其圖例的標籤與模板比對一次。</li>
+      <li><strong>提醒：</strong>如果您開啟提醒，由您的手機自己顯示，每天最多兩次。提醒的設定（是否開啟、時間、是否顯示追蹤器名稱）和已安排的內容都只保存在您的手機上；除了第 7 節的計數之外，不會傳送到我們的伺服器。只有當您選擇「顯示追蹤器名稱」時，提醒才會顯示您的追蹤器名稱，鎖定畫面上也會顯示。</li>
       <li><strong>設定：</strong>您選擇的主題、語言和游標。</li>
       <li><strong>購買：</strong>所購方案、應用程式商店、日期、價格和商店所在的國家/地區，是否為試用或測試購買，訂閱結束的原因，該購買在商店和 RevenueCat 的識別碼，以及進行購買的帳戶。我們無法取得您的付款資訊。</li>
       <li><strong>未使用帳戶進行的購買：</strong>我們會記住哪些沒有地址的帳戶承載過每一筆購買，以及由哪個帳戶進行了購買。如果這筆購買之後出現在另一支手機上（透過恢復同一 Apple 或 Google 帳號的購買），那支手機可以取得這些沒有地址的帳戶中追蹤器的副本，但不能修改或刪除它們。這份紀錄會隨沒有地址的帳戶一同刪除，也會在該帳戶取得地址或 Apple、Google 登入方式時刪除。透過 Apple 家人共享分享的購買絕不會提供副本。</li>
@@ -497,7 +501,7 @@ const privacy: Record<Lang, string> = {
     <h2 id="events">7. 產品事件與使用統計</h2>
     <p>為了解應用程式在哪些地方讓使用者受阻，應用程式會向我們回報少量與您帳戶關聯的事件。</p>
     <ul>
-      <li><strong>回報的內容：</strong>某個畫面或操作的名稱（例如：顯示免費版的某項限制、開啟進階版頁面、在進階版頁面選擇的方案、發起的購買及其結果（完成、取消、待確認或失敗）、購買或恢復後應用程式顯示的內容，或建立帳戶的邀請）、平台（iOS、Android）、應用程式版本和日期。絕不包含您追蹤器的內容。</li>
+      <li><strong>回報的內容：</strong>某個畫面或操作的名稱（例如：顯示免費版的某項限制、開啟進階版頁面、在進階版頁面選擇的方案、發起的購買及其結果（完成、取消、待確認或失敗）、購買或恢復後應用程式顯示的內容、建立帳戶的邀請、開啟應用程式（每天一次）或對提醒的回應（提出、接受、點開））、平台（iOS、Android）、應用程式版本和日期。絕不包含您追蹤器的內容。</li>
       <li><strong>目的：</strong>調整免費版的限制和進階版頁面，並修正造成阻礙的問題。</li>
       <li><strong>保留期限：</strong>最多 13 個月，之後刪除。如果您刪除帳戶，它們會隨帳戶一併刪除。</li>
       <li><strong>接收方：</strong>僅限點點，絕不與他人分享。</li>

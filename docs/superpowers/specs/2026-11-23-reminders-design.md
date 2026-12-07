@@ -482,3 +482,25 @@ Comparée à `master` (app 1.4.0, backend 1.2.1). Détail :
 8. **Une seule release** (Charles, 2026-11-25) : les rappels sortent avec
    tout le reste. « Livrer dans la release AGP 9 ou dans la suivante » et
    la « limite connue jusqu'au lot 2 des stats » sont sans objet.
+
+## Construit le 2026-12-07
+
+Plan `docs/superpowers/plans/2026-12-07-reminders.md` et sa section « Après
+la relecture des choix », qui prévaut sur ce qui précède quand ils
+diffèrent. À retenir :
+
+- la date de création du compte arrive par le profil (`profileOf`), pas par
+  le bootstrap que l'app ne lit plus ; un compte né hors ligne la connaît
+  dès sa naissance ;
+- 8 à 10 textes **sans noms** par langue aussi, puisque « Nommer mes
+  trackers » est désactivé par défaut ; pas de titre aux notifications ;
+- « abandonné », « jour de création » et « rempli » se jugent pour le jour du
+  moment ; les trackers verrouillés par la limite gratuite ne rappellent
+  jamais ;
+- le tap ouvre le tracker et son éditeur sur aujourd'hui (décidé : « ouvre
+  la journée en cours ») ;
+- le second refus d'Android passe par `shouldShowRequestPermissionRationale`
+  (un canal natif), pas par un compteur ;
+- l'ouverture (`app.open`) est mesurée au plus une fois par jour et par
+  appareil, notée seulement quand le serveur l'a reçue.
+
