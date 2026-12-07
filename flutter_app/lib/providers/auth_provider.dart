@@ -146,9 +146,11 @@ class AuthProvider extends ChangeNotifier {
     required StorageService storage,
     Future<Set<String>> Function()? copiesOnPhone,
     NetworkWatcher? network,
+    Duration? restoreBudget,
   })  : _api = api,
         _ws = ws,
         _storage = storage,
+        _restoreBudget = restoreBudget ?? const Duration(seconds: 5),
         _copies = copiesOnPhone ?? (() async => (await LocalStore.accountsOnPhone()).toSet()) {
     // A copy open without its key asks what became of its account as soon
     // as the network is there (case 85).
@@ -774,6 +776,12 @@ class AuthProvider extends ChangeNotifier {
       return;
     }
 
+    // An Android restored or copied may hold a restore key (lot 6, case
+    // 89): it says which account this phone was in — asked before anything
+    // is made of the copy, and nothing is made of it without that answer.
+    if (await _restoreOnCopy(origin, prefs)) return;
+    if (!_copyOnly) return;
+
     final fate = await _api.copyStatus(origin, ofCopy: true);
     if (fate == null || !_copyOnly) return; // the server cannot be asked: nothing on a guess
     switch (fate['state']) {
@@ -806,6 +814,138 @@ class AuthProvider extends ChangeNotifier {
         _afterCopy(await _sendCopy(origin, said: true));
       case 'purged' || 'unknown':
         _afterCopy(await _sendCopy(origin, said: false));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // The Android restore key (chantier 9, lot 6, case 89)
+  // ---------------------------------------------------------------------------
+
+  /// How long the launch waits for the restore key's session before it
+  /// shows the welcome screen.
+  final Duration _restoreBudget;
+
+  static const _restoreTried = 'tried';
+
+  /// Whether a restore key may be asked for here: an Android, and no key
+  /// the server refused in a way that keeps it on the phone.
+  Future<bool> _mayRestore() async {
+    if (!_api.restoreKeySupported) return false;
+    try {
+      return await _storage.restoreNote(_restoreTried) == null;
+    } catch (e) {
+      debugPrint('AuthProvider: restore mark not read: ${e.runtimeType}');
+      return false;
+    }
+  }
+
+  /// Closes a session a restore key opened and the app does not enter.
+  Future<void> _closeRestored(Map<String, dynamic>? data) async {
+    final token = data?['refreshToken'];
+    if (token is String) await _api.closeSession(token);
+  }
+
+  /// The launch found no session (the welcome screen is next): when this
+  /// phone holds a restore key, the session it opens is entered — the app
+  /// opens already in the person's account, nothing asked (case 89). True
+  /// when it was. Within [_restoreBudget]: a session that comes later is
+  /// closed, never entered under the eyes of someone looking at the welcome
+  /// screen, and the key is asked again at the next launch.
+  Future<bool> _restoreAtLaunch(Set<String> holds, List<KeyEntry> keys) async {
+    if (!await _mayRestore()) return false;
+    final asking = _api.restoreByKey(holds: holds.toList());
+    final ({RestoreVerdict verdict, Map<String, dynamic>? data}) answer;
+    try {
+      answer = await asking.timeout(_restoreBudget);
+    } on TimeoutException {
+      unawaited(asking.then((late) => late.verdict == RestoreVerdict.opened ? _closeRestored(late.data) : null));
+      return false;
+    }
+    switch (answer.verdict) {
+      case RestoreVerdict.none || RestoreVerdict.later:
+        return false;
+      case RestoreVerdict.failed:
+        if (await _api.restoreFailures() >= 3) await _storage.setRestoreNote(_restoreTried, 'yes');
+        return false;
+      case RestoreVerdict.refused:
+        await _storage.setRestoreNote(_restoreTried, 'yes');
+        return false;
+      case RestoreVerdict.opened:
+        final data = answer.data!;
+        try {
+          await _api.adoptRestored(data);
+        } catch (e) {
+          debugPrint('AuthProvider: the restored session could not be kept: ${e.runtimeType}');
+          await _closeRestored(data);
+          return false;
+        }
+        final userId = data['userId'] as String?;
+        _found = _offered(userId == null ? keys : otherKeys(keys, current: userId));
+        _isLoading = false;
+        await _applySession(data);
+        if (data['kind'] == 'invisible') {
+          _hasKey = true;
+          notifyListeners();
+        }
+        return true;
+    }
+  }
+
+  /// The app is open on a copy that came without its key ([_settleCopy])
+  /// and this phone may hold a restore key. True when there is nothing more
+  /// to do now: the key opened the copy's own account and the app goes on,
+  /// on it, in that account (case 84 in place of case 85) — or the server
+  /// could not answer, and nothing is decided. False: the copy goes its way
+  /// of lot 5 (no key, a key refused, three failures of the phone in a row).
+  /// A key that opens ANOTHER account than the copy's does not enter it:
+  /// that session is closed, the copy goes its way — it is the copy of an
+  /// account absorbed or deleted since, and ends with its sentence — and
+  /// the key is asked again from the welcome screen, at the next launch.
+  /// Never the trackers of one account replaced by another's without a word
+  /// (principle 2).
+  Future<bool> _restoreOnCopy(String origin, SharedPreferences prefs) async {
+    if (!await _mayRestore()) return false;
+    final answer = await _api.restoreByKey(holds: {origin, ..._copiesAtLaunch}.toList());
+    if (!_copyOnly || _userId != origin) {
+      // The app left the copy meanwhile: nothing of this answer is for it.
+      if (answer.verdict == RestoreVerdict.opened) await _closeRestored(answer.data);
+      return true;
+    }
+    switch (answer.verdict) {
+      case RestoreVerdict.none:
+        return false;
+      case RestoreVerdict.refused:
+        await _storage.setRestoreNote(_restoreTried, 'yes');
+        return false;
+      case RestoreVerdict.later:
+        return true;
+      case RestoreVerdict.failed:
+        // Never a phone left on its copy for ever by a key it cannot read.
+        if (await _api.restoreFailures() < 3) return true;
+        await _storage.setRestoreNote(_restoreTried, 'yes');
+        return false;
+      case RestoreVerdict.opened:
+        final data = answer.data!;
+        if (data['userId'] != origin) {
+          await _closeRestored(data);
+          return false;
+        }
+        try {
+          await _api.adoptRestored(data);
+        } catch (e) {
+          debugPrint('AuthProvider: the restored session could not be kept: ${e.runtimeType}');
+          await _closeRestored(data);
+          return true;
+        }
+        await prefs.remove(_copyWaitKey(origin));
+        _copyOnly = false;
+        _api.withoutSession = false;
+        await _applySession(data);
+        if (data['kind'] == 'invisible') {
+          _hasKey = true;
+          notifyListeners();
+        }
+        return true;
     }
   }
 
@@ -1149,6 +1289,10 @@ class AuthProvider extends ChangeNotifier {
       return;
     }
     if (plan is Welcome) {
+      // An Android restored or copied from the person's last one holds a
+      // restore key (lot 6, case 89): the session it opens, before the
+      // welcome screen is shown.
+      if (await _restoreAtLaunch({?marker, ...copiesHere}, keys!)) return;
       final welcome = plan;
       _found = _offered(welcome.found);
       _isAuthenticated = false;

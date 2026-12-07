@@ -96,14 +96,20 @@ class FakeRestoreKey implements RestoreKeyDevice {
   /// Whether a key made here can go to the backup.
   bool cloud = true;
 
-  /// What the next creation or reading throws, when set.
+  /// What every creation or reading throws, when set.
   Object? failure;
+
+  /// What the next readings throw, one each, in order (null: that one answers).
+  final failures = <Object?>[];
 
   /// A creation, or an erasure, waits for it when set.
   Completer<void>? creating;
   Completer<void>? erasing;
 
   final calls = <String>[];
+
+  /// What each reading was asked to sign.
+  final asked = <Map<String, dynamic>>[];
   int made = 0;
 
   @override
@@ -118,8 +124,10 @@ class FakeRestoreKey implements RestoreKeyDevice {
   @override
   Future<String?> get(String requestJson) async {
     calls.add('get');
-    if (failure != null) throw failure!;
-    return held == null ? null : jsonEncode({'id': held, 'signed': (jsonDecode(requestJson) as Map)['challenge']});
+    asked.add((jsonDecode(requestJson) as Map).cast<String, dynamic>());
+    final thrown = failures.isNotEmpty ? failures.removeAt(0) : failure;
+    if (thrown != null) throw thrown;
+    return held == null ? null : jsonEncode({'id': held, 'signed': asked.last['challenge']});
   }
 
   @override

@@ -35,6 +35,7 @@ import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/snapshot_store.dart';
 import 'package:dian_dian/services/sync_service.dart';
 import 'package:dian_dian/services/key_store.dart';
+import 'package:dian_dian/services/restore_key.dart';
 
 import '../test/auth_fakes.dart';
 import 'package:dian_dian/services/keychain_keys.dart';
@@ -75,6 +76,39 @@ class MemoryKeys implements KeyStore {
   Future<String?> restoreNote(String name) async => notes[name];
   @override
   Future<void> setRestoreNote(String name, String? value) async => value == null ? notes.remove(name) : notes[name] = value;
+}
+
+/// A phone's restore key, held by a process of the backend's software key
+/// (`backend/scripts/restore-key-device.ts`): answers the server verifies.
+/// The key is the [state] file — copied, it has followed to the next phone.
+class ProcessRestoreKey implements RestoreKeyDevice {
+  ProcessRestoreKey(this.state);
+  final File state;
+
+  @override
+  bool get supported => true;
+
+  Future<String> _run(String verb, [String? request]) async {
+    final process = await Process.start('npx', ['tsx', 'scripts/restore-key-device.ts', verb, state.path], workingDirectory: '../backend');
+    if (request != null) process.stdin.write(request);
+    await process.stdin.close();
+    final out = await process.stdout.transform(utf8.decoder).join();
+    final err = await process.stderr.transform(utf8.decoder).join();
+    if (await process.exitCode != 0) throw RestoreKeyFailure(err.split('\n').first);
+    return out;
+  }
+
+  @override
+  Future<({String response, bool cloud})> create(String requestJson) async => (response: await _run('create', requestJson), cloud: true);
+
+  @override
+  Future<String?> get(String requestJson) async {
+    final answer = await _run('get', requestJson);
+    return answer.isEmpty ? null : answer;
+  }
+
+  @override
+  Future<void> clear() => _run('clear');
 }
 
 class MemoryTokens implements TokenStore {
@@ -546,6 +580,149 @@ void main() {
     expect((await api.apiFetch('/api/auth/account', method: 'DELETE')).statusCode, 200);
     dir.deleteSync(recursive: true);
   }, timeout: const Timeout(Duration(seconds: 90)));
+
+  // Chantier 9, lot 6, case 89: the Android restore key, with a phone's key
+  // held by the backend's software key — the app's own code, the real
+  // server, real signatures.
+  test('real backend: a new Android opens in the account by the restore key; the old phone signs out, and its key opens nothing', () async {
+    SharedPreferences.setMockInitialValues({});
+    ApiService.device = 'android';
+    addTearDown(() => ApiService.device = null);
+    final dir = Directory.systemTemp.createTempSync('dian_e2e_restore_');
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    // The name the app looks for a key under is the one the server makes them with.
+    final asked = await http.post(Uri.parse('${ApiService.baseUrl}/api/auth/restore/options'), headers: {'Content-Type': 'application/json'}, body: '{}');
+    expect(((jsonDecode(asked.body) as Map)['options'] as Map)['rpId'], RestoreKey.rpId);
+
+    // The old phone signs in; the server says its session has no key; the app makes one.
+    final oldKey = File('${dir.path}/old-key.json');
+    final oldStorage = FakeStorage();
+    final oldApi = ApiService.custom(client: _FromItsOwnNetwork(), tokens: oldStorage, keys: oldStorage, restoreKey: ProcessRestoreKey(oldKey));
+    final signedIn = await oldApi.oauthSignIn(provider: 'apple', identityToken: 'test:apple:e2e-restore-$stamp:e2e-restore-$stamp@example.com:true');
+    final accountId = signedIn['userId'] as String;
+    expect(signedIn['restoreKey'], false);
+    await oldApi.keepRestoreKey(signedIn);
+    expect(oldKey.existsSync(), isTrue);
+    expect((await oldApi.tryRestoreSession()).profile?['restoreKey'], true, reason: 'the server kept its public half');
+
+    // The new phone: Google carried the key, and nothing else is on it.
+    final newKey = File('${dir.path}/new-key.json')..writeAsStringSync(oldKey.readAsStringSync());
+    final storage = FakeStorage();
+    final api = ApiService.custom(client: _FromItsOwnNetwork(), tokens: storage, keys: storage, restoreKey: ProcessRestoreKey(newKey));
+    final auth = AuthProvider.custom(api: api, ws: WsService(), storage: storage, copiesOnPhone: () async => {}, restoreBudget: const Duration(seconds: 20));
+    await until(() => !auth.isLoading);
+    expect([auth.isAuthenticated, auth.userId, auth.kind, auth.email], [true, accountId, 'attached', 'e2e-restore-$stamp@example.com'], reason: 'already in, nothing asked');
+    // …and it makes a key of its own, in place of the one that came.
+    await until(() => newKey.readAsStringSync() != oldKey.readAsStringSync());
+    expect(newKey.readAsStringSync(), isNot(oldKey.readAsStringSync()));
+    await until(() => false == (api.accessToken == null)); // the session is there
+    await Future<void>.delayed(const Duration(milliseconds: 500)); // the key's public half reaches the server
+    expect((await api.tryRestoreSession()).profile?['restoreKey'], true);
+    final devices = (jsonDecode((await api.apiFetch('/api/auth/devices')).body) as Map)['devices'] as List;
+    expect(devices.map((d) => (d as Map)['device']), ['android', 'android'], reason: 'two sessions: the old phone stays in');
+    expect((await oldApi.apiFetch('/api/auth/me')).statusCode, 200);
+
+    // The old phone's key was carried to a third phone too; then the old phone signs out.
+    final thirdKey = File('${dir.path}/third-key.json')..writeAsStringSync(oldKey.readAsStringSync());
+    await oldApi.logout();
+    expect(oldKey.existsSync(), isFalse, reason: 'erased from the phone that signs out');
+    final thirdStorage = FakeStorage();
+    final thirdApi = ApiService.custom(client: _FromItsOwnNetwork(), tokens: thirdStorage, keys: thirdStorage, restoreKey: ProcessRestoreKey(thirdKey));
+    final third = AuthProvider.custom(api: thirdApi, ws: WsService(), storage: thirdStorage, copiesOnPhone: () async => {}, restoreBudget: const Duration(seconds: 20));
+    await until(() => !third.isLoading);
+    expect([third.isAuthenticated, thirdKey.existsSync()], [false, false], reason: 'a session closed takes its key, even already carried elsewhere — and the dead key goes from the phone');
+    expect((await api.apiFetch('/api/auth/me')).statusCode, 200, reason: 'the new phone, which has its own key, is untouched');
+
+    expect((await api.apiFetch('/api/auth/account', method: 'DELETE')).statusCode, 200);
+    dir.deleteSync(recursive: true);
+  }, timeout: const Timeout(Duration(seconds: 120)));
+
+  test('real backend: an account without an identity goes on, on its restored copy, by the restore key — what the copy had queued arrives', () async {
+    SharedPreferences.setMockInitialValues({});
+    ApiService.device = 'android';
+    addTearDown(() => ApiService.device = null);
+    final dir = Directory.systemTemp.createTempSync('dian_e2e_restore_copy_');
+    final year = DateTime.now().year;
+    final random = Random.secure();
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    // The old phone: an account without an identity, a tracker, a day — and its restore key.
+    final origin = const Uuid().v4();
+    final originKey = base64Url.encode(List<int>.generate(32, (_) => random.nextInt(256))).replaceAll('=', '');
+    final oldKey = File('${dir.path}/old-key.json');
+    final oldApi = ApiService.custom(
+        client: _FromItsOwnNetwork(), tokens: MemoryTokens()..userId = origin, keys: MemoryKeys()..keys[origin] = originKey,
+        restoreKey: ProcessRestoreKey(oldKey), restoreInvisible: true);
+    final born = await oldApi.tryRestoreSession();
+    expect([born.outcome, born.profile?['restoreKey']], [RefreshOutcome.ok, false]);
+    await oldApi.keepRestoreKey(born.profile!);
+    expect(oldKey.existsSync(), isTrue);
+    final oldDir = (Directory('${dir.path}/old')..createSync()).path;
+    final old = Phone(oldApi, oldDir);
+    await old.sync.start(userId: origin, year: year);
+    await old.sync.firstSync;
+    final sport = await old.pages.createPage('Sport');
+    old.cells.setContext(pageId: sport!.id, year: year);
+    await old.cells.setCell(1, 1, '#FF0000');
+    await old.settle();
+
+    // The new phone: the backup brought the copy and the mark, Google the restore key — not the
+    // account's own key. It starts without a network: open on the copy, nothing decided.
+    final newDir = (Directory('${dir.path}/new')..createSync()).path;
+    File('$oldDir/dian_$origin.db').copySync('$newDir/dian_$origin.db');
+    final newKey = File('${dir.path}/new-key.json')..writeAsStringSync(oldKey.readAsStringSync());
+    SharedPreferences.setMockInitialValues({'current_account': origin});
+    final storage = FakeStorage();
+    final network = _Gate();
+    final api = ApiService.custom(client: network, tokens: storage, keys: storage, restoreKey: ProcessRestoreKey(newKey), restoreInvisible: true);
+    final phone = Phone(api, newDir);
+    final auth = AuthProvider.custom(api: api, ws: WsService(), storage: storage, copiesOnPhone: () async => (await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: newDir)).toSet());
+    await until(() => !auth.isLoading);
+    expect([auth.isAuthenticated, auth.copyOnly, auth.userId], [true, true, origin]);
+    // A day coloured on the copy, before any network: it waits in the copy's queue.
+    await phone.sync.start(userId: origin, year: year);
+    phone.cells.setContext(pageId: sport.id, year: year);
+    await phone.cells.setCell(1, 3, '#FF0000');
+    await auth.settleCopy();
+    expect(auth.copyOnly, isTrue, reason: 'no network: nothing is made of the copy');
+
+    // The network returns: the key opens the copy's own account. No provisional account, no message.
+    network.open = true;
+    await auth.settleCopy();
+    expect([auth.copyOnly, auth.userId, auth.isInvisible, auth.takeCopyNotice()], [false, origin, true, null]);
+    expect(await LocalStore.accountsOnPhone(factory: databaseFactoryFfiNoIsolate, dir: newDir), [origin], reason: 'the same copy goes on: none was made beside it');
+    final me = jsonDecode((await api.apiFetch('/api/auth/me')).body) as Map<String, dynamic>;
+    expect([me['id'], me['kind'], me['copyOf']], [origin, 'invisible', null], reason: 'the account itself, not one made of its copy');
+    // The phone holds a key of its own for the account: it reopens it by itself (principle 4).
+    final mine = storage.values['key:$origin'];
+    expect(mine, allOf(isNotNull, isNot(originKey)));
+    expect((await http.post(Uri.parse('${ApiService.baseUrl}/api/auth/key'), headers: {'Content-Type': 'application/json'}, body: jsonEncode({'id': origin, 'key': mine}))).statusCode, 200);
+
+    // What the copy had queued reaches the account, and nothing is doubled.
+    await phone.settle();
+    await old.settle();
+    expect(old.cells.cellsFor(sport.id, year)!.get(1, 3)?.color, '#FF0000', reason: 'the day coloured on the copy');
+    await old.cells.setCell(1, 4, '#FF0000');
+    await old.settle();
+    await phone.settle();
+    expect(phone.cells.cellsFor(sport.id, year)!.get(1, 4)?.color, '#FF0000', reason: 'and the two phones are in one account');
+    expect([old.pages.pages.map((p) => p.title), phone.pages.pages.map((p) => p.title)], [['Sport'], ['Sport']]);
+
+    await old.sync.clear();
+    await phone.sync.clear();
+    expect((await api.apiFetch('/api/auth/account', method: 'DELETE')).statusCode, 200);
+    dir.deleteSync(recursive: true);
+  }, timeout: const Timeout(Duration(seconds: 120)));
 }
 
 /// Each run from an address of its own: the server caps invisible accounts
@@ -572,4 +749,11 @@ class _LosesTheFirstCopyAnswer extends _FromItsOwnNetwork {
     await response.stream.drain<void>();
     throw http.ClientException('answer lost');
   }
+}
+
+/// A network that can be cut: closed, every request fails as offline.
+class _Gate extends _FromItsOwnNetwork {
+  bool open = false;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) => open ? super.send(request) : Future.error(http.ClientException('no network'));
 }

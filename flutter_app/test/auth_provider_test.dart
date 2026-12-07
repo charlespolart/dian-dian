@@ -10,6 +10,7 @@ import 'package:dian_dian/data/found_keys.dart';
 import 'package:dian_dian/services/keychain_keys.dart';
 import 'package:dian_dian/providers/auth_provider.dart';
 import 'package:dian_dian/services/api_service.dart';
+import 'package:dian_dian/services/restore_key.dart';
 
 import 'auth_fakes.dart';
 import 'sync_fakes.dart';
@@ -1210,6 +1211,261 @@ void main() {
       await settle();
       await auth.logout();
       expect([phone.held, auth.isAuthenticated], [null, false]);
+    });
+  });
+
+  group('an Android restored or copied opens in the person\'s account by its restore key (chantier 9, lot 6, case 89)', () {
+    const kNew = 'u1'; // the account the key opens
+    Map<String, dynamic> account({String id = kNew, String kind = 'attached', String token = 'r9'}) => {
+          'accessToken': 'a-$token', 'refreshToken': token, 'userId': id, 'email': kind == 'attached' ? 'moi@exemple.fr' : null,
+          'kind': kind, 'methods': kind == 'attached' ? ['email'] : <String>[], 'restoreKey': false,
+        };
+    http.Response json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status);
+    http.Response no(String code, [int status = 401]) => json({'error': 'refused', 'code': code}, status);
+
+    late List<http.Request> sent;
+    late FakeRestoreKey phone;
+    late FakeStorage storage;
+    late Map<String, FutureOr<http.Response> Function(http.Request)> routes;
+    late FakeNetwork network;
+    late List<String> seen; // what the app showed, at each change
+
+    List<String> paths() => [for (final r in sent) r.url.path];
+    Map<String, dynamic> body(http.Request r) => (jsonDecode(r.body) as Map).cast<String, dynamic>();
+    http.Request the(String path) => sent.lastWhere((r) => r.url.path == path);
+
+    /// The app starts. [copies]: the accounts whose copy is on the phone; the
+    /// preferences (the mark of the current account) are those a backup brought.
+    Future<AuthProvider> launch({Set<String> copies = const {}, Map<String, Object> prefs = const {}, bool invisibleToo = false, Duration budget = const Duration(seconds: 5), bool phoneHasKey = true}) async {
+      SharedPreferences.setMockInitialValues({...prefs});
+      if (!phoneHasKey) phone.held = null;
+      api = ApiService.custom(
+        client: MockClient((req) async {
+          sent.add(req);
+          final answer = routes[req.url.path];
+          if (answer == null) throw http.ClientException('no network');
+          return answer(req);
+        }),
+        tokens: storage, keys: storage, restoreKey: phone, restoreInvisible: invisibleToo,
+      );
+      api.copyOf = (userId) async => copies.contains(userId) ? (body: {'pages': <Object>[], 'settings': <String, Object>{}}, upTo: 3) : null;
+      final auth = AuthProvider.custom(api: api, ws: FakeWs(), storage: storage, copiesOnPhone: () async => copies, network: network, restoreBudget: budget);
+      seen.add(auth.isLoading ? 'loading' : auth.isAuthenticated ? 'in' : 'welcome');
+      auth.addListener(() => seen.add(auth.isLoading ? 'loading' : auth.isAuthenticated ? 'in' : 'welcome'));
+      await settle();
+      return auth;
+    }
+
+    setUp(() {
+      sent = [];
+      seen = [];
+      phone = FakeRestoreKey(held: 'key-old'); // the key Google carried from the last phone
+      storage = FakeStorage();
+      network = FakeNetwork();
+      kept = {};
+      routes = {
+        '/api/auth/restore/options': (_) => json({'options': {'challenge': 'c', 'rpId': 'diandian.overridedev.com', 'allowCredentials': <String>[]}}),
+        '/api/auth/restore': (_) => json(account()),
+        '/api/auth/restore-key/options': (_) => json({'options': {'challenge': 'c2'}}),
+        '/api/auth/restore-key': (_) => json({'ok': true}),
+        '/api/auth/logout': (_) => json({'ok': true}),
+      };
+    });
+
+    group('at a launch without a session', () {
+      test('no key on the phone: the welcome screen, and the server was asked nothing', () async {
+        final auth = await launch(phoneHasKey: false);
+        expect([auth.isAuthenticated, auth.isLoading, sent, storage.values], [false, false, isEmpty, isEmpty]);
+      });
+
+      test('an iPhone asks nothing, of the phone or of the server', () async {
+        phone.supported = false;
+        final auth = await launch();
+        expect([auth.isAuthenticated, sent, phone.calls], [false, isEmpty, isEmpty]);
+      });
+
+      test('the key opens the account: the app is in it, without the welcome screen ever shown', () async {
+        final auth = await launch();
+        expect([auth.isAuthenticated, auth.userId, auth.kind, auth.email, auth.isOffline, auth.isLoading], [true, 'u1', 'attached', 'moi@exemple.fr', false, false]);
+        expect(seen, isNot(contains('welcome')), reason: 'sans rien me demander');
+        expect([storage.values['user'], storage.values['refresh']], ['u1', 'r9']);
+        expect((await SharedPreferences.getInstance()).getString('current_account'), 'u1', reason: 'the account the app is in');
+        expect(auth.sessionEnded, isNull);
+        expect(storage.values.containsKey('note:tried'), isFalse);
+      });
+
+      test('the phone then makes a key of its own, for the session it just opened', () async {
+        await launch();
+        expect(paths(), containsAllInOrder(['/api/auth/restore/options', '/api/auth/restore', '/api/auth/restore-key/options', '/api/auth/restore-key']));
+        expect(phone.held, 'key-1', reason: 'in place of the one that came from the last phone');
+        expect(the('/api/auth/restore-key').headers['Authorization'], 'Bearer a-r9');
+      });
+
+      test('the phone says which accounts it holds: the mark a backup brought, and the copies', () async {
+        await launch(prefs: {'current_account': 'm1'}, copies: {'c2'});
+        expect(body(the('/api/auth/restore'))['holds'], unorderedEquals(['m1', 'c2']));
+      });
+
+      test('no network: the welcome screen, nothing decided, asked again at the next launch', () async {
+        routes.remove('/api/auth/restore/options');
+        final auth = await launch();
+        expect([auth.isAuthenticated, auth.isLoading, phone.held, storage.values.containsKey('note:tried')], [false, false, 'key-old', false]);
+        routes['/api/auth/restore/options'] = (_) => json({'options': {'challenge': 'c'}});
+        final again = await launch();
+        expect([again.isAuthenticated, again.userId], [true, 'u1']);
+      });
+
+      test('a key whose session was closed: erased from the phone, the welcome screen as before the lot', () async {
+        routes['/api/auth/restore'] = (_) => no('forgotten');
+        final auth = await launch();
+        expect([auth.isAuthenticated, auth.isLoading, phone.held], [false, false, null]);
+        sent.clear();
+        await launch();
+        expect(sent, isEmpty, reason: 'nothing left to ask');
+      });
+
+      test('a key the server refuses and that stays on the phone is not presented at every launch', () async {
+        for (final refusal in [no('invalid'), no('not_here', 409)]) {
+          storage = FakeStorage();
+          routes['/api/auth/restore'] = (_) => refusal;
+          final auth = await launch();
+          expect([auth.isAuthenticated, phone.held, storage.values['note:tried']], [false, 'key-old', 'yes']);
+          sent.clear();
+          phone.calls.clear();
+          await launch();
+          expect([sent, phone.calls], [isEmpty, isEmpty]);
+        }
+      });
+
+      test('a server slower than the wait: the welcome screen is shown, and the session opened too late is closed, never entered', () async {
+        final slow = Completer<void>();
+        routes['/api/auth/restore'] = (_) async {
+          await slow.future;
+          return json(account());
+        };
+        final auth = await launch(budget: const Duration(milliseconds: 5));
+        expect([auth.isAuthenticated, auth.isLoading], [false, false]);
+        slow.complete();
+        await settle();
+        expect([auth.isAuthenticated, storage.values['refresh']], [false, null], reason: 'nothing enters under the person\'s eyes');
+        expect([paths().last, body(sent.last)], ['/api/auth/logout', {'refreshToken': 'r9'}]);
+        expect(storage.values.containsKey('note:tried'), isFalse, reason: 'asked again at the next launch');
+      });
+
+      test('an account without an identity is entered with the key this phone drew for it', () async {
+        routes['/api/auth/restore'] = (_) => json(account(kind: 'invisible'));
+        final auth = await launch(prefs: {'current_account': 'u1'}, invisibleToo: true);
+        expect([auth.isAuthenticated, auth.isInvisible, auth.userId], [true, true, 'u1']);
+        expect([storage.values['key:u1'], storage.values['created:u1']], [body(the('/api/auth/restore'))['key'], 'yes']);
+      });
+
+      test('a phone that cannot keep that key does not enter: the session is closed', () async {
+        routes['/api/auth/restore'] = (req) {
+          storage.locked = true; // the keychain locks before the answer is kept
+          return json(account(kind: 'invisible'));
+        };
+        final auth = await launch(prefs: {'current_account': 'u1'});
+        storage.locked = false;
+        await settle();
+        expect([auth.isAuthenticated, auth.isLoading, storage.values['refresh']], [false, false, null]);
+        expect(paths(), contains('/api/auth/logout'));
+      });
+    });
+
+    group('on a copy restored without its key', () {
+      const backup = {'current_account': 'u1'};
+      setUp(() {
+        routes['/api/auth/copy/status'] = (_) => json({'state': 'attached'});
+      });
+
+      test('the key opens the copy\'s own account: the app goes on, on the copy, and the copy is never sent', () async {
+        final auth = await launch(prefs: backup, copies: {'u1'});
+        expect([auth.isAuthenticated, auth.copyOnly, auth.userId, auth.kind, auth.isOffline], [true, false, 'u1', 'attached', false]);
+        expect(paths(), isNot(anyOf(contains('/api/auth/copy/status'), contains('/api/auth/copy'))));
+        expect([auth.takeCopyNotice(), auth.sessionEnded, api.withoutSession], [null, null, false], reason: 'no message: the same account goes on (case 84)');
+        expect(seen, isNot(contains('welcome')));
+        expect([storage.values['user'], storage.values['refresh']], ['u1', 'r9']);
+      });
+
+      test('the copy is shown at once, before the server has answered', () async {
+        final slow = Completer<void>();
+        routes['/api/auth/restore/options'] = (_) async {
+          await slow.future;
+          return json({'options': {'challenge': 'c'}});
+        };
+        final auth = await launch(prefs: backup, copies: {'u1'});
+        expect([auth.isAuthenticated, auth.copyOnly, auth.isLoading], [true, true, false]);
+        slow.complete();
+        await settle();
+        expect(auth.copyOnly, isFalse);
+      });
+
+      test('an account without an identity goes on with a key of its own: a token refused later reopens by it', () async {
+        routes['/api/auth/restore'] = (_) => json(account(kind: 'invisible'));
+        final auth = await launch(prefs: backup, copies: {'u1'}, invisibleToo: true);
+        final drawn = body(the('/api/auth/restore'))['key'];
+        expect([auth.copyOnly, auth.isInvisible, storage.values['key:u1'], storage.values['created:u1']], [false, true, drawn, 'yes']);
+        routes['/api/sync'] = (_) => json({'error': 'expired'}, 401);
+        routes['/api/auth/refresh'] = (_) => no('invalid');
+        routes['/api/auth/key'] = (_) => json(account(kind: 'invisible', token: 'r10'));
+        await expectLater(api.apiFetch('/api/sync'), completes);
+        expect([body(the('/api/auth/key'))['key'], storage.values['refresh'], auth.isAuthenticated], [drawn, 'r10', true], reason: 'principle 4');
+      });
+
+      test('the key opens ANOTHER account than the copy\'s: that session is closed, and the copy goes its own way', () async {
+        routes['/api/auth/restore'] = (_) => json(account(id: 'u2'));
+        final auth = await launch(prefs: backup, copies: {'u1'});
+        expect(paths(), containsAllInOrder(['/api/auth/restore', '/api/auth/logout', '/api/auth/copy/status']));
+        expect(body(the('/api/auth/logout')), {'refreshToken': 'r9'});
+        expect([auth.isAuthenticated, auth.sessionEnded, storage.values['refresh']], [false, SessionEnd.copyOfAccount, null], reason: 'the sentence of case 85, never another account\'s trackers in place of these');
+        expect(storage.values.containsKey('note:tried'), isFalse, reason: 'asked again from the welcome screen, at the next launch');
+      });
+
+      test('no answer: nothing is made of the copy, which stays open; asked again when the network returns', () async {
+        routes.remove('/api/auth/restore');
+        final auth = await launch(prefs: backup, copies: {'u1'});
+        expect([auth.copyOnly, auth.isAuthenticated], [true, true]);
+        expect(paths(), isNot(contains('/api/auth/copy/status')), reason: 'never a provisional account while the key may still say which account this was');
+        routes['/api/auth/restore'] = (_) => json(account());
+        network.comeBack();
+        await settle();
+        expect([auth.copyOnly, auth.userId, auth.kind], [false, 'u1', 'attached']);
+      });
+
+      test('a phone that fails to read its key three times in a row goes on as one that has none', () async {
+        phone.failure = const RestoreKeyFailure('GetCredentialInterruptedException');
+        final auth = await launch(prefs: backup, copies: {'u1'});
+        expect(paths(), isNot(contains('/api/auth/copy/status')));
+        await auth.settleCopy();
+        expect(paths(), isNot(contains('/api/auth/copy/status')), reason: 'twice: still nothing decided');
+        await auth.settleCopy();
+        expect(paths(), contains('/api/auth/copy/status'), reason: 'never a phone left on its copy for ever');
+        expect(storage.values['note:tried'], 'yes');
+      });
+
+      test('no key on the phone: what the copy did before the lot', () async {
+        final auth = await launch(prefs: backup, copies: {'u1'}, phoneHasKey: false);
+        expect(paths(), ['/api/auth/copy/status']);
+        expect(auth.sessionEnded, SessionEnd.copyOfAccount);
+      });
+
+      test('a copy already sent to become an account does not ask for the key', () async {
+        routes['/api/auth/copy'] = (_) => no('later', 503);
+        await launch(prefs: {...backup, 'copy_pending': jsonEncode({'origin': 'u1', 'id': 'p1', 'ids': {'pages': <String, String>{}, 'legends': <String, String>{}}, 'said': true})}, copies: {'u1'});
+        expect(paths(), isNot(contains('/api/auth/restore/options')));
+        expect(phone.calls, isEmpty);
+      });
+
+      test('a phone never restored, whose account key is refused, reopens its account by its own restore key', () async {
+        storage.values.addAll({'user': 'u1', 'refresh': 'r0', 'key:u1': 'k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k0k', 'created:u1': 'yes'});
+        routes['/api/auth/refresh'] = (_) => no('invalid');
+        routes['/api/auth/key'] = (_) => no('invalid');
+        routes['/api/auth/restore'] = (_) => json(account(kind: 'invisible'));
+        final auth = await launch(prefs: backup, copies: {'u1'}, invisibleToo: true);
+        expect([auth.isAuthenticated, auth.copyOnly, auth.userId, storage.values['refresh']], [true, false, 'u1', 'r9']);
+        expect(storage.values['key:u1'], body(the('/api/auth/restore'))['key'], reason: 'the key that opens it now, not the one refused (principle 4)');
+        expect(paths(), isNot(contains('/api/auth/copy/status')));
+      });
     });
   });
 }

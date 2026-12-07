@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
 
 import '../data/copy_rekey.dart';
 import 'key_store.dart';
@@ -122,6 +124,29 @@ enum SessionEnd {
   /// remembers it and opens on the welcome screen with its message, rather
   /// than showing the copy at each launch before taking it away.
   bool get isFinal => const {SessionEnd.identityAdded, SessionEnd.joined, SessionEnd.merged, SessionEnd.notFound, SessionEnd.copyOfAccount}.contains(this);
+}
+
+/// What asking the phone for its Android restore key gave (chantier 9, lot
+/// 6, case 89).
+enum RestoreVerdict {
+  /// No key on this phone — or one whose session was closed, which was
+  /// erased: nothing to open.
+  none,
+
+  /// The server refused the key for a reason that keeps it on the phone (a
+  /// signature or an origin it does not accept; an account without an
+  /// identity that this phone does not hold): not asked again.
+  refused,
+
+  /// The network or the server of the moment: nothing is decided.
+  later,
+
+  /// The phone failed to read its key this time.
+  failed,
+
+  /// A session was opened — not kept yet: the caller enters it
+  /// ([ApiService.adoptRestored]) or closes it ([ApiService.closeSession]).
+  opened,
 }
 
 class RestoreResult {
@@ -818,6 +843,149 @@ class ApiService {
     await _keys.setRestoreNote('unsupported', null);
     await _keys.setRestoreNote('tried', null); // a new key deserves a new try
     return true;
+  }
+
+  /// The request to open by the restore key that is under way: its number
+  /// and the account key this phone drew, kept until a frank answer — asked
+  /// again (an answer lost, the app killed), it is the same request, and
+  /// the server replaces the session it had opened instead of leaving two.
+  Future<({String requestId, String key})> _restorePending() async {
+    try {
+      final kept = jsonDecode(await _keys.restoreNote('pending') ?? 'null');
+      if (kept is Map && kept['requestId'] is String && kept['key'] is String) return (requestId: kept['requestId'] as String, key: kept['key'] as String);
+    } on FormatException {
+      // Not what was written: a new request.
+    }
+    final random = Random.secure();
+    final pending = (
+      requestId: const Uuid().v4(),
+      key: base64Url.encode(List<int>.generate(32, (_) => random.nextInt(256))).replaceAll('=', ''),
+    );
+    await _keys.setRestoreNote('pending', jsonEncode({'requestId': pending.requestId, 'key': pending.key}));
+    return pending;
+  }
+
+  /// How many times in a row the phone failed to read its key.
+  Future<int> restoreFailures() async => int.tryParse(await _keys.restoreNote('failures') ?? '') ?? 0;
+
+  /// Asks the phone for its restore key and, when it holds one, the server
+  /// to open by it (case 89). [holds]: the accounts whose copy or mark this
+  /// phone has — an account without an identity is opened only there
+  /// (principle 7). The phone is asked first, with a challenge of its own
+  /// and without the network: a phone that holds no key knows it at once,
+  /// and the welcome screen of someone new never waits for the server.
+  /// Never thrown; nothing is kept — see [RestoreVerdict.opened].
+  Future<({RestoreVerdict verdict, Map<String, dynamic>? data})> restoreByKey({required List<String> holds}) async {
+    const none = (verdict: RestoreVerdict.none, data: null);
+    const later = (verdict: RestoreVerdict.later, data: null);
+    const refused = (verdict: RestoreVerdict.refused, data: null);
+    if (!_restoreKey.supported) return none;
+    try {
+      // Is there a key at all? Only a frank « none » is one: a look that
+      // fails goes on to the server's challenge.
+      final random = Random.secure();
+      final look = {
+        'challenge': base64Url.encode(List<int>.generate(32, (_) => random.nextInt(256))).replaceAll('=', ''),
+        'rpId': RestoreKey.rpId,
+        'allowCredentials': const <String>[],
+        'userVerification': 'discouraged',
+      };
+      try {
+        if (await _onRestoreKey(() => _restoreKey.get(jsonEncode(look))) == null) return none;
+      } on RestoreKeyUnavailable {
+        return none;
+      } on RestoreKeyFailure {
+        // Asked again below, with the server's challenge.
+      }
+
+      final http.Response asked;
+      try {
+        asked = await _client
+            .post(Uri.parse('$baseUrl/api/auth/restore/options'), headers: {'Content-Type': 'application/json', ..._clientHeaders}, body: '{}')
+            .timeout(_timeout);
+      } catch (e) {
+        return later;
+      }
+      if (asked.statusCode == 404) return refused; // the lot is switched off on the server
+      if (asked.statusCode != 200) return later;
+
+      final String? signed;
+      try {
+        signed = await _onRestoreKey(() => _restoreKey.get(jsonEncode((jsonDecode(asked.body) as Map)['options'])));
+      } on RestoreKeyUnavailable {
+        return none;
+      } on RestoreKeyFailure catch (e) {
+        debugPrint('Restore key not read: $e');
+        await _keys.setRestoreNote('failures', '${await restoreFailures() + 1}');
+        return (verdict: RestoreVerdict.failed, data: null);
+      }
+      await _keys.setRestoreNote('failures', null);
+      if (signed == null) return none;
+
+      final pending = await _restorePending();
+      final http.Response response;
+      try {
+        response = await _client
+            .post(
+              Uri.parse('$baseUrl/api/auth/restore'),
+              headers: {'Content-Type': 'application/json', ..._clientHeaders},
+              body: jsonEncode({'response': jsonDecode(signed), 'requestId': pending.requestId, 'holds': holds, 'key': pending.key}),
+            )
+            .timeout(_timeout);
+      } catch (e) {
+        // The type only: the request carried a key.
+        debugPrint('Restore not asked (transient): ${e.runtimeType}');
+        return later;
+      }
+      if (response.statusCode == 200) return (verdict: RestoreVerdict.opened, data: jsonDecode(response.body) as Map<String, dynamic>);
+      if (response.statusCode == 429 || response.statusCode >= 500) return later;
+      // A frank refusal: the request is over.
+      await _keys.setRestoreNote('pending', null);
+      if (_refusalCode(response) == 'forgotten') {
+        // The session that made this key was closed: it opens nothing, ever.
+        await _onRestoreKey(_restoreKey.clear);
+        return none;
+      }
+      return refused;
+    } catch (e) {
+      debugPrint('Restore by the key failed: ${e.runtimeType}');
+      return later;
+    }
+  }
+
+  /// Enters the session a restore key opened ([restoreByKey]). For an
+  /// account without an identity, the account key this phone drew — the one
+  /// the server filed — is kept first and read back: a phone that cannot
+  /// keep it does not go on (principle 4). Throws then; nothing is kept.
+  Future<void> adoptRestored(Map<String, dynamic> data) async {
+    final userId = data['userId'];
+    if (data['kind'] == 'invisible' && userId is String) {
+      final key = (await _restorePending()).key;
+      await _keys.setInvisibleKey(userId, key);
+      if (await _keys.invisibleKey(userId) != key) throw StateError('The account key could not be kept on this phone');
+      await _keys.markInvisibleCreated(userId);
+    }
+    await _storeSession(data);
+    _lastProfile = data;
+    await _keys.setRestoreNote('pending', null);
+  }
+
+  /// Closes a session this phone opened and does not enter, by its own
+  /// refresh token — now, or when the network returns ([closeLeftSessions]).
+  Future<void> closeSession(String refreshToken) async {
+    try {
+      final response = await _client
+          .post(Uri.parse('$baseUrl/api/auth/logout'), headers: {'Content-Type': 'application/json', ..._clientHeaders}, body: jsonEncode({'refreshToken': refreshToken}))
+          .timeout(_timeout);
+      if (response.statusCode != 429 && response.statusCode < 500) return;
+    } catch (e) {
+      debugPrint('Session not closed now: ${e.runtimeType}');
+    }
+    try {
+      await _leaveToClose(refreshToken);
+    } catch (e) {
+      debugPrint('Session to close not kept: ${e.runtimeType}');
+    }
   }
 
   /// The sessions signed out while the server could not be told (their
