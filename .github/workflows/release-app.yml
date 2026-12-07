@@ -27,7 +27,7 @@ jobs:
       run:
         working-directory: flutter_app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The whole history, to tell whether the tag sits on master.
           fetch-depth: 0
@@ -95,7 +95,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: GitHub Release with the version's changelog section
         run: |
