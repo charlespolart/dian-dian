@@ -2,14 +2,27 @@
 # Default rules, plus an allowlist for files whose "secrets" are checksums:
 # CocoaPods writes a SHA-1 per pod under SPEC CHECKSUMS in Podfile.lock, which
 # the generic-api-key rule flags (e.g. "AppAuth: 1c1a8afa…").
+#
+# And for the made-up passwords of the smoke script's throwaway accounts
+# (backend/scripts/smoke.ts): two of them are long and varied enough for the
+# generic-api-key rule to take `password: '…'` for a credential. They are
+# named here one by one, on purpose: any other value written after
+# `password:` is still reported. A new made-up password that trips the rule
+# is added to this list — never a pattern that would hide a real one.
+# (This version of gitleaks, 8.24, reads one allowlist: the two conditions
+# below are alternatives, a lockfile OR one of these two literals.)
 
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Lockfiles: dependency checksums, not credentials"
+description = "Lockfiles (dependency checksums) and the smoke script's made-up passwords: not credentials"
 paths = [
   '''flutter_app/ios/Podfile\.lock$''',
   '''flutter_app/pubspec\.lock$''',
   '''backend/package-lock\.json$''',
+]
+regexTarget = "match"
+regexes = [
+  '''password: '(Tigre-du-Bengale-7|Voleur-de-compte-9)'$''',
 ]
