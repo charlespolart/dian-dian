@@ -13,6 +13,7 @@ import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.credentials.exceptions.restorecredential.E2eeUnavailableException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -57,5 +58,29 @@ class RestoreKeyCodeTest {
         )) {
             assertEquals(e.javaClass.simpleName, "failed", restoreKeyCode(e))
         }
+    }
+
+    // Final review of lot 6, M12: a release build renames classes (R8), so a class's own name
+    // would reach the app's log as a letter. What is said is the type Credential Manager gives the
+    // failure — a constant string — or a word of ours; and never longer than the app accepts.
+    @Test
+    fun aFailureIsNamedByItsTypeNotByItsClass() {
+        val accepted = Regex("^[A-Za-z0-9_$.]{1,80}$")
+        for (e in listOf(
+            NoCredentialException(),
+            GetCredentialInterruptedException(),
+            GetCredentialProviderConfigurationException(),
+            CreateCredentialCancellationException(),
+            CreateCredentialUnknownException(),
+            E2eeUnavailableException("no end-to-end encryption"),
+            ClearCredentialUnsupportedException(),
+        )) {
+            val name = restoreKeyName(e)
+            assertTrue("${e.javaClass.simpleName}: $name", accepted.matches(name))
+            assertTrue("${e.javaClass.simpleName}: $name", name.contains("TYPE_"))
+        }
+        assertEquals("android.credentials.GetCredentialException.TYPE_NO_CREDENTIAL", restoreKeyName(NoCredentialException()))
+        assertEquals("IllegalArgumentException", restoreKeyName(IllegalArgumentException("requestJson must not be empty")))
+        assertEquals("Failure", restoreKeyName(RuntimeException("anything a phone may say")))
     }
 }

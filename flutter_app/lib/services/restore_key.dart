@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -79,7 +81,12 @@ class NoRestoreKey implements RestoreKeyDevice {
 /// The phone itself: Credential Manager, through the channel of
 /// `android/app/src/main/kotlin/app/mydiandian/RestoreKeyChannel.kt`.
 class ChannelRestoreKey implements RestoreKeyDevice {
-  const ChannelRestoreKey();
+  const ChannelRestoreKey({this.within = const Duration(seconds: 10)});
+
+  /// How long a call to the phone may take. None of this has run on a real
+  /// Android yet: a call that never comes back is a failure of the moment,
+  /// never a sign-out or a launch left waiting (final review of lot 6, I4).
+  final Duration within;
 
   static const _channel = MethodChannel('app.mydiandian/restore_key');
   static final _className = RegExp(r'^[A-Za-z0-9_$.]{1,80}$');
@@ -91,7 +98,9 @@ class ChannelRestoreKey implements RestoreKeyDevice {
     if (!supported) throw const RestoreKeyUnavailable();
     final Object? answer;
     try {
-      answer = await _channel.invokeMethod<Object?>(method, {'requestJson': requestJson});
+      answer = await _channel.invokeMethod<Object?>(method, {'requestJson': requestJson}).timeout(within);
+    } on TimeoutException {
+      throw const RestoreKeyFailure('timeout');
     } on MissingPluginException {
       throw const RestoreKeyUnavailable();
     } on PlatformException catch (e) {
@@ -118,7 +127,7 @@ class ChannelRestoreKey implements RestoreKeyDevice {
   Future<void> clear() async {
     if (!supported) return;
     try {
-      await _channel.invokeMethod<void>('clear');
+      await _channel.invokeMethod<void>('clear').timeout(within);
     } catch (e) {
       debugPrint('Restore key not erased from the phone: ${e.runtimeType}');
     }

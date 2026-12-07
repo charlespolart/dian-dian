@@ -331,7 +331,15 @@ La liste à faire à la fin :
     arrive, rien n'en dépend ;
   - si `refus_invalide` monte, ou si le journal du serveur dit « Restore
     key: … origin … », lire cette ligne : elle donne la raison et l'origine
-    reçue (l'empreinte du certificat qui a signé l'app).
+    reçue (l'empreinte du certificat qui a signé l'app ; « malformed » si
+    ce que le téléphone envoie n'a pas la forme attendue — à me dire) ;
+  - **chronométrer le premier lancement d'une installation neuve**, sans
+    restauration : avant l'écran d'accueil, l'app demande au téléphone
+    s'il tient une clé (sans réseau). Si cela se voit, me le dire : la
+    seule borne aujourd'hui est celle de 5 secondes ;
+  - côté app, un échec du téléphone se lit dans le journal de débogage
+    sous le nom que lui donne Android (`…TYPE_…`), pas sous un nom de
+    classe : un build de release les réécrit.
   Si `RestoreKey.forInvisible` est allumé (voir plus bas) : les mêmes
   essais sans compte, avec la sauvegarde qui porte la copie — l'app doit
   continuer dans le même compte, sans le message « Ces trackers viennent
@@ -415,9 +423,24 @@ change un jour de domaine, ce réglage ne change pas.
   clé n'ouvre plus rien, il faut se reconnecter. Google conseille de la
   garder valable quelque temps ; la spec, relue pour un téléphone volé ou
   prêté, la tue tout de suite, et c'est elle qui est suivie.
-- **Premier lancement sans réseau, puis « Continuer sans compte »** : le
-  compte neuf crée sa clé, qui remplace celle que Google avait portée. Il
-  faudra se connecter à la main.
+- **Premier lancement sans réseau, puis « Continuer sans compte »** : l'app
+  a maintenant une session, elle ne demande plus la clé que Google avait
+  portée ; il faudra se connecter à la main. (La clé portée reste sur le
+  téléphone, sans effet, jusqu'à ce qu'une session en crée une autre —
+  tout de suite si `RestoreKey.forInvisible` est allumé.)
+- **« Déconnecter mes autres appareils » et un mot de passe changé font
+  aussi oublier la clé du téléphone qui le demande** (il en recrée une au
+  renouvellement suivant) : une copie de cette clé, portée sur un
+  téléphone prêté ou volé et pas encore ouvert, n'ouvre plus rien. La spec
+  ne demandait que les sessions fermées ; coût : un téléphone neuf
+  restauré d'une sauvegarde faite avant doit se connecter à la main.
+- **Une clé refusée reste sur le téléphone et n'est redemandée que le
+  lendemain** (refus du serveur, lot éteint, trois lectures ratées de
+  suite). Aux essais : après un refus, attendre un jour, ou effacer les
+  données de l'app, ou réinstaller.
+- **Une session garde ses trois dernières clés** : une clé créée sans
+  sauvegarde ne suit qu'un transfert direct, et Google a pu la porter
+  avant que l'ancien téléphone en recrée une ; elle doit ouvrir encore.
 - **Une déconnexion faite hors ligne** est maintenant dite au serveur au
   retour du réseau (au plus cinq en attente) : avant ce lot, sa session
   restait ouverte côté serveur jusqu'à l'expiration de ses jetons.
@@ -431,11 +454,15 @@ change un jour de domaine, ce réglage ne change pas.
   donne toujours un compte provisoire et un original laissé à
   l'effacement automatique.
 - Des choix de Fable que Charles peut reprendre : 5 secondes d'attente au
-  plus avant l'écran d'accueil ; un défi vaut 5 minutes ; un téléphone qui
-  ne peut pas créer de clé n'est plus sollicité pendant 30 jours ; une clé
-  créée sans sauvegarde (pas de verrouillage d'écran ce jour-là) est
-  recréée 7 jours plus tard ; trois échecs de lecture de suite valent
-  « pas de clé ».
+  plus avant l'écran d'accueil ; 10 secondes au plus pour un appel au
+  téléphone ; un défi vaut 5 minutes ; un téléphone qui ne peut pas créer
+  de clé n'est plus sollicité pendant 30 jours ; une clé créée sans
+  sauvegarde (pas de verrouillage d'écran ce jour-là) est recréée 7 jours
+  plus tard ; trois échecs de lecture de suite valent un refus (un jour).
+- Allumer `RestoreKey.forInvisible` demande aussi de changer une phrase de
+  la politique (`backend/src/routes/legal.ts`, « quand vous êtes connecté
+  à un compte », quatre langues) : la clé serait alors créée sans compte
+  aussi.
 
 ## Vérifier
 

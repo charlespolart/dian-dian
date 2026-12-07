@@ -124,10 +124,11 @@ class FakeRestoreKey implements RestoreKeyDevice {
   @override
   Future<String?> get(String requestJson) async {
     calls.add('get');
-    asked.add((jsonDecode(requestJson) as Map).cast<String, dynamic>());
+    final request = (jsonDecode(requestJson) as Map).cast<String, dynamic>();
+    asked.add(request);
     final thrown = failures.isNotEmpty ? failures.removeAt(0) : failure;
     if (thrown != null) throw thrown;
-    return held == null ? null : jsonEncode({'id': held, 'signed': asked.last['challenge']});
+    return held == null ? null : jsonEncode({'id': held, 'signed': request['challenge']});
   }
 
   @override

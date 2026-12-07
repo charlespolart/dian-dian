@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { certFingerprints } from './certFingerprints.js';
 import { envFlag } from './envFlag.js';
 
 function required(key: string): string {
@@ -62,6 +63,7 @@ export const env = {
   // Empty: every Android app's origin is accepted (the origin is no
   // security boundary here — only Google Play services sign with a key,
   // and only for the app that made it); set: only these.
-  ANDROID_CERT_SHA256: commaList('ANDROID_CERT_SHA256'),
+  // One badly written stops the server here, naming this setting.
+  ANDROID_CERT_SHA256: certFingerprints(process.env.ANDROID_CERT_SHA256),
   ANDROID_PACKAGE: process.env.ANDROID_PACKAGE || 'app.mydiandian',
 };

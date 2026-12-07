@@ -211,8 +211,17 @@ app.use('/api/auth/copy/status', keyLimiter);
 // `/restore/options` (a whole path segment), not `/restore-key`.
 app.use('/api/auth/restore', keyLimiter);
 app.use('/api/auth/restore-key', accountLimiter);
-// A sign-out told late, by its refresh token alone, is asked without a session too.
-app.use('/api/auth/logout', keyLimiter);
+// A sign-out told late, by its refresh token alone, is asked without a
+// session: a budget of its own, so that it never spends the one of the
+// account keys. A sign-out with its access token — the only one apps before
+// this lot make — is not counted, as it never was.
+app.use('/api/auth/logout', rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 min
+  max: 30,
+  keyGenerator: (req) => addressKey(req.ip),
+  skip: (req) => Boolean(req.headers.authorization),
+  message: { error: 'Too many attempts, try again in 15 minutes' },
+}));
 app.use('/api/auth/keys/preview', accountLimiter);
 app.use('/api/auth/keys/join', accountLimiter);
 app.use('/api/auth/login', authLimiter);
@@ -365,7 +374,8 @@ app.get('*', (req, res) => {
 server.listen(env.PORT, () => {
   console.log(`Server running on http://localhost:${env.PORT}`);
   // The Android restore key (lot 6): said at each start, so that a missing
-  // setting is never a silent one. A malformed fingerprint stops the start.
+  // setting is never a silent one. (A fingerprint badly written never gets
+  // here: lib/env.ts refuses it when the settings are read, by name.)
   const origins = acceptedOrigins(env.ANDROID_CERT_SHA256);
   console.log(`Restore keys: ${!env.RESTORE_KEYS ? 'off (RESTORE_KEYS)' : origins === 'any' ? 'on, every Android origin accepted (no ANDROID_CERT_SHA256)' : `on, ${origins.length} signing certificate(s) accepted`}`);
 });

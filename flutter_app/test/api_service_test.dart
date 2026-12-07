@@ -863,7 +863,7 @@ void main() {
       await api.keepRestoreKey({...attached, 'restoreKey': false});
       expect(paths(), ['/api/auth/restore-key/options', '/api/auth/restore-key']);
       expect(sent.map((r) => r.headers['Authorization']), everyElement('Bearer a1'), reason: 'both asked by the session');
-      expect(jsonDecode(sent.last.body), {'response': {'id': 'key-1', 'made': 'c1'}}, reason: 'the answer of the phone, as an object');
+      expect(jsonDecode(sent.last.body), {'response': {'id': 'key-1', 'made': 'c1'}, 'refreshToken': 'r1'}, reason: 'the answer of the phone, as an object — with the session\'s refresh token: an access token alone makes no key');
       expect([phone.calls, phone.held], [['create'], 'key-1']);
       expect(keys.notes, isEmpty, reason: 'made with the backup: nothing to do again');
     });
@@ -935,12 +935,30 @@ void main() {
       expect(keys.notes, isEmpty, reason: 'a failure of the moment is no « cannot »');
     });
 
-    test('a key the server did not keep is not counted as made, and is tried again at the next launch only', () async {
+    test('a key the server refuses is not made again at every launch: a day later (final review, M6)', () async {
       keepStatus = 400;
-      final api = await signedIn();
+      var api = await signedIn();
       await api.keepRestoreKey({...attached, 'restoreKey': false});
       await api.keepRestoreKey({...attached, 'restoreKey': false});
       expect(paths(), ['/api/auth/restore-key/options', '/api/auth/restore-key']);
+      api = await signedIn(); // another launch
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect([paths(), phone.calls], [isEmpty, ['create']], reason: 'the phone\'s key is not replaced launch after launch');
+      now = now.add(const Duration(days: 1, minutes: 1));
+      keepStatus = 200;
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect([phone.held, keys.notes.containsKey('rejected')], ['key-2', false]);
+    });
+
+    test('a server that cannot answer now is no refusal: tried again at the next launch', () async {
+      keepStatus = 503;
+      var api = await signedIn();
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect(keys.notes.containsKey('rejected'), isFalse);
+      keepStatus = 200;
+      api = await signedIn();
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect(phone.held, 'key-2');
     });
 
     test('a key made without the backup is made again a week later, not before', () async {
@@ -963,7 +981,7 @@ void main() {
     });
 
     test('a key made lifts the mark of a restore that was refused: a new key deserves a new try', () async {
-      keys.notes['tried'] = 'yes';
+      keys.notes['tried'] = now.toIso8601String();
       final api = await signedIn();
       await api.keepRestoreKey({...attached, 'restoreKey': false});
       expect(keys.notes.containsKey('tried'), isFalse);
@@ -1032,6 +1050,15 @@ void main() {
       }
     });
 
+    test('a phone that never answers the erasure does not keep the person signed in: the tokens go first (final review, I4)', () async {
+      phone.held = 'key-1';
+      phone.erasing = Completer<void>(); // never completed
+      final api = await signedIn();
+      unawaited(api.logout());
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect([tokens.refresh, tokens.userId, api.accessToken], [null, null, null]);
+    });
+
     test('an erasure asked before a creation never erases the key that creation makes', () async {
       phone.held = 'key-0';
       phone.erasing = Completer<void>(); // the erasure is slow
@@ -1054,16 +1081,17 @@ void main() {
     late FakeTokens tokens;
     late FakeRestoreKey phone;
     late List<http.Request> sent;
-    late Map<String, http.Response Function(http.Request)> routes;
+    late Map<String, FutureOr<http.Response> Function(http.Request)> routes;
+    late DateTime now;
 
-    ApiService build() => ApiService.custom(
+    ApiService build({bool invisibleToo = true}) => ApiService.custom(
           client: MockClient((req) async {
             sent.add(req);
             final answer = routes[req.url.path];
             if (answer == null) return http.Response('{"error":"no route"}', 404);
             return answer(req);
           }),
-          tokens: tokens, keys: keys, restoreKey: phone,
+          tokens: tokens, keys: keys, restoreKey: phone, restoreInvisible: invisibleToo, clock: () => now,
         );
     List<String> paths() => [for (final r in sent) r.url.path];
     Map<String, dynamic> body(http.Request r) => (jsonDecode(r.body) as Map).cast<String, dynamic>();
@@ -1074,6 +1102,7 @@ void main() {
       tokens = FakeTokens();
       phone = FakeRestoreKey(held: 'key-1');
       sent = [];
+      now = DateTime(2026, 12, 7, 10);
       routes = {
         '/api/auth/restore/options': (_) => http.Response(jsonEncode({'options': {'challenge': 'from-the-server', 'rpId': 'diandian.overridedev.com', 'allowCredentials': <String>[]}}), 200),
         '/api/auth/restore': (_) => http.Response(jsonEncode(opened), 200),
@@ -1113,9 +1142,10 @@ void main() {
       expect(asked['response'], {'id': 'key-1', 'signed': 'from-the-server'}, reason: 'the server\'s challenge, signed, as an object');
       expect(asked['holds'], ['u1', 'u7']);
       expect([asked['requestId'], asked['key']], [matches(RegExp(r'^[0-9a-f-]{36}$')), matches(RegExp(r'^[A-Za-z0-9_-]{43}$'))]);
+      expect(answer.accountKey, asked['key'], reason: 'the key that was sent comes back with the answer');
       expect([tokens.refresh, tokens.userId, api.accessToken], [null, null, null], reason: 'the caller decides whether to enter');
 
-      await api.adoptRestored(answer.data!);
+      await api.adoptRestored(answer.data!, accountKey: answer.accountKey);
       expect([tokens.refresh, tokens.userId, api.accessToken], ['r9', 'u1', 'a9']);
       expect(keys.keys, isEmpty, reason: 'an account that has an identity keeps no key');
       expect(keys.notes, isEmpty, reason: 'the request is over');
@@ -1126,17 +1156,37 @@ void main() {
       final api = build();
       final answer = await api.restoreByKey(holds: const ['u1']);
       final drawn = body(sent.last)['key'] as String;
-      await api.adoptRestored(answer.data!);
+      keys.notes.remove('pending'); // lost meanwhile: the key kept is the one that was SENT, never another (final review, M5)
+      await api.adoptRestored(answer.data!, accountKey: answer.accountKey);
       expect([keys.keys['u1'], keys.created.contains('u1'), tokens.refresh], [drawn, true, 'r9']);
+    });
+
+    test('an account without an identity is never entered without the key that was sent for it', () async {
+      routes['/api/auth/restore'] = (_) => http.Response(jsonEncode({...opened, 'kind': 'invisible'}), 200);
+      final api = build();
+      final answer = await api.restoreByKey(holds: const ['u1']);
+      await expectLater(api.adoptRestored(answer.data!, accountKey: null), throwsA(anything));
+      expect([tokens.refresh, keys.keys], [null, isEmpty]);
+    });
+
+    test('the phone names at most twenty accounts, the first ones first — and none, nor a key, where the lot leaves accounts without an identity out', () async {
+      final many = [for (var i = 0; i < 30; i++) 'u$i'];
+      await build().restoreByKey(holds: many);
+      expect(body(sent.last)['holds'], many.sublist(0, 20));
+      sent.clear();
+      keys.notes.clear();
+      final answer = await build(invisibleToo: false).restoreByKey(holds: many);
+      expect([body(sent.last).containsKey('holds'), body(sent.last).containsKey('key'), answer.accountKey], [false, false, null]);
+      expect(body(sent.last)['requestId'], matches(RegExp(r'^[0-9a-f-]{36}$')));
     });
 
     test('a phone that cannot keep that key does not enter', () async {
       routes['/api/auth/restore'] = (_) => http.Response(jsonEncode({...opened, 'kind': 'invisible'}), 200);
       final locked = LockedKeys();
-      final api = ApiService.custom(client: MockClient((req) async => routes[req.url.path]!(req)), tokens: tokens, keys: locked, restoreKey: phone);
+      final api = ApiService.custom(client: MockClient((req) async => routes[req.url.path]!(req)), tokens: tokens, keys: locked, restoreKey: phone, restoreInvisible: true);
       final answer = await api.restoreByKey(holds: const ['u1']);
       locked.locked = true;
-      await expectLater(api.adoptRestored(answer.data!), throwsA(anything));
+      await expectLater(api.adoptRestored(answer.data!, accountKey: answer.accountKey), throwsA(anything));
       expect([tokens.refresh, api.accessToken], [null, null]);
     });
 
@@ -1166,18 +1216,61 @@ void main() {
       routes['/api/auth/restore'] = (_) => refusal(401, 'forgotten');
       final api = build();
       expect((await api.restoreByKey(holds: const [])).verdict, RestoreVerdict.none);
-      expect([phone.held, keys.notes], [null, isEmpty]);
+      expect([phone.held, keys.notes.containsKey('pending')], [null, false]);
+      // Should the erasure have failed, the dead key is not presented again at every launch (final review, M7).
+      expect(await api.mayRestore(), isFalse);
     });
 
-    test('a key refused for another reason stays on the phone: a setting of the server may be why', () async {
-      for (final (status, code) in [(401, 'invalid'), (409, 'not_here'), (409, 'key_needed'), (400, 'bad_request'), (404, 'off')]) {
-        routes['/api/auth/restore'] = (_) => refusal(status, code);
-        expect((await build().restoreByKey(holds: const [])).verdict, RestoreVerdict.refused, reason: code);
-        expect([phone.held, keys.notes.containsKey('pending')], ['key-1', false], reason: code);
-      }
-      routes['/api/auth/restore/options'] = (_) => refusal(404, 'off'); // the lot switched off on the server
-      expect((await build().restoreByKey(holds: const [])).verdict, RestoreVerdict.refused);
+    test('a key whose session was closed is NOT erased when the phone signed in meanwhile: the key it holds now is a new one', () async {
+      final slow = Completer<void>();
+      routes['/api/auth/restore'] = (_) async {
+        await slow.future;
+        return refusal(401, 'forgotten');
+      };
+      routes['/api/auth/login'] = (_) => http.Response(jsonEncode(opened), 200);
+      final api = build();
+      final asking = api.restoreByKey(holds: const []);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await api.login('moi@exemple.fr', 'x'); // signed in by hand while the answer was on its way
+      phone.held = 'key-of-the-new-session';
+      slow.complete();
+      expect((await asking).verdict, RestoreVerdict.none);
+      expect(phone.held, 'key-of-the-new-session', reason: 'final review, M2');
     });
+
+    test('a key refused for another reason stays on the phone, and is asked again a day later: a setting of the server may be why', () async {
+      for (final (status, code) in [(401, 'invalid'), (409, 'not_here'), (409, 'key_needed'), (400, 'bad_request'), (403, 'forbidden'), (404, 'off')]) {
+        keys.notes.clear();
+        routes['/api/auth/restore'] = (_) => refusal(status, code);
+        final api = build();
+        expect((await api.restoreByKey(holds: const [])).verdict, RestoreVerdict.refused, reason: code);
+        expect([phone.held, keys.notes.containsKey('pending')], ['key-1', false], reason: code);
+        expect(await api.mayRestore(), isFalse, reason: '$code: not at every launch');
+      }
+      now = now.add(const Duration(hours: 23));
+      expect(await build().mayRestore(), isFalse);
+      now = now.add(const Duration(hours: 2));
+      expect(await build().mayRestore(), isTrue, reason: 'the server may have been put right since (final review, I5)');
+
+      keys.notes.clear();
+      routes['/api/auth/restore/options'] = (_) => refusal(404, 'off'); // the lot switched off on the server
+      final off = build();
+      expect((await off.restoreByKey(holds: const [])).verdict, RestoreVerdict.refused);
+      expect(await off.mayRestore(), isFalse);
+      now = now.add(const Duration(days: 1, minutes: 1));
+      expect(await off.mayRestore(), isTrue, reason: 'switched back on, it reaches this phone the next day');
+    });
+
+    test('nothing is asked by the key while a sign-out is still to be told to the server', () async {
+      keys.notes['close'] = jsonEncode(['r-left']);
+      routes['/api/auth/logout'] = (_) => throw http.ClientException('no network');
+      final api = build();
+      expect(await api.mayRestore(), isFalse, reason: 'the server still holds the session the person left (final review, M3)');
+      routes['/api/auth/logout'] = (_) => http.Response('{"ok":true}', 200);
+      expect(await api.mayRestore(), isTrue);
+      expect(paths().last, '/api/auth/logout');
+    });
+
 
     test('a phone that fails to read its key is counted: three in a row, then the count starts again', () async {
       final api = build();
@@ -1189,6 +1282,19 @@ void main() {
       expect(await api.restoreFailures(), 2);
       expect((await api.restoreByKey(holds: const [])).verdict, RestoreVerdict.opened);
       expect(await api.restoreFailures(), 0);
+    });
+
+    test('three failed readings in a row, and the phone is left alone for a day', () async {
+      final api = build();
+      phone.failure = const RestoreKeyFailure('timeout');
+      for (var i = 0; i < 2; i++) {
+        expect((await api.restoreByKey(holds: const [])).verdict, RestoreVerdict.failed);
+        expect(await api.mayRestore(), isTrue, reason: 'try ${i + 1}');
+      }
+      expect((await api.restoreByKey(holds: const [])).verdict, RestoreVerdict.refused, reason: 'the third: as a key that opens nothing for now');
+      expect(await api.mayRestore(), isFalse);
+      now = now.add(const Duration(days: 1, minutes: 1));
+      expect(await api.mayRestore(), isTrue);
     });
 
     test('a session opened that the app does not enter is closed by its own token — now, or when the network returns', () async {

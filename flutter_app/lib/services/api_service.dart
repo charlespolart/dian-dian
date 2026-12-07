@@ -780,6 +780,10 @@ class ApiService {
   static const _restoreUnsupportedFor = Duration(days: 30);
   static const _restoreLocalFor = Duration(days: 7);
 
+  /// How long a key the server refused — to keep, or to open by — is left
+  /// alone: asked again the next day, the server may have been put right.
+  static const _restoreRefusedFor = Duration(days: 1);
+
   bool _restoreKeyMaking = false;
   String? _restoreKeyFailedFor;
 
@@ -804,6 +808,10 @@ class ApiService {
     try {
       final unsupported = await _restoreDate('unsupported');
       if (unsupported != null && _now().difference(unsupported) < _restoreUnsupportedFor) return;
+      // A key the server refused to keep: not made again — the phone's key
+      // replaced each time — at every launch.
+      final rejected = await _restoreDate('rejected');
+      if (rejected != null && _now().difference(rejected) < _restoreRefusedFor) return;
       if (has) {
         final local = await _restoreDate('local');
         if (local == null || _now().difference(local) < _restoreLocalFor) return;
@@ -835,8 +843,15 @@ class ApiService {
       await _keys.setRestoreNote('unsupported', _now().toIso8601String());
       return true;
     }
-    final kept = await apiFetch('/api/auth/restore-key', method: 'POST', body: {'response': jsonDecode(made.response)});
-    if (kept.statusCode != 200) return false;
+    // With the session's refresh token: the server keeps a key only for a
+    // phone that holds the session, never for an access token alone.
+    final kept = await apiFetch('/api/auth/restore-key', method: 'POST', body: {'response': jsonDecode(made.response), 'refreshToken': ?await _tokens.getRefreshToken()});
+    if (kept.statusCode != 200) {
+      // A refusal, not a server that cannot answer now: asked again tomorrow.
+      if (kept.statusCode != 429 && kept.statusCode < 500) await _keys.setRestoreNote('rejected', _now().toIso8601String());
+      return false;
+    }
+    await _keys.setRestoreNote('rejected', null);
     // Made without the backup (no backup, or no screen lock that day): it
     // follows a direct transfer only — made again later, should that change.
     await _keys.setRestoreNote('local', made.cloud ? null : _now().toIso8601String());
@@ -868,21 +883,49 @@ class ApiService {
   /// How many times in a row the phone failed to read its key.
   Future<int> restoreFailures() async => int.tryParse(await _keys.restoreNote('failures') ?? '') ?? 0;
 
+  /// Whether the phone's restore key may be asked for now: an Android, no
+  /// key the server refused within the day (a refusal keeps the key on the
+  /// phone: a setting of the server may be why, so it is asked again the
+  /// next day, not at every launch and not never), and no sign-out still to
+  /// be told to the server — the session the person left is closed first,
+  /// never reopened by its own key.
+  Future<bool> mayRestore() async {
+    if (!_restoreKey.supported) return false;
+    try {
+      final refused = await _restoreDate('tried');
+      if (refused != null && _now().difference(refused) < _restoreRefusedFor) return false;
+      await closeLeftSessions();
+      return (await _leftSessions()).isEmpty;
+    } catch (e) {
+      debugPrint('Restore key not asked for: ${e.runtimeType}');
+      return false;
+    }
+  }
+
+  Future<void> _restoreRefused() => _keys.setRestoreNote('tried', _now().toIso8601String());
+
   /// Asks the phone for its restore key and, when it holds one, the server
   /// to open by it (case 89). [holds]: the accounts whose copy or mark this
-  /// phone has — an account without an identity is opened only there
-  /// (principle 7). The phone is asked first, with a challenge of its own
-  /// and without the network: a phone that holds no key knows it at once,
-  /// and the welcome screen of someone new never waits for the server.
-  /// Never thrown; nothing is kept — see [RestoreVerdict.opened].
-  Future<({RestoreVerdict verdict, Map<String, dynamic>? data})> restoreByKey({required List<String> holds}) async {
-    const none = (verdict: RestoreVerdict.none, data: null);
-    const later = (verdict: RestoreVerdict.later, data: null);
-    const refused = (verdict: RestoreVerdict.refused, data: null);
+  /// phone has, the one it is open on first — an account without an
+  /// identity is opened only there (principle 7); twenty at most, and none
+  /// where the lot leaves such accounts out. The phone is asked first, with
+  /// a challenge of its own and without the network: a phone that holds no
+  /// key knows it at once, and the welcome screen of someone new never
+  /// waits for the server. Never thrown; nothing is kept — see
+  /// [RestoreVerdict.opened]. [accountKey]: the account key this phone drew
+  /// and sent, to keep when the session is one of an account without an
+  /// identity ([adoptRestored]).
+  Future<({RestoreVerdict verdict, Map<String, dynamic>? data, String? accountKey})> restoreByKey({required List<String> holds}) async {
+    const none = (verdict: RestoreVerdict.none, data: null, accountKey: null);
+    const later = (verdict: RestoreVerdict.later, data: null, accountKey: null);
+    const refused = (verdict: RestoreVerdict.refused, data: null, accountKey: null);
     if (!_restoreKey.supported) return none;
     try {
       // Is there a key at all? Only a frank « none » is one: a look that
-      // fails goes on to the server's challenge.
+      // fails goes on to the server's challenge. (No bound of its own: the
+      // phone's calls are bounded where they are made, and the launch by
+      // its own wait — how long this look takes on a real phone is on the
+      // device tests' list.)
       final random = Random.secure();
       final look = {
         'challenge': base64Url.encode(List<int>.generate(32, (_) => random.nextInt(256))).replaceAll('=', ''),
@@ -906,7 +949,13 @@ class ApiService {
       } catch (e) {
         return later;
       }
-      if (asked.statusCode == 404) return refused; // the lot is switched off on the server
+      if (asked.statusCode == 404) {
+        // The lot is switched off on the server (or the server is not the
+        // release's yet): not asked at every launch, and a copy restored is
+        // not held waiting for it.
+        await _restoreRefused();
+        return refused;
+      }
       if (asked.statusCode != 200) return later;
 
       final String? signed;
@@ -916,8 +965,15 @@ class ApiService {
         return none;
       } on RestoreKeyFailure catch (e) {
         debugPrint('Restore key not read: $e');
-        await _keys.setRestoreNote('failures', '${await restoreFailures() + 1}');
-        return (verdict: RestoreVerdict.failed, data: null);
+        final failures = await restoreFailures() + 1;
+        if (failures < 3) {
+          await _keys.setRestoreNote('failures', '$failures');
+          return (verdict: RestoreVerdict.failed, data: null, accountKey: null);
+        }
+        // Three in a row: as a key that opens nothing for now.
+        await _keys.setRestoreNote('failures', null);
+        await _restoreRefused();
+        return refused;
       }
       await _keys.setRestoreNote('failures', null);
       if (signed == null) return none;
@@ -929,7 +985,12 @@ class ApiService {
             .post(
               Uri.parse('$baseUrl/api/auth/restore'),
               headers: {'Content-Type': 'application/json', ..._clientHeaders},
-              body: jsonEncode({'response': jsonDecode(signed), 'requestId': pending.requestId, 'holds': holds, 'key': pending.key}),
+              body: jsonEncode({
+                'response': jsonDecode(signed),
+                'requestId': pending.requestId,
+                if (_restoreInvisible) 'holds': holds.take(20).toList(),
+                if (_restoreInvisible) 'key': pending.key,
+              }),
             )
             .timeout(_timeout);
       } catch (e) {
@@ -937,16 +998,19 @@ class ApiService {
         debugPrint('Restore not asked (transient): ${e.runtimeType}');
         return later;
       }
-      if (response.statusCode == 200) return (verdict: RestoreVerdict.opened, data: jsonDecode(response.body) as Map<String, dynamic>);
-      if (response.statusCode == 429 || response.statusCode >= 500) return later;
-      // A frank refusal: the request is over.
-      await _keys.setRestoreNote('pending', null);
-      if (_refusalCode(response) == 'forgotten') {
-        // The session that made this key was closed: it opens nothing, ever.
-        await _onRestoreKey(_restoreKey.clear);
-        return none;
+      if (response.statusCode == 200) {
+        return (verdict: RestoreVerdict.opened, data: jsonDecode(response.body) as Map<String, dynamic>, accountKey: _restoreInvisible ? pending.key : null);
       }
-      return refused;
+      if (response.statusCode == 429 || response.statusCode >= 500) return later;
+      // A frank refusal: the request is over, and the key is left alone for a day.
+      await _keys.setRestoreNote('pending', null);
+      await _restoreRefused();
+      if (_refusalCode(response) != 'forgotten') return refused;
+      // The session that made this key was closed: it opens nothing, ever —
+      // unless the phone signed in meanwhile, and the key it holds now is
+      // the one that session just made.
+      if (_accessToken == null && await _tokens.getRefreshToken() == null) await _onRestoreKey(_restoreKey.clear);
+      return none;
     } catch (e) {
       debugPrint('Restore by the key failed: ${e.runtimeType}');
       return later;
@@ -954,15 +1018,16 @@ class ApiService {
   }
 
   /// Enters the session a restore key opened ([restoreByKey]). For an
-  /// account without an identity, the account key this phone drew — the one
-  /// the server filed — is kept first and read back: a phone that cannot
-  /// keep it does not go on (principle 4). Throws then; nothing is kept.
-  Future<void> adoptRestored(Map<String, dynamic> data) async {
+  /// account without an identity, [accountKey] — the account key this phone
+  /// drew, the one the server filed — is kept first and read back: a phone
+  /// that cannot keep it does not go on (principle 4). Throws then; nothing
+  /// is kept.
+  Future<void> adoptRestored(Map<String, dynamic> data, {required String? accountKey}) async {
     final userId = data['userId'];
     if (data['kind'] == 'invisible' && userId is String) {
-      final key = (await _restorePending()).key;
-      await _keys.setInvisibleKey(userId, key);
-      if (await _keys.invisibleKey(userId) != key) throw StateError('The account key could not be kept on this phone');
+      if (accountKey == null) throw StateError('No account key was sent for this account');
+      await _keys.setInvisibleKey(userId, accountKey);
+      if (await _keys.invisibleKey(userId) != accountKey) throw StateError('The account key could not be kept on this phone');
       await _keys.markInvisibleCreated(userId);
     }
     await _storeSession(data);
@@ -1301,14 +1366,16 @@ class ApiService {
         final token = left;
         if (token != null) await _leaveToClose(token);
       },
-      // The restore key goes from the phone (case 89), whatever the server heard.
-      () => _onRestoreKey(_restoreKey.clear),
       _tokens.deleteRefreshToken,
       () async {
         final id = userId;
         if (id != null && await _keys.invisibleKey(id) != null) await _keys.forgetAccount(id);
       },
       _tokens.deleteUserId,
+      // The restore key goes from the phone (case 89), whatever the server
+      // heard — last: a phone that is slow to erase it never keeps the
+      // person signed in meanwhile.
+      () => _onRestoreKey(_restoreKey.clear),
     ]) {
       try {
         await step();

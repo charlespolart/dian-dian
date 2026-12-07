@@ -825,20 +825,6 @@ class AuthProvider extends ChangeNotifier {
   /// shows the welcome screen.
   final Duration _restoreBudget;
 
-  static const _restoreTried = 'tried';
-
-  /// Whether a restore key may be asked for here: an Android, and no key
-  /// the server refused in a way that keeps it on the phone.
-  Future<bool> _mayRestore() async {
-    if (!_api.restoreKeySupported) return false;
-    try {
-      return await _storage.restoreNote(_restoreTried) == null;
-    } catch (e) {
-      debugPrint('AuthProvider: restore mark not read: ${e.runtimeType}');
-      return false;
-    }
-  }
-
   /// Closes a session a restore key opened and the app does not enter.
   Future<void> _closeRestored(Map<String, dynamic>? data) async {
     final token = data?['refreshToken'];
@@ -852,42 +838,39 @@ class AuthProvider extends ChangeNotifier {
   /// closed, never entered under the eyes of someone looking at the welcome
   /// screen, and the key is asked again at the next launch.
   Future<bool> _restoreAtLaunch(Set<String> holds, List<KeyEntry> keys) async {
-    if (!await _mayRestore()) return false;
-    final asking = _api.restoreByKey(holds: holds.toList());
-    final ({RestoreVerdict verdict, Map<String, dynamic>? data}) answer;
+    // Whatever fails here, the launch goes on to the welcome screen: never
+    // a splash left for ever by a secure storage that cannot be read.
     try {
-      answer = await asking.timeout(_restoreBudget);
-    } on TimeoutException {
-      unawaited(asking.then((late) => late.verdict == RestoreVerdict.opened ? _closeRestored(late.data) : null));
-      return false;
-    }
-    switch (answer.verdict) {
-      case RestoreVerdict.none || RestoreVerdict.later:
+      if (!await _api.mayRestore()) return false;
+      final asking = _api.restoreByKey(holds: holds.toList());
+      final ({RestoreVerdict verdict, Map<String, dynamic>? data, String? accountKey}) answer;
+      try {
+        answer = await asking.timeout(_restoreBudget);
+      } on TimeoutException {
+        unawaited(asking.then((late) => late.verdict == RestoreVerdict.opened ? _closeRestored(late.data) : null));
         return false;
-      case RestoreVerdict.failed:
-        if (await _api.restoreFailures() >= 3) await _storage.setRestoreNote(_restoreTried, 'yes');
+      }
+      if (answer.verdict != RestoreVerdict.opened) return false;
+      final data = answer.data!;
+      try {
+        await _api.adoptRestored(data, accountKey: answer.accountKey);
+      } catch (e) {
+        debugPrint('AuthProvider: the restored session could not be kept: ${e.runtimeType}');
+        await _closeRestored(data);
         return false;
-      case RestoreVerdict.refused:
-        await _storage.setRestoreNote(_restoreTried, 'yes');
-        return false;
-      case RestoreVerdict.opened:
-        final data = answer.data!;
-        try {
-          await _api.adoptRestored(data);
-        } catch (e) {
-          debugPrint('AuthProvider: the restored session could not be kept: ${e.runtimeType}');
-          await _closeRestored(data);
-          return false;
-        }
-        final userId = data['userId'] as String?;
-        _found = _offered(userId == null ? keys : otherKeys(keys, current: userId));
-        _isLoading = false;
-        await _applySession(data);
-        if (data['kind'] == 'invisible') {
-          _hasKey = true;
-          notifyListeners();
-        }
-        return true;
+      }
+      final userId = data['userId'] as String?;
+      _found = _offered(userId == null ? keys : otherKeys(keys, current: userId));
+      _isLoading = false;
+      await _applySession(data);
+      if (data['kind'] == 'invisible') {
+        _hasKey = true;
+        notifyListeners();
+      }
+      return true;
+    } catch (e) {
+      debugPrint('AuthProvider: the restore key was not followed: ${e.runtimeType}');
+      return _isAuthenticated;
     }
   }
 
@@ -898,13 +881,16 @@ class AuthProvider extends ChangeNotifier {
   /// could not answer, and nothing is decided. False: the copy goes its way
   /// of lot 5 (no key, a key refused, three failures of the phone in a row).
   /// A key that opens ANOTHER account than the copy's does not enter it:
-  /// that session is closed, the copy goes its way — it is the copy of an
-  /// account absorbed or deleted since, and ends with its sentence — and
-  /// the key is asked again from the welcome screen, at the next launch.
+  /// that session is closed and the copy goes its way. Most often it is the
+  /// copy of an account absorbed or deleted since: it ends with its
+  /// sentence, and the key is asked again from the welcome screen, at the
+  /// next launch. Should the copy's account still exist without an
+  /// identity, the copy becomes a provisional account: the app then has a
+  /// session, and the key is not asked for again.
   /// Never the trackers of one account replaced by another's without a word
   /// (principle 2).
   Future<bool> _restoreOnCopy(String origin, SharedPreferences prefs) async {
-    if (!await _mayRestore()) return false;
+    if (!await _api.mayRestore()) return false;
     final answer = await _api.restoreByKey(holds: {origin, ..._copiesAtLaunch}.toList());
     if (!_copyOnly || _userId != origin) {
       // The app left the copy meanwhile: nothing of this answer is for it.
@@ -912,18 +898,13 @@ class AuthProvider extends ChangeNotifier {
       return true;
     }
     switch (answer.verdict) {
-      case RestoreVerdict.none:
+      case RestoreVerdict.none || RestoreVerdict.refused:
+        // No key, or one that opens nothing for now (refused; or three
+        // readings failed in a row — never a phone left on its copy for ever
+        // by a key it cannot read): the copy goes its way.
         return false;
-      case RestoreVerdict.refused:
-        await _storage.setRestoreNote(_restoreTried, 'yes');
-        return false;
-      case RestoreVerdict.later:
+      case RestoreVerdict.later || RestoreVerdict.failed:
         return true;
-      case RestoreVerdict.failed:
-        // Never a phone left on its copy for ever by a key it cannot read.
-        if (await _api.restoreFailures() < 3) return true;
-        await _storage.setRestoreNote(_restoreTried, 'yes');
-        return false;
       case RestoreVerdict.opened:
         final data = answer.data!;
         if (data['userId'] != origin) {
@@ -931,7 +912,7 @@ class AuthProvider extends ChangeNotifier {
           return false;
         }
         try {
-          await _api.adoptRestored(data);
+          await _api.adoptRestored(data, accountKey: answer.accountKey);
         } catch (e) {
           debugPrint('AuthProvider: the restored session could not be kept: ${e.runtimeType}');
           await _closeRestored(data);

@@ -259,7 +259,7 @@ d'aujourd'hui ne fonctionne pas.
 | `deleted_accounts` | Le souvenir d'un compte supprimé ou effacé d'office (compte invisible inactif, raison `purged`, chantier 9, lot 4) : son identifiant, la raison et la date, et pour un compte absorbé par un autre (chantier 9, lot 3 : « J'ai déjà un compte », ou une adresse reprise par un autre compte ; lot 5 : deux comptes invisibles réunis par la clé, raison `keys_merged`), l'identifiant de celui qui l'a absorbé ; rien d'autre. Une clé ou une copie de téléphone restaurée qui revient apprend que le compte a été supprimé, ou rejoint, au lieu de le faire revivre ; un téléphone resté hors ligne envoie ce qu'il avait en attente au compte qui l'a absorbé. Gardé 24 mois (purge quotidienne, `backend/src/lib/retention.ts`), comme les traces de suppression. Quand un compte en absorbe un autre, ce qui suit le compte qui reste : ses trackers (sauf ceux identiques à un tracker du compte, et aucun si le téléphone n'avait pas un seul point), ses achats et leurs événements, ses événements produit (sauf si le compte qui reste s'y est opposé), ses traces de suppression, les réponses de synchronisation et ses identités Apple ou Google. |
 | `account_notices` | Ce qui est arrivé à un compte depuis un autre appareil, pour que ses autres téléphones le disent une fois (« 2 trackers ont été ajoutés à votre compte depuis un autre appareil ») : le compte, la sorte d'avis, un nombre, ce qu'il dit de plus pour un Premium déplacé, fini ou repris (le genre de compte où il est allé, le store, la date de fin, un remboursement : chantier 9, lot 4), le numéro de synchronisation et la session qui l'a causé (elle ne le reçoit pas). Gardé 90 jours (purge horaire, `backend/src/index.ts`) ; parti avec le compte. |
 | `sessions` | Une ligne par appareil connecté à un compte, de sa connexion à sa déconnexion : son identifiant, le compte, la date d'ouverture, et depuis le chantier 9, lot 5 : le genre d'appareil que l'app annonce (`iphone`, `ipad`, `android`, `web` ou `other`, jamais un modèle ni un nom) et la date du dernier contact de cette session (à l'heure près), que l'écran « Mes données » montre à la personne dans « Mes appareils ». Un téléphone qui rouvre son compte invisible par la clé envoie le jeton de la session qu'il tenait encore : elle est remplacée par la nouvelle, au lieu de rester ouverte comme « un autre appareil ». Les jetons d'accès la nomment et chaque requête vérifie qu'elle existe encore ; la fermer (déconnexion, compte supprimé, mot de passe changé par « mot de passe oublié », « Déconnecter mes autres appareils ») la supprime avec ses jetons. Depuis le lot 6 : le numéro de la demande qui a ouvert la session par une clé de restauration (`restore_request`, tiré au hasard par le téléphone), pour qu'une demande rejouée après une réponse perdue remplace cette session au lieu d'en laisser deux. Partie avec le compte ; une session dont tous les jetons ont expiré est supprimée par la purge horaire. |
-| `restore_keys` | La clé de restauration d'un Android (chantier 9, lot 6, cas 89) : les services Google Play créent une paire de clés sur le téléphone et la portent vers le téléphone suivant de la personne (transfert direct, ou sauvegarde Android chiffrée de bout en bout) ; le serveur n'en garde que la moitié publique et l'identifiant, tirés au hasard par le téléphone, avec la session qui l'a créée et son compte. La clé elle-même ne quitte jamais les services Google Play, et ne porte ni adresse ni identifiant de compte (son « utilisateur » est tiré au hasard, son nom est celui de l'app). Sur le nouveau téléphone, elle signe un défi du serveur, qui ouvre alors une nouvelle session du même compte. Supprimée avec sa session, quelle que soit la façon dont celle-ci finit (déconnexion, « Déconnecter mes autres appareils », mot de passe changé, compte réuni ou supprimé, jetons expirés) : une clé déjà portée sur un autre téléphone n'ouvre alors plus rien. |
+| `restore_keys` | Les clés de restauration d'un Android (chantier 9, lot 6, cas 89 ; une session en garde trois au plus) : les services Google Play créent une paire de clés sur le téléphone et la portent vers le téléphone suivant de la personne (transfert direct, ou sauvegarde Android chiffrée de bout en bout) ; le serveur n'en garde que la moitié publique et l'identifiant, tirés au hasard par le téléphone, avec la session qui l'a créée et son compte. La clé elle-même ne quitte jamais les services Google Play, et ne porte ni adresse ni identifiant de compte (son « utilisateur » est tiré au hasard, son nom est celui de l'app). Sur le nouveau téléphone, elle signe un défi du serveur, qui ouvre alors une nouvelle session du même compte. Supprimée avec sa session, quelle que soit la façon dont celle-ci finit (déconnexion, « Déconnecter mes autres appareils », mot de passe changé, compte réuni ou supprimé, jetons expirés) : une clé déjà portée sur un autre téléphone n'ouvre alors plus rien. |
 | `restore_challenges` | Les défis donnés à signer avec une clé de restauration : 32 octets au hasard, et la session qui l'a demandé quand il sert à créer une clé. Aucune donnée d'une personne. Effacé à l'usage, sinon après 5 minutes (purge horaire, `backend/src/lib/restoreKeys.ts`). |
 | `refresh_tokens` | L'empreinte SHA-256 du jeton de session, valable 548 jours (18 mois) et renouvelée à chaque usage ; le jeton remplacé reste valable tant que son remplaçant n'a jamais servi (une réponse perdue ne déconnecte pas), puis est effacé ; les jetons expirés sont effacés toutes les heures. Le jeton d'accès (15 minutes) n'est écrit nulle part. |
 | `ended_sessions` | L'empreinte des jetons d'une session fermée par le serveur (compte supprimé, mot de passe changé, « Déconnecter mes autres appareils ») et l'identifiant de la session, avec la raison : le téléphone concerné l'apprend à sa requête ou à son renouvellement suivant et dit pourquoi ; après une suppression, il efface sa copie. Rien d'autre, aucun lien avec un compte. Gardée 548 jours, la durée d'une session (purge quotidienne). |
@@ -328,18 +328,31 @@ verrouillage d'écran. Google agit là pour son propre compte (voir
 « Sous-traitants et destinataires »). La clé ne porte rien de la personne :
 son « utilisateur » est tiré au hasard à chaque création, son nom est
 celui de l'app. Le serveur ne garde que sa moitié publique (`restore_keys`),
-pour la session du téléphone qui l'a créée : tout ce qui ferme cette
+pour la session du téléphone qui l'a créée (les trois dernières qu'elle a
+créées : une clé faite sans sauvegarde a pu être portée par transfert
+direct avant que le téléphone en refasse une) : tout ce qui ferme cette
 session — et une déconnexion faite hors ligne est dite au serveur dès le
 retour du réseau — fait que la clé n'ouvre plus rien, même déjà portée
-ailleurs. Qui présente une clé n'apprend rien d'un compte avant que sa
-signature soit vérifiée ; ensuite, seulement que la session a été fermée,
-ou qu'un compte sans identité n'est pas tenu par ce téléphone. Un compte
+ailleurs. « Déconnecter mes autres appareils » et un mot de passe changé
+font aussi oublier les clés du téléphone qui le demande, qui en refait
+une. Sans un défi du serveur, rien n'est dit d'une clé. Avec un défi, à
+qui présente l'identifiant d'une clé qu'aucune session ne tient plus (32
+octets au hasard, que seuls le téléphone, Google et le serveur ont eus),
+le serveur dit seulement cela ; d'une clé qu'il tient, il ne dit rien
+avant d'avoir vérifié la signature, puis seulement qu'un compte sans
+identité n'est pas tenu par ce téléphone. Un compte
 sans identité rouvert ainsi reçoit une clé de compte de plus, tirée par le
 téléphone : chaque téléphone restauré depuis une même clé de restauration
 en ajoute une, comme le fait déjà chaque appareil d'un trousseau ; toutes
 tombent quand le compte reçoit une identité. Au journal du serveur :
-l'origine d'une clé refusée ou acceptée (l'empreinte d'un certificat
-public), une fois par valeur, et rien d'autre de la clé.
+l'origine d'une clé refusée ou acceptée, seulement quand elle a la forme
+de l'empreinte d'un certificat public (sinon le mot « malformed » : c'est
+un texte que le client envoie), une fois par valeur, 200 lignes au plus
+par démarrage, et rien d'autre de la clé. Une déconnexion dite par le seul
+jeton de la session a son propre plafond (30 par quart d'heure et par
+adresse IP). Créer une clé demande, en plus de la session, son jeton de
+rafraîchissement : un jeton d'accès seul (15 minutes), s'il fuyait un
+jour, ne suffit pas à fabriquer une clé, donc un accès durable.
 
 ## Fiche 3 — Contenu des trackers
 

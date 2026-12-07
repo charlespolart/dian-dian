@@ -49,6 +49,20 @@ internal fun restoreKeyCode(e: Throwable): String = when (e) {
 }
 
 /**
+ * A failure's name, for the app's log: the type Credential Manager gives it
+ * (a constant string), or a word of ours. Never the name of its class,
+ * which a release build rewrites (R8), and never its message, which may
+ * quote the request.
+ */
+internal fun restoreKeyName(e: Throwable): String = when (e) {
+    is CreateCredentialException -> e.type
+    is GetCredentialException -> e.type
+    is ClearCredentialException -> e.type
+    is IllegalArgumentException -> "IllegalArgumentException"
+    else -> "Failure"
+}
+
+/**
  * The Android restore key (chantier 9, lot 6, case 89), for
  * `lib/services/restore_key.dart`: Google Play services make a key pair
  * bound to this app, and carry it to the person's next Android. Three calls
@@ -58,8 +72,8 @@ internal fun restoreKeyCode(e: Throwable): String = when (e) {
  *
  * `create(requestJson)` → `{response, cloud}`; `get(requestJson)` → the
  * signed answer, or null when the phone holds no key; `clear()`.
- * A failure says its kind and the name of its class — never its message,
- * which may quote the request.
+ * A failure says its kind and its name ([restoreKeyName]) — never its
+ * message, which may quote the request.
  */
 class RestoreKeyChannel(private val context: Context) : MethodChannel.MethodCallHandler {
     private val manager: CredentialManager by lazy { CredentialManager.create(context) }
@@ -99,7 +113,7 @@ class RestoreKeyChannel(private val context: Context) : MethodChannel.MethodCall
                     if (response is CreateRestoreCredentialResponse) {
                         result.success(mapOf("response" to response.responseJson, "cloud" to cloud))
                     } else {
-                        result.error("failed", response.javaClass.simpleName, null)
+                        result.error("failed", "UnexpectedResponse", null)
                     }
                 }
 
@@ -134,7 +148,7 @@ class RestoreKeyChannel(private val context: Context) : MethodChannel.MethodCall
                     if (credential is RestoreCredential) {
                         result.success(credential.authenticationResponseJson)
                     } else {
-                        result.error("failed", credential.javaClass.simpleName, null)
+                        result.error("failed", "UnexpectedCredential", null)
                     }
                 }
 
@@ -165,6 +179,6 @@ class RestoreKeyChannel(private val context: Context) : MethodChannel.MethodCall
     }
 
     private fun fail(result: MethodChannel.Result, e: Throwable) {
-        result.error(if (restoreKeyCode(e) == "unsupported") "unsupported" else "failed", e.javaClass.simpleName, null)
+        result.error(if (restoreKeyCode(e) == "unsupported") "unsupported" else "failed", restoreKeyName(e), null)
     }
 }

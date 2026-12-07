@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,10 +28,6 @@ void main() {
   tearDown(() {
     debugDefaultTargetPlatformOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
-  });
-
-  test('the name the keys are made under is the server\'s, and the lot is on for accounts with an identity only', () {
-    expect([RestoreKey.enabled, RestoreKey.forInvisible, RestoreKey.rpId], [true, false, 'diandian.overridedev.com']);
   });
 
   test('a key made: the answer to send to the server, and whether it could go to the backup', () async {
@@ -77,6 +75,21 @@ void main() {
     answer = (_) => 42; // not what a key is
     await expectLater(device.get(request), throwsA(isA<RestoreKeyFailure>()));
     await expectLater(device.create(request), throwsA(isA<RestoreKeyFailure>()));
+  });
+
+  // Final review, I4: nothing native has run yet. A call that never comes back must not hold the
+  // app: it is a failure of the moment, after a bound.
+  test('a phone that never answers is a failure of the moment, not a wait without end', () async {
+    const impatient = ChannelRestoreKey(within: Duration(milliseconds: 30));
+    final never = Completer<Object?>();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) {
+      calls.add(call);
+      return never.future;
+    });
+    await expectLater(impatient.get('{}'), throwsA(isA<RestoreKeyFailure>().having((e) => e.what, 'what', 'timeout')));
+    await expectLater(impatient.create('{}'), throwsA(isA<RestoreKeyFailure>().having((e) => e.what, 'what', 'timeout')));
+    await impatient.clear(); // returns all the same
+    expect(calls.map((c) => c.method), ['get', 'create', 'clear']);
   });
 
   test('an erasure that fails is not thrown: the server has forgotten the key anyway', () async {

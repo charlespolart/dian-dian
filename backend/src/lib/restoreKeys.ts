@@ -51,6 +51,16 @@ export function tellsRestoreKey(device: Device | null, enabled: boolean): boolea
   return enabled && device === 'android';
 }
 
+/**
+ * What the log may say of an origin: the hash of a certificate, when it is
+ * one. An origin is whatever a client wrote in its answer — never written
+ * as sent (final review, I3).
+ */
+export function loggableOrigin(origin: string | null): string {
+  if (origin === null) return 'none';
+  return /^android:apk-key-hash:[A-Za-z0-9_-]{43}$/.test(origin) ? origin : 'malformed';
+}
+
 /** The origins accepted: those of [fingerprints], or any Android app's when there is none. */
 export function acceptedOrigins(fingerprints: string[]): string[] | 'any' {
   return fingerprints.length === 0 ? 'any' : fingerprints.map(originOf);

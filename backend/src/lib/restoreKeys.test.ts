@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { acceptedOrigins, challengeOf, checkAssertion, checkRegistration, creationOptions, originOf, requestOptions, tellsRestoreKey } from './restoreKeys.js';
+import { certFingerprints } from './certFingerprints.js';
+import { acceptedOrigins, challengeOf, checkAssertion, checkRegistration, creationOptions, loggableOrigin, originOf, requestOptions, tellsRestoreKey } from './restoreKeys.js';
 import { softwareRestoreKey, TEST_ORIGIN } from './softwareRestoreKey.js';
 
 const RP = 'diandian.overridedev.com';
@@ -182,6 +183,30 @@ test('only an Android is told whether its session has a key, and nobody once the
   assert.equal(tellsRestoreKey('android', false), false);
 });
 
+// Final review, I3: an « origin » is whatever a client writes in its answer. What reaches the log
+// is the hash of a certificate, or the word that it is not one — never the text as sent.
+test('the log is given the hash of a certificate, or told it is not one', () => {
+  assert.equal(loggableOrigin(TEST_ORIGIN), TEST_ORIGIN);
+  assert.equal(loggableOrigin(null), 'none');
+  for (const sent of ['', 'https://example.com', 'android:apk-key-hash:short', `${TEST_ORIGIN}\nRestore key: a forged line`, `${TEST_ORIGIN}=`, `android:apk-key-hash:${'A'.repeat(700_000)}`]) {
+    assert.equal(loggableOrigin(sent), 'malformed', sent.slice(0, 60));
+  }
+});
+
+// Final review, M11: a fingerprint badly written is refused when the settings are read, by a
+// message that names the setting — not by a crash somewhere in the routes.
+test('the list of signing certificates: read as written, refused by name when one is not a fingerprint', () => {
+  const hex = crypto.randomBytes(32).toString('hex');
+  const colons = hex.toUpperCase().match(/../g)!.join(':');
+  assert.deepEqual(certFingerprints(undefined), []);
+  assert.deepEqual(certFingerprints(' '), []);
+  assert.deepEqual(certFingerprints(` ${colons} , ${hex} `), [colons, hex]);
+  assert.deepEqual(acceptedOrigins(certFingerprints(colons)), [originOf(hex)]);
+  for (const wrong of ['AB:CD', `${hex},nope`, hex.slice(2)]) {
+    assert.throws(() => certFingerprints(wrong), /ANDROID_CERT_SHA256/, wrong);
+  }
+});
+
 // Case 89: whatever closes the session of a phone makes the server forget its key. Every closing
 // deletes the session's row; the key goes with it by this constraint, and by no code of its own.
 test('the migration ties a restore key to its session and to its account: gone with either', () => {
@@ -192,4 +217,8 @@ test('the migration ties a restore key to its session and to its account: gone w
   assert.match(sql, /ALTER TABLE "restore_keys" ADD CONSTRAINT "[^"]+" FOREIGN KEY \("user_id"\) REFERENCES "public"\."users"\("id"\) ON DELETE cascade/);
   assert.match(sql, /CREATE TABLE "restore_challenges"/);
   assert.match(sql, /ALTER TABLE "sessions" ADD COLUMN "restore_request" uuid/);
+  // Final review, I1 and M10: a session keeps the keys it made before; the cascade from an account is indexed.
+  assert.match(sql, /ALTER TABLE "restore_keys" DROP CONSTRAINT "restore_keys_pkey"/);
+  assert.match(sql, /ALTER TABLE "restore_keys" ADD CONSTRAINT "[^"]+" PRIMARY KEY\("session_id","cred_id"\)/);
+  assert.match(sql, /CREATE INDEX "restore_keys_user_id_idx" ON "restore_keys"/);
 });

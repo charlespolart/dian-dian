@@ -1302,8 +1302,13 @@ void main() {
       });
 
       test('the phone says which accounts it holds: the mark a backup brought, and the copies', () async {
+        await launch(prefs: {'current_account': 'm1'}, copies: {'c2'}, invisibleToo: true);
+        expect(body(the('/api/auth/restore'))['holds'], ['m1', 'c2'], reason: 'the mark first');
+        sent.clear();
+        storage = FakeStorage();
+        phone = FakeRestoreKey(held: 'key-old');
         await launch(prefs: {'current_account': 'm1'}, copies: {'c2'});
-        expect(body(the('/api/auth/restore'))['holds'], unorderedEquals(['m1', 'c2']));
+        expect(body(the('/api/auth/restore')).containsKey('holds'), isFalse, reason: 'nothing to name where accounts without an identity are left out');
       });
 
       test('no network: the welcome screen, nothing decided, asked again at the next launch', () async {
@@ -1329,12 +1334,52 @@ void main() {
           storage = FakeStorage();
           routes['/api/auth/restore'] = (_) => refusal;
           final auth = await launch();
-          expect([auth.isAuthenticated, phone.held, storage.values['note:tried']], [false, 'key-old', 'yes']);
+          expect([auth.isAuthenticated, phone.held, DateTime.tryParse(storage.values['note:tried'] ?? '') != null], [false, 'key-old', true]);
           sent.clear();
           phone.calls.clear();
           await launch();
           expect([sent, phone.calls], [isEmpty, isEmpty]);
         }
+      });
+
+      test('three failed readings in a row, launch after launch, and the phone is left alone', () async {
+        phone.failure = const RestoreKeyFailure('timeout');
+        for (var i = 0; i < 3; i++) {
+          final auth = await launch();
+          expect([auth.isAuthenticated, auth.isLoading], [false, false], reason: 'launch ${i + 1}');
+        }
+        sent.clear();
+        phone.calls.clear();
+        await launch();
+        expect([sent, phone.calls], [isEmpty, isEmpty]);
+      });
+
+      test('a secure storage that fails in the middle never leaves the launch on its splash', () async {
+        storage = _FailsOnTheSecondUserId();
+        final auth = await launch();
+        expect(auth.isLoading, isFalse, reason: 'final review, M1');
+      });
+
+      test('a sign-out the server has not heard of is told before the key is asked; while it cannot be told, the key is not asked', () async {
+        storage.values['note:close'] = jsonEncode(['r-left']);
+        routes['/api/auth/restore'] = (_) => no('forgotten');
+        await launch();
+        expect(paths().first, '/api/auth/logout', reason: 'the session the person left is closed first (final review, M3)');
+        expect(paths(), contains('/api/auth/restore'));
+
+        sent.clear();
+        storage = FakeStorage()..values['note:close'] = jsonEncode(['r-left']);
+        phone = FakeRestoreKey(held: 'key-old');
+        routes.remove('/api/auth/logout');
+        final auth = await launch();
+        expect([auth.isAuthenticated, paths().where((p) => p.startsWith('/api/auth/restore')), phone.calls], [false, isEmpty, isEmpty]);
+      });
+
+      test('a phone on the welcome screen with an end still to say is opened by its key all the same, and the end is no longer said', () async {
+        storage.values['user'] = 'u1';
+        final auth = await launch(prefs: {'current_account': 'u1', 'account_end_u1': 'identityAdded'});
+        expect([auth.isAuthenticated, auth.userId, auth.sessionEnded], [true, 'u1', null]);
+        expect((await SharedPreferences.getInstance()).getString('account_end_u1'), isNull);
       });
 
       test('a server slower than the wait: the welcome screen is shown, and the session opened too late is closed, never entered', () async {
@@ -1440,7 +1485,22 @@ void main() {
         expect(paths(), isNot(contains('/api/auth/copy/status')), reason: 'twice: still nothing decided');
         await auth.settleCopy();
         expect(paths(), contains('/api/auth/copy/status'), reason: 'never a phone left on its copy for ever');
-        expect(storage.values['note:tried'], 'yes');
+        expect(DateTime.tryParse(storage.values['note:tried'] ?? ''), isNotNull);
+      });
+
+      test('the app left the copy while the key\'s answer was on its way: the session it opens is closed, not entered', () async {
+        final slow = Completer<void>();
+        routes['/api/auth/restore'] = (_) async {
+          await slow.future;
+          return json(account());
+        };
+        final auth = await launch(prefs: backup, copies: {'u1'});
+        expect(auth.copyOnly, isTrue);
+        await auth.logout(); // the person left meanwhile
+        slow.complete();
+        await settle();
+        expect([auth.isAuthenticated, storage.values['refresh']], [false, null]);
+        expect(body(the('/api/auth/logout')), {'refreshToken': 'r9'}, reason: 'final review, M18');
       });
 
       test('no key on the phone: what the copy did before the lot', () async {
@@ -1468,4 +1528,14 @@ void main() {
       });
     });
   });
+}
+
+/// A secure storage that fails the second time the account id is written.
+class _FailsOnTheSecondUserId extends FakeStorage {
+  int _writes = 0;
+  @override
+  Future<void> setUserId(String id) async {
+    if (++_writes == 2) throw const KeychainUnavailable();
+    return super.setUserId(id);
+  }
 }

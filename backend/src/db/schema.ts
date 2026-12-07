@@ -263,15 +263,21 @@ export const sessions = pgTable('sessions', {
 // by the key makes a new session; this one, and its key, stay as they were.
 // The same key may be registered by another session of the same account
 // (should Android hand a second phone the key it restored): it opens while
-// one of them lives.
+// one of them lives. A session that makes a key again keeps the ones before
+// (the three newest): one made without the backup follows a direct transfer
+// only, and Google may already have carried it to the next phone — it must
+// not die because the old phone made another (final review of lot 6, I1).
 export const restoreKeys = pgTable('restore_keys', {
-  sessionId: uuid('session_id').primaryKey().references(() => sessions.id, { onDelete: 'cascade' }),
+  sessionId: uuid('session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   credId: text('cred_id').notNull(), // the credential id, base64url: random, chosen by the phone
   publicKey: text('public_key').notNull(), // COSE, base64url
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
+  primaryKey({ columns: [t.sessionId, t.credId] }),
   index('restore_keys_cred_id_idx').on(t.credId),
+  // The account's deletion, a join and the purges go through this constraint.
+  index('restore_keys_user_id_idx').on(t.userId),
 ]);
 
 // The challenges the server gave to be signed with a restore key: 32 random
