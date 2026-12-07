@@ -24,4 +24,22 @@ void main() {
       expect(g.radius, 7);
     });
   });
+
+  group('the day editor steps through real days of its year (CONFIRMATION, point 27)', () {
+    test('across the end of a month, never a day that does not exist', () {
+      expect(stepDay(2026, 2, 28, 1), (month: 3, day: 1));
+      expect(stepDay(2026, 3, 1, -1), (month: 2, day: 28));
+      expect(stepDay(2028, 2, 28, 1), (month: 2, day: 29), reason: '2028 is a leap year');
+      expect(stepDay(2028, 3, 1, -1), (month: 2, day: 29));
+      expect(stepDay(2026, 4, 30, 1), (month: 5, day: 1));
+      expect(stepDay(2026, 5, 1, -1), (month: 4, day: 30));
+      expect(stepDay(2026, 6, 14, 1), (month: 6, day: 15));
+    });
+
+    test('no step out of the year: crossing it comes with the zoom (chantier 7)', () {
+      expect(stepDay(2026, 12, 31, 1), isNull);
+      expect(stepDay(2026, 1, 1, -1), isNull);
+    });
+  });
 }
+

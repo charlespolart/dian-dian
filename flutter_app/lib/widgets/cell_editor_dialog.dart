@@ -12,6 +12,7 @@ import 'legend_editor_dialog.dart';
 import 'swipe_nav.dart';
 import 'press_scale.dart';
 import 'utf16_length_limit.dart';
+import 'grid_geometry.dart';
 
 class CellEditorDialog extends StatefulWidget {
   final int month;
@@ -128,19 +129,15 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
     }
   }
 
+  /// The next or previous real day of the year; nothing at 1 January and
+  /// 31 December (no 31 February, no wrap to the same year's other end).
   void _navigateDay(int delta) {
+    final next = stepDay(widget.year, _month, _day, delta);
+    if (next == null) return;
     context.read<AudioService?>()?.play(delta > 0 ? SoundCue.stepNext : SoundCue.stepPrev);
     setState(() {
-      _day += delta;
-      if (_day < 1) {
-        _month -= 1;
-        if (_month < 1) _month = 12;
-        _day = 31;
-      } else if (_day > 31) {
-        _month += 1;
-        if (_month > 12) _month = 1;
-        _day = 1;
-      }
+      _month = next.month;
+      _day = next.day;
       _loadCellData();
     });
   }

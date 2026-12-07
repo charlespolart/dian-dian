@@ -12,6 +12,16 @@ int daysInMonth(int month, int year) {
   return 31;
 }
 
+/// The real day [delta] (±1) from [month]/[day] of [year]: never a day that
+/// does not exist (31 February), and null out of the year — the day editor
+/// stops at 1 January and 31 December (CONFIRMATION, point 27; crossing the
+/// year comes with the zoom, chantier 7).
+({int month, int day})? stepDay(int year, int month, int day, int delta) {
+  final next = DateTime.utc(year, month, day + delta);
+  if (next.year != year) return null;
+  return (month: next.month, day: next.day);
+}
+
 /// The card preview: 12 columns × 31 rows of dots inside a 3 px pad,
 /// stretched to the box (the steps are not square), each dot 0.42 of the
 /// smaller step in radius. The one source of truth for the preview painter
