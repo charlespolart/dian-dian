@@ -170,6 +170,16 @@ void main() {
     expect(rig.scheduled, isEmpty);
   });
 
+  test('allowed only after the prompt\'s « Oui »: the same plan goes out then', () async {
+    final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+    rig.device.isGranted = false;
+    await rig.start();
+    expect(rig.scheduled, isEmpty);
+    rig.device.isGranted = true;
+    await rig.scheduler.reschedule();
+    expect(rig.scheduled, hasLength(4));
+  });
+
   test('restored onto a new phone (the settings came back, not the permission): no « withdrawn »', () async {
     final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
     rig.device.isGranted = false;

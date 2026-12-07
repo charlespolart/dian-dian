@@ -75,6 +75,9 @@ class InvitationProposer {
   bool _claimed = false;
   bool _done = false;
 
+  /// Claiming or showing: the reminders' prompt waits (chantier 4).
+  bool get busy => _busy;
+
   Future<void> maybePropose() async {
     if (_busy || _done || !mayShowNow()) return;
     _busy = true;

@@ -285,8 +285,9 @@ class ReminderScheduler {
     );
     final signature = jsonEncode([for (final r in plan) [r.id, r.at.toUtc().toIso8601String(), r.textId, r.body]]);
     if (signature == _applied) return;
-    _applied = signature;
     final done = await _reminders.apply(plan, channelName: _language.t('reminder.channel'));
+    // Not allowed by the phone: nothing went, so the same plan goes as soon as it is.
+    _applied = done ? signature : null;
     await p.setString(_planKey, jsonEncode(done ? [for (final r in plan) r.toJson()] : const []));
   }
 

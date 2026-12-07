@@ -61,6 +61,9 @@ import 'widgets/premium_notice_dialog.dart';
 import 'services/reminders.dart';
 import 'services/reminder_scheduler.dart';
 import 'data/reminder_plan.dart';
+import 'models/tracker_settings.dart';
+import 'widgets/reminder_prompt.dart';
+import 'data/reminder_proposer.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -272,10 +275,71 @@ class _AppShellState extends State<AppShell> {
   /// The tracker a tapped reminder opened: its day editor on today.
   String? _openTodayFor;
 
+  /// The last coloured day seen, for the reminders' prompt.
+  int _seenChange = 0;
+  static const _remindersFirstLaunchKey = 'reminders_first_launch';
+
+  /// The trackers that may remind: a reminder, not locked by the free limit.
+  List<({String title, Reminder reminder})> _remindingTrackers() {
+    final pages = context.read<PagesProvider>().pages;
+    final locked = context.read<PremiumProvider>().lockedTrackerIds(pages);
+    return [
+      for (final p in pages)
+        if (p.reminder != Reminder.none && !locked.contains(p.id)) (title: p.title, reminder: p.reminder),
+    ];
+  }
+
+  /// The reminders offered (chantier 4): after a coloured day, on the list
+  /// or a tracker with nothing above, as this opening's one proposal, never
+  /// while the invitation is being claimed.
+  late final ReminderProposer _reminderProposer = ReminderProposer(
+    mayShowNow: () =>
+        mounted &&
+        _landed &&
+        (_screen == AppScreen.pageList || _screen == AppScreen.tracker) &&
+        !Navigator.of(context).canPop() &&
+        !_invitation.busy &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    openingTaken: () => _proposedThisOpening,
+    take: () => _proposedThisOpening = true,
+    hasReminders: () => mounted && _remindingTrackers().isNotEmpty,
+    alreadyOn: () => _reminders.settings.enabled,
+    existingUser: () async {
+      final created = _auth.accountCreatedAt;
+      final first = DateTime.tryParse((await SharedPreferences.getInstance()).getString(_remindersFirstLaunchKey) ?? '');
+      return created != null && first != null && created.isBefore(first);
+    },
+    show: ({required bool existing}) => ReminderPrompt.show(context, trackers: _remindingTrackers(), settings: _reminders.settings, existing: existing),
+    onYes: (names) async {
+      await _reminders.update(_reminders.settings.copyWith(enabled: true, nameTrackers: names));
+      if (!mounted) return;
+      await askReminderPermission(context, Reminders(), (e) => unawaited(EventsService().track(e)));
+      await _reminders.reschedule();
+    },
+    track: (e) => unawaited(EventsService().track(e)),
+  );
+
+  /// A day coloured on this phone (not cleared): the prompt may come.
+  void _onCellChange() {
+    if (!mounted) return;
+    final change = context.read<CellsProvider>().lastChange;
+    if (change == null || change.seq == _seenChange) return;
+    _seenChange = change.seq;
+    if (!change.erased) unawaited(_reminderProposer.dayColoured());
+  }
+
   Future<void> _startReminders() async {
     try {
       await Reminders().start(channelName: context.read<LanguageProvider>().t('reminder.channel'));
       await _reminders.load();
+      // The first launch of this version, once: an account made before it is
+      // an existing user (« Nouveau : un petit rappel »).
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(_remindersFirstLaunchKey) == null) {
+        await prefs.setString(_remindersFirstLaunchKey, DateTime.now().toUtc().toIso8601String());
+      }
+      if (!mounted) return;
+      context.read<CellsProvider>().addListener(_onCellChange);
       _reminderTaps = Reminders().taps.listen(_onReminderTap);
     } catch (e) {
       debugPrint('Reminders: not started: $e');
@@ -761,6 +825,7 @@ class _AppShellState extends State<AppShell> {
         _sessionUserId = null;
         // The reminders of the account left: they named its trackers.
         unawaited(_reminders.sessionEnded());
+        _reminderProposer.cancel();
         context.read<PagesProvider>().cancelPendingDelete();
         _clearLastTracker();
         await context.read<SyncService>().clear(keepCopy: true);
@@ -840,6 +905,7 @@ class _AppShellState extends State<AppShell> {
       _sessionUserId = null;
       // Its reminders named its trackers: they go with it (chantier 4).
       unawaited(_reminders.sessionEnded());
+      _reminderProposer.cancel();
       context.read<PagesProvider>().cancelPendingDelete();
       // A session the server closed keeps its copy for the reconnection to
       // that account (offline sync, H25); a logout or a deleted account does
@@ -929,6 +995,7 @@ class _AppShellState extends State<AppShell> {
     _engine?.removeListener(_afterSync);
     _lifecycle.dispose();
     unawaited(_reminderTaps?.cancel());
+    _reminderProposer.cancel();
     super.dispose();
   }
 

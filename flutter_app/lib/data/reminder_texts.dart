@@ -67,6 +67,16 @@ String namesLine(List<String> names, Language lang) {
   return '${_cut(names.first, namesWidth - lineWidth(more))}$more';
 }
 
+/// A reminder's hour as each language writes it: « 20 h 30 », « 8:30 pm », « 20:30 ».
+String reminderTime(int minutes, Language lang) {
+  final h = minutes ~/ 60, m = (minutes % 60).toString().padLeft(2, '0');
+  return switch (lang) {
+    Language.fr => '$h h $m',
+    Language.en => '${h % 12 == 0 ? 12 : h % 12}:$m ${h < 12 ? 'am' : 'pm'}',
+    Language.zhCN || Language.zhTW => '$h:$m',
+  };
+}
+
 /// [text] for [names], with [n] days coloured this month.
 String fill(ReminderText text, List<String> names, Language lang, {required int n}) =>
     (names.length == 1 ? text.one : text.many).replaceAll('{names}', namesLine(names, lang)).replaceAll('{n}', '$n');
