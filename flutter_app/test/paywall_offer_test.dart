@@ -27,6 +27,11 @@ void main() {
     expect(identical(offer.preselected, offer.yearly!.package), isTrue, reason: 'preselected on every wall');
   });
 
+  test('the saving is rounded down: never more than it saves (review m5)', () {
+    final dear = Package('\$rc_annual', PackageType.annual, const StoreProduct('yearly', 'Yearly', 'Premium Yearly', 17.99, '17,99 \$', 'USD'), context);
+    expect(PaywallOffer.from([monthly(), dear], eligible: const {}, t: fr).yearly!.badge, 'Économisez 49%', reason: '49.86 %');
+  });
+
   test('the lifetime, second: pay once, keep everything', () {
     final offer = PaywallOffer.from([monthly(), yearly(), lifetime], eligible: const {}, t: fr);
     expect([offer.lifetime!.label, offer.lifetime!.price, offer.lifetime!.detail], ['À vie', '29,99 \$', 'Payez une fois, gardez tout']);

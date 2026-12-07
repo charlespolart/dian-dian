@@ -177,6 +177,21 @@ void main() {
       expect(doubleOf(premiumActive: true, hasLifetime: true, subscriptions: [sub(active: false, billingIssue: '2026-12-01')]), isNotNull);
     });
 
+    test('of two renewing subscriptions, the one that renews first — as the server names it (review m15)', () {
+      final later = SubscriptionInfo('dian_dian_premium_yearly', '2026-01-01', false, true, true, expiresDate: '2027-01-01T00:00:00Z', store: Store.appStore);
+      final sooner = SubscriptionInfo('dian_dian_premium_monthly', '2026-11-01', false, true, true, expiresDate: '2026-12-20T00:00:00Z', store: Store.appStore);
+      expect(doubleOf(premiumActive: true, hasLifetime: true, subscriptions: [later, sooner])!['product'], 'dian_dian_premium_monthly');
+    });
+
+    test('a lifetime is held when the entitlement has no end, from a purchase outside subscriptions (review I-5)', () {
+      expect(lifetimeHeld(entitlementActive: true, expirationDate: null, store: Store.appStore, hasNonSubscription: true), isTrue);
+      expect(lifetimeHeld(entitlementActive: true, expirationDate: '2027-01-01T00:00:00Z', store: Store.appStore, hasNonSubscription: true), isFalse,
+          reason: 'a refunded lifetime may stay in the list: the entitlement then ends with the subscription');
+      expect(lifetimeHeld(entitlementActive: true, expirationDate: null, store: Store.promotional, hasNonSubscription: true), isFalse, reason: 'a promotional grant');
+      expect(lifetimeHeld(entitlementActive: true, expirationDate: null, store: Store.appStore, hasNonSubscription: false), isFalse);
+      expect(lifetimeHeld(entitlementActive: false, expirationDate: null, store: Store.appStore, hasNonSubscription: true), isFalse);
+    });
+
     test('nothing to say otherwise', () {
       expect(doubleOf(premiumActive: true, hasLifetime: false, subscriptions: [sub()]), isNull, reason: 'no lifetime');
       expect(doubleOf(premiumActive: true, hasLifetime: true, subscriptions: [sub(renews: false)]), isNull, reason: 'cancelled already');

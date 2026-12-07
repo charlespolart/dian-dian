@@ -204,19 +204,21 @@ class PremiumProvider extends ChangeNotifier {
     // free » at once — the consent form for a Premium one (review, m2).
     _serverPremium = false;
     _knownFor = null;
+    _double = null; // nothing of that customer is said any more (review, m2)
     await prefs.remove(_prefKey);
     await prefs.remove(_prefAccountKey);
     notifyListeners();
   }
 
-  /// What the SDK says of the account: a « yes » the server has not given
-  /// lights Premium provisionally and asks the server (an arrival without a
-  /// gesture, case 31) — once per state of the SDK; a « no » changes nothing.
   /// A lifetime held while a subscription still renews, as the SDK last
   /// said it for the session's account (case 26, at launch — chantier 2).
   Map<String, dynamic>? get double => _double;
   Map<String, dynamic>? _double;
 
+  /// What the SDK says of the account: a « yes » the server has not given
+  /// lights Premium provisionally and asks the server (an arrival without a
+  /// gesture, case 31) — once per state of the SDK; a « no » changes nothing.
+  /// Its word on a double payment is kept for the account ([double]).
   Future<void> _onInfo(SdkInfo info) async {
     final account = _account;
     if (account != null && info.appUserId == account && !_sameDouble(info.double, _double)) {

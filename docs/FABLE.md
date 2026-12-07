@@ -211,11 +211,19 @@ La liste à faire à la fin :
     lente d'Android (« Achat en attente… ») ; « Demander l'autorisation
     d'acheter » sur iOS (même message) ;
   - un achat à vie avec un abonnement encore actif : la fenêtre du cas 26
-    (résilier, et où) après l'achat, puis au lancement au plus une fois
-    par semaine ;
-  - sur un petit iPhone (SE) et en paysage : le bouton, « Restaurer un
+    (résilier, et où) après l'achat — une seule fois —, puis au lancement
+    au plus une fois par semaine, jamais sur l'écran d'accueil ni avant
+    « Quoi de neuf » ; un achat à vie **remboursé** (bac à sable) avec un
+    abonnement : plus aucun rappel (l'app lit le droit Premium, sans fin
+    seulement pour un achat à vie tenu) ;
+  - toucher deux fois « S'abonner » : une seule feuille du store ; pendant
+    l'achat, ni la croix, ni le retour d'Android, ni un toucher à côté ne
+    ferment l'écran ;
+  - sur un petit iPhone (SE) et un petit Android, en texte normal puis en
+    grand texte : le prix de la formule choisie, le bouton, « Restaurer un
     achat » et la mention légale visibles sans défiler ; la mention dit
-    App Store sur iPhone, Google Play sur Android ;
+    App Store sur iPhone, Google Play sur Android, et la fin de l'essai ;
+    VoiceOver et TalkBack disent chaque formule et laquelle est choisie ;
   - les événements (`prod-events.sql`, l'entonnoir par mur) ;
   - l'éditeur de jour : du 28 février au 1er mars ; rien après le
     31 décembre ni avant le 1er janvier.

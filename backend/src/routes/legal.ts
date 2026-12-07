@@ -230,8 +230,8 @@ const privacy: Record<Lang, string> = {
     <h2 id="events">7. Product Events and Usage Statistics</h2>
     <p>To know where the app stops its users, it reports a few events to us, linked to your account.</p>
     <ul>
-      <li><strong>What is reported:</strong> the name of a screen or an action (a limit of the free version being shown, the formula chosen on the Premium screen, a purchase started then completed, cancelled or pending, and what the app says after a purchase or a restore), the platform (iOS, Android), the app's version and the date. Never the content of your trackers.</li>
-      <li><strong>Why:</strong> to adjust the limits of the free version and fix what gets in the way.</li>
+      <li><strong>What is reported:</strong> the name of a screen or an action — for example a limit of the free version being shown, the Premium screen opened, the formula chosen on the Premium screen, a purchase started then completed, cancelled, pending or failed, what the app says after a purchase or a restore, or the invitation to create an account —, the platform (iOS, Android), the app's version and the date. Never the content of your trackers.</li>
+      <li><strong>Why:</strong> to adjust the limits of the free version and the Premium screen, and fix what gets in the way.</li>
       <li><strong>How long:</strong> 13 months at most, then they are deleted. They are deleted with your account if you delete it.</li>
       <li><strong>For whom:</strong> Dian Dian only. They are never shared.</li>
       <li><strong>Objecting:</strong> write to us at <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>. We then stop recording them for your account and delete those already received.</li>
@@ -319,8 +319,8 @@ const privacy: Record<Lang, string> = {
     <h2 id="events">7. Événements produit et statistiques d'usage</h2>
     <p>Pour savoir où l'app arrête ses utilisateurs, elle nous signale quelques événements, liés à votre compte.</p>
     <ul>
-      <li><strong>Ce qui est signalé :</strong> le nom d'un écran ou d'une action (une limite de la version gratuite affichée, la formule choisie dans l'écran Premium, un achat lancé puis réussi, annulé ou en attente, et ce que dit l'app après un achat ou une restauration), la plateforme (iOS, Android), la version de l'app et la date. Jamais le contenu de vos trackers.</li>
-      <li><strong>Pourquoi :</strong> régler les limites de la version gratuite et corriger ce qui gêne.</li>
+      <li><strong>Ce qui est signalé :</strong> le nom d'un écran ou d'une action — par exemple une limite de la version gratuite affichée, l'écran Premium ouvert, la formule choisie dans l'écran Premium, un achat lancé puis réussi, annulé, en attente ou en échec, ce que dit l'app après un achat ou une restauration, ou l'invitation à créer un compte —, la plateforme (iOS, Android), la version de l'app et la date. Jamais le contenu de vos trackers.</li>
+      <li><strong>Pourquoi :</strong> régler les limites de la version gratuite et l'écran Premium, et corriger ce qui gêne.</li>
       <li><strong>Combien de temps :</strong> 13 mois au plus, puis ils sont effacés. Ils sont effacés avec votre compte si vous le supprimez.</li>
       <li><strong>Pour qui :</strong> Dian Dian seulement. Ils ne sont jamais partagés.</li>
       <li><strong>Vous y opposer :</strong> écrivez-nous à <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>. Nous arrêtons alors de les enregistrer pour votre compte et effaçons ceux déjà reçus.</li>
@@ -408,8 +408,8 @@ const privacy: Record<Lang, string> = {
     <h2 id="events">7. 产品事件与使用统计</h2>
     <p>为了解应用在哪些地方让用户受阻，应用会向我们报告少量与您账户关联的事件。</p>
     <ul>
-      <li><strong>报告的内容：</strong>某个界面或操作的名称（显示免费版的某项限制、在高级版页面选择的方案、发起的购买及其结果（完成、取消或待确认），以及购买或恢复后应用显示的内容）、平台（iOS、Android）、应用版本和日期。绝不包含您追踪器的内容。</li>
-      <li><strong>目的：</strong>调整免费版的限制，并修复造成阻碍的问题。</li>
+      <li><strong>报告的内容：</strong>某个界面或操作的名称（例如：显示免费版的某项限制、打开高级版页面、在高级版页面选择的方案、发起的购买及其结果（完成、取消、待确认或失败）、购买或恢复后应用显示的内容，或创建账户的邀请）、平台（iOS、Android）、应用版本和日期。绝不包含您追踪器的内容。</li>
+      <li><strong>目的：</strong>调整免费版的限制和高级版页面，并修复造成阻碍的问题。</li>
       <li><strong>保留期限：</strong>最多 13 个月，之后删除。如果您删除账户，它们会随账户一并删除。</li>
       <li><strong>接收方：</strong>仅限点点，绝不与他人分享。</li>
       <li><strong>提出反对：</strong>请写信至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>。我们将停止为您的账户记录这些事件，并删除已收到的事件。</li>
@@ -497,8 +497,8 @@ const privacy: Record<Lang, string> = {
     <h2 id="events">7. 產品事件與使用統計</h2>
     <p>為了解應用程式在哪些地方讓使用者受阻，應用程式會向我們回報少量與您帳戶關聯的事件。</p>
     <ul>
-      <li><strong>回報的內容：</strong>某個畫面或操作的名稱（顯示免費版的某項限制、在進階版頁面選擇的方案、發起的購買及其結果（完成、取消或待確認），以及購買或恢復後應用程式顯示的內容）、平台（iOS、Android）、應用程式版本和日期。絕不包含您追蹤器的內容。</li>
-      <li><strong>目的：</strong>調整免費版的限制，並修正造成阻礙的問題。</li>
+      <li><strong>回報的內容：</strong>某個畫面或操作的名稱（例如：顯示免費版的某項限制、開啟進階版頁面、在進階版頁面選擇的方案、發起的購買及其結果（完成、取消、待確認或失敗）、購買或恢復後應用程式顯示的內容，或建立帳戶的邀請）、平台（iOS、Android）、應用程式版本和日期。絕不包含您追蹤器的內容。</li>
+      <li><strong>目的：</strong>調整免費版的限制和進階版頁面，並修正造成阻礙的問題。</li>
       <li><strong>保留期限：</strong>最多 13 個月，之後刪除。如果您刪除帳戶，它們會隨帳戶一併刪除。</li>
       <li><strong>接收方：</strong>僅限點點，絕不與他人分享。</li>
       <li><strong>提出反對：</strong>請寫信至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>。我們將停止為您的帳戶記錄這些事件，並刪除已收到的事件。</li>

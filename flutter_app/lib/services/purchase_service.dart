@@ -23,6 +23,14 @@ class SdkInfo {
   const SdkInfo({required this.appUserId, required this.premium, required this.stateKey, this.double});
 }
 
+/// Whether a lifetime is held: the `premium` entitlement has no end — a
+/// lifetime takes precedence over a subscription — not from a promotional
+/// grant, and a purchase outside subscriptions exists (the app sells no
+/// consumable). The list alone could keep a refunded lifetime (review of
+/// chantier 2, I-5).
+bool lifetimeHeld({required bool entitlementActive, required String? expirationDate, required Store store, required bool hasNonSubscription}) =>
+    entitlementActive && expirationDate == null && store != Store.promotional && hasNonSubscription;
+
 /// What a store sheet came to (chantier 2: the purchase journey).
 enum PurchaseOutcome {
   bought,
@@ -40,9 +48,14 @@ enum PurchaseOutcome {
 /// as the server says it (case 26, `doubleOf` in backend/src/lib/purchases.ts).
 Map<String, dynamic>? doubleOf({required bool premiumActive, required bool hasLifetime, required Iterable<SubscriptionInfo> subscriptions}) {
   if (!premiumActive || !hasLifetime) return null;
-  for (final s in subscriptions) {
-    if (!s.willRenew || s.ownershipType == OwnershipType.familyShared || s.refundedAt != null) continue;
-    if (!s.isActive && s.billingIssuesDetectedAt == null) continue;
+  final renewing = [
+    for (final s in subscriptions)
+      if (s.willRenew && s.ownershipType != OwnershipType.familyShared && s.refundedAt == null && (s.isActive || s.billingIssuesDetectedAt != null)) s,
+  ];
+  // The one that renews first, as the server names it (review of chantier 2, m15).
+  DateTime ends(SubscriptionInfo s) => DateTime.tryParse(s.expiresDate ?? '') ?? DateTime.utc(9999);
+  renewing.sort((a, b) => ends(a).compareTo(ends(b)));
+  for (final s in renewing) {
     final store = s.store == Store.playStore ? 'google' : 'apple';
     return {
       'store': store,
@@ -83,8 +96,12 @@ class _PurchasesSdk implements RcSdk {
           : '${premium.store.name}|${premium.productIdentifier}|${premium.originalPurchaseDate}|${premium.latestPurchaseDate}',
       double: doubleOf(
         premiumActive: premium != null,
-        // The app sells no consumable: a purchase outside subscriptions is the lifetime.
-        hasLifetime: info.nonSubscriptionTransactions.isNotEmpty,
+        hasLifetime: lifetimeHeld(
+          entitlementActive: premium != null,
+          expirationDate: premium?.expirationDate,
+          store: premium?.store ?? Store.unknownStore,
+          hasNonSubscription: info.nonSubscriptionTransactions.isNotEmpty,
+        ),
         subscriptions: info.subscriptionsByProductIdentifier.values,
       ),
     );

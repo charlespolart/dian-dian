@@ -330,6 +330,11 @@ class _AppShellState extends State<AppShell> {
   /// told; then what this phone's join leaves to say — « 2 trackers ajoutés
   /// à votre compte. » (case 18) — and the choice of the open trackers when
   /// the free account is over the limit, even if one was made (case 19).
+  /// The session has landed and said its own windows (« Quoi de neuf », a
+  /// restored copy, an invitation…): the launch reminder of case 26 may
+  /// come (`DoublePaymentWatcher`). Never on the splash or the welcome screen.
+  bool _landed = false;
+
   Future<void> _afterLanding(AuthProvider auth) async {
     final sync = context.read<SyncService>();
     await sync.firstSync;
@@ -721,8 +726,14 @@ class _AppShellState extends State<AppShell> {
       _sessionStarted = true;
       _sessionUserId = auth.userId;
       _wasOffline = auth.isOffline;
+      if (_landed) setState(() => _landed = false);
       await _startSession(auth);
-      if (mounted) unawaited(_afterLanding(auth));
+      if (mounted) {
+        unawaited(_afterLanding(auth).whenComplete(() {
+          // Its own windows said: case 26 at launch may come (chantier 2, review m14).
+          if (mounted && auth.isAuthenticated) setState(() => _landed = true);
+        }));
+      }
     }
     if (!mounted) return;
 
@@ -845,6 +856,7 @@ class _AppShellState extends State<AppShell> {
       },
       // A lifetime paid on top of a renewing subscription, said at launch (case 26, chantier 2).
       child: DoublePaymentWatcher(
+        enabled: _landed && context.watch<AuthProvider>().isAuthenticated,
         child: DottedBackground(
         child: Consumer<AuthProvider>(
           builder: (context, auth, _) {

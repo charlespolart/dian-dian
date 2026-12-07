@@ -48,25 +48,30 @@ WHERE NOT (u.vip OR coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.em
 GROUP BY 1, 2, 3
 ORDER BY 1, 2, 4 DESC;
 
-\echo === Parcours d'achat par mur, 90 derniers jours (chantier 2) : affiché → formule choisie → achat lancé → issue ===
+\echo === Parcours d'achat par mur et plateforme, 90 derniers jours (chantier 2) : affiché → formule choisie → achat lancé → issue ===
+-- Only the apps that send their version (this release on): an older app's
+-- paywall.<wall> meant the gate before the paywall, not the paywall itself.
 WITH steps AS (
-  SELECT split_part(e.name, '.', 2) AS mur,
+  SELECT split_part(e.name, '.', 2) AS mur, e.platform, e.user_id,
          CASE WHEN e.name ~ '^paywall\.[a-z_]+$' THEN 'shown'
               WHEN e.name ~ '^paywall\.[a-z_]+\.pick\.[a-z]+$' THEN 'pick'
               WHEN e.name ~ '^purchase\.[a-z_]+\.[a-z]+\.[a-z]+$' THEN split_part(e.name, '.', 4) END AS step
   FROM events e JOIN users u ON u.id = e.user_id
   WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
     AND e.created_at >= now() - interval '90 days'
+    AND e.app_version IS NOT NULL
 )
-SELECT mur,
+SELECT mur, platform,
        count(*) FILTER (WHERE step = 'shown')   AS affiche,
+       count(DISTINCT user_id) FILTER (WHERE step = 'shown') AS comptes_affiche,
        count(*) FILTER (WHERE step = 'pick')    AS formule_choisie,
        count(*) FILTER (WHERE step = 'start')   AS achat_lance,
        count(*) FILTER (WHERE step = 'done')    AS achete,
+       count(DISTINCT user_id) FILTER (WHERE step = 'done') AS comptes_achete,
        count(*) FILTER (WHERE step = 'cancel')  AS annule,
        count(*) FILTER (WHERE step = 'pending') AS en_attente,
        count(*) FILTER (WHERE step = 'owned')   AS deja_achete,
        count(*) FILTER (WHERE step = 'error')   AS erreur
 FROM steps WHERE step IS NOT NULL
-GROUP BY mur ORDER BY affiche DESC;
+GROUP BY mur, platform ORDER BY affiche DESC;
 

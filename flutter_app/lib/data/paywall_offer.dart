@@ -79,7 +79,8 @@ class PaywallOffer {
       int? saves;
       if (m != null && m.storeProduct.price > 0) {
         final ratio = 1 - y.storeProduct.price / (m.storeProduct.price * 12);
-        if (ratio > 0) saves = (ratio * 100).round();
+        // Rounded down: never more than it saves (review, m5).
+        if (ratio > 0) saves = (ratio * 100).floor();
       }
       yearly = OfferCard(
         package: y,

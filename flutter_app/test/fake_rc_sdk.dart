@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:purchases_flutter/purchases_flutter.dart' show Offerings, Package;
 
 import 'package:dian_dian/services/purchase_service.dart';
@@ -62,9 +64,14 @@ class FakeSdk implements RcSdk {
     return info;
   }
 
+  /// When set, a purchase waits for it (the store sheet open, then the server checking).
+  Completer<void>? purchaseGate;
+
   @override
   Future<SdkInfo> purchase(Package package) async {
     calls.add('purchase ${package.identifier}');
+    final gate = purchaseGate;
+    if (gate != null) await gate.future;
     final error = purchaseError;
     if (error != null) throw error;
     premium = true;

@@ -59,9 +59,12 @@ enum Wall {
 /// formula is chosen, `purchase.<wall>.<plan>.start`, then `.done`,
 /// `.cancel`, `.pending`, `.owned` or `.error`.
 class PaywallDialog extends StatefulWidget {
-  const PaywallDialog({super.key, required this.wall, this.web = kIsWeb});
+  const PaywallDialog({super.key, required this.wall, this.web = kIsWeb, this.header});
 
   final Wall wall;
+
+  /// Shown above the benefits: room for what a pop-up adds (chantier 6).
+  final Widget? header;
 
   /// The web build: no store here — the two store buttons instead.
   final bool web;
@@ -72,10 +75,10 @@ class PaywallDialog extends StatefulWidget {
   static Future<void> defaultTrack(String name) => EventsService().track(name);
 
   /// Shows the [wall]: true when the person is Premium as it closes.
-  static Future<bool> show(BuildContext context, {required Wall wall, bool web = kIsWeb}) async {
+  static Future<bool> show(BuildContext context, {required Wall wall, bool web = kIsWeb, Widget? header}) async {
     final result = await showAppDialog<bool>(
       context: context,
-      builder: (_) => PaywallDialog(wall: wall, web: web),
+      builder: (_) => PaywallDialog(wall: wall, web: web, header: header),
     );
     return result ?? false;
   }
@@ -103,6 +106,14 @@ class _PaywallDialogState extends State<PaywallDialog> {
   bool _purchasing = false;
   bool _failed = false;
 
+  /// A purchase or a restore is under way, from the tap on: a second tap
+  /// starts nothing (review, I-2). The spinner ([_purchasing]) comes once
+  /// the store is asked.
+  bool _busy = false;
+
+  /// RevenueCat did not know the account in time: nothing was opened, nothing charged.
+  bool _notReady = false;
+
   String get _wall => widget.wall.event;
 
   @override
@@ -120,6 +131,7 @@ class _PaywallDialogState extends State<PaywallDialog> {
     setState(() {
       _loading = true;
       _failed = false;
+      _notReady = false;
     });
     final offline = await NetworkGate.seemsOffline();
     if (!mounted) return;
@@ -151,35 +163,63 @@ class _PaywallDialogState extends State<PaywallDialog> {
     setState(() {
       _selected = p;
       _failed = false;
+      _notReady = false;
     });
   }
 
   Future<void> _buy() async {
     final pkg = _selected;
-    if (pkg == null || _purchasing) return;
+    if (pkg == null || _busy) return;
+    _busy = true;
+    try {
+      await _buying(pkg);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _buying(Package pkg) async {
+    void idle() {
+      if (mounted) setState(() => _purchasing = false);
+    }
+
     if (await ConnectionNeededDialog.blockIfOffline(context)) return;
     if (!mounted) return;
-    final premium = context.read<PremiumProvider>();
     setState(() {
       _purchasing = true;
       _failed = false;
+      _notReady = false;
     });
+    final premium = context.read<PremiumProvider>();
+    final lang = context.read<LanguageProvider>();
+    final invisible = context.read<AuthProvider?>()?.isInvisible ?? false;
+    // Held now: whatever comes back is said, even if this screen went (review, I-3).
+    final navigator = Navigator.of(context);
     final plan = planOf(pkg);
     // Started once the store's sheet is about to open: the account known to RevenueCat.
     if (!await premium.ensureIdentified()) {
       if (mounted) {
         setState(() {
           _purchasing = false;
-          _failed = true;
+          _notReady = true;
         });
       }
       return;
     }
     unawaited(PaywallDialog.track('purchase.$_wall.$plan.start'));
     final attempt = await premium.purchasePackage(pkg);
-    if (!mounted) return;
-    setState(() => _purchasing = false);
-    final lang = context.read<LanguageProvider>();
+    idle();
+    if (!mounted) {
+      // Gone meanwhile: a charge is never left unsaid.
+      if (attempt.outcome == PurchaseOutcome.bought && navigator.mounted) {
+        unawaited(PaywallDialog.track('purchase.$_wall.$plan.done'));
+        final reply = purchaseReply(attempt, invisible: invisible, apple: PurchaseReplies.apple, t: lang.t);
+        await (reply == null
+            ? MessageDialog.show(navigator.context, message: lang.t('premium.pending.${PurchaseReplies.apple ? 'apple' : 'google'}'))
+            : PurchaseReplies.say(navigator.context, reply));
+      }
+      return;
+    }
     final store = PurchaseReplies.apple ? 'apple' : 'google';
     switch (attempt.outcome) {
       case PurchaseOutcome.cancelled:
@@ -193,17 +233,16 @@ class _PaywallDialogState extends State<PaywallDialog> {
       case PurchaseOutcome.owned:
         // Case 31: the store has it already — then as a restore.
         unawaited(PaywallDialog.track('purchase.$_wall.$plan.owned'));
-        await _restore();
+        await _restoring(); // inside this purchase's lock
       case PurchaseOutcome.bought:
         unawaited(PaywallDialog.track('purchase.$_wall.$plan.done'));
-        final reply = purchaseReply(attempt, invisible: context.read<AuthProvider?>()?.isInvisible ?? false, apple: PurchaseReplies.apple, t: lang.t);
+        final reply = purchaseReply(attempt, invisible: invisible, apple: PurchaseReplies.apple, t: lang.t);
         if (reply == null) {
           // Bought, but not Premium on the store's word yet: never silence after a charge.
           await _closeSaying(lang.t('premium.pending.$store'));
           return;
         }
         // The answer is said once the paywall has closed (cases 12, 28, 31).
-        final navigator = Navigator.of(context);
         navigator.pop(true);
         await PurchaseReplies.say(navigator.context, reply);
     }
@@ -216,7 +255,16 @@ class _PaywallDialogState extends State<PaywallDialog> {
   }
 
   Future<void> _restore() async {
-    if (_purchasing) return;
+    if (_busy) return;
+    _busy = true; // from the tap on (review, I-2)
+    try {
+      await _restoring();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _restoring() async {
     if (await ConnectionNeededDialog.blockIfOffline(context)) return;
     if (!mounted) return;
     setState(() => _purchasing = true);
@@ -241,17 +289,23 @@ class _PaywallDialogState extends State<PaywallDialog> {
     final lang = context.read<LanguageProvider>();
     final offer = _offer;
     final canBuy = !widget.web && !_loading && !_offline && offer != null && !offer.isEmpty;
-    return AppDialog(
+    // A short screen (an iPhone SE): no icon, tighter gaps — a price stays in view (review, I-4).
+    final short = MediaQuery.sizeOf(context).height < 700;
+    // Not closed while a purchase is being made and checked: its answer is always said (review, I-3).
+    return PopScope(
+      canPop: !_purchasing,
+      child: AppDialog(
       header: Align(
         alignment: Alignment.topRight,
         child: Semantics(
           button: true,
+          label: lang.t('common.cancel'),
           child: PressScale(
             behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).pop(false),
+            onTap: _purchasing ? null : () => Navigator.of(context).pop(false),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-              child: Icon(Icons.close, size: 16, color: AppColors.textMuted),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+              child: Icon(Icons.close, size: 18, color: AppColors.textMuted),
             ),
           ),
         ),
@@ -266,8 +320,11 @@ class _PaywallDialogState extends State<PaywallDialog> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.workspace_premium, size: 30, color: AppColors.accent),
-                  const SizedBox(height: 6),
+                  if (widget.header != null) ...[widget.header!, const SizedBox(height: 10)],
+                  if (!short) ...[
+                    Icon(Icons.workspace_premium, size: 30, color: AppColors.accent),
+                    const SizedBox(height: 6),
+                  ],
                   Text(lang.t(widget.wall.titleKey),
                       style: AppFonts.pixel(fontSize: 17, color: AppColors.title), textAlign: TextAlign.center),
                   if (widget.wall.aboutTrackers) ...[
@@ -275,9 +332,9 @@ class _PaywallDialogState extends State<PaywallDialog> {
                     Text(lang.t('premium.trackerLimit'),
                         style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted), textAlign: TextAlign.center),
                   ],
-                  const SizedBox(height: 14),
-                  _benefits(lang),
-                  const SizedBox(height: 14),
+                  SizedBox(height: short ? 8 : 14),
+                  _benefits(lang, short: short),
+                  SizedBox(height: short ? 8 : 14),
                   ..._offers(lang),
                   if (widget.wall == Wall.lockedTracker) _keepTrackersLink(lang),
                 ],
@@ -293,6 +350,7 @@ class _PaywallDialogState extends State<PaywallDialog> {
               ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -313,21 +371,28 @@ class _PaywallDialogState extends State<PaywallDialog> {
         ),
       ];
     }
+    final retry = Semantics(
+      button: true,
+      child: PressScale(
+        onTap: _load,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+          child: Text(lang.t('common.retry'), style: AppFonts.pixel(fontSize: 12, color: AppColors.accent)),
+        ),
+      ),
+    );
     if (_offline) {
-      return [Text(lang.t('net.purchaseLater'), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted), textAlign: TextAlign.center)];
+      // Back online without leaving: try again here (review, m8).
+      return [
+        Text(lang.t('net.purchaseLater'), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted), textAlign: TextAlign.center),
+        retry,
+      ];
     }
     final offer = _offer;
     if (offer == null || offer.isEmpty) {
       return [
         Text(lang.t('premium.noOffer'), style: AppFonts.dot(fontSize: 12, color: AppColors.text), textAlign: TextAlign.center),
-        const SizedBox(height: 8),
-        PressScale(
-          onTap: _load,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-            child: Text(lang.t('common.retry'), style: AppFonts.pixel(fontSize: 12, color: AppColors.accent)),
-          ),
-        ),
+        retry,
       ];
     }
     final monthly = offer.monthly;
@@ -340,23 +405,29 @@ class _PaywallDialogState extends State<PaywallDialog> {
       if (monthly != null)
         identical(monthly.package, _selected)
             ? _OfferTile(card: monthly, selected: true, onTap: () {})
-            : PressScale(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _pick(monthly.package),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(offer.monthlyLink!,
-                      style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted).copyWith(decoration: TextDecoration.underline)),
+            : Semantics(
+                button: true,
+                selected: false,
+                child: PressScale(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _pick(monthly.package),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                    child: Text(offer.monthlyLink!,
+                        style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted).copyWith(decoration: TextDecoration.underline)),
+                  ),
                 ),
               ),
-      if (_failed) ...[
+      if (_failed || _notReady) ...[
         const SizedBox(height: 8),
-        Text(lang.t('premium.failed'), style: AppFonts.dot(fontSize: 12, color: AppColors.btnResetText), textAlign: TextAlign.center),
+        // Not ready: no store sheet opened, nothing was charged (review, m9).
+        Text(lang.t(_notReady ? 'email.network' : 'premium.failed'),
+            style: AppFonts.dot(fontSize: 12, color: AppColors.btnResetText), textAlign: TextAlign.center),
       ],
     ];
   }
 
-  Widget _benefits(LanguageProvider lang) {
+  Widget _benefits(LanguageProvider lang, {bool short = false}) {
     final items = [
       (Icons.grid_view, 'premium.feature.trackers'),
       (Icons.palette, 'premium.feature.themes'),
@@ -370,7 +441,7 @@ class _PaywallDialogState extends State<PaywallDialog> {
       children: [
         for (final it in items)
           Padding(
-            padding: const EdgeInsets.only(bottom: 5),
+            padding: EdgeInsets.only(bottom: short ? 2 : 5),
             child: Row(children: [
               Icon(it.$1, size: 14, color: AppColors.accent),
               const SizedBox(width: 8),
@@ -401,11 +472,20 @@ class _PaywallDialogState extends State<PaywallDialog> {
   /// the legal notice — always next to the button (Apple 3.1.2).
   Widget _footer(LanguageProvider lang, {required bool canBuy}) {
     final selected = _selected;
+    final offer = _offer;
+    final card = [offer?.yearly, offer?.lifetime, offer?.monthly].whereType<OfferCard>().where((c) => identical(c.package, selected)).firstOrNull;
+    // AppDialog pads the sides already (review, I-4: the notice was squeezed).
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
+      padding: const EdgeInsets.fromLTRB(0, 6, 0, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // The price billed for the formula chosen, always in view next to the button (review, I-4).
+          if (canBuy && card != null) ...[
+            Text(card.price, style: AppFonts.pixel(fontSize: 12, color: AppColors.title), textAlign: TextAlign.center),
+            if (card.trial != null) Text(card.trial!, style: AppFonts.dot(fontSize: 10, color: AppColors.accent), textAlign: TextAlign.center),
+            const SizedBox(height: 6),
+          ],
           if (canBuy)
             PressScale(
               onTap: _purchasing ? null : _buy,
@@ -421,15 +501,15 @@ class _PaywallDialogState extends State<PaywallDialog> {
                 ),
               ),
             ),
-          const SizedBox(height: 8),
-          Wrap(
-            alignment: WrapAlignment.center,
+          const SizedBox(height: 2),
+          // Restore on its own line, then terms · privacy: no dot left at a line's end (review, m7).
+          _link(lang.t('premium.restore'), _restore),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _link(lang.t('premium.restore'), _restore),
+              Flexible(child: _link(lang.t('premium.terms'), () => _openLegal(_termsUrl, lang.t('premium.terms')))),
               _dot(),
-              _link(lang.t('premium.terms'), () => _openLegal(_termsUrl, lang.t('premium.terms'))),
-              _dot(),
-              _link(lang.t('premium.privacy'), () => _openLegal(_privacyUrl, lang.t('premium.privacy'))),
+              Flexible(child: _link(lang.t('premium.privacy'), () => _openLegal(_privacyUrl, lang.t('premium.privacy')))),
             ],
           ),
           if (canBuy) ...[
@@ -442,11 +522,16 @@ class _PaywallDialogState extends State<PaywallDialog> {
     );
   }
 
-  Widget _link(String label, VoidCallback onTap) => PressScale(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          child: Text(label, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+  /// A link of the footer: a tap target of about 40 px (review, m6).
+  Widget _link(String label, VoidCallback onTap) => Semantics(
+        button: true,
+        child: PressScale(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+            child: Text(label, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted), textAlign: TextAlign.center),
+          ),
         ),
       );
 
@@ -482,7 +567,12 @@ class _OfferTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PressScale(
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: [card.label, card.price, card.detail, card.badge, card.trial].whereType<String>().join(', '),
+      excludeSemantics: true,
+      child: PressScale(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
@@ -533,6 +623,7 @@ class _OfferTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

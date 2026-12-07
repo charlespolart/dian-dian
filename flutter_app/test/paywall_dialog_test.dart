@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +12,7 @@ import 'package:dian_dian/data/network_gate.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/services/purchase_service.dart';
+import 'package:dian_dian/widgets/message_dialog.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
 
 import 'fake_rc_sdk.dart';
@@ -36,7 +40,8 @@ void main() {
   });
   tearDown(() => PaywallDialog.track = PaywallDialog.defaultTrack);
 
-  Future<bool?> open(WidgetTester tester, Wall wall, {Size size = const Size(390, 844), bool web = false}) async {
+  bool? result;
+  Future<bool?> open(WidgetTester tester, Wall wall, {Size size = const Size(390, 844), bool web = false, Widget? header}) async {
     tester.view.physicalSize = size * 3;
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -48,13 +53,13 @@ void main() {
     await tester.runAsync(() => premium.onAccount('u1', serverKnows: true));
     final lang = LanguageProvider();
     await tester.runAsync(() => lang.setLang(Language.fr));
-    bool? result;
+    result = null;
     await tester.pumpWidget(MultiProvider(
       providers: [ChangeNotifierProvider.value(value: lang), ChangeNotifierProvider.value(value: premium)],
       child: MaterialApp(
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () async => result = await PaywallDialog.show(context, wall: wall, web: web),
+            onPressed: () async => result = await PaywallDialog.show(context, wall: wall, web: web, header: header),
             child: const Text('wall'),
           ),
         ),
@@ -70,7 +75,7 @@ void main() {
     await open(tester, Wall.trackerLimit);
     expect(find.text('Trackers illimités'), findsOneWidget, reason: 'the title, not repeated in the benefits');
     expect(find.text('Les comptes gratuits sont limités à 3 trackers'), findsOneWidget);
-    expect(find.text('14,99 \$ par an'), findsOneWidget);
+    expect(find.text('14,99 \$ par an'), findsWidgets, reason: 'in its card, and by the button');
     expect(find.text('Payez une fois, gardez tout'), findsOneWidget);
     expect(find.text('ou 2,99 \$ par mois'), findsOneWidget);
     expect(find.text("S'abonner"), findsOneWidget, reason: 'the yearly is selected: a subscription');
@@ -87,10 +92,12 @@ void main() {
 
   testWidgets('the monthly link selects the monthly, shown as the formula bought', (tester) async {
     await open(tester, Wall.stats);
+    await tester.ensureVisible(find.text('ou 2,99 \$ par mois')); // under the cards: scrolled to
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ou 2,99 \$ par mois'));
     await tester.pumpAndSettle();
     expect(events, contains('paywall.stats.pick.monthly'));
-    expect(find.text('2,99 \$ par mois'), findsOneWidget, reason: 'a selected row');
+    expect(find.text('2,99 \$ par mois'), findsWidgets, reason: 'a selected row, and its price by the button');
   });
 
   testWidgets('a purchase: started, done, the paywall closes Premium', (tester) async {
@@ -99,6 +106,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(events, containsAllInOrder(['purchase.tracker_limit.yearly.start', 'purchase.tracker_limit.yearly.done']));
     expect(find.text('Trackers illimités'), findsNothing, reason: 'closed');
+    expect(result, isTrue, reason: 'Premium as it closes');
   });
 
   testWidgets('a cancelled purchase keeps the paywall, says nothing', (tester) async {
@@ -108,7 +116,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(events.last, 'purchase.tracker_limit.yearly.cancel');
     expect(find.text('Trackers illimités'), findsOneWidget);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(MessageDialog), findsNothing, reason: 'nothing said');
   });
 
   testWidgets('a failed purchase stays, and says what to do if charged', (tester) async {
@@ -127,6 +135,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(events.last, 'purchase.export.yearly.pending');
     expect(find.text("Achat en attente : Premium s'activera dès que Google l'aura confirmé."), findsOneWidget);
+    expect(find.text('Exporter en image'), findsNothing, reason: 'the paywall closed under the message');
   });
 
   testWidgets('no offering: the wall still says why, and restore stays', (tester) async {
@@ -138,7 +147,7 @@ void main() {
     sdk.offerings$ = offered([yearly, lifetime]);
     await tester.tap(find.text('Réessayer'));
     await tester.pumpAndSettle();
-    expect(find.text('14,99 \$ par an'), findsOneWidget);
+    expect(find.text('14,99 \$ par an'), findsWidgets);
   });
 
   testWidgets('H7 offline: buying will be possible once back; H6: restore is not started', (tester) async {
@@ -164,13 +173,106 @@ void main() {
     expect(find.text('Choisir les trackers gratuits'), findsOneWidget);
   });
 
-  for (final (name, size) in [('a small phone', const Size(320, 568)), ('a phone in landscape', const Size(844, 390))]) {
-    testWidgets('$name: the button, restore and the notice stay in view', (tester) async {
+  // Phones are held in portrait (the app locks it): the small ones are the risk.
+  testWidgets('larger system text on a small phone: the price billed stays in view, by the button (review I-4)', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester, Wall.trackerLimit, size: const Size(375, 667));
+    final screen = Offset.zero & const Size(375, 667);
+    final inView = find.text('14,99 \$ par an').evaluate().where((e) => screen.contains(tester.getCenter(find.byWidget(e.widget))));
+    expect(inView, isNotEmpty);
+    expect(find.text('14,99 \$ par an'), findsNWidgets(2), reason: 'in its card, and pinned by the button');
+  });
+
+  for (final (name, size) in [('an iPhone SE (1st)', const Size(320, 568)), ('an iPhone SE (2nd)', const Size(375, 667)), ('a small Android', const Size(360, 640))]) {
+    testWidgets('$name: the price billed, the button, restore and the notice stay in view (review I-4)', (tester) async {
       await open(tester, Wall.trackerLimit, size: size);
       final screen = Offset.zero & size;
-      for (final text in ["S'abonner", 'Restaurer un achat']) {
-        expect(screen.contains(tester.getCenter(find.text(text))), isTrue, reason: text);
+      for (final f in [find.text('14,99 \$ par an').last, find.text("S'abonner"), find.text('Restaurer un achat'), find.textContaining('Le paiement sera prélevé')]) {
+        expect(screen.contains(tester.getCenter(f)), isTrue, reason: f.describeMatch(Plurality.one));
       }
     });
   }
+
+  testWidgets('a double tap starts one purchase (review I-2)', (tester) async {
+    sdk.purchaseGate = Completer<void>();
+    await open(tester, Wall.trackerLimit);
+    final online = Completer<bool>(); // the network check before the store is slow
+    NetworkGate.deviceOffline = () => online.future.then((up) => !up);
+    await tester.tap(find.text("S'abonner"));
+    await tester.pump();
+    await tester.tap(find.text("S'abonner"));
+    await tester.pump();
+    online.complete(true);
+    await tester.pump();
+    sdk.purchaseGate!.complete();
+    await tester.pumpAndSettle();
+    expect(sdk.calls.where((c) => c.startsWith('purchase ')).length, 1);
+    expect(events.where((e) => e.endsWith('.start')).length, 1);
+  });
+
+  testWidgets('not closed while a purchase is made and checked; its answer is then said (review I-3)', (tester) async {
+    sdk.purchaseGate = Completer<void>();
+    await open(tester, Wall.trackerLimit);
+    await tester.tap(find.text("S'abonner"));
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.close)); // the cross
+    await tester.pump();
+    await tester.binding.handlePopRoute(); // Android's back
+    await tester.pump();
+    expect(find.text('Trackers illimités'), findsOneWidget, reason: 'still open');
+    sdk.purchaseGate!.complete();
+    await tester.pumpAndSettle();
+    expect(events.last, 'purchase.tracker_limit.yearly.done');
+    expect(result, isTrue);
+  });
+
+  testWidgets('bought already: then as a restore (case 31)', (tester) async {
+    sdk.purchaseError = PlatformException(code: '${PurchasesErrorCode.productAlreadyPurchasedError.index}');
+    sdk.premium = true;
+    await open(tester, Wall.trackerLimit);
+    await tester.tap(find.text("S'abonner"));
+    await tester.pumpAndSettle();
+    expect(events, contains('purchase.tracker_limit.yearly.owned'));
+    expect(sdk.calls, contains('restore'));
+  });
+
+  testWidgets('a restore closes the paywall only when the store found something', (tester) async {
+    await open(tester, Wall.themes);
+    await tester.tap(find.text('Restaurer un achat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tous les thèmes'), findsOneWidget, reason: 'nothing found: it stays, with its answer');
+    expect(find.byType(MessageDialog), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    sdk.premium = true;
+    await tester.tap(find.text('Restaurer un achat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tous les thèmes'), findsNothing, reason: 'found: closed');
+  });
+
+  testWidgets('offline at opening: « Réessayer » there, once back online (review m8)', (tester) async {
+    NetworkGate.deviceOffline = () async => true;
+    await open(tester, Wall.trackerLimit);
+    NetworkGate.deviceOffline = () async => false;
+    await tester.tap(find.text('Réessayer'));
+    await tester.pumpAndSettle();
+    expect(find.text('14,99 \$ par an'), findsWidgets);
+  });
+
+  testWidgets('room above the benefits for what a pop-up adds (review m10)', (tester) async {
+    await open(tester, Wall.stats, header: const Text('Votre série de 14 jours'));
+    expect(find.text('Votre série de 14 jours'), findsOneWidget);
+  });
+
+  testWidgets('a screen reader hears each formula, and which is chosen (review m6)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester, Wall.trackerLimit);
+    final yearly = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Annuel, 14,99')));
+    expect(yearly.flagsCollection.isSelected, Tristate.isTrue);
+    final lifetime = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^À vie, 29,99')));
+    expect(lifetime.flagsCollection.isSelected, Tristate.isFalse);
+    semantics.dispose();
+  });
 }
+

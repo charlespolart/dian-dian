@@ -8,6 +8,7 @@ import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/services/purchase_service.dart';
 import 'package:dian_dian/widgets/double_payment_watcher.dart';
+import 'package:dian_dian/widgets/purchase_reply_dialog.dart';
 
 import 'fake_rc_sdk.dart';
 
@@ -65,7 +66,7 @@ void main() {
       await tester.runAsync(() => lang.setLang(Language.fr));
       await tester.pumpWidget(MultiProvider(
         providers: [ChangeNotifierProvider.value(value: lang), ChangeNotifierProvider.value(value: premium)],
-        child: const MaterialApp(home: DoublePaymentWatcher(child: Scaffold(body: Text('trackers')))),
+        child: const MaterialApp(home: DoublePaymentWatcher(enabled: true, child: Scaffold(body: Text('trackers')))),
       ));
       await tester.runAsync(() => premium.onAccount('u1', serverKnows: true)); // the SDK says what it holds
       for (var i = 0; i < 10; i++) {
@@ -93,7 +94,7 @@ void main() {
       await tester.runAsync(() => lang.setLang(Language.fr));
       await tester.pumpWidget(MultiProvider(
         providers: [ChangeNotifierProvider.value(value: lang), ChangeNotifierProvider.value(value: premium)],
-        child: const MaterialApp(home: DoublePaymentWatcher(child: Scaffold(body: Text('trackers')))),
+        child: const MaterialApp(home: DoublePaymentWatcher(enabled: true, child: Scaffold(body: Text('trackers')))),
       ));
       showDialog<void>(context: tester.element(find.text('trackers')), builder: (_) => const AlertDialog(content: Text('Nouveautés')));
       await tester.pump();
@@ -110,6 +111,59 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(find.textContaining(said), findsOneWidget);
+    });
+    testWidgets('never before the app has landed and said its own windows (review m14)', (tester) async {
+      SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+      sdk = FakeSdk()..double = twice;
+      final premium = PremiumProvider(purchases: PurchaseService.custom(sdk: sdk, apiKeyAvailable: true), retryEvery: null);
+      final lang = LanguageProvider();
+      await tester.runAsync(() => lang.setLang(Language.fr));
+      Widget app(bool landed) => MultiProvider(
+            providers: [ChangeNotifierProvider.value(value: lang), ChangeNotifierProvider.value(value: premium)],
+            child: MaterialApp(home: DoublePaymentWatcher(enabled: landed, child: const Scaffold(body: Text('trackers')))),
+          );
+      await tester.pumpWidget(app(false));
+      await tester.runAsync(() => premium.onAccount('u1', serverKnows: true));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.textContaining(said), findsNothing, reason: 'the splash, « Quoi de neuf », the invitation first');
+      await tester.pumpWidget(app(true));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.textContaining(said), findsOneWidget);
+    });
+
+    testWidgets('said once: a purchase that says it while the reminder waits counts (review I-1)', (tester) async {
+      SharedPreferences.setMockInitialValues({'app_language': 'fr'});
+      sdk = FakeSdk()..double = twice;
+      final premium = PremiumProvider(purchases: PurchaseService.custom(sdk: sdk, apiKeyAvailable: true), retryEvery: null);
+      final lang = LanguageProvider();
+      await tester.runAsync(() => lang.setLang(Language.fr));
+      await tester.pumpWidget(MultiProvider(
+        providers: [ChangeNotifierProvider.value(value: lang), ChangeNotifierProvider.value(value: premium)],
+        child: const MaterialApp(home: DoublePaymentWatcher(enabled: true, child: Scaffold(body: Text('trackers')))),
+      ));
+      // The paywall is open; the purchase's reply says case 26 over it, then closes.
+      showDialog<void>(context: tester.element(find.text('trackers')), builder: (_) => const AlertDialog(content: Text('Premium')));
+      await tester.pump();
+      await tester.runAsync(() => premium.onAccount('u1', serverKnows: true));
+      await tester.pump();
+      final saying = PurchaseReplies.sayDouble(tester.element(find.text('Premium')), twice);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50))); // its count is written
+      expect(find.textContaining(said), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await saying;
+      Navigator.of(tester.element(find.text('Premium'))).pop();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 700)));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.textContaining(said), findsNothing, reason: 'not a second time');
     });
   });
 }

@@ -1910,10 +1910,10 @@ async function main() {
     }
     // Chantier 2: the events of the purchase journey are named in section 7, in the four languages.
     for (const [lang, phrase] of [
-      ['fr', "la formule choisie dans l'écran Premium, un achat lancé puis réussi, annulé ou en attente"],
-      ['en', 'the formula chosen on the Premium screen, a purchase started then completed, cancelled or pending'],
-      ['zh-CN', '在高级版页面选择的方案、发起的购买及其结果（完成、取消或待确认）'],
-      ['zh-TW', '在進階版頁面選擇的方案、發起的購買及其結果（完成、取消或待確認）'],
+      ['fr', "par exemple une limite de la version gratuite affichée, l'écran Premium ouvert, la formule choisie dans l'écran Premium, un achat lancé puis réussi, annulé, en attente ou en échec"],
+      ['en', 'for example a limit of the free version being shown, the Premium screen opened, the formula chosen on the Premium screen, a purchase started then completed, cancelled, pending or failed'],
+      ['zh-CN', '例如：显示免费版的某项限制、打开高级版页面、在高级版页面选择的方案、发起的购买及其结果（完成、取消、待确认或失败）'],
+      ['zh-TW', '例如：顯示免費版的某項限制、開啟進階版頁面、在進階版頁面選擇的方案、發起的購買及其結果（完成、取消、待確認或失敗）'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);

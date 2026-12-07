@@ -77,6 +77,17 @@ void main() {
     });
   });
 
+  test('an account forgotten forgets its double payment too (review m2)', () async {
+    final p = await provider();
+    await p.onAccount('u1', serverKnows: true);
+    sdk.double = const {'store': 'apple', 'product': 'monthly', 'cancelUrl': 'https://apps.apple.com/account/subscriptions'};
+    sdk.tell();
+    await settle();
+    expect(p.double, isNotNull);
+    await p.forgetAccount();
+    expect(p.double, isNull);
+  });
+
   group('whether the Premium state is known (chantier 11: no ad consent asked before)', () {
     test('a fresh phone does not know it until the server says it', () async {
       final p = await provider();

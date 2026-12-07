@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/purchase_replies.dart';
@@ -16,6 +17,7 @@ import '../services/events_service.dart';
 import 'account_section.dart';
 import 'confirm_dialog.dart';
 import 'message_dialog.dart';
+import '../data/double_payment.dart';
 
 /// Shows what a purchase, a restore or an arrival answered
 /// (lib/data/purchase_replies.dart): its message and button, case 12's
@@ -74,6 +76,8 @@ class PurchaseReplies {
   /// Case 26: the purchase too many, and where to cancel it.
   static Future<void> sayDouble(BuildContext context, Map<String, dynamic> double) async {
     final lang = context.read<LanguageProvider>();
+    // Counted for the weekly reminder at launch: never said twice in a row (chantier 2).
+    unawaited(SharedPreferences.getInstance().then((prefs) => DoublePaymentReminder.shown(prefs, DateTime.now())));
     final go = await ConfirmDialog.show(
       context,
       title: '',
