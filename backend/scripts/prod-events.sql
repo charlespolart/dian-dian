@@ -7,7 +7,14 @@
 -- Names: paywall.tracker_limit (the + button at 3 trackers), paywall.locked_tracker
 -- (a locked 4th+ tracker opened), paywall.themes / cursor / export / stats /
 -- global_stats / no_ads (a premium feature tapped), paywall.list_upgrade /
--- settings_upgrade (the voluntary upgrade buttons).
+-- settings_upgrade (the voluntary upgrade buttons). Since chantier 2 the name
+-- says the paywall itself showed (one screen per wall), and the purchase
+-- journey follows: paywall.<wall>.pick.<plan> (another formula chosen),
+-- purchase.<wall>.<plan>.start, then .done | .cancel | .pending | .owned |
+-- .error (plan: monthly, yearly, lifetime). A trial is not told apart from a
+-- paid start here: read trial starts in subscription_events. The other names
+-- (purchase.with_account, restore.*, premium.*, after_purchase.*, offer.*,
+-- invitation.*) are listed in docs/REGISTRE.md, fiche 7.
 
 \pset format aligned
 SET default_transaction_read_only = on;
@@ -40,3 +47,26 @@ WHERE NOT (u.vip OR coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.em
   AND e.created_at >= date_trunc('week', now()) - interval '7 weeks'
 GROUP BY 1, 2, 3
 ORDER BY 1, 2, 4 DESC;
+
+\echo === Parcours d'achat par mur, 90 derniers jours (chantier 2) : affiché → formule choisie → achat lancé → issue ===
+WITH steps AS (
+  SELECT split_part(e.name, '.', 2) AS mur,
+         CASE WHEN e.name ~ '^paywall\.[a-z_]+$' THEN 'shown'
+              WHEN e.name ~ '^paywall\.[a-z_]+\.pick\.[a-z]+$' THEN 'pick'
+              WHEN e.name ~ '^purchase\.[a-z_]+\.[a-z]+\.[a-z]+$' THEN split_part(e.name, '.', 4) END AS step
+  FROM events e JOIN users u ON u.id = e.user_id
+  WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+    AND e.created_at >= now() - interval '90 days'
+)
+SELECT mur,
+       count(*) FILTER (WHERE step = 'shown')   AS affiche,
+       count(*) FILTER (WHERE step = 'pick')    AS formule_choisie,
+       count(*) FILTER (WHERE step = 'start')   AS achat_lance,
+       count(*) FILTER (WHERE step = 'done')    AS achete,
+       count(*) FILTER (WHERE step = 'cancel')  AS annule,
+       count(*) FILTER (WHERE step = 'pending') AS en_attente,
+       count(*) FILTER (WHERE step = 'owned')   AS deja_achete,
+       count(*) FILTER (WHERE step = 'error')   AS erreur
+FROM steps WHERE step IS NOT NULL
+GROUP BY mur ORDER BY affiche DESC;
+

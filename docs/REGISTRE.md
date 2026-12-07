@@ -501,8 +501,9 @@ contenu saisi est neutralisé avant d'entrer dans l'e-mail.
 | Code | `backend/src/routes/events.ts`, `backend/src/lib/retention.ts`, `backend/scripts/prod-events.sql`, `flutter_app/lib/services/events_service.dart` |
 
 **Finalité.** Savoir combien de comptes butent sur chaque limite de la
-version gratuite, et sur quelle plateforme, pour régler ces limites et le
-paywall.
+version gratuite, et sur quelle plateforme, et ce qu'ils font ensuite dans
+l'écran Premium (formule choisie, achat lancé, son issue), pour régler ces
+limites et le paywall.
 
 **Base légale.** Intérêt légitime (article 6.1.f), décidé le 2026-11-23
 (`docs/PRICING.md`). Rien n'est lu sur l'appareil : l'événement part de la
@@ -513,7 +514,7 @@ session du compte, comme n'importe quelle action de l'app.
 | Donnée | Ce qui en est fait |
 |---|---|
 | `events` | Un nom, le compte, la plateforme (`ios`, `android`, `web`), la version de l'app, la date. Un nom est une suite de mots en minuscules, 64 caractères au plus : aucun contenu, aucune valeur libre. |
-| Noms d'aujourd'hui | `paywall.tracker_limit`, `paywall.locked_tracker`, `paywall.themes`, `paywall.cursor`, `paywall.export`, `paywall.stats`, `paywall.global_stats`, `paywall.no_ads`, `paywall.list_upgrade`, `paywall.settings_upgrade` : un mur Premium s'est affiché. Les chantiers suivants (paywall, astuces, compte) en ajoutent et complètent cette fiche. |
+| Noms d'aujourd'hui | Les murs Premium (`<mur>` : `tracker_limit`, `locked_tracker`, `themes`, `cursor`, `export`, `stats`, `global_stats`, `no_ads`, `list_upgrade`, `settings_upgrade`) : `paywall.<mur>`, l'écran Premium s'est affiché (depuis le chantier 2, un seul écran par mur) ; `paywall.<mur>.pick.<formule>`, une autre formule choisie (`monthly`, `yearly`, `lifetime`) ; `purchase.<mur>.<formule>.start`, l'achat lancé, puis `.done`, `.cancel`, `.pending`, `.owned` (déjà acheté) ou `.error`. Après un achat ou une restauration (chantier 9, lot 4) : `purchase.with_account`, `purchase.without_account`, `purchase.already_owned`, `restore.found`, `restore.none`, `restore.failed`, `restore.already_here`, `restore.arrival`, `restore.from_account`, `restore.take_back`, `restore.unchecked`, `premium.moved`, `premium.ended`, `premium.purchase_taken`, `premium.taken_back`, `after_purchase.shown`, `after_purchase.accepted`, `after_purchase.later`, `offer.shown`, `offer.accepted`, `offer.declined`. L'invitation à créer un compte : `invitation.shown`, `invitation.accepted`, `invitation.later`, `invitation.closed`. Les chantiers suivants (astuces, pop-up) en ajoutent et complètent cette fiche. Un début d'essai ne se distingue pas ici d'un achat payé : il se lit dans `subscription_events` (fiche 4). |
 
 **Destinataires.** L'éditeur, seul. Jamais partagés.
 

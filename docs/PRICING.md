@@ -188,6 +188,16 @@ dans `storeProduct.introductoryPrice` (`_introTrial`).
 Mesure : les événements du parcours d'achat manquent (voir l'audit, « Trous
 de mesure ») ; les ajouter avec cette refonte.
 
+**Construit le 2026-12-07** (chantier 2, plan
+`docs/superpowers/plans/2026-12-07-paywall.md`) : un seul écran par mur
+(`PaywallDialog`), l'annuel présélectionné partout et son prix facturé en
+premier, sur iOS comme sur Android (« 14,99 $ par an », puis « soit 1,25 $
+par mois », que le SDK calcule : iOS arrondit vers le bas, 1,24 ; Android
+au plus proche, 1,25), le lifetime en deuxième carte, le mensuel en lien ;
+l'essai écrit seulement pour qui y a droit ; les événements du parcours
+d'achat (fiche 7 du registre) ; le point 5 par la fenêtre du cas 26, au
+lancement au plus une fois par semaine.
+
 ### Relecture du 2026-11-23
 
 - **Mur des 3 trackers — décidé le 2026-11-23 : l'annuel reste

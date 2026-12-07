@@ -1908,6 +1908,17 @@ async function main() {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
     }
+    // Chantier 2: the events of the purchase journey are named in section 7, in the four languages.
+    for (const [lang, phrase] of [
+      ['fr', "la formule choisie dans l'écran Premium, un achat lancé puis réussi, annulé ou en attente"],
+      ['en', 'the formula chosen on the Premium screen, a purchase started then completed, cancelled or pending'],
+      ['zh-CN', '在高级版页面选择的方案、发起的购买及其结果（完成、取消或待确认）'],
+      ['zh-TW', '在進階版頁面選擇的方案、發起的購買及其結果（完成、取消或待確認）'],
+    ]) {
+      const policy = await (await site(`/privacy?lang=${lang}`)).text();
+      assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
+      assert.ok(!policy.includes("aujourd'hui : l'affichage d'une limite") && !policy.includes('today: a limit of the free version'), `the ${lang} policy no longer says only the limits are reported`);
+    }
     // Chantier 11: Google's consent form before the first banner where it is required, the way back
     // in the settings, the choice kept on the phone, no Apple tracking prompt, nothing for Premium.
     for (const [lang, ...phrases] of [

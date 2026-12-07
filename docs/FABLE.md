@@ -71,7 +71,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 |---|---|---|---|---|
 | 0 | Mesure des achats : table brute du webhook RevenueCat (chaque événement, avec la période d'essai, le prix, la devise, l'environnement et les raisons), plateforme et version de l'app acceptées sur `events` | audit, « Trous de mesure » 1 et 2 ; `docs/CONFIRMATION.md`, point 10 | rien (backend seul) | ½ à 1 jour |
 | 1 | Compteur de visites du site, avec le regroupement du `ct` Apple par source | `2026-11-23-landing-visits-design.md`, ROADMAP §3 | rien (backend seul) | 3 à 4 jours |
-| 2 | Refonte du paywall et du mur des 3 trackers (un seul écran par mur, essai affiché selon l'éligibilité), événements du parcours d'achat ; dans la même version de l'app, le correctif des jours invalides de l'éditeur de jour (`docs/CONFIRMATION.md`, point 27) | `docs/PRICING.md` | les prix en stores (Charles, 1er décembre) | à estimer |
+| 2 | Refonte du paywall et du mur des 3 trackers (un seul écran par mur, essai affiché selon l'éligibilité), événements du parcours d'achat ; dans la même version de l'app, le correctif des jours invalides de l'éditeur de jour (`docs/CONFIRMATION.md`, point 27) | `docs/PRICING.md` | les prix en stores (Charles, 1er décembre) | construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-paywall.md`) ; essais en bac à sable à la fin de la release |
 | 3 | Outillage Android : AGP 9.1.1, Gradle 9.3.1, Kotlin 2.4.0, `compileSdk = 37` écrit à la main, R8 déjà actif (Dart ≥ 3.12 est acquis : Flutter 3.47.5, Dart 3.13.4) ; fait tôt et testé sur appareil avant d'empiler le reste (plus de release dédiée, voir « Une seule release ») | `ANDROID_RELEASE_PLAN.md` §8 | rien | fait le 2026-11-26 (plan `docs/superpowers/plans/2026-11-26-android-tooling.md`) ; R8 était déjà actif ; fusionné le 2026-11-27 ; essai sur appareil à la fin de la release |
 | 4 | Rappels (notifications locales, matin et soir, section Rappels, écran de demande) | `2026-11-23-reminders-design.md` | 3 (le plugin le plus récent exige AGP 9) ; 5, lot 1 (le remplissage et le moment du rappel se règlent à la création et dans les réglages du tracker) ; la date de création du compte dans le bootstrap (backend, avant l'app) | à estimer |
 | 5 | Stats plus utiles, en trois lots : réglages et création, avec le chargement de l'année précédente (lot 1), page Stats (lot 2), estimation et liens (lot 3) | `2026-11-24-stats-design.md` | lot 1 : rien ; lots 2 et 3 : le lot 1 | à estimer |
@@ -194,6 +194,31 @@ fois, quand tous les chantiers sont construits ; en attendant, chaque
 chantier se teste au mieux sans lui (tests, smoke, scénarios, la vraie app
 sur le simulateur iOS par `flutter_app/integration_test/`) et se fusionne.
 La liste à faire à la fin :
+- chantier 2 (paywall), en bac à sable (TestFlight, piste de test interne
+  de Play) :
+  - chaque mur : son titre (« Trackers illimités » pour les deux murs des
+    trackers, avec « Les comptes gratuits sont limités à 3 trackers ») ;
+    l'annuel présélectionné, son prix facturé en premier (« 14,99 $ par
+    an »), « soit … par mois » plus petit (iOS l'arrondit vers le bas :
+    1,24 ; Android : 1,25) ; l'achat à vie en deuxième carte ; « ou 2,99 $
+    par mois » dessous ;
+  - l'essai : un testeur neuf lit « 7 jours gratuits, puis 14,99 $ par
+    an » ; un testeur iOS qui a déjà eu l'essai ne le lit pas ; un testeur
+    Android qui l'a déjà eu non plus. Sur Play, vérifier que l'offre
+    d'essai est « Acquisition de nouveaux clients » et sans étiquette
+    `rc-ignore-offer` ;
+  - un achat annulé (le paywall reste, rien n'est dit) ; la carte de test
+    lente d'Android (« Achat en attente… ») ; « Demander l'autorisation
+    d'acheter » sur iOS (même message) ;
+  - un achat à vie avec un abonnement encore actif : la fenêtre du cas 26
+    (résilier, et où) après l'achat, puis au lancement au plus une fois
+    par semaine ;
+  - sur un petit iPhone (SE) et en paysage : le bouton, « Restaurer un
+    achat » et la mention légale visibles sans défiler ; la mention dit
+    App Store sur iPhone, Google Play sur Android ;
+  - les événements (`prod-events.sql`, l'entonnoir par mur) ;
+  - l'éditeur de jour : du 28 février au 1er mars ; rien après le
+    31 décembre ni avant le 1er janvier.
 - chantier 3 : Android à trois boutons et à gestes, la bannière sur
   iPhone, achat, restauration, connexion Google, centre client, partage,
   pages légales et sons sous R8 9.1, la remarque R8 de la Play Console ;
