@@ -237,6 +237,24 @@ class AuthProvider extends ChangeNotifier {
   int get invitationsShown => _invitationsShown;
   int _invitationsShown = 0;
 
+  /// When the account was made, as the server says it (chantier 4: the
+  /// reminders never come that day); null until the server has said it.
+  DateTime? get accountCreatedAt => _accountCreatedAt;
+  DateTime? _accountCreatedAt;
+
+  static String _createdKey(String userId) => 'account_created_at_$userId';
+
+  /// [userId]'s creation date as last kept on this phone: an offline launch
+  /// still knows it. Null when the server never said it here.
+  static Future<DateTime?> accountCreatedAtOf(String userId) async {
+    try {
+      final kept = (await SharedPreferences.getInstance()).getString(_createdKey(userId));
+      return kept == null ? null : DateTime.tryParse(kept);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Claims the invitation of [threshold] (case 11): true when it is this
   /// phone's to show; false when shown already, or offline (next opening).
   Future<bool> claimInvitation(int threshold) async {
@@ -1412,6 +1430,14 @@ class AuthProvider extends ChangeNotifier {
     }
     if (data.containsKey('addressProof')) _addressProof = data['addressProof'] as String?;
     if (data['invitationsShown'] is num) _invitationsShown = (data['invitationsShown'] as num).toInt();
+    // When the account was made (chantier 4: never a reminder that day),
+    // kept per account for a launch without network.
+    final createdAt = data['createdAt'] is String ? DateTime.tryParse(data['createdAt'] as String) : null;
+    final owner = _userId;
+    if (createdAt != null && owner != null) {
+      _accountCreatedAt = createdAt;
+      unawaited(SharedPreferences.getInstance().then((p) => p.setString(_createdKey(owner), createdAt.toUtc().toIso8601String())));
+    }
     if (data['kind'] is String) {
       _kind = data['kind'] as String;
       _methods = List<String>.unmodifiable((data['methods'] as List? ?? const []).whereType<String>());

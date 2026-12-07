@@ -97,6 +97,24 @@ void main() {
     expect(storage.values['created:${auth.userId}'], 'yes');
   });
 
+  test('the account\'s creation date is kept, on the phone too: an offline launch still knows it (chantier 4)', () async {
+    final storage = FakeStorage();
+    final auth = build((req) async {
+      if (req.url.path == '/api/auth/invisible') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode({'accessToken': 'a1', 'refreshToken': 'r1', 'userId': body['id'], 'email': null, 'kind': 'invisible', 'methods': [],
+            'createdAt': '2026-12-01T22:30:00.000Z'}), 201);
+      }
+      return http.Response('{}', 401);
+    }, storage);
+    await settle();
+    await auth.continueWithoutAccount();
+    await settle();
+    expect(auth.accountCreatedAt, DateTime.utc(2026, 12, 1, 22, 30));
+    expect(await AuthProvider.accountCreatedAtOf(auth.userId!), DateTime.utc(2026, 12, 1, 22, 30), reason: 'kept per account for a launch without network');
+    expect(await AuthProvider.accountCreatedAtOf('someone-else'), isNull);
+  });
+
   test('a session end, whatever it is, forgets the address kept on the phone (case 68)', () async {
     for (final code in ['password_changed', 'session_revoked', 'account_deleted']) {
       final storage = FakeStorage()

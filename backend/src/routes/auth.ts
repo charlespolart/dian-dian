@@ -47,6 +47,7 @@ const router = Router();
 type ProfileUser = {
   id: string; email: string | null; passwordHash: string | null; emailVerified: boolean; vip: boolean; theme: string;
   language: string | null; cursorId: string; cursorEnabled: boolean; invitationsShown?: number; copyOf?: string | null;
+  createdAt: Date;
 };
 
 /**
@@ -74,6 +75,9 @@ async function profileOf(user: ProfileUser) {
     invitationsShown: user.invitationsShown ?? 0,
     // An account made from a copy: the account that copy came from (lot 5).
     copyOf: user.copyOf ?? null,
+    // When the account was made: the reminders never come that day
+    // (chantier 4, CONFIRMATION 14).
+    createdAt: user.createdAt.toISOString(),
   };
 }
 

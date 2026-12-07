@@ -4805,6 +4805,18 @@ async function main() {
     if (sql) await sql`delete from users where id = ${owner.id}`;
   }
 
+  // --- chantier 4: the account's creation date, for the reminders ----------
+  // (never a reminder on the day the account was made, spec « Le rappel », 4).
+  {
+    const before = Date.now();
+    const owner = await newInvisible();
+    const created = Date.parse(owner.json.createdAt);
+    assert.ok(Number.isFinite(created) && Math.abs(created - before) < 60_000, `the session answer: ${owner.json.createdAt}`);
+    const me = await fetch(`${BASE}/api/auth/me`, { headers: { Authorization: `Bearer ${owner.json.accessToken}` } }).then((r) => r.json()) as Json;
+    assert.equal(me.createdAt, owner.json.createdAt, '/me says the same day');
+    if (sql) await sql`delete from users where id = ${owner.id}`;
+  }
+
   // --- validation, as it was before zod 4 (2026-12-07) -------------------------
   // The dependency was raised for a security advisory; what the routes accept
   // must not move with it. A refusal still lists what is wrong; an id is any
