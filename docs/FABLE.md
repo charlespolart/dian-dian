@@ -74,7 +74,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 | 2 | Refonte du paywall et du mur des 3 trackers (un seul écran par mur, essai affiché selon l'éligibilité), événements du parcours d'achat ; dans la même version de l'app, le correctif des jours invalides de l'éditeur de jour (`docs/CONFIRMATION.md`, point 27) | `docs/PRICING.md` | les prix en stores (Charles, 1er décembre) | construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-paywall.md`) ; essais en bac à sable à la fin de la release |
 | 3 | Outillage Android : AGP 9.1.1, Gradle 9.3.1, Kotlin 2.4.0, `compileSdk = 37` écrit à la main, R8 déjà actif (Dart ≥ 3.12 est acquis : Flutter 3.47.5, Dart 3.13.4) ; fait tôt et testé sur appareil avant d'empiler le reste (plus de release dédiée, voir « Une seule release ») | `ANDROID_RELEASE_PLAN.md` §8 | rien | fait le 2026-11-26 (plan `docs/superpowers/plans/2026-11-26-android-tooling.md`) ; R8 était déjà actif ; fusionné le 2026-11-27 ; essai sur appareil à la fin de la release |
 | 4 | Rappels (notifications locales, matin et soir, section Rappels, écran de demande) | `2026-11-23-reminders-design.md` | 3 (le plugin le plus récent exige AGP 9) ; 5, lot 1 (le remplissage et le moment du rappel se règlent à la création et dans les réglages du tracker) ; la date de création du compte dans le bootstrap (backend, avant l'app) | à estimer |
-| 5 | Stats plus utiles, en trois lots : réglages et création, avec le chargement de l'année précédente (lot 1), page Stats (lot 2), estimation et liens (lot 3) | `2026-11-24-stats-design.md` | lot 1 : rien ; lots 2 et 3 : le lot 1 | à estimer |
+| 5 | Stats plus utiles, en trois lots : réglages et création, avec le chargement de l'année précédente (lot 1), page Stats (lot 2), estimation et liens (lot 3) | `2026-11-24-stats-design.md` | lot 1 : rien ; lots 2 et 3 : le lot 1 | lot 1 construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-07-stats-lot1.md`) ; l'année précédente n'a pas eu besoin d'un chargement à part (la copie du téléphone tient toutes les années, chantier 10) ; lots 2 et 3 à estimer |
 | 6 | Pop-up premium occasionnelle | `2026-11-23-premium-popup-design.md` | 4 (passe après l'écran des rappels), 5 lot 2 (`stats_ready` dévoile une stat Premium prête) et lot 3 (`link_found`) | à estimer |
 | 7 | Voir un tracker par mois et par semaine (zoom), et plier la barre d'un glissement | `2026-11-25-tracker-zoom-design.md` ; page d'essai https://claude.ai/artifact/TonXNPhgKSxYvDwVet948j (version 2) | la fusion de `feat/comment-badge` (même fichier, `tracker_grid.dart`) ; après la pop-up (6), *mon choix* du 2026-11-25 | à estimer |
 | 8 | Astuces : les fonctions cachées montrées une à une, carnet d'astuces, événements | `2026-11-25-feature-tips-design.md` ; maquettes https://claude.ai/artifact/3HsujtgXLrre5FbtaViGmE | lot 1 : deux champs du bootstrap (backend, avant l'app) ; 5 lot 1 si déjà là (la roue des réglages pour l'astuce 8) ; lot 2 (astuces du zoom) : 7 ; les événements avec le registre RGPD ; le lot 1 juste après les rappels (4), *mon choix* du 2026-11-25 | à estimer |
@@ -438,6 +438,38 @@ La liste à faire à la fin :
     de ligne dans les réglages, la bannière comme avant ;
   - les rapports d'AdMob (« Confidentialité et messagerie ») montrent les
     choix quelques heures plus tard.
+- chantier 5, lot 1 (réglages et création), sur un iPhone et un Android,
+  en français et en chinois :
+  - le serveur au premier démarrage après le déploiement : dans son journal,
+    « Trackers recognised from their templates: N », une seule fois (un
+    redémarrage ne le relance pas) ; un Sommeil, un Sport, une Lecture faits
+    par l'app 1.4.0 ont ensuite le badge « Modèle … · ses phrases restent »
+    dans leurs réglages, sans avertissement ;
+  - « + » : les neuf modèles en puces ; la fiche de Cycle (« Seulement les
+    jours où ça arrive », rappel Non, « Estimer les prochaines règles »
+    activé) ; « Créer » ouvre le tracker, légende comprise ; la fiche de
+    Sport : passer à « Seulement les jours… » met le rappel sur Non ;
+  - un tracker perso : la question dès le nom tapé, « Créer » attend une
+    réponse ; « sport » propose le modèle ; après « Créer », la légende
+    s'ouvre avec les légendes prêtes, puis le tracker quand on la ferme ;
+  - la légende d'un vieux tracker à deux couleurs : la carte « …, … : ces
+    couleurs vont… » à chaque ouverture tant qu'on n'a pas répondu ; « Du
+    plus au moins » avec des jours : « Vérifiez l'ordre… », HAUT / BAS, la
+    puce « dans l'échelle », « Inverser l'ordre » ; une couleur déjà prise
+    refusée ; un tracker qui a deux couleurs identiques (il y en a 18 en
+    prod) : la ligne « Deux couleurs identiques… », et recolorer l'une ne
+    déplace aucun jour, sur les deux téléphones ;
+  - la roue des réglages (barre du haut en portrait, panneau de gauche en
+    paysage) : passer à « Seulement quand ça arrive » met le rappel sur
+    Non, « RÉTABLIR » le remet ; tout changement arrive sur l'autre
+    téléphone, aussi fait hors ligne ;
+  - le bloc STATS d'un tracker « seulement quand » : « N fois · depuis X
+    j » (ou « jours »), aussi replié ; en janvier, un Cycle de décembre dit
+    « 0 fois » et compte ses jours depuis décembre ;
+  - l'écran d'accueil d'un nouveau compte : ses six tuiles font les modèles
+    d'aujourd'hui (Sommeil : « 9 h et + »… et rappel le matin) ;
+  - une copie qui devient un compte (chantier 9, lot 5) et une jointure
+    gardent les réglages.
 
 ## Le repli du trousseau synchronisé (chantier 9, lot 5)
 

@@ -101,3 +101,12 @@ WITH real AS (
 SELECT lower(trim(p.title)) AS title, count(*) AS n
 FROM pages p JOIN real r ON r.id = p.user_id
 GROUP BY 1 HAVING count(*) >= 2 ORDER BY n DESC, title LIMIT 25;
+
+-- Chantier 5: how trackers are set (totals only; « never asked » = no
+-- answer yet). Reads the real users of the temporary table above.
+\echo === Trackers par modèle et par remplissage (chantier 5) ===
+SELECT coalesce(p.template, '(perso)') AS template,
+       coalesce(p.cadence, '(jamais demandé)') AS cadence,
+       count(*) AS n
+FROM pages p JOIN u ON u.user_id = p.user_id
+GROUP BY 1, 2 ORDER BY n DESC, template, cadence;

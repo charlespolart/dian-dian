@@ -701,6 +701,30 @@ le rappel du soir ; la personne le corrige dans les réglages du tracker.
 La pop-up premium (chantier 6) attend le lot 2 : son déclencheur « stats
 prêtes » a besoin des cartes ; celui du premier lien attend le lot 3.
 
+**Lot 1 construit le 2026-12-08** (plan
+`docs/superpowers/plans/2026-12-07-stats-lot1.md`, et sa section « Après la
+relecture des choix », qui prévaut sur ce qui précède quand ils diffèrent :
+la création et les copies portent les réglages ; `page.settings` et
+`legend.settings` pour les changements ; aucun événement ne nomme un
+modèle, ils sont comptés sans le compte). Une seule release (passe de
+confirmation, point 9) : rien n'est caché, la ligne « Rappel » et
+l'interrupteur de l'estimation sont là. L'année précédente n'a pas eu
+besoin d'un chargement à part : la copie du téléphone tient toutes les
+années (chantier 10).
+
+**Reste au lot 2, à construire avec lui** (ce que le lot 1 a laissé) :
+
+- l'encadré « Ses stats : … » des fiches des modèles ;
+- `pages.rhythm_legend_id` (le sujet choisi du rythme, carte « Rythme
+  de … ») : la colonne et sa migration ; le champ dans `page.create`,
+  `page.settings` et la copie (`copyPage`, `exportCopy`, `receiveCopy`) ;
+  `copy_diff` ; la reprise par les nouveaux ids (`copy_rekey`, et par la
+  position de la légende lors d'une reprise par l'achat) ; vidé quand sa
+  légende est supprimée (serveur et téléphone) ; le registre ;
+- le filet de sécurité (`fill_confirmed_at` est déjà posé : un changement
+  de remplissage dans les réglages le confirme) et la carte des trackers
+  existants (« jamais demandé »).
+
 ## Écarts avec les maquettes
 
 - « Ce jour-là, l'an dernier » n'est pas dessiné ; la carte reste.

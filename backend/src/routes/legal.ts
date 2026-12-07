@@ -187,7 +187,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Joining accounts:</strong> when you join an account from a phone without one, or take an address that belongs to another of your accounts, the two become one: the trackers, the purchases and their events, and the ways to sign in of one move to the other. Of the account that disappears, we keep only its identifier and that of the account that took it in, 24 months, so that a phone still holding its copy sends it to the right place. Two accounts without an address are joined in the same way when the app finds on your device the key of another of your accounts without an address and you ask for it.</li>
       <li><strong>Invitation:</strong> which invitation to create an account was shown (after 3, then 7 colored days), so that it is never shown again.</li>
       <li><strong>Account counts:</strong> every week, with no identifier at all, how many accounts were created, attached, joined, deleted or erased, how many sign-in codes were never typed, how many purchases were made without an account and how many Premium were taken back.</li>
-      <li><strong>Tracker content:</strong> the trackers, colored days, legend entries and comments you create. You choose what you write in them.</li>
+      <li><strong>Tracker content:</strong> the trackers, colored days, legend entries and comments you create, and each tracker's settings (how you color it, whether its colors go from more to less, its reminder, the template it was made from). You choose what you write in them. To give the settings of a template to a tracker made before they existed, the server compares its legend's labels with the templates' once.</li>
       <li><strong>Settings:</strong> the theme, language and cursor you chose.</li>
       <li><strong>Purchases:</strong> the plan you bought, the store, the dates, the price and the store's country, whether it was a trial or a test purchase, why a subscription ended, the store's and RevenueCat's identifiers of the purchase, and the account it was bought under. We never have access to your payment information.</li>
       <li><strong>Purchase made without an account:</strong> we remember which accounts without an address carried each purchase, and which account made it. If that purchase then arrives on another phone (by restoring the purchases of the same Apple or Google account), that phone can take a copy of the trackers of those accounts without an address; it can neither change nor erase them. This memory goes with the account without an address, and when it gets an address or an Apple or Google sign-in. A purchase shared through Apple's Family Sharing never gives one.</li>
@@ -236,7 +236,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>For whom:</strong> Dian Dian only. They are never shared.</li>
       <li><strong>Objecting:</strong> write to us at <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>. We then stop recording them for your account and delete those already received.</li>
     </ul>
-    <p>We also compute statistics over all accounts together (number of accounts, of trackers, of days filled in, most common tracker titles) to decide how the app evolves. They describe no one in particular.</p>
+    <p>We also compute statistics over all accounts together (number of accounts, of trackers, of days filled in, most common tracker titles, how many trackers are made from each template, counted without the account) to decide how the app evolves. They describe no one in particular.</p>
     <h2>8. Advertising</h2>
     <p>The free version of the app displays banner ads via <strong>Google AdMob</strong>. In the European Economic Area, the United Kingdom and Switzerland, the app asks for your consent before the first banner, with Google's form: you can accept, refuse, or choose purpose by purpose. If you refuse, Google shows only limited or non-personalized ads, depending on what you accepted. You can change your mind at any time in the app's settings, “Ad privacy choices”. Your choice is kept on your phone, not on our server. AdMob may collect device identifiers and usage data, within the limits of your choice where it is asked, which Google processes on its own account according to <a href="https://policies.google.com/privacy" target="_blank">Google's Privacy Policy</a>. On iPhone and iPad, the app does not ask for Apple's tracking permission: the device's advertising identifier is not read there. Premium users are not shown ads, and the app makes no ad request to Google for them.</p>
     <h2>9. Data Storage &amp; Security</h2>
@@ -276,7 +276,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Réunir des comptes :</strong> quand vous rejoignez un compte depuis un téléphone sans compte, ou que vous prenez une adresse qui appartient à un autre de vos comptes, les deux n'en font plus qu'un : les trackers, les achats et leurs événements, et les façons de se connecter de l'un passent sur l'autre. Du compte qui disparaît, nous ne gardons que son identifiant et celui du compte qui l'a absorbé, 24 mois, pour qu'un téléphone qui en garde la copie l'envoie au bon endroit. Deux comptes sans adresse se réunissent de la même façon quand l'app trouve sur votre appareil la clé d'un autre de vos comptes sans adresse et que vous le demandez.</li>
       <li><strong>Invitation :</strong> laquelle des invitations à créer un compte a été montrée (après 3, puis 7 jours coloriés), pour ne jamais la remontrer.</li>
       <li><strong>Comptage des comptes :</strong> chaque semaine, sans aucun identifiant, combien de comptes ont été créés, rattachés, réunis, supprimés ou effacés, combien de codes de connexion n'ont jamais été saisis, combien d'achats ont été faits sans compte et combien de Premium ont été repris.</li>
-      <li><strong>Contenu de vos trackers :</strong> les trackers, les jours coloriés, les légendes et les commentaires que vous créez. Vous choisissez ce que vous y notez.</li>
+      <li><strong>Contenu de vos trackers :</strong> les trackers, les jours coloriés, les légendes et les commentaires que vous créez, et les réglages de chaque tracker (comment vous le coloriez, si ses couleurs vont du plus au moins, son rappel, le modèle dont il vient). Vous choisissez ce que vous y notez. Pour donner les réglages d'un modèle à un tracker créé avant qu'ils existent, le serveur compare une fois les libellés de sa légende à ceux des modèles.</li>
       <li><strong>Réglages :</strong> le thème, la langue et le curseur choisis.</li>
       <li><strong>Achats :</strong> la formule achetée, le store, les dates, le prix et le pays du store, s'il s'agissait d'un essai ou d'un achat de test, pourquoi un abonnement a pris fin, les identifiants de l'achat chez le store et chez RevenueCat, et le compte sous lequel il a été fait. Nous n'avons jamais accès à votre moyen de paiement.</li>
       <li><strong>Achat fait sans compte :</strong> nous retenons quels comptes sans adresse ont porté chaque achat, et quel compte l'a fait. Si cet achat arrive ensuite sur un autre téléphone (en restaurant les achats du même compte Apple ou Google), celui-ci peut prendre une copie des trackers de ces comptes sans adresse ; il ne peut ni les modifier ni les effacer. Ce souvenir part avec le compte sans adresse, et quand il reçoit une adresse ou une connexion Apple ou Google. Un achat partagé par le Partage familial d'Apple n'en donne jamais.</li>
@@ -325,7 +325,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Pour qui :</strong> Dian Dian seulement. Ils ne sont jamais partagés.</li>
       <li><strong>Vous y opposer :</strong> écrivez-nous à <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>. Nous arrêtons alors de les enregistrer pour votre compte et effaçons ceux déjà reçus.</li>
     </ul>
-    <p>Nous calculons aussi des statistiques sur l'ensemble des comptes (nombre de comptes, de trackers, de jours remplis, titres de trackers les plus fréquents) pour décider de l'évolution de l'app. Elles ne décrivent personne en particulier.</p>
+    <p>Nous calculons aussi des statistiques sur l'ensemble des comptes (nombre de comptes, de trackers, de jours remplis, titres de trackers les plus fréquents, nombre de trackers créés depuis chaque modèle, comptés sans le compte) pour décider de l'évolution de l'app. Elles ne décrivent personne en particulier.</p>
     <h2>8. Publicité</h2>
     <p>La version gratuite de l'application affiche des bannières publicitaires via <strong>Google AdMob</strong>. Dans l'Espace économique européen, au Royaume-Uni et en Suisse, l'application vous demande votre accord avant la première bannière, avec le formulaire de Google : vous pouvez accepter, refuser, ou choisir finalité par finalité. Si vous refusez, Google n'affiche que des annonces limitées ou non personnalisées, selon ce que vous avez accepté. Vous pouvez changer d'avis à tout moment dans les réglages de l'application, « Choix publicitaires ». Votre choix est gardé sur votre téléphone, pas sur notre serveur. AdMob peut collecter des identifiants d'appareil et des données d'utilisation, dans les limites de votre choix là où il est demandé, que Google traite pour son propre compte conformément à la <a href="https://policies.google.com/privacy" target="_blank">Politique de confidentialité de Google</a>. Sur iPhone et iPad, l'application ne demande pas l'autorisation de suivi d'Apple : l'identifiant publicitaire de l'appareil n'y est pas lu. Les utilisateurs Premium ne voient pas de publicités, et l'application ne fait pour eux aucune demande publicitaire à Google.</p>
     <h2>9. Stockage et sécurité</h2>
@@ -365,7 +365,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>合并账户：</strong>当您在没有账户的手机上加入一个账户，或使用一个属于您另一个账户的邮箱时，两个账户会合二为一：一个账户的追踪器、购买记录及其事件、登录方式都会转到另一个账户。对于消失的账户，我们只保留它的标识符和吸收它的账户的标识符，保留 24 个月，以便仍保有其副本的手机把它发送到正确的地方。当应用在您的设备上找到您另一个无邮箱账户的密钥，并且您提出要求时，两个无邮箱的账户也会以同样的方式合并。</li>
       <li><strong>邀请：</strong>已显示过哪一次创建账户的邀请（在 3 个、然后 7 个上色日之后），以便不再重复显示。</li>
       <li><strong>账户计数：</strong>每周统计，不含任何标识符：创建、关联、合并、删除或清除了多少账户，多少登录验证码从未被输入，多少购买是在没有账户的情况下进行的，以及多少高级版被取回。</li>
-      <li><strong>追踪器内容：</strong>您创建的追踪器、上色的日期、图例和备注。记录什么由您决定。</li>
+      <li><strong>追踪器内容：</strong>您创建的追踪器、上色的日期、图例和备注，以及每个追踪器的设置（上色方式、颜色是否从多到少、提醒、来自哪个模板）。记录什么由您决定。为了把模板的设置赋予在设置出现之前创建的追踪器，服务器会将其图例的标签与模板比对一次。</li>
       <li><strong>设置：</strong>您选择的主题、语言和光标。</li>
       <li><strong>购买：</strong>所购方案、应用商店、日期、价格和商店所在的国家/地区，是否为试用或测试购买，订阅结束的原因，该购买在商店和 RevenueCat 的标识符，以及进行购买的账户。我们无法获取您的支付信息。</li>
       <li><strong>未使用账户进行的购买：</strong>我们会记住哪些没有地址的账户承载过每一笔购买，以及由哪个账户进行了购买。如果这笔购买之后出现在另一部手机上（通过恢复同一 Apple 或 Google 账号的购买），那部手机可以获取这些没有地址的账户中追踪器的副本，但不能修改或删除它们。这份记录会随没有地址的账户一同删除，也会在该账户获得地址或 Apple、Google 登录方式时删除。通过 Apple 家人共享分享的购买绝不会提供副本。</li>
@@ -414,7 +414,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>接收方：</strong>仅限点点，绝不与他人分享。</li>
       <li><strong>提出反对：</strong>请写信至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>。我们将停止为您的账户记录这些事件，并删除已收到的事件。</li>
     </ul>
-    <p>我们还会对全体账户进行统计（账户数、追踪器数、已填写的天数、最常见的追踪器标题），以决定应用的发展方向。这些统计不描述任何特定个人。</p>
+    <p>我们还会对全体账户进行统计（账户数、追踪器数、已填写的天数、最常见的追踪器标题、由每个模板创建的追踪器数量，统计时不关联账户），以决定应用的发展方向。这些统计不描述任何特定个人。</p>
     <h2>8. 广告</h2>
     <p>免费版应用通过 <strong>Google AdMob</strong> 显示横幅广告。在欧洲经济区、英国和瑞士，应用会在第一条横幅广告出现之前，通过 Google 的表单征求您的同意：您可以接受、拒绝，或按用途逐项选择。如果您拒绝，Google 只会根据您接受的内容显示有限广告或非个性化广告。您可以随时在应用设置的“广告隐私选择”中改变主意。您的选择保存在您的手机上，而不是我们的服务器上。AdMob 可能收集设备标识符和使用数据（在需要征求同意的地区，以您的选择为限），由 Google 根据 <a href="https://policies.google.com/privacy" target="_blank">Google 隐私政策</a>自行处理。在 iPhone 和 iPad 上，应用不会请求 Apple 的跟踪授权：设备的广告标识符不会被读取。高级用户不会看到广告，应用也不会为他们向 Google 发出任何广告请求。</p>
     <h2>9. 数据存储与安全</h2>
@@ -454,7 +454,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>合併帳戶：</strong>當您在沒有帳戶的手機上加入一個帳戶，或使用一個屬於您另一個帳戶的電子郵件時，兩個帳戶會合而為一：一個帳戶的追蹤器、購買記錄及其事件、登入方式都會轉到另一個帳戶。對於消失的帳戶，我們只保留它的識別碼和吸收它的帳戶的識別碼，保留 24 個月，以便仍保有其副本的手機把它傳送到正確的地方。當 App 在您的裝置上找到您另一個無電子郵件帳戶的金鑰，並且您提出要求時，兩個無電子郵件的帳戶也會以同樣的方式合併。</li>
       <li><strong>邀請：</strong>已顯示過哪一次建立帳戶的邀請（在 3 個、然後 7 個上色日之後），以便不再重複顯示。</li>
       <li><strong>帳戶計數：</strong>每週統計，不含任何識別碼：建立、連結、合併、刪除或清除了多少帳戶，多少登入驗證碼從未被輸入，多少購買是在沒有帳戶的情況下進行的，以及多少進階版被取回。</li>
-      <li><strong>追蹤器內容：</strong>您建立的追蹤器、上色的日期、圖例和備註。記錄什麼由您決定。</li>
+      <li><strong>追蹤器內容：</strong>您建立的追蹤器、上色的日期、圖例和備註，以及每個追蹤器的設定（上色方式、顏色是否從多到少、提醒、來自哪個模板）。記錄什麼由您決定。為了把模板的設定賦予在設定出現之前建立的追蹤器，伺服器會將其圖例的標籤與模板比對一次。</li>
       <li><strong>設定：</strong>您選擇的主題、語言和游標。</li>
       <li><strong>購買：</strong>所購方案、應用程式商店、日期、價格和商店所在的國家/地區，是否為試用或測試購買，訂閱結束的原因，該購買在商店和 RevenueCat 的識別碼，以及進行購買的帳戶。我們無法取得您的付款資訊。</li>
       <li><strong>未使用帳戶進行的購買：</strong>我們會記住哪些沒有地址的帳戶承載過每一筆購買，以及由哪個帳戶進行了購買。如果這筆購買之後出現在另一支手機上（透過恢復同一 Apple 或 Google 帳號的購買），那支手機可以取得這些沒有地址的帳戶中追蹤器的副本，但不能修改或刪除它們。這份紀錄會隨沒有地址的帳戶一同刪除，也會在該帳戶取得地址或 Apple、Google 登入方式時刪除。透過 Apple 家人共享分享的購買絕不會提供副本。</li>
@@ -503,7 +503,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>接收方：</strong>僅限點點，絕不與他人分享。</li>
       <li><strong>提出反對：</strong>請寫信至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>。我們將停止為您的帳戶記錄這些事件，並刪除已收到的事件。</li>
     </ul>
-    <p>我們還會對全體帳戶進行統計（帳戶數、追蹤器數、已填寫的天數、最常見的追蹤器標題），以決定應用程式的發展方向。這些統計不描述任何特定個人。</p>
+    <p>我們還會對全體帳戶進行統計（帳戶數、追蹤器數、已填寫的天數、最常見的追蹤器標題、由每個模板建立的追蹤器數量，統計時不關聯帳戶），以決定應用程式的發展方向。這些統計不描述任何特定個人。</p>
     <h2>8. 廣告</h2>
     <p>免費版應用程式透過 <strong>Google AdMob</strong> 顯示橫幅廣告。在歐洲經濟區、英國和瑞士，應用程式會在第一則橫幅廣告出現之前，透過 Google 的表單徵求您的同意：您可以接受、拒絕，或依用途逐項選擇。如果您拒絕，Google 只會依您接受的內容顯示有限廣告或非個人化廣告。您可以隨時在應用程式設定的「廣告隱私選擇」中改變主意。您的選擇保存在您的手機上，而不是我們的伺服器上。AdMob 可能收集裝置識別碼和使用資料（在需要徵求同意的地區，以您的選擇為限），由 Google 根據 <a href="https://policies.google.com/privacy" target="_blank">Google 隱私權政策</a>自行處理。在 iPhone 和 iPad 上，應用程式不會請求 Apple 的追蹤授權：裝置的廣告識別碼不會被讀取。進階使用者不會看到廣告，應用程式也不會為他們向 Google 發出任何廣告請求。</p>
     <h2>9. 資料儲存與安全</h2>
