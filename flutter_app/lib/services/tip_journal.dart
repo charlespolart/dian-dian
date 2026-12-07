@@ -1,0 +1,277 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/tips.dart';
+import '../data/window_days.dart';
+import '../providers/cells_provider.dart';
+import '../providers/pages_provider.dart';
+import 'events_service.dart';
+
+/// The tip on screen: which, from the notebook or not, and whether its
+/// gesture was done (its success is showing).
+class TipShowing {
+  final TipId id;
+  final bool notebook;
+  final bool success;
+  const TipShowing(this.id, {this.notebook = false, this.success = false});
+}
+
+/// The tips' journal on the phone (chantier 8, spec « Le relevé » and « Le
+/// rythme »), one account at a time: the record kept per account, the usage
+/// days, the openings (a launch, or a return after 30 minutes hidden), the
+/// day of the other windows, the tip on screen and its events. Screens ask
+/// it for a tip ([propose]) and tell it what the person did ([note]).
+class TipJournal extends ChangeNotifier {
+  TipJournal({
+    required CellsProvider cells,
+    required PagesProvider pages,
+    required bool Function() fullCopy,
+    Future<bool> Function(String event)? track,
+    DateTime Function()? clock,
+  })  : _cells = cells,
+        _pages = pages,
+        _fullCopy = fullCopy,
+        _track = track ?? EventsService().track,
+        _clock = clock ?? DateTime.now {
+    _cells.addListener(_cellsChanged);
+    WindowDays.changes.addListener(_windowNoted);
+  }
+
+  final CellsProvider _cells;
+  final PagesProvider _pages;
+  final bool Function() _fullCopy;
+  final Future<bool> Function(String event) _track;
+  final DateTime Function() _clock;
+
+  /// Whether a tip may show now, as the shell sees it: landed, nothing
+  /// above, no invitation nor reminders prompt under way, in front.
+  bool Function() mayShow = () => true;
+
+  static const _openingGap = Duration(minutes: 30);
+
+  String? _userId;
+  bool _loaded = false;
+  bool _wasReady = false;
+  DateTime? _createdAt;
+  TipRecord _record = TipRecord();
+  Map<String, DateTime> _windows = {};
+  bool _openingTaken = false;
+  DateTime? _hiddenAt;
+  TipShowing? _showing;
+  TipRecord? _beforeShowing;
+  bool _openingBefore = false;
+
+  TipRecord get record => _record;
+  TipShowing? get showing => _showing;
+
+  /// A tip, or its success, is on screen: other windows wait.
+  bool get busy => _showing != null;
+  bool known(TipId id) => _record.known(id);
+
+  /// The account, from the phone's full copy: every tracker, every year.
+  int get cellsTotal => _cells.totalDots;
+  bool get hasComment => _cells.hasComment;
+
+  /// A session, its record read, and the account's full copy on the phone.
+  bool get ready => _userId != null && _loaded && _fullCopy();
+
+  Future<void> sessionStarted(String userId, {DateTime? accountCreatedAt}) async {
+    _showing = null;
+    _userId = userId;
+    _createdAt = accountCreatedAt;
+    _loaded = false;
+    final prefs = await SharedPreferences.getInstance();
+    final windows = await WindowDays.all();
+    if (_userId != userId) return;
+    Map<String, dynamic> read(String key) {
+      try {
+        return Map<String, dynamic>.from(jsonDecode(prefs.getString(key) ?? '{}') as Map);
+      } catch (_) {
+        return const {};
+      }
+    }
+    final keys = tipKeys(userId);
+    _record = TipRecord.fromJson({'used': read(keys[0]), ...read(keys[1]), ...read(keys[2])});
+    _windows = {..._windows, ...windows};
+    _loaded = true;
+    _touchDay();
+    _seedIfReady();
+    _wasReady = ready;
+    notifyListeners();
+  }
+
+  void sessionEnded() {
+    _userId = null;
+    _loaded = false;
+    _showing = null;
+    _record = TipRecord();
+    _wasReady = false;
+    notifyListeners();
+  }
+
+  /// A return to the foreground: a new opening after 30 minutes hidden.
+  void opened() {
+    final hiddenAt = _hiddenAt;
+    _hiddenAt = null;
+    if (hiddenAt != null && _clock().difference(hiddenAt) >= _openingGap) _openingTaken = false;
+    _touchDay();
+  }
+
+  /// The app went to the background: the tip on screen leaves (« ignorée »;
+  /// a success simply ends).
+  void hidden() {
+    _hiddenAt = _clock();
+    if (_showing == null) return;
+    if (_showing!.success) {
+      finished();
+    } else {
+      ignored();
+    }
+  }
+
+  /// The tip that may show on a screen with these [facts], marked shown; null
+  /// when none may (not ready, the gate closed, a tip already there, the
+  /// rhythm, the record).
+  TipId? propose(TipFacts facts) {
+    if (!ready || _showing != null || !mayShow()) return null;
+    _touchDay();
+    final now = _clock();
+    final today = DateTime(now.year, now.month, now.day);
+    final shownToday = {for (final e in _windows.entries) if (e.value == today) e.key};
+    final created = _createdAt?.toLocal();
+    final firstDay = created != null && DateTime(created.year, created.month, created.day) == today;
+    final id = nextTip(
+      facts: facts,
+      record: _record,
+      now: now,
+      openingTaken: _openingTaken,
+      otherWindowOn: shownToday.isEmpty ? null : today,
+      // The reminders prompt of the account's first day is part of the
+      // welcome: it lets tip 1 through (spec, « Le premier jour »).
+      firstDayException: firstDay && shownToday.length == 1 && shownToday.single == 'reminders',
+    );
+    if (id == null) return null;
+    _beforeShowing = _record;
+    _openingBefore = _openingTaken;
+    _record = _record.shown(id, now);
+    _openingTaken = true;
+    _showing = TipShowing(id);
+    _save();
+    unawaited(_track('tip.shown.${id.wire}'));
+    notifyListeners();
+    return id;
+  }
+
+  /// « Montrer » in the notebook: at once, without rhythm or showing counted.
+  void showFromNotebook(TipId id) {
+    _showing = TipShowing(id, notebook: true);
+    unawaited(_track('tip.shown.${id.wire}.notebook'));
+    notifyListeners();
+  }
+
+  /// The person did [usage] (spec, « Le relevé »): noted; the tip on screen
+  /// whose gesture it is succeeds.
+  void note(String usage) {
+    if (_userId == null || !_loaded) return;
+    _touchDay();
+    _record = _record.noteUsage(usage);
+    final s = _showing;
+    if (s != null && !s.success && s.id.finalUsages.contains(usage)) {
+      _record = _record.ended(s.id, TipEnd.done);
+      _showing = TipShowing(s.id, notebook: s.notebook, success: true);
+      unawaited(_track('tip.done.${s.id.wire}${s.notebook ? '.notebook' : ''}'));
+      notifyListeners();
+    }
+    _save();
+  }
+
+  /// « Compris »: put away for good (from the notebook too).
+  void understood() {
+    final s = _showing;
+    if (s == null) return;
+    _record = _record.ended(s.id, TipEnd.dismissed);
+    _showing = null;
+    _save();
+    unawaited(_track('tip.dismissed.${s.id.wire}${s.notebook ? '.notebook' : ''}'));
+    notifyListeners();
+  }
+
+  /// A touch elsewhere, the screen left: gone; it may come back once.
+  void ignored() {
+    if (_showing == null) return;
+    _showing = null;
+    notifyListeners();
+  }
+
+  /// A window the app opened by itself: gone without counting a showing,
+  /// and the opening not spent.
+  void interrupted() {
+    final s = _showing;
+    if (s == null) return;
+    if (!s.notebook && !s.success && _beforeShowing != null) {
+      _record = _beforeShowing!;
+      _openingTaken = _openingBefore;
+      _save();
+    }
+    _showing = null;
+    notifyListeners();
+  }
+
+  /// The success has been shown.
+  void finished() {
+    if (_showing == null) return;
+    _showing = null;
+    notifyListeners();
+  }
+
+  void _touchDay() {
+    if (_userId == null || !_loaded) return;
+    final next = _record.noteDay(_clock());
+    if (identical(next, _record)) return;
+    _record = next;
+    _save();
+  }
+
+  void _seedIfReady() {
+    if (!ready || _record.seeded) return;
+    _record = _record.seed(cellsTotal: cellsTotal, hasComment: hasComment, trackers: _pages.pages.length);
+    _save();
+  }
+
+  void _cellsChanged() {
+    _seedIfReady();
+    final now = ready;
+    if (now != _wasReady) {
+      _wasReady = now;
+      notifyListeners();
+    }
+  }
+
+  void _windowNoted() {
+    final v = WindowDays.changes.value;
+    if (v != null) _windows = {..._windows, v.$1: v.$2};
+  }
+
+  void _save() {
+    final userId = _userId;
+    if (userId == null) return;
+    final j = _record.toJson();
+    final keys = tipKeys(userId);
+    unawaited(() async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(keys[0], jsonEncode(j['used']));
+      await prefs.setString(keys[1], jsonEncode({'tips': j['tips'], 'assumed': j['assumed'], 'seeded': j['seeded']}));
+      await prefs.setString(keys[2], jsonEncode({'days': j['days'], if (j['lastDay'] != null) 'lastDay': j['lastDay']}));
+    }());
+  }
+
+  @override
+  void dispose() {
+    _cells.removeListener(_cellsChanged);
+    WindowDays.changes.removeListener(_windowNoted);
+    super.dispose();
+  }
+}

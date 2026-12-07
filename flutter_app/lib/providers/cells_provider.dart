@@ -56,6 +56,9 @@ class CellsProvider extends ChangeNotifier {
   /// deletion's confirmation counts, case 65).
   int get totalDots => _store.values.fold(0, (sum, year) => sum + year.length);
 
+  /// A day of any tracker, any year, carries a comment (the tips, chantier 8).
+  bool get hasComment => _store.values.any((year) => year.values.any((c) => (c.comment ?? '').isNotEmpty));
+
   /// The dates that carry at least one point, all trackers and years
   /// together (the invitation's « jour colorié », case 11).
   int get coloredDays => {

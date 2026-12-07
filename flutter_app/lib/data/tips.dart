@@ -5,6 +5,10 @@ import 'dart:convert';
 /// person does the gesture. This file is pure: the tips, the usage names,
 /// the per-account record (« le relevé ») and the rules of the rhythm.
 
+/// What the phone keeps of an account's tips (spec, « Le relevé »): they go
+/// with a deleted account.
+List<String> tipKeys(String userId) => ['features_used_$userId', 'tips_$userId', 'usage_days_$userId', 'tips_last_tracker_$userId'];
+
 /// The names of the record (spec, « Le relevé »): what the person did.
 abstract final class Usage {
   static const fillGrid = 'fill.grid';

@@ -156,8 +156,8 @@ void main() {
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(overlay());
       await tester.pump(const Duration(milliseconds: 250));
-      expect(tester.getSemantics(find.byKey(const Key('tip.bubble'))), containsSemantics(isLiveRegion: true));
-      expect(tester.getSemantics(find.text('COMPRIS')), containsSemantics(isButton: true));
+      expect(tester.getSemantics(find.byKey(const Key('tip.bubble'))), isSemantics(isLiveRegion: true));
+      expect(tester.getSemantics(find.text('COMPRIS')), isSemantics(isButton: true));
       semantics.dispose();
     });
 

@@ -11,6 +11,7 @@ import '../data/copy_rekey.dart';
 import '../data/found_keys.dart';
 import '../data/launch_plan.dart';
 import '../data/local_store.dart';
+import '../data/tips.dart';
 import '../services/api_service.dart';
 import '../services/keychain_keys.dart';
 import '../services/storage_service.dart';
@@ -648,6 +649,10 @@ class AuthProvider extends ChangeNotifier {
     // The account is gone: the birth date the phone kept goes with it (final review, M13).
     if (userId != null && const {SessionEnd.accountDeleted, SessionEnd.deletedHere, SessionEnd.purged}.contains(end)) {
       await prefs.remove(_createdKey(userId));
+      // And its tips' record (chantier 8).
+      for (final k in tipKeys(userId)) {
+        await prefs.remove(k);
+      }
     }
   }
 

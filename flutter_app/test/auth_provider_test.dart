@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/data/found_keys.dart';
+import 'package:dian_dian/data/tips.dart';
 import 'package:dian_dian/services/keychain_keys.dart';
 import 'package:dian_dian/providers/auth_provider.dart';
 import 'package:dian_dian/services/api_service.dart';
@@ -143,7 +144,7 @@ void main() {
 
   test('M13: a deleted account takes the birth date the phone kept; another end leaves it', () async {
     for (final code in ['session_revoked', 'account_deleted']) {
-      SharedPreferences.setMockInitialValues({'account_created_at_u1': '2026-12-01T08:00:00.000Z'});
+      SharedPreferences.setMockInitialValues({'account_created_at_u1': '2026-12-01T08:00:00.000Z', for (final k in tipKeys('u1')) k: '{}'});
       final storage = FakeStorage()
         ..values['user'] = 'u1'
         ..values['refresh'] = 'r1';
@@ -158,6 +159,8 @@ void main() {
       await settle();
       expect(auth.isAuthenticated, isFalse, reason: code);
       expect(await AuthProvider.accountCreatedAtOf('u1'), code == 'account_deleted' ? isNull : isNotNull, reason: code);
+      final kept = (await SharedPreferences.getInstance()).getKeys();
+      expect(tipKeys('u1').where(kept.contains), code == 'account_deleted' ? isEmpty : hasLength(4), reason: '$code: the tips\' record');
     }
   });
 

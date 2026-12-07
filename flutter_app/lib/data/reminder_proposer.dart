@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'window_days.dart';
+
 /// What the person answered the reminders' prompt.
 class PromptAnswer {
   final bool yes;
@@ -56,20 +58,19 @@ class ReminderProposer {
   final Duration retryEvery;
 
   static const _stateKey = 'reminders_prompt';
-  static const _shownKey = 'reminders_prompt_shown';
 
   bool _pending = false;
   bool _showing = false;
   Timer? _retry;
 
+  /// Waiting for its moment, or on screen: the tips wait too (chantier 8).
+  bool get busy => _pending || _showing;
+
   static String _day(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  /// The day the prompt last showed: the windows that must not follow it on
-  /// the same day read it (the Premium pop-up, the tips).
-  static Future<DateTime?> shownOn() async {
-    final kept = (await SharedPreferences.getInstance()).getString(_shownKey);
-    return kept == null ? null : DateTime.tryParse(kept);
-  }
+  /// The day the prompt last showed (its day among the windows' days, which
+  /// the tips and the Premium pop-up read: never two windows the same day).
+  static Future<DateTime?> shownOn() => WindowDays.of('reminders');
 
   /// A day was coloured (not cleared).
   Future<void> dayColoured() async {
@@ -104,7 +105,7 @@ class ReminderProposer {
       final prefs = await SharedPreferences.getInstance();
       final previous = prefs.getString(_stateKey);
       track('reminder.prompt_shown');
-      await prefs.setString(_shownKey, _day(clock()));
+      await WindowDays.note('reminders', at: clock());
       final existing = await existingUser();
       final answer = await show(existing: existing);
       if (answer.yes) {

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/data/reminder_proposer.dart';
+import 'package:dian_dian/data/window_days.dart';
 
 // Chantier 4, task 5: when the reminders are offered (spec « Demander
 // l'autorisation », amended after the choices review).
@@ -141,6 +142,17 @@ void main() {
     await rig.proposer.dayColoured();
     await settle();
     expect(await ReminderProposer.shownOn(), DateTime(2026, 12, 8));
+  });
+
+  test('its day goes to the windows\' days (no tip that day), and it is busy while waiting or shown', () async {
+    final rig = Rig()..free = false;
+    expect(rig.proposer.busy, isFalse);
+    await rig.proposer.dayColoured();
+    expect(rig.proposer.busy, isTrue, reason: 'waiting for the screen to be free');
+    rig.free = true;
+    await settle();
+    expect(rig.proposer.busy, isFalse);
+    expect(await WindowDays.of('reminders'), DateTime(2026, 12, 8));
   });
 
   test('a session that ends stops a prompt still waiting', () async {

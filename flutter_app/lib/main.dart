@@ -53,6 +53,7 @@ import 'widgets/undo_delete_bar.dart';
 import 'data/device_kind.dart';
 import 'services/api_service.dart';
 import 'services/sync_service.dart';
+import 'services/tip_journal.dart';
 import 'services/ws_service.dart';
 import 'widgets/purchase_reply_dialog.dart';
 import 'widgets/double_payment_watcher.dart';
@@ -64,6 +65,7 @@ import 'data/reminder_plan.dart';
 import 'models/tracker_settings.dart';
 import 'widgets/reminder_prompt.dart';
 import 'data/reminder_proposer.dart';
+import 'data/window_days.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -134,6 +136,14 @@ class DianDianApp extends StatelessWidget {
             },
           dispose: (_, sync) => sync.dispose(),
           lazy: false,
+        ),
+        // The tips' journal (chantier 8): after the sync, whose full copy it waits for.
+        ChangeNotifierProvider(
+          create: (ctx) => TipJournal(
+            cells: ctx.read<CellsProvider>(),
+            pages: ctx.read<PagesProvider>(),
+            fullCopy: () => ctx.read<SyncService>().activated != null,
+          ),
         ),
       ],
       child: Consumer<ThemeProvider>(
@@ -255,8 +265,21 @@ class _AppShellState extends State<AppShell> {
       },
       // An opening for the reminders: a return from the background, not
       // every resume (the system's dialogs and shades go through inactive).
-      onShow: () => unawaited(_reminders.opened()),
+      onShow: () {
+        unawaited(_reminders.opened());
+        _tips.opened();
+      },
+      // The tips: hidden, the tip leaves; 30 minutes hidden make a new opening.
+      onHide: () => _tips.hidden(),
     );
+    // The tips' gate: landed, no invitation nor reminders prompt under way,
+    // the app in front (each tip's screen checks that nothing is above it).
+    _tips.mayShow = () =>
+        mounted &&
+        _landed &&
+        !_invitation.busy &&
+        !_reminderProposer.busy &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     unawaited(_startReminders());
     // Premium the store brought without a gesture, confirmed (case 31, second path).
     context.read<PremiumProvider>().onArrival = (answer) {
@@ -271,6 +294,9 @@ class _AppShellState extends State<AppShell> {
 
   /// The reminders' cycle (chantier 4).
   late final ReminderScheduler _reminders = context.read<ReminderScheduler>();
+
+  /// The tips' journal (chantier 8).
+  late final TipJournal _tips = context.read<TipJournal>();
   StreamSubscription<ReminderMoment>? _reminderTaps;
 
   /// A reminder tapped before the landing's windows were said.
@@ -310,6 +336,8 @@ class _AppShellState extends State<AppShell> {
         (_screen == AppScreen.pageList || _screen == AppScreen.tracker) &&
         !Navigator.of(context).canPop() &&
         !_invitation.busy &&
+        // Never over a tip nor its success (chantier 8).
+        !_tips.busy &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
     openingTaken: () => _opening.taken,
     take: _opening.take,
@@ -716,6 +744,7 @@ class _AppShellState extends State<AppShell> {
       _whatsNewClosed = closed.future;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return closed.complete();
+        unawaited(WindowDays.note('whats_new'));
         WhatsNewDialog.show(context, version: current, bullets: bullets!).whenComplete(closed.complete);
       });
     }
@@ -771,6 +800,7 @@ class _AppShellState extends State<AppShell> {
       final auth = context.read<AuthProvider>();
       final events = EventsService();
       unawaited(events.track('invitation.shown'));
+      unawaited(WindowDays.note('invitation'));
       var later = false;
       await Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => IdentityFlowScreen(
@@ -848,6 +878,7 @@ class _AppShellState extends State<AppShell> {
         unawaited(_reminders.sessionEnded());
         _reminderProposer.cancel();
         _pendingTap = null;
+        _tips.sessionEnded();
         context.read<PagesProvider>().cancelPendingDelete();
         _clearLastTracker();
         await context.read<SyncService>().clear(keepCopy: true);
@@ -893,6 +924,7 @@ class _AppShellState extends State<AppShell> {
       if (!mounted || !auth.isAuthenticated || _sessionStarted) return;
       _sessionStarted = true;
       _sessionUserId = auth.userId;
+      unawaited(_tips.sessionStarted(auth.userId!, accountCreatedAt: auth.accountCreatedAt));
       _wasOffline = auth.isOffline;
       if (_landed) setState(() => _landed = false);
       await _startSession(auth);
@@ -929,6 +961,7 @@ class _AppShellState extends State<AppShell> {
       unawaited(_reminders.sessionEnded());
       _reminderProposer.cancel();
       _pendingTap = null;
+      _tips.sessionEnded();
       _remindersEndSeen = auth.sessionEnded;
       context.read<PagesProvider>().cancelPendingDelete();
       // A session the server closed keeps its copy for the reconnection to
