@@ -135,6 +135,9 @@ class TipRecord {
     return _copy(tips: {...tips, id: TipState(shows: s.shows + 1, lastShown: at, end: s.end)});
   }
 
+  /// [id]'s state put back (a showing undone).
+  TipRecord withState(TipId id, TipState state) => _copy(tips: {...tips, id: state});
+
   TipRecord ended(TipId id, TipEnd end) {
     final s = state(id);
     return _copy(tips: {...tips, id: TipState(shows: s.shows, lastShown: s.lastShown, end: end)});

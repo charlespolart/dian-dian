@@ -35,6 +35,9 @@ class TipTarget {
   /// Where the bubble goes beside (default: the framed targets).
   final List<Rect>? placeAround;
 
+  /// What the bubble must not cover.
+  final List<Rect> avoid;
+
   const TipTarget({
     required this.rects,
     this.zones,
@@ -47,6 +50,7 @@ class TipTarget {
     this.successRects,
     this.finger,
     this.placeAround,
+    this.avoid = const [],
   });
 
   static Rect grown(Rect r) => Rect.fromCenter(center: r.center, width: math.max(44, r.width), height: math.max(44, r.height));
@@ -108,6 +112,10 @@ class _TipHostState extends State<TipHost> {
   bool _successPlayed = false;
   final _bubbleKey = GlobalKey();
 
+  /// The last try found something in the way (a window, the gate, typing):
+  /// once clear, the full 1.5 s starts again (final review, I5).
+  bool _blocked = false;
+
   TipShowing? get _showing => _journal?.showing;
   bool get _mine => _showing != null && identical(_showing!.owner, this);
   bool get _arrived => widget.arrived?.value ?? true;
@@ -137,7 +145,7 @@ class _TipHostState extends State<TipHost> {
       old.arrived?.removeListener(_restartIdle);
       widget.arrived?.addListener(_restartIdle);
     }
-    if (_showing == null && _pointers == 0) _restartIdle();
+    if (_showing == null && _pointers == 0) _restartIdle(_still);
   }
 
   @override
@@ -177,8 +185,7 @@ class _TipHostState extends State<TipHost> {
       _successPlayed = false;
       _restartIdle();
     } else if (s.owner == null && widget.ids.contains(s.id) && _routeCurrent) {
-      _journal!.claim(this, widget.ids); // the notebook's tip, on this screen
-      return;
+      _journal!.claim(this, widget.ids); // the notebook's tip, on this screen (quietly: we may be building)
     }
     if (_mine) _poll ??= Timer.periodic(_pollEvery, (_) => _check());
     setState(() {});
@@ -196,9 +203,19 @@ class _TipHostState extends State<TipHost> {
     final journal = _journal;
     if (journal == null || !mounted || journal.showing != null) return;
     if (_typing || !_routeCurrent || !journal.ready || !journal.mayShow()) {
-      _restartIdle(widget.immediate ? _retry : _still);
+      _blocked = true;
+      _restartIdle(_retry);
       return;
     }
+    if (_blocked) {
+      // Clear again (a window closed, the gate opened): the wait starts over —
+      // at once only where the tip belongs to an action (tips 4 and 9).
+      _blocked = false;
+      _restartIdle(widget.immediate ? Duration.zero : _still);
+      return;
+    }
+    // Nothing can come (this opening had its tip): no facts computed (M10).
+    if (!journal.mayPropose) return;
     final facts = widget.facts();
     if (facts == null) return;
     journal.propose(facts, owner: this, canShow: (id) => widget.ids.contains(id) && widget.target(id) != null);
@@ -262,7 +279,14 @@ class _TipHostState extends State<TipHost> {
         setState(() => _armed = false); // nothing opened: back
       });
     }
-    if (_pointers == 0 && _showing == null) _restartIdle();
+    // After a touch, the full wait — « at once » is for arrivals (M1).
+    if (_pointers == 0 && _showing == null) _restartIdle(_still);
+  }
+
+  TipFinger? _localFinger(TipFinger f) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    return TipFinger.swipe(from: box.globalToLocal(f.from), to: box.globalToLocal(f.to));
   }
 
   Rect? _local(Rect r) {
@@ -281,7 +305,14 @@ class _TipHostState extends State<TipHost> {
     if (s != null && _mine && !_armed && _routeCurrent && !_typing) {
       final target = widget.target(s.id);
       final rects = target == null ? null : (s.success ? target.successRects ?? target.rects : target.rects).map(_local).toList();
+      if (target == null && s.success) {
+        // Its success has nowhere to show (the brush's days all done — M3): it ends.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _mine && _showing!.success) _journal?.finished();
+        });
+      }
       if (target != null && rects != null && rects.every((r) => r != null)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _journal?.drawn()); // tip.shown, once (M8)
         if (s.success && !_successPlayed) {
           _successPlayed = true;
           Provider.of<AudioService?>(context, listen: false)?.play(SoundCue.select);
@@ -305,7 +336,9 @@ class _TipHostState extends State<TipHost> {
             successTitle: t('tip.success', "THAT'S IT!"),
             success: s.success,
             successSentence: target.successSentence,
-            finger: target.finger,
+            // In this host's coordinates, as the frames (M9).
+            finger: target.finger == null ? null : _localFinger(target.finger!),
+            avoid: [for (final r in target.avoid.map(_local)) ?r],
             onUnderstood: () => _journal?.understood(),
             onFinished: () => _journal?.finished(),
           ),
@@ -326,3 +359,21 @@ class _TipHostState extends State<TipHost> {
     );
   }
 }
+
+/// [context]'s box on screen, or null when it is not laid out or not fully
+/// inside the scroll view that shows it (a legend chip scrolled away — final
+/// review, M4).
+Rect? visibleRectOf(BuildContext? context) {
+  if (context == null || !context.mounted) return null;
+  final box = context.findRenderObject() as RenderBox?;
+  if (box == null || !box.hasSize || !box.attached) return null;
+  final rect = box.localToGlobal(Offset.zero) & box.size;
+  final scrollable = Scrollable.maybeOf(context);
+  final viewport = scrollable?.context.findRenderObject() as RenderBox?;
+  if (viewport != null && viewport.hasSize && viewport.attached) {
+    final clip = viewport.localToGlobal(Offset.zero) & viewport.size;
+    if (!clip.inflate(0.5).contains(rect.topLeft) || !clip.inflate(0.5).contains(rect.bottomRight)) return null;
+  }
+  return rect;
+}
+

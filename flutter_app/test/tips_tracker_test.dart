@@ -55,7 +55,8 @@ void main() {
     final h = await open(tester, days: [cell(12, 9)], audio: audio);
     await still(tester);
     expect(find.text('Yesterday counts too: tap a day to color it.'), findsOneWidget);
-    await tester.tapAt(framed(tester).center);
+    final before = framed(tester);
+    await tester.tapAt(before.center);
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Yesterday counts too: tap a day to color it.'), findsNothing, reason: 'hidden under the window');
@@ -68,6 +69,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text("THAT'S IT!"), findsOneWidget);
     expect(audio.cues, contains(SoundCue.select));
+    expect(framed(tester).center, offsetMoreOrLessEquals(before.center, epsilon: 0.5), reason: 'I1: the success on the day coloured, not the next empty one');
+  });
+
+  testWidgets('M5: « touchez un jour » — another day coloured from the grid is the gesture too, its success on that day', (tester) async {
+    final h = await open(tester, days: [cell(12, 9)]);
+    await still(tester);
+    final yesterday = framed(tester);
+    final other = yesterday.shift(Offset(0, -3 * yesterday.height * 1.28)); // three rows up: the 5th
+    await tester.tapAt(other.center);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Sport').last);
+    await tester.pump();
+    await tester.tap(find.text('OK').last);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.tipEvents, ['tip.shown.other_day', 'tip.done.other_day']);
+    expect(find.text("THAT'S IT!"), findsOneWidget);
+    expect(framed(tester).center.dy, lessThan(yesterday.center.dy - yesterday.height), reason: 'on the day coloured');
   });
 
   testWidgets('a window the app opens over it: gone, no showing counted', (tester) async {

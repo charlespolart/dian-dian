@@ -74,7 +74,7 @@ void main() {
     expect(find.text("THAT'S IT!"), findsOneWidget);
   });
 
-  testWidgets('tip 4 on a new day: the field framed; the colour rows do not chase it; saved with a comment: done, the window gone', (tester) async {
+  testWidgets('tip 4 on a new day: the field framed; the colour rows do not chase it; saved with a comment: done, its success, then the window goes', (tester) async {
     final h = await tracker(tester);
     await openDay(tester, 2);
     expect(find.text(tip4), findsOneWidget);
@@ -86,7 +86,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
     expect(h.tipEvents, ['tip.shown.comment', 'tip.done.comment']);
-    expect(h.journal!.showing, isNull, reason: 'its screen gone: the success is skipped');
+    expect(find.text("THAT'S IT!"), findsOneWidget, reason: 'the window waits for its success (final review, M2)');
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(h.journal!.showing, isNull);
   });
 
   testWidgets('tip 4 never when the account has a comment', (tester) async {

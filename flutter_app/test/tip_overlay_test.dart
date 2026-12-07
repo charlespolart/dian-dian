@@ -66,6 +66,17 @@ void main() {
     expect(low.arrow, inInclusiveRange(10, bubble.height - 20));
   });
 
+  test('I2: what must stay clear (tip 4\'s colour rows) is never covered when there is room; else it says it did not fit', () {
+    final field = Rect.fromLTWH(40, 420, 300, 50);
+    final rows = Rect.fromLTWH(40, 200, 300, 200);
+    final roomy = placeBubble(targets: [field], bubble: bubble, screen: const Size(390, 844), safe: EdgeInsets.zero, side: AxisDirection.up, avoid: [rows]);
+    expect(roomy.rect.overlaps(rows), isFalse);
+    expect(roomy.fitted, isTrue);
+    final cramped = placeBubble(targets: [Rect.fromLTWH(8, 300, 374, 200)], bubble: bubble, screen: const Size(390, 568), safe: EdgeInsets.zero, side: AxisDirection.down,
+        avoid: [Rect.fromLTWH(8, 8, 374, 290), Rect.fromLTWH(8, 502, 374, 60)]);
+    expect(cramped.fitted, isFalse);
+  });
+
   test('the bubble is at most 230 wide, less on a narrow screen', () {
     expect(bubbleWidth(390), 230);
     expect(bubbleWidth(240), 240 - 16);
@@ -228,6 +239,41 @@ void main() {
       await tester.pump(const Duration(seconds: 8));
       final at = tester.getCenter(find.byKey(const Key('tip.finger')));
       expect(at.dx, closeTo(250, 1));
+    });
+
+    testWidgets('I2: a bubble with no clear room lets touches through its body; « COMPRIS » still answers', (tester) async {
+      var below = 0;
+      tester.view.physicalSize = const Size(390, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // A target filling the screen's middle, everything else to keep clear.
+      await tester.pumpWidget(MediaQuery(
+        data: const MediaQueryData(size: Size(390, 600)),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Stack(children: [
+            Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => below++)),
+            Positioned.fill(
+              child: TipOverlay(
+                targets: const [Rect.fromLTWH(8, 250, 374, 100)],
+                avoid: const [Rect.fromLTWH(0, 0, 390, 250), Rect.fromLTWH(0, 350, 390, 250)],
+                side: AxisDirection.down,
+                title: 'ASTUCE',
+                sentence: 'Ajoutez un mot.',
+                understood: 'COMPRIS',
+                successTitle: 'OK',
+                onUnderstood: () => understood++,
+              ),
+            ),
+          ]),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.tapAt(tester.getCenter(find.text('Ajoutez un mot.')));
+      expect(below, 1, reason: 'the body let it through');
+      await tester.tap(find.text('COMPRIS'));
+      expect(understood, 1);
+      expect(below, 1);
     });
 
     testWidgets('no touch is taken except « COMPRIS »: the overlay lets everything through', (tester) async {

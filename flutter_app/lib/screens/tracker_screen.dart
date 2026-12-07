@@ -288,8 +288,10 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   /// A usage for the tips (chantier 8), when the app has them.
   void _note(String usage) => Provider.of<TipJournal?>(context, listen: false)?.note(usage);
 
-  /// What this tracker says to the tips: every year of its days.
-  TipFacts _tipFacts() {
+  /// What this tracker says to the tips: every year of its days; the
+  /// account's part only when a tip is asked for, not for each re-measure
+  /// of a target (final review, M10).
+  TipFacts _tipFacts({bool account = true}) {
     final page = _page;
     final legends = context.read<LegendsProvider>().legendsFor(page.id);
     final years = context.read<CellsProvider>().yearsOf(page.id);
@@ -327,17 +329,14 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
       colouredDays: coloured,
       todayEmpty: !filled(today),
       lastColour: lastColour == null ? null : legendOfColor(legends, lastColour)?.id,
-      cellsTotal: journal?.cellsTotal ?? 0,
-      hasComment: journal?.hasComment ?? false,
+      cellsTotal: account ? journal?.cellsTotal ?? 0 : 0,
+      hasComment: account && (journal?.hasComment ?? false),
       trackers: context.read<PagesProvider>().pages.length,
     );
   }
 
-  Rect? _rectOf(GlobalKey key) {
-    final box = key.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize || !box.attached) return null;
-    return box.localToGlobal(Offset.zero) & box.size;
-  }
+  /// Seen on screen: not scrolled out of its view (a legend chip — M4).
+  Rect? _rectOf(GlobalKey key) => visibleRectOf(key.currentContext);
 
   /// A day's dot on screen, when the grid of its year shows.
   Rect? _dotRect(DateTime d) {
@@ -354,9 +353,10 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   /// Where each of this screen's tips points now (null: out of sight).
   TipTarget? _tipTarget(TipId id) {
     final lang = context.read<LanguageProvider>();
-    final facts = _tipFacts();
+    final facts = _tipFacts(account: false);
     final now = widget.now();
     final yesterday = DateTime(now.year, now.month, now.day - 1);
+    final grid = _gridBox == null ? null : _rectOfContext(_gridBox!.$1);
     switch (id) {
       case TipId.otherDay:
         // From the notebook, a full week: the latest empty day before it, else today.
@@ -372,7 +372,20 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
         }
         final r = _dotRect(day);
         if (r == null) return null;
-        return TipTarget(rects: [r], radius: r.width / 2, side: _besideOf(r), sentence: lang.t(day == yesterday ? 'tip.otherDay.yesterday' : 'tip.otherDay.past'));
+        // « Touchez un jour »: any day of the grid is the gesture (M5); the
+        // success frames the day coloured, not the next empty one (I1).
+        final change = context.read<CellsProvider>().lastChange;
+        final coloured = change != null && change.pageId == _page.id && change.year == _year && !change.erased
+            ? _dotRect(DateTime(change.year, change.month, change.day))
+            : null;
+        return TipTarget(
+          rects: [r],
+          zones: [grid ?? TipTarget.grown(r)],
+          radius: r.width / 2,
+          side: _besideOf(r),
+          sentence: lang.t(day == yesterday ? 'tip.otherDay.yesterday' : 'tip.otherDay.past'),
+          successRects: coloured == null ? null : [coloured],
+        );
       case TipId.todayButton:
         final r = _rectOf(_todayKey);
         return r == null ? null : TipTarget(rects: [r], radius: 6, side: AxisDirection.right, sentence: lang.t('tip.todayButton'));
@@ -406,10 +419,15 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
           }
         }
         final rects = [for (final d in days) ?_dotRect(d)];
-        final grid = _gridBox == null ? null : _rectOfContext(_gridBox!.$1);
         final chip = chips[selected];
-        if (rects.isEmpty || grid == null) return null;
         final label = legends.where((l) => l.id == selected).firstOrNull?.label ?? '';
+        final successSentence = lang.t('tip.brush.done').replaceAll('{color}', label.trim().isEmpty ? lang.t('tip.brush.thisColor') : label);
+        // Its success is the chip's, whatever days are left (M3).
+        if (rects.isEmpty || grid == null) {
+          return chip == null
+              ? null
+              : TipTarget(rects: [chip], radius: 6, side: AxisDirection.right, step: '2/2', sentence: lang.t('tip.brush.2'), successRects: [chip], successSentence: successSentence);
+        }
         return TipTarget(
           rects: rects,
           zones: [grid],
@@ -418,7 +436,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
           step: '2/2',
           sentence: lang.t('tip.brush.2'),
           successRects: chip == null ? null : [chip],
-          successSentence: lang.t('tip.brush.done').replaceAll('{color}', label.trim().isEmpty ? lang.t('tip.brush.thisColor') : label),
+          successSentence: successSentence,
         );
       case TipId.trackerSettings:
         final r = _rectOf(_wheelKey);

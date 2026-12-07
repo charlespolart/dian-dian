@@ -10,6 +10,7 @@ import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/tip_journal.dart';
 import 'package:dian_dian/widgets/tip_host.dart';
+import 'package:dian_dian/widgets/tip_overlay.dart';
 
 import 'helpers.dart';
 
@@ -42,6 +43,9 @@ class HostRig {
   final arrived = ValueNotifier(true);
   var windowsOpened = 0;
 
+  bool immediate = false;
+  bool qualifies = true;
+
   Widget app({bool withJournal = true}) => MultiProvider(
         providers: [
           ChangeNotifierProvider(create: (_) => LanguageProvider()),
@@ -54,7 +58,8 @@ class HostRig {
               builder: (context) => TipHost(
                 ids: const {TipId.otherDay},
                 arrived: arrived,
-                facts: () => TipFacts(screen: TipScreen.tracker, recentEmpty: [DateTime(2026, 12, 8)], trackers: 1),
+                immediate: immediate,
+                facts: () => TipFacts(screen: TipScreen.tracker, recentEmpty: qualifies ? [DateTime(2026, 12, 8)] : const [], trackers: 1),
                 target: (id) => const TipTarget(rects: [target], side: AxisDirection.right, sentence: 'Hier compte aussi.'),
                 child: Stack(children: [
                   Positioned.fromRect(
@@ -240,4 +245,136 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     expect(bubble, findsOneWidget);
   });
+
+  // --- After the final review ---------------------------------------------
+
+  testWidgets('I5: a window closes: the full 1.5 s again before the tip', (tester) async {
+    await open(tester);
+    showDialog<void>(context: tester.element(find.text('elsewhere')), builder: (d) => TextButton(onPressed: () => Navigator.of(d).pop(), child: const Text('close')));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.tap(find.text('close'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(bubble, findsNothing, reason: 'not right as the window goes');
+    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(bubble, findsOneWidget);
+  });
+
+  testWidgets('I4: a screen built after the notebook\'s « Montrer » takes the tip without an error, and draws it', (tester) async {
+    final rig = HostRig();
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => rig.journal.sessionStarted('u1'));
+    rig.journal.showFromNotebook(TipId.otherDay);
+    await tester.pumpWidget(rig.app());
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+    expect(bubble, findsOneWidget);
+    expect(rig.events, ['tip.shown.other_day.notebook']);
+  });
+
+  testWidgets('M3: a success with nowhere to show ends at once (nothing stays busy)', (tester) async {
+    final rig = HostRig();
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => rig.journal.sessionStarted('u1'));
+    var gone = false;
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        ChangeNotifierProvider.value(value: rig.journal),
+      ],
+      child: MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, set) => TipHost(
+            ids: const {TipId.otherDay},
+            facts: () => TipFacts(screen: TipScreen.tracker, recentEmpty: [DateTime(2026, 12, 8)], trackers: 1),
+            target: (id) => gone ? null : const TipTarget(rects: [target], side: AxisDirection.right, sentence: 'Hier compte aussi.'),
+            child: TextButton(onPressed: () => set(() => gone = true), child: const Text('gone')),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(seconds: 2));
+    expect(rig.journal.showing, isNotNull);
+    gone = true;
+    rig.journal.note(Usage.fillGrid);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(rig.journal.showing, isNull);
+    expect(rig.journal.busy, isFalse);
+  });
+
+  testWidgets('M9: the ghost finger is placed in the screen\'s own coordinates', (tester) async {
+    final rig = HostRig();
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => rig.journal.sessionStarted('u1'));
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        ChangeNotifierProvider.value(value: rig.journal),
+      ],
+      child: MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844), disableAnimations: true),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 50, top: 100),
+            child: TipHost(
+              ids: const {TipId.otherDay},
+              facts: () => TipFacts(screen: TipScreen.tracker, recentEmpty: [DateTime(2026, 12, 8)], trackers: 1),
+              target: (id) => const TipTarget(
+                rects: [Rect.fromLTWH(150, 400, 24, 24)],
+                side: AxisDirection.right,
+                sentence: 'Hier compte aussi.',
+                finger: TipFinger.swipe(from: Offset(300, 600), to: Offset(200, 600)),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getCenter(find.byKey(const Key('tip.finger'))), const Offset(250, 600), reason: 'midway, on screen where it was asked');
+  });
+
+  testWidgets('M1: a screen whose tip comes « at once » still waits 1.5 s after a touch', (tester) async {
+    final rig = HostRig()
+      ..immediate = true
+      ..qualifies = false;
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => rig.journal.sessionStarted('u1'));
+    await tester.pumpWidget(rig.app());
+    await tester.pump(const Duration(milliseconds: 300));
+    rig.qualifies = true;
+    await tester.tap(find.text('elsewhere'));
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(bubble, findsNothing, reason: 'not on the touch\'s heels');
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(bubble, findsOneWidget);
+  });
+
+  testWidgets('M4: a target scrolled out of its view is not on screen', (tester) async {
+    final keys = [for (var i = 0; i < 30; i++) GlobalKey()];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          height: 200,
+          child: ListView(children: [for (final k in keys) SizedBox(key: k, height: 40, child: const Text('chip'))]),
+        ),
+      ),
+    ));
+    expect(visibleRectOf(keys[1].currentContext), isNotNull);
+    expect(visibleRectOf(keys[6].currentContext), isNull, reason: 'built in the cache, cut by the view');
+  });
 }
+

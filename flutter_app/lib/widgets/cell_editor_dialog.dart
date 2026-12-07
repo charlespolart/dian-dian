@@ -160,7 +160,17 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
         if (field == null) return null;
         final footer = _rectOf(_footerKey);
         final rows = _rectOf(_rowsKey);
+        final date = _rectOf(_dateKey);
+        // A new day: the colours come first. The bubble goes under the
+        // buttons, never over the colours; no room there (a small phone):
+        // not now — the tip waits for another opening (final review, I2).
+        if (rows != null && footer != null) {
+          final media = MediaQuery.of(context);
+          final below = media.size.height - media.padding.bottom - 8 - footer.bottom;
+          if (below < 150) return null;
+        }
         return TipTarget(
+          avoid: [?rows, ?date],
           rects: [field],
           radius: 6,
           side: AxisDirection.down,
@@ -538,6 +548,12 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
                   );
                   if (widget.fromDay) tips?.note(Usage.fillGrid);
                   if (comment.isNotEmpty) tips?.note(Usage.commentAdd);
+                  // Tip 4 just succeeded here: the window waits for its success (M2).
+                  final s = tips?.showing;
+                  if (s != null && s.id == TipId.comment && s.success) {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    await tips!.whenSettled(const Duration(seconds: 3));
+                  }
                   navigator.pop();
                 },
           child: Container(

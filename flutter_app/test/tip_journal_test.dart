@@ -73,6 +73,7 @@ void main() {
     final rig = Rig();
     await rig.journal.sessionStarted('u1');
     expect(rig.journal.propose(trackerFacts(rig)), TipId.otherDay);
+    rig.journal.drawn();
     expect(rig.events, ['tip.shown.other_day']);
     rig.journal.ignored();
     rig.now = rig.now.add(const Duration(days: 2));
@@ -91,6 +92,7 @@ void main() {
     final rig = Rig();
     await rig.journal.sessionStarted('u1');
     rig.journal.propose(trackerFacts(rig));
+    rig.journal.drawn();
     rig.journal.note(Usage.fillGrid);
     expect(rig.journal.showing!.success, isTrue);
     expect(rig.events, ['tip.shown.other_day', 'tip.done.other_day']);
@@ -106,6 +108,7 @@ void main() {
     final rig = Rig();
     await rig.journal.sessionStarted('u1');
     rig.journal.propose(trackerFacts(rig));
+    rig.journal.drawn();
     rig.journal.understood();
     expect(rig.events, ['tip.shown.other_day', 'tip.dismissed.other_day']);
     expect(rig.journal.record.state(TipId.otherDay).end, TipEnd.dismissed);
@@ -117,6 +120,7 @@ void main() {
     rig.gate = false;
     rig.journal.showFromNotebook(TipId.todayButton);
     expect(rig.journal.showing!.id, TipId.todayButton);
+    rig.journal.drawn();
     rig.journal.note(Usage.fillToday);
     expect(rig.events, ['tip.shown.today_button.notebook', 'tip.done.today_button.notebook']);
     expect(rig.journal.record.state(TipId.todayButton).shows, 0);
@@ -127,6 +131,7 @@ void main() {
     final rig = Rig();
     await rig.journal.sessionStarted('u1');
     rig.journal.showFromNotebook(TipId.brush);
+    rig.journal.drawn();
     rig.journal.understood();
     expect(rig.events.last, 'tip.dismissed.brush.notebook');
     expect(rig.journal.record.state(TipId.brush).end, TipEnd.dismissed);
@@ -165,6 +170,7 @@ void main() {
     final rig = Rig();
     await rig.journal.sessionStarted('u1');
     rig.journal.propose(trackerFacts(rig));
+    rig.journal.drawn();
     rig.journal.hidden();
     expect(rig.journal.showing, isNull);
     expect(rig.events, ['tip.shown.other_day']);
@@ -235,6 +241,78 @@ void main() {
     expect(rig.journal.claim(other, {TipId.rename}), isTrue);
     expect(rig.journal.claim(screen, {TipId.rename}), isFalse, reason: 'already claimed');
     expect(rig.journal.showing!.owner, same(other));
+  });
+
+  // --- After the final review ---------------------------------------------
+
+  test('I3: the old-accounts seed runs before any tip, whatever order the copy arrives in (the sync notifies first)', () async {
+    final rig = Rig(trackers: 1, cellCount: 56)..full = false;
+    await rig.journal.sessionStarted('u1');
+    rig.cells.setContext(pageId: 'p0', year: 2026); // the copy notifies…
+    rig.full = true; // …then the sync says it is full, without a notification
+    expect(rig.journal.propose(trackerFacts(rig)), isNull, reason: 'more than 30 cells: tip 1 is known');
+    expect(rig.journal.record.seeded, isTrue);
+  });
+
+  test('I4: a screen taking the notebook\'s tip does not notify (it may be building)', () async {
+    final rig = Rig();
+    await rig.journal.sessionStarted('u1');
+    rig.journal.showFromNotebook(TipId.rename);
+    var notified = 0;
+    rig.journal.addListener(() => notified++);
+    expect(rig.journal.claim(Object(), {TipId.rename}), isTrue);
+    expect(notified, 0);
+  });
+
+  test('M6: a second tracker arriving after the seed (made on another phone): second_tracker is known', () async {
+    final rig = Rig();
+    await rig.journal.sessionStarted('u1');
+    expect(rig.journal.known(TipId.secondTracker), isFalse);
+    rig.pages.applyBootstrap([pageJson('p0'), pageJson('p1')]);
+    expect(rig.journal.known(TipId.secondTracker), isTrue);
+  });
+
+  test('M7: a notebook tip takes the opening: no path tip right after it', () async {
+    final rig = Rig();
+    await rig.journal.sessionStarted('u1');
+    rig.journal.showFromNotebook(TipId.rename);
+    rig.journal.understood();
+    expect(rig.journal.propose(trackerFacts(rig)), isNull);
+  });
+
+  test('M8: tip.shown when the tip is drawn, once; a tip interrupted or never drawn sends nothing', () async {
+    final rig = Rig();
+    await rig.journal.sessionStarted('u1');
+    rig.journal.propose(trackerFacts(rig));
+    rig.journal.interrupted();
+    expect(rig.events, isEmpty);
+    rig.journal.propose(trackerFacts(rig));
+    rig.journal.drawn();
+    rig.journal.drawn();
+    expect(rig.events, ['tip.shown.other_day']);
+    rig.journal.ignored();
+    rig.journal.showFromNotebook(TipId.rename); // never claimed nor drawn
+    rig.journal.ignored();
+    expect(rig.events, ['tip.shown.other_day']);
+  });
+
+  test('M10: whether a tip could come at all, before the screen computes its facts', () async {
+    final rig = Rig();
+    await rig.journal.sessionStarted('u1');
+    expect(rig.journal.mayPropose, isTrue);
+    rig.journal.propose(trackerFacts(rig));
+    rig.journal.ignored();
+    expect(rig.journal.mayPropose, isFalse, reason: 'the opening is taken');
+  });
+
+  test('M11: interrupted undoes the showing only, not what was noted meanwhile', () async {
+    final rig = Rig();
+    await rig.journal.sessionStarted('u1');
+    rig.journal.propose(trackerFacts(rig));
+    rig.journal.note(Usage.reorder);
+    rig.journal.interrupted();
+    expect(rig.journal.record.count(Usage.reorder), 1);
+    expect(rig.journal.record.state(TipId.otherDay).shows, 0);
   });
 
   test('the keys of an account, for its deletion', () {

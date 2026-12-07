@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show PathMetric;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
@@ -20,7 +22,12 @@ class BubblePlacement {
   final Rect rect;
   final AxisDirection side;
   final double arrow;
-  const BubblePlacement(this.rect, this.side, this.arrow);
+
+  /// It found room clear of the targets and the [placeBubble] `avoid`
+  /// rects; when not, the bubble lets touches through (only « COMPRIS »
+  /// takes them — final review, I2).
+  final bool fitted;
+  const BubblePlacement(this.rect, this.side, this.arrow, {this.fitted = true});
 }
 
 /// The bubble beside [targets] (their frames), on [side] when there is
@@ -32,6 +39,7 @@ BubblePlacement placeBubble({
   required Size screen,
   required EdgeInsets safe,
   required AxisDirection side,
+  List<Rect> avoid = const [],
 }) {
   const gap = 11.0, margin = 8.0, framePad = 3.0;
   final anchor = targets.reduce((a, b) => a.expandToInclude(b));
@@ -48,7 +56,8 @@ BubblePlacement placeBubble({
       };
   bool fits(Rect r) =>
       r.left >= left - 0.01 && r.top >= top - 0.01 && r.right <= right + 0.01 && r.bottom <= bottom + 0.01 &&
-      !targets.any((t) => t.inflate(framePad).overlaps(r));
+      !targets.any((t) => t.inflate(framePad).overlaps(r)) &&
+      !avoid.any((a) => a.overlaps(r));
 
   final opposite = flipAxisDirection(side);
   final across = axisDirectionIsReversed(side) == axisDirectionIsReversed(AxisDirection.down)
@@ -57,20 +66,22 @@ BubblePlacement placeBubble({
   final order = <AxisDirection>{side, opposite, ...across};
   var chosen = side;
   var rect = at(side);
+  var fitted = false;
   for (final s in order) {
     final r = at(s);
     if (fits(r)) {
       chosen = s;
       rect = r;
+      fitted = true;
       break;
     }
   }
-  if (!fits(rect)) rect = Offset(clampX(rect.left), clampY(rect.top)) & bubble; // no room anywhere: on screen at least
+  if (!fitted) rect = Offset(clampX(rect.left), clampY(rect.top)) & bubble; // no room anywhere: on screen at least
   final horizontal = chosen == AxisDirection.left || chosen == AxisDirection.right;
   final arrow = horizontal
       ? (anchor.center.dy - rect.top).clamp(10.0, math.max(10.0, bubble.height - 20))
       : (anchor.center.dx - rect.left).clamp(10.0, math.max(10.0, bubble.width - 20));
-  return BubblePlacement(rect, chosen, arrow.toDouble());
+  return BubblePlacement(rect, chosen, arrow.toDouble(), fitted: fitted);
 }
 
 
@@ -113,10 +124,14 @@ class TipOverlay extends StatefulWidget {
   /// under the window's buttons.
   final List<Rect>? placeAround;
 
+  /// What the bubble must not cover (tip 4's colour rows, the date).
+  final List<Rect> avoid;
+
   const TipOverlay({
     super.key,
     this.bubbleKey,
     this.placeAround,
+    this.avoid = const [],
     required this.targets,
     this.targetRadius = 4,
     required this.side,
@@ -149,6 +164,9 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
 
   /// The side the bubble took, known at layout: the arrow points back.
   final _bubbleSide = ValueNotifier(AxisDirection.right);
+
+  /// The bubble found no clear room: its body lets touches through.
+  final _bubbleFitted = ValueNotifier(true);
   bool _started = false;
 
   @override
@@ -209,6 +227,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
     _leave.dispose();
     _finger.dispose();
     _bubbleSide.dispose();
+    _bubbleFitted.dispose();
     super.dispose();
   }
 
@@ -244,11 +263,24 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
             if (widget.finger != null && !_fingerGone && !success) _ghost(widget.finger!, reduced),
             CustomMultiChildLayout(
               // 11 pt from the targets themselves, as the mock-ups (their frames are 3 pt out).
-              delegate: _BubbleLayout(targets: widget.placeAround ?? targets, side: widget.side, safe: MediaQuery.paddingOf(context), placed: _bubbleSide),
+              delegate: _BubbleLayout(
+                targets: widget.placeAround ?? targets,
+                side: widget.side,
+                safe: MediaQuery.paddingOf(context),
+                placed: _bubbleSide,
+                avoid: widget.avoid,
+                fitted: _bubbleFitted,
+              ),
               children: [
                 LayoutId(
                   id: _Slot.bubble,
-                  child: ScaleTransition(key: const Key('tip.bubble.grow'), scale: scale, child: _bubble(success)),
+                  child: ScaleTransition(
+                    key: const Key('tip.bubble.grow'),
+                    scale: scale,
+                    // No clear room (a small phone): the body lets touches reach
+                    // what it covers; « COMPRIS » still takes its own.
+                    child: _PassThrough(fitted: _bubbleFitted, child: _bubble(success)),
+                  ),
                 ),
                 LayoutId(
                   id: _Slot.arrow,
@@ -299,7 +331,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
               alignment: Alignment.centerRight,
               child: Semantics(
                 button: true,
-                child: GestureDetector(
+                child: _TakesTouch(child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.onUnderstood,
                 child: Container(
@@ -311,7 +343,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
                   ),
                   child: Text(widget.understood, style: AppFonts.pixel(fontSize: 9, color: AppColors.text)),
                 ),
-              ),
+              )),
               ),
             ),
           ],
@@ -368,18 +400,59 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
 
 enum _Slot { bubble, arrow }
 
+/// When the bubble did not [fitted] (read at each touch, set at layout:
+/// nothing to rebuild), a hit on [child] counts only where a [_TakesTouch]
+/// is (« COMPRIS »); elsewhere the touch goes through to what lies under it.
+class _PassThrough extends SingleChildRenderObjectWidget {
+  final ValueListenable<bool> fitted;
+  const _PassThrough({required this.fitted, required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderPassThrough(fitted);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderPassThrough renderObject) => renderObject.fitted = fitted;
+}
+
+class _RenderPassThrough extends RenderProxyBox {
+  _RenderPassThrough(this.fitted);
+  ValueListenable<bool> fitted;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (fitted.value) return super.hitTest(result, position: position);
+    // A dry run decides: taken only when « COMPRIS » is in its path; then the
+    // real hit test, into the real result (its transforms intact).
+    final dry = BoxHitTestResult();
+    if (!super.hitTest(dry, position: position)) return false;
+    if (!dry.path.any((e) => e.target is _RenderTakesTouch)) return false;
+    return super.hitTest(result, position: position);
+  }
+}
+
+/// Marks « COMPRIS » for [_PassThrough].
+class _TakesTouch extends SingleChildRenderObjectWidget {
+  const _TakesTouch({required super.child});
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderTakesTouch();
+}
+
+class _RenderTakesTouch extends RenderProxyBox {}
+
 class _BubbleLayout extends MultiChildLayoutDelegate {
   final List<Rect> targets;
   final AxisDirection side;
   final EdgeInsets safe;
   final ValueNotifier<AxisDirection> placed;
-  _BubbleLayout({required this.targets, required this.side, required this.safe, required this.placed});
+  final List<Rect> avoid;
+  final ValueNotifier<bool> fitted;
+  _BubbleLayout({required this.targets, required this.side, required this.safe, required this.placed, required this.avoid, required this.fitted});
 
   @override
   void performLayout(Size size) {
     final width = bubbleWidth(size.width);
     final bubble = layoutChild(_Slot.bubble, BoxConstraints.tightFor(width: width).copyWith(maxHeight: size.height));
-    final p = placeBubble(targets: targets, bubble: bubble, screen: size, safe: safe, side: side);
+    final p = placeBubble(targets: targets, bubble: bubble, screen: size, safe: safe, side: side, avoid: avoid);
     positionChild(_Slot.bubble, p.rect.topLeft);
     layoutChild(_Slot.arrow, BoxConstraints.tight(const Size(_Arrow.size, _Arrow.size)));
     const half = _Arrow.size / 2;
@@ -391,10 +464,11 @@ class _BubbleLayout extends MultiChildLayoutDelegate {
     };
     positionChild(_Slot.arrow, centre - const Offset(half, half));
     placed.value = p.side; // repaints the arrow, after this layout
+    fitted.value = p.fitted;
   }
 
   @override
-  bool shouldRelayout(_BubbleLayout old) => old.targets != targets || old.side != side || old.safe != safe;
+  bool shouldRelayout(_BubbleLayout old) => old.targets != targets || old.side != side || old.safe != safe || old.avoid != avoid;
 }
 
 /// The bubble's arrow: a 9 pt square turned 45°, half outside the bubble.

@@ -18,11 +18,11 @@ import 'helpers.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<(TipJournal, List<TipId>)> open(WidgetTester tester) async {
+  Future<(TipJournal, List<TipId>)> open(WidgetTester tester, {int trackers = 1}) async {
     tabletPortrait(tester);
     final journal = TipJournal(
       cells: CellsProvider(audio: AudioService.silent()),
-      pages: PagesProvider(audio: AudioService.silent())..applyBootstrap([pageJson('p0')]),
+      pages: PagesProvider(audio: AudioService.silent())..applyBootstrap([for (var i = 0; i < trackers; i++) pageJson('p$i')]),
       fullCopy: () => true,
       track: (_) async => true,
     );
@@ -108,6 +108,12 @@ void main() {
     await tester.tap(find.text('Tips'));
     await tester.pumpAndSettle();
     expect(find.text('1 of 6 discovered'), findsOneWidget);
+  });
+
+  testWidgets('M6: two trackers on the account: « A second tracker » is ticked', (tester) async {
+    await open(tester, trackers: 2);
+    expect(find.byKey(const Key('tips.known.second_tracker')), findsOneWidget);
+    expect(find.text('3 of 6 discovered'), findsOneWidget);
   });
 }
 

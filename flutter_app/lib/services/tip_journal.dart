@@ -65,15 +65,29 @@ class TipJournal extends ChangeNotifier {
   bool _openingTaken = false;
   DateTime? _hiddenAt;
   TipShowing? _showing;
-  TipRecord? _beforeShowing;
+  TipState? _stateBefore;
   bool _openingBefore = false;
+
+  /// `tip.shown` went for the tip on screen: it is sent when the tip is
+  /// drawn, not when it is proposed (final review, M8).
+  bool _shownSent = false;
 
   TipRecord get record => _record;
   TipShowing? get showing => _showing;
 
   /// A tip, or its success, is on screen: other windows wait.
   bool get busy => _showing != null;
-  bool known(TipId id) => _record.known(id);
+
+  /// Known: done, or the account's data says so (the old-accounts rule,
+  /// seeded first; a second tracker present — final review, I3 and M6).
+  bool known(TipId id) {
+    _seedIfReady();
+    return _record.known(id) || (id == TipId.secondTracker && _pages.pages.length >= 2);
+  }
+
+  /// A tip could come now at all — checked before a screen computes its
+  /// facts (final review, M10).
+  bool get mayPropose => ready && _showing == null && !_openingTaken && mayShow();
 
   /// The account, from the phone's full copy: every tracker, every year.
   int get cellsTotal => _cells.totalDots;
@@ -141,6 +155,9 @@ class TipJournal extends ChangeNotifier {
   /// rhythm, the record).
   TipId? propose(TipFacts facts, {Object? owner, bool Function(TipId id)? canShow}) {
     if (!ready || _showing != null || !mayShow()) return null;
+    // The old-accounts rule before any tip: the copy may have come with no
+    // notification after it (the sync notifies, then says it is full — I3).
+    _seedIfReady();
     _touchDay();
     final now = _clock();
     final today = DateTime(now.year, now.month, now.day);
@@ -165,22 +182,32 @@ class TipJournal extends ChangeNotifier {
       skip.add(id); // out of sight now: the next one may show
     }
     if (id == null) return null;
-    _beforeShowing = _record;
+    _stateBefore = _record.state(id);
     _openingBefore = _openingTaken;
     _record = _record.shown(id, now);
     _openingTaken = true;
     _showing = TipShowing(id, owner: owner);
+    _shownSent = false;
     _save();
-    unawaited(_track('tip.shown.${id.wire}'));
     notifyListeners();
     return id;
   }
 
-  /// « Montrer » in the notebook: at once, without rhythm or showing counted.
+  /// « Montrer » in the notebook: at once, without rhythm or showing
+  /// counted; it is this opening's tip (no path tip right after — M7).
   void showFromNotebook(TipId id) {
     _showing = TipShowing(id, notebook: true);
-    unawaited(_track('tip.shown.${id.wire}.notebook'));
+    _shownSent = false;
+    _openingTaken = true;
     notifyListeners();
+  }
+
+  /// The tip on screen was drawn: `tip.shown`, once.
+  void drawn() {
+    final s = _showing;
+    if (s == null || _shownSent) return;
+    _shownSent = true;
+    unawaited(_track('tip.shown.${s.id.wire}${s.notebook ? '.notebook' : ''}'));
   }
 
   /// The screen [owner] takes the notebook's tip when it is one of [ids] and
@@ -188,8 +215,8 @@ class TipJournal extends ChangeNotifier {
   bool claim(Object owner, Set<TipId> ids) {
     final s = _showing;
     if (s == null || s.owner != null || !ids.contains(s.id)) return false;
+    // No notification: the screen claiming may be building (final review, I4).
     _showing = TipShowing(s.id, notebook: s.notebook, success: s.success, owner: owner);
-    notifyListeners();
     return true;
   }
 
@@ -232,13 +259,26 @@ class TipJournal extends ChangeNotifier {
   void interrupted() {
     final s = _showing;
     if (s == null) return;
-    if (!s.notebook && !s.success && _beforeShowing != null) {
-      _record = _beforeShowing!;
+    if (!s.notebook && !s.success && _stateBefore != null) {
+      // The showing undone, nothing else (what was noted meanwhile stays — M11).
+      _record = _record.withState(s.id, _stateBefore!);
       _openingTaken = _openingBefore;
       _save();
     }
     _showing = null;
     notifyListeners();
+  }
+
+  /// Completes once no tip is on screen (its success shown), or after
+  /// [timeout]: a window waits for tip 4's success before it closes (M2).
+  Future<void> whenSettled(Duration timeout) {
+    if (_showing == null) return Future.value();
+    final done = Completer<void>();
+    void check() {
+      if (_showing == null && !done.isCompleted) done.complete();
+    }
+    addListener(check);
+    return done.future.timeout(timeout, onTimeout: () {}).whenComplete(() => removeListener(check));
   }
 
   /// The success has been shown.
