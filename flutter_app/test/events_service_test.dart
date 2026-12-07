@@ -30,6 +30,15 @@ void main() {
     expect(jsonDecode(requests.single.body), {'name': 'paywall.tracker_limit', 'platform': 'ios', 'appVersion': '1.5.0'});
   });
 
+  test('track says whether the server took the event: a day is noted only then (app.open, chantier 4)', () async {
+    final requests = <http.Request>[];
+    expect(await EventsService(api: recordingApi(requests), platform: () => 'ios', appVersion: () async => '1.5.0').track('app.open'), isTrue);
+    final refused = ApiService.custom(client: MockClient((req) async => http.Response('{}', 429)), tokens: FakeTokens());
+    expect(await EventsService(api: refused, platform: () => 'ios', appVersion: () async => '1.5.0').track('app.open'), isFalse);
+    final offline = ApiService.custom(client: MockClient((req) async => throw http.ClientException('no network')), tokens: FakeTokens());
+    expect(await EventsService(api: offline, platform: () => 'ios', appVersion: () async => '1.5.0').track('app.open'), isFalse);
+  });
+
   test('an origin that cannot be read is left out, and the event still goes', () async {
     final requests = <http.Request>[];
     final events = EventsService(

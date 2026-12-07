@@ -47,7 +47,9 @@ class EventsService {
     }
   }
 
-  Future<void> track(String name) async {
+  /// True when the server took it (a day noted once, as `app.open`, is
+  /// noted only then); false otherwise — never an error.
+  Future<bool> track(String name) async {
     try {
       final response = await _api.apiFetch(
         '/api/events',
@@ -55,8 +57,10 @@ class EventsService {
         body: {'name': name, 'platform': ?_platform(), 'appVersion': ?await _readVersion()},
       );
       if (response.statusCode != 204) debugPrint('EventsService: $name → ${response.statusCode}');
+      return response.statusCode == 204;
     } catch (e) {
       debugPrint('EventsService: $name failed: $e');
+      return false;
     }
   }
 

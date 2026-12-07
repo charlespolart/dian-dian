@@ -1,4 +1,5 @@
 import 'package:dian_dian/data/reminder_plan.dart';
+import 'package:dian_dian/services/reminder_scheduler.dart';
 import 'package:dian_dian/services/reminders.dart';
 
 /// A phone's notifications, in memory: what was scheduled and cancelled,
@@ -63,4 +64,13 @@ class FakeNotificationsDevice implements NotificationsDevice {
 
   @override
   Future<void> renameChannel(String name) async => channel = name;
+}
+
+/// « Granted, seen on this install », in memory.
+class MemoryGrantedSeen implements GrantedSeen {
+  bool value = false;
+  @override
+  Future<bool> read() async => value;
+  @override
+  Future<void> write(bool v) async => value = v;
 }

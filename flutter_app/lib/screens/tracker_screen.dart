@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -60,7 +61,12 @@ class TrackerScreen extends StatefulWidget {
     this.anchors,
     this.entrance = TrackerEntrance.none,
     this.now = DateTime.now,
+    this.openToday = false,
   });
+
+  /// Opened from a tapped reminder (chantier 4): today's day editor opens at
+  /// once — the reminder asked for one colour.
+  final bool openToday;
 
   /// Today, for the STATS block of a tracker « seulement quand » (tests).
   final DateTime Function() now;
@@ -185,9 +191,21 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   }
 
   @override
+  void didUpdateWidget(TrackerScreen old) {
+    super.didUpdateWidget(old);
+    // A reminder tapped while this tracker was already open.
+    if (widget.openToday && !old.openToday) WidgetsBinding.instance.addPostFrameCallback((_) => _openTodayFromReminder());
+  }
+
+  void _openTodayFromReminder() {
+    if (mounted) unawaited(_openToday());
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_revealArmed) {
+      if (widget.openToday) WidgetsBinding.instance.addPostFrameCallback((_) => _openTodayFromReminder());
       _revealArmed = true;
       if (widget.entrance == TrackerEntrance.morph && !AppMotion.reduced(context)) {
         _reveal.forward();

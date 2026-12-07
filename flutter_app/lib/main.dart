@@ -58,6 +58,9 @@ import 'widgets/purchase_reply_dialog.dart';
 import 'widgets/double_payment_watcher.dart';
 import 'data/purchase_replies.dart';
 import 'widgets/premium_notice_dialog.dart';
+import 'services/reminders.dart';
+import 'services/reminder_scheduler.dart';
+import 'data/reminder_plan.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -230,12 +233,18 @@ class _AppShellState extends State<AppShell> {
       ..onWriteRefused = _onWriteRefused
       ..onNotice = _onNotice;
     _sync.engine.addListener(_onEngine);
-    _lifecycle = AppLifecycleListener(onResume: () {
-      _maybeShowOutcomes();
-      // A launch that could not read the keychain decides now; otherwise
-      // the keychain is read again — a key may have arrived (lot 5).
-      unawaited(_auth.onForeground().then((_) => _maybeOfferFound()));
-    });
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        _maybeShowOutcomes();
+        // A launch that could not read the keychain decides now; otherwise
+        // the keychain is read again — a key may have arrived (lot 5).
+        unawaited(_auth.onForeground().then((_) => _maybeOfferFound()));
+      },
+      // An opening for the reminders: a return from the background, not
+      // every resume (the system's dialogs and shades go through inactive).
+      onShow: () => unawaited(_reminders.opened()),
+    );
+    unawaited(_startReminders());
     // Premium the store brought without a gesture, confirmed (case 31, second path).
     context.read<PremiumProvider>().onArrival = (answer) {
       if (!mounted) return;
@@ -246,6 +255,76 @@ class _AppShellState extends State<AppShell> {
 
   late final AuthProvider _auth;
   late final SyncService _sync;
+
+  /// The reminders' cycle (chantier 4).
+  late final ReminderScheduler _reminders = ReminderScheduler(
+    reminders: Reminders(),
+    pages: context.read<PagesProvider>(),
+    cells: context.read<CellsProvider>(),
+    premium: context.read<PremiumProvider>(),
+    language: context.read<LanguageProvider>(),
+  );
+  StreamSubscription<ReminderMoment>? _reminderTaps;
+
+  /// A reminder tapped before the landing's windows were said.
+  ReminderMoment? _pendingTap;
+
+  /// The tracker a tapped reminder opened: its day editor on today.
+  String? _openTodayFor;
+
+  Future<void> _startReminders() async {
+    try {
+      await Reminders().start(channelName: context.read<LanguageProvider>().t('reminder.channel'));
+      await _reminders.load();
+      _reminderTaps = Reminders().taps.listen(_onReminderTap);
+    } catch (e) {
+      debugPrint('Reminders: not started: $e');
+    }
+  }
+
+  /// A session landed, its windows said: the reminders' opening, then the
+  /// reminder that started the app, if one did.
+  Future<void> _landedReminders(AuthProvider auth) async {
+    final userId = auth.userId;
+    if (userId == null) return;
+    await _reminders.sessionStarted(userId, accountCreatedAt: auth.accountCreatedAt);
+    final launch = await Reminders().takeLaunch();
+    final pending = launch ?? _pendingTap;
+    _pendingTap = null;
+    if (pending != null && mounted) _onReminderTap(pending);
+  }
+
+  /// A tapped reminder: the day it asks for — its one empty tracker of that
+  /// moment and today's editor, or the list. Without a session it is
+  /// ignored; before the landing's windows, it waits for them.
+  void _onReminderTap(ReminderMoment moment) {
+    if (moment != ReminderMoment.last) unawaited(EventsService().track('reminder.tap.${moment.name}'));
+    if (!mounted || !context.read<AuthProvider>().isAuthenticated) return;
+    if (!_landed) {
+      _pendingTap = moment;
+      return;
+    }
+    unawaited(_openForReminder(moment));
+  }
+
+  Future<void> _openForReminder(ReminderMoment moment) async {
+    // A window open: the tap waits for it to close.
+    while (mounted && Navigator.of(context).canPop()) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    if (!mounted || !context.read<AuthProvider>().isAuthenticated) return;
+    final target = _reminders.tapTarget(moment);
+    if (target == null) {
+      if (_screen != AppScreen.pageList) _navigate(AppScreen.pageList);
+      return;
+    }
+    final year = DateTime.now().year;
+    context.read<CellsProvider>().setContext(pageId: target, year: year);
+    context.read<LegendsProvider>().setPageId(target);
+    _selectedYear = year;
+    _openTodayFor = target;
+    _navigate(AppScreen.tracker, pageId: target);
+  }
 
   late final AppLifecycleListener _lifecycle;
   SyncEngine? _engine;
@@ -680,6 +759,8 @@ class _AppShellState extends State<AppShell> {
       try {
         _sessionStarted = false;
         _sessionUserId = null;
+        // The reminders of the account left: they named its trackers.
+        unawaited(_reminders.sessionEnded());
         context.read<PagesProvider>().cancelPendingDelete();
         _clearLastTracker();
         await context.read<SyncService>().clear(keepCopy: true);
@@ -731,7 +812,10 @@ class _AppShellState extends State<AppShell> {
       if (mounted) {
         unawaited(_afterLanding(auth).whenComplete(() {
           // Its own windows said: case 26 at launch may come (chantier 2, review m14).
-          if (mounted && auth.isAuthenticated) setState(() => _landed = true);
+          if (mounted && auth.isAuthenticated) {
+            setState(() => _landed = true);
+            unawaited(_landedReminders(auth));
+          }
         }));
       }
     }
@@ -754,6 +838,8 @@ class _AppShellState extends State<AppShell> {
       // the disk snapshot: the next user must never see this one's data.
       _sessionStarted = false;
       _sessionUserId = null;
+      // Its reminders named its trackers: they go with it (chantier 4).
+      unawaited(_reminders.sessionEnded());
       context.read<PagesProvider>().cancelPendingDelete();
       // A session the server closed keeps its copy for the reconnection to
       // that account (offline sync, H25); a logout or a deleted account does
@@ -819,6 +905,8 @@ class _AppShellState extends State<AppShell> {
       _trackerEntrance = trackerEntranceFor(transition);
       _screen = screen;
       if (pageId != null) _activePageId = pageId;
+      // Today's editor opens only on the tracker a reminder opened, once.
+      if (screen != AppScreen.tracker || pageId != _openTodayFor) _openTodayFor = null;
     });
     if (screen == AppScreen.tracker && pageId != null) {
       _saveLastTracker(pageId, _selectedYear);
@@ -840,6 +928,7 @@ class _AppShellState extends State<AppShell> {
     _engine?.removeListener(_maybeShowOutcomes);
     _engine?.removeListener(_afterSync);
     _lifecycle.dispose();
+    unawaited(_reminderTaps?.cancel());
     super.dispose();
   }
 
@@ -990,6 +1079,7 @@ class _AppShellState extends State<AppShell> {
             entrance: _trackerEntrance,
             pageId: _activePageId!,
             initialYear: _selectedYear,
+            openToday: _openTodayFor != null && _openTodayFor == _activePageId,
             onBack: () => _navigate(AppScreen.pageList),
             onOpenSettings: () => _navigate(AppScreen.settings),
             onYearChanged: (year) {

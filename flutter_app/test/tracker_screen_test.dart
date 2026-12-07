@@ -14,6 +14,7 @@ import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/screens/tracker_screen.dart';
 import 'package:dian_dian/widgets/ad_banner.dart';
+import 'package:dian_dian/widgets/cell_editor_dialog.dart';
 import 'package:dian_dian/widgets/dashed_border.dart';
 import 'package:dian_dian/widgets/morph_anchors.dart';
 import 'package:dian_dian/services/ad_service.dart';
@@ -45,6 +46,7 @@ class TrackerHarness {
     Map<int, List<CellModel>>? days,
     int year = 2026,
     DateTime Function()? now,
+    bool openToday = false,
   }) {
     final client = MockClient((req) async => http.Response('{"error":"x"}', 404));
     final api = ApiService.custom(client: client, tokens: FakeTokens());
@@ -85,7 +87,7 @@ class TrackerHarness {
         if (audio != null) ChangeNotifierProvider<AudioService>.value(value: audio),
       ],
       child: MaterialApp(
-        home: TrackerScreen(anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now),
+        home: TrackerScreen(anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now, openToday: openToday),
       ),
     );
   }
@@ -532,6 +534,21 @@ void main() {
     expect(inStat('stats.count', '10'), findsOneWidget, reason: 'days, not episodes: fewer than three gaps');
     expect(find.descendant(of: find.byKey(const Key('stats.since')), matching: find.byIcon(Icons.history)), findsOneWidget);
     expect(inStat('stats.since', '5'), findsOneWidget, reason: 'the 5th of March, five days ago');
+  });
+
+  // Chantier 4: a tapped reminder opens the day it asks for.
+  testWidgets('opened from a reminder, the tracker shows today\'s day editor at once', (tester) async {
+    tabletPortrait(tester);
+    await tester.pumpWidget(TrackerHarness(openToday: true).widget);
+    await tester.pumpAndSettle();
+    expect(find.byType(CellEditorDialog), findsOneWidget);
+  });
+
+  testWidgets('opened as usual, no editor', (tester) async {
+    tabletPortrait(tester);
+    await tester.pumpWidget(TrackerHarness().widget);
+    await tester.pumpAndSettle();
+    expect(find.byType(CellEditorDialog), findsNothing);
   });
 }
 

@@ -55,6 +55,13 @@ class ReminderSettings {
   final bool nameTrackers;
 
   const ReminderSettings({this.enabled = false, this.morningMinutes = 9 * 60, this.eveningMinutes = 20 * 60 + 30, this.nameTrackers = false});
+
+  ReminderSettings copyWith({bool? enabled, int? morningMinutes, int? eveningMinutes, bool? nameTrackers}) => ReminderSettings(
+        enabled: enabled ?? this.enabled,
+        morningMinutes: morningMinutes ?? this.morningMinutes,
+        eveningMinutes: eveningMinutes ?? this.eveningMinutes,
+        nameTrackers: nameTrackers ?? this.nameTrackers,
+      );
 }
 
 /// A notification to schedule: ids 1 to 3 for the reminders in time order,
