@@ -1,0 +1,71 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:dian_dian/data/tracker_catalogue.dart';
+import 'package:dian_dian/data/tracker_catalogue_data.dart';
+import 'package:dian_dian/models/tracker_settings.dart';
+import 'package:dian_dian/providers/language_provider.dart';
+
+/// The nine templates of chantier 5 (spec « Les modèles »), the same on the
+/// phone and on the server, which recognises existing trackers with them.
+void main() {
+  test('the phone and the server have the same catalogue', () {
+    final server = jsonDecode(File('../backend/src/lib/trackerTemplates.json').readAsStringSync());
+    expect(jsonDecode(jsonEncode(trackerCatalogueData)), server);
+  });
+
+  test('nine templates, their ids fixed once', () {
+    expect(trackerTemplates.map((t) => t.id), ['mood', 'sleep', 'exercise', 'reading', 'habits', 'cycle', 'study', 'spending', 'emotions']);
+  });
+
+  test('each template says how it is coloured, whether it is a scale, its reminder, its estimate', () {
+    final sleep = templateById('sleep')!;
+    expect([sleep.cadence, sleep.scale, sleep.reminder, sleep.estimate], [Cadence.daily, true, Reminder.morning, false]);
+    final cycle = templateById('cycle')!;
+    expect([cycle.cadence, cycle.scale, cycle.reminder, cycle.estimate], [Cadence.occasional, true, Reminder.none, true]);
+    expect(templateById('emotions')!.scale, isFalse);
+  });
+
+  test('the new labels, top to bottom, and the old form of the four that changed', () {
+    expect(templateById('sleep')!.form(TemplateForm.fresh).map((l) => l.label(Language.fr)), ['9 h et +', '8 h', '7 h', '6 h', '5 h et −']);
+    expect(templateById('sleep')!.form(TemplateForm.old).map((l) => l.label(Language.fr)), ['8 h+', '7–8 h', '6–7 h', '5–6 h', '< 5 h']);
+    final sport = templateById('exercise')!;
+    expect(sport.form(TemplateForm.fresh).map((l) => l.label(Language.fr)), ['Séance', 'Un peu', 'Repos', 'Malade']);
+    expect(sport.form(TemplateForm.fresh).map((l) => l.color), ['#51CF66', '#8CE99A', '#74C0FC', '#FFA8A8']);
+    expect([for (final l in sport.form(TemplateForm.fresh)) if (!l.inScale) l.label(Language.fr)], ['Repos', 'Malade'], reason: 'apart');
+    expect([for (final l in sport.form(TemplateForm.fresh)) if (l.nothing) l.label(Language.fr)], ['Repos'], reason: 'the « nothing » colour');
+    expect(sport.form(TemplateForm.old).length, 5);
+    expect(templateById('habits')!.form(TemplateForm.fresh).map((l) => l.label(Language.fr)), ['Fait', 'À moitié', 'Repos', 'Raté']);
+    expect(templateById('mood')!.hasOldForm, isFalse, reason: 'Mood did not change');
+  });
+
+  test('every label in the four languages fits the server\'s limits', () {
+    for (final t in trackerTemplates) {
+      for (final lang in Language.values) {
+        expect(t.title(lang).length, lessThanOrEqualTo(35));
+        for (final form in t.forms) {
+          for (final l in t.form(form)) {
+            expect(l.label(lang).length, lessThanOrEqualTo(30), reason: '${t.id} ${l.label(lang)}');
+          }
+        }
+      }
+    }
+  });
+
+  test('a name typed that is a template, in any language, case and accents aside', () {
+    expect(templateNamed('sport')?.id, 'exercise');
+    expect(templateNamed('  ÉTUDES ')?.id, 'study');
+    expect(templateNamed('etudes')?.id, 'study');
+    expect(templateNamed('Sleep')?.id, 'sleep');
+    expect(templateNamed('睡眠')?.id, 'sleep');
+    expect(templateNamed('Pilule'), isNull);
+  });
+
+  test('the usage lines the spec writes', () {
+    expect(templateById('sleep')!.usage(Language.fr), "Arrondi à l'heure la plus proche. On colorie le jour du réveil.");
+    expect(templateById('cycle')!.usage(Language.fr), 'Ni avis médical, ni contraception.');
+    expect(templateById('mood')!.usage(Language.fr), isNull);
+  });
+}

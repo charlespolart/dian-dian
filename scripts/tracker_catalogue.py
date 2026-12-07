@@ -1,0 +1,95 @@
+# The tracker templates of chantier 5 (spec 2026-11-24-stats-design.md « Les modèles »),
+# written once: backend/src/lib/trackerTemplates.json and flutter_app/lib/data/tracker_catalogue.dart.
+import json, sys
+L = ('en', 'fr', 'zh-CN', 'zh-TW')
+def lab(en, fr, zh, tw=None): return {'en': en, 'fr': fr, 'zh-CN': zh, 'zh-TW': tw or zh}
+def leg(color, labels, in_scale=True, nothing=False): return {'color': color, 'labels': labels, 'inScale': in_scale, 'nothing': nothing}
+
+templates = [
+ {'id': 'mood', 'cadence': 'daily', 'scale': True, 'reminder': 'evening', 'estimate': False,
+  'title': lab('Mood', 'Humeur', '心情'), 'usage': None,
+  'forms': {'new': [leg('#FFEC99', lab('Great', 'Génial', '超棒')), leg('#FFD43B', lab('Good', 'Super', '很好')),
+                    leg('#8CE99A', lab('Okay', 'Bien', '还行', '還行')), leg('#74C0FC', lab('Meh', 'Bof', '一般')), leg('#E599F7', lab('Low', 'Mou', '低落'))]}},
+ {'id': 'sleep', 'cadence': 'daily', 'scale': True, 'reminder': 'morning', 'estimate': False,
+  'title': lab('Sleep', 'Sommeil', '睡眠'),
+  'usage': lab('Rounded to the nearest hour. Colour the day you wake up.', "Arrondi à l'heure la plus proche. On colorie le jour du réveil.", '按最接近的整点计。在醒来的那天涂色。', '按最接近的整點計。在醒來的那天塗色。'),
+  'forms': {
+   'new': [leg('#1864AB', lab('9 h or more', '9 h et +', '9 小时及以上', '9 小時及以上')), leg('#1C7ED6', lab('8 h', '8 h', '8 小时', '8 小時')),
+           leg('#4DABF7', lab('7 h', '7 h', '7 小时', '7 小時')), leg('#A5D8FF', lab('6 h', '6 h', '6 小时', '6 小時')),
+           leg('#D0EBFF', lab('5 h or less', '5 h et −', '5 小时及以下', '5 小時及以下'))],
+   'old': [leg('#1864AB', lab('8 h+', '8 h+', '8 小时+', '8 小時+')), leg('#1C7ED6', lab('7–8 h', '7–8 h', '7–8 小时', '7–8 小時')),
+           leg('#4DABF7', lab('6–7 h', '6–7 h', '6–7 小时', '6–7 小時')), leg('#A5D8FF', lab('5–6 h', '5–6 h', '5–6 小时', '5–6 小時')),
+           leg('#D0EBFF', lab('< 5 h', '< 5 h', '< 5 小时', '< 5 小時'))]}},
+ {'id': 'exercise', 'cadence': 'daily', 'scale': True, 'reminder': 'evening', 'estimate': False,
+  'title': lab('Exercise', 'Sport', '运动', '運動'), 'usage': None,
+  'forms': {
+   'new': [leg('#51CF66', lab('Workout', 'Séance', '训练', '訓練')), leg('#8CE99A', lab('A little', 'Un peu', '一点点', '一點點')),
+           leg('#74C0FC', lab('Rest', 'Repos', '休息'), in_scale=False, nothing=True), leg('#FFA8A8', lab('Sick', 'Malade', '生病'), in_scale=False)],
+   'old': [leg('#51CF66', lab('Done', 'Fait', '完成')), leg('#8CE99A', lab('Almost', 'Presque', '差一点', '差一點')),
+           leg('#FFD8A8', lab('A little', 'Un peu', '一点点', '一點點')), leg('#74C0FC', lab('Rest', 'Repos', '休息'), in_scale=False, nothing=True),
+           leg('#FFA8A8', lab('Sick', 'Malade', '生病'), in_scale=False)]}},
+ {'id': 'reading', 'cadence': 'daily', 'scale': True, 'reminder': 'evening', 'estimate': False,
+  'title': lab('Reading', 'Lecture', '阅读', '閱讀'), 'usage': lab('Rounded to the nearest.', 'Arrondi au plus proche.', '就近取整。'),
+  'forms': {
+   'new': [leg('#FA5252', lab('1 h or more', '1 h et +', '1 小时及以上', '1 小時及以上')), leg('#FF8787', lab('30 min', '30 min', '30 分钟', '30 分鐘')),
+           leg('#FFA8A8', lab('15 min', '15 min', '15 分钟', '15 分鐘')), leg('#FFC9C9', lab('None', 'Rien', '没读', '沒讀'), nothing=True)],
+   'old': [leg('#FA5252', lab('1 h+', '1 h+', '1 小时+', '1 小時+')), leg('#FF8787', lab('30 min', '30 min', '30 分钟', '30 分鐘')),
+           leg('#FFA8A8', lab('A few pages', 'Quelques pages', '几页', '幾頁')), leg('#FFC9C9', lab('None', 'Rien', '没读', '沒讀'), nothing=True)]}},
+ {'id': 'habits', 'cadence': 'daily', 'scale': True, 'reminder': 'evening', 'estimate': False,
+  'title': lab('Habits', 'Habitudes', '习惯', '習慣'), 'usage': None,
+  'forms': {
+   'new': [leg('#20C997', lab('Done', 'Fait', '完成')), leg('#63E6BE', lab('Halfway', 'À moitié', '一半')),
+           leg('#FFD8A8', lab('Rest', 'Repos', '休息'), in_scale=False, nothing=True), leg('#FFA94D', lab('Missed', 'Raté', '错过', '錯過'))],
+   'old': [leg('#20C997', lab('Done', 'Fait', '完成')), leg('#63E6BE', lab('Almost', 'Presque', '差一点', '差一點')),
+           leg('#C3FAE8', lab('A little', 'Un peu', '一点点', '一點點')), leg('#FFD8A8', lab('Rest', 'Repos', '休息'), in_scale=False, nothing=True),
+           leg('#FFA94D', lab('Missed', 'Raté', '错过', '錯過'))]}},
+ {'id': 'cycle', 'cadence': 'occasional', 'scale': True, 'reminder': 'none', 'estimate': True,
+  'title': lab('Cycle', 'Cycle', '生理期'), 'usage': lab('Not medical advice, not contraception.', 'Ni avis médical, ni contraception.', '非医疗建议，也非避孕方法。', '非醫療建議，也非避孕方法。'),
+  'forms': {'new': [leg('#A61E4D', lab('Heavy', 'Abondantes', '量多')), leg('#E64980', lab('Medium', 'Moyennes', '中等')), leg('#FAA2C1', lab('Light', 'Légères', '量少'))]}},
+ {'id': 'study', 'cadence': 'daily', 'scale': True, 'reminder': 'evening', 'estimate': False,
+  'title': lab('Study', 'Études', '学习', '學習'), 'usage': lab('Rounded to the nearest.', 'Arrondi au plus proche.', '就近取整。'),
+  'forms': {'new': [leg('#364FC7', lab('3 h or more', '3 h et +', '3 小时及以上', '3 小時及以上')), leg('#4C6EF5', lab('2 h', '2 h', '2 小时', '2 小時')),
+                    leg('#748FFC', lab('1 h', '1 h', '1 小时', '1 小時')), leg('#BAC8FF', lab('30 min', '30 min', '30 分钟', '30 分鐘')),
+                    leg('#EDF2FF', lab('None', 'Rien', '没学', '沒學'), nothing=True)]}},
+ {'id': 'spending', 'cadence': 'daily', 'scale': True, 'reminder': 'evening', 'estimate': False,
+  'title': lab('Spending', 'Dépenses', '花费', '花費'), 'usage': lab('Without the cents.', 'Sans les centimes.', '不计角分。', '不計角分。'),
+  'forms': {'new': [leg('#D9480F', lab('$100 or more', '100 € et +', '100 元及以上')), leg('#F76707', lab('$30–99', '30–99 €', '30–99 元')),
+                    leg('#FFA94D', lab('$10–29', '10–29 €', '10–29 元')), leg('#FFD8A8', lab('$1–9', '1–9 €', '1–9 元')),
+                    leg('#FFF4E6', lab('$0', '0 €', '0 元'), nothing=True)]}},
+ {'id': 'emotions', 'cadence': 'daily', 'scale': False, 'reminder': 'evening', 'estimate': False,
+  'title': lab('Emotions', 'Émotions', '情绪', '情緒'), 'usage': None,
+  'forms': {'new': [leg('#FFD43B', lab('Joy', 'Joie', '喜悦', '喜悅')), leg('#8CE99A', lab('Calm', 'Calme', '平静', '平靜')),
+                    leg('#B197FC', lab('Tired', 'Fatigue', '疲惫', '疲憊')), leg('#FFA94D', lab('Stress', 'Stress', '压力', '壓力')),
+                    leg('#74C0FC', lab('Sadness', 'Tristesse', '难过', '難過'))]}},
+]
+# « Autre… » of the first-tracker flow (1.4.0): no template, daily, a scale, the evening reminder.
+other = {'cadence': 'daily', 'scale': True, 'reminder': 'evening', 'estimate': False,
+         'labels': [lab('Yes', 'Oui', '是'), lab('A little', 'Un peu', '一点', '一點'), lab('No', 'Non', '否')]}
+catalogue = {'version': 1, 'templates': templates, 'other': other}
+
+for t in templates:
+    for form in t['forms'].values():
+        assert sum(1 for l in form if l['nothing']) <= 1, t['id']
+        for l in form:
+            assert set(l['labels']) == set(L), (t['id'], l)
+            for v in l['labels'].values():
+                assert len(v.encode('utf-16-le')) // 2 <= 30, (t['id'], v)
+    for v in t['title'].values():
+        assert len(v.encode('utf-16-le')) // 2 <= 35
+
+root = sys.argv[1]
+json.dump(catalogue, open(f'{root}/backend/src/lib/trackerTemplates.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+open(f'{root}/backend/src/lib/trackerTemplates.json', 'a').write('\n')
+
+def d(v):
+    if v is None: return 'null'
+    if isinstance(v, bool): return 'true' if v else 'false'
+    if isinstance(v, int): return str(v)
+    if isinstance(v, str): return "'" + v.replace('\\', '\\\\').replace("'", "\\'").replace('$', '\\$') + "'"
+    if isinstance(v, list): return '[' + ', '.join(d(x) for x in v) + ']'
+    if isinstance(v, dict): return '{' + ', '.join(f"{d(k)}: {d(x)}" for k, x in v.items()) + '}'
+    raise TypeError(v)
+out = ["// GENERATED from the catalogue of chantier 5 (the same data as", "// backend/src/lib/trackerTemplates.json; test/tracker_catalogue_test.dart", "// checks they agree). Edit both through that script's data, never one alone.", "",
+       "/// The tracker templates as plain data (spec « Les modèles »).", f"const Map<String, dynamic> trackerCatalogueData = {d(catalogue)};", ""]
+open(f'{root}/flutter_app/lib/data/tracker_catalogue_data.dart', 'w', encoding='utf-8').write('\n'.join(out))
+print('ok', len(templates), 'templates')
