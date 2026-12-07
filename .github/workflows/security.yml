@@ -37,6 +37,10 @@ jobs:
         working-directory: backend
       - run: npm run build
         working-directory: backend
+      # The scripts tsx runs (the smoke suite, the sync scenarios, the seeds)
+      # are built by nothing: type-checked here, so that they do not rot.
+      - run: npx tsc -p tsconfig.scripts.json
+        working-directory: backend
       # A high or critical advisory in the dependency tree fails the check. It
       # used to be ignored (`continue-on-error`), and one critical and four
       # high ones piled up unseen until 2026-12-07. When one has no fix yet,

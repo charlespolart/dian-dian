@@ -165,13 +165,17 @@ async function createTracker(
     });
   }
 
-  const cellRows: { pageId: string; month: number; day: number; color: string }[] = [];
+  // The year the trackers are seeded for: a day belongs to a year since the
+  // trackers span several (the column is required; without it this script
+  // had stopped working).
+  const year = new Date().getFullYear();
+  const cellRows: { pageId: string; year: number; month: number; day: number; color: string }[] = [];
   for (let m = 1; m <= 12; m++) {
     const maxDay = m === 2 ? 28 : [4, 6, 9, 11].includes(m) ? 30 : 31;
     for (let d = 1; d <= maxDay; d++) {
       const color = cellFn(m, d);
       if (color) {
-        cellRows.push({ pageId: page.id, month: m, day: d, color });
+        cellRows.push({ pageId: page.id, year, month: m, day: d, color });
       }
     }
   }

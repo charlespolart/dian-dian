@@ -212,7 +212,7 @@ async function main() {
     assert.equal(sidOf(renewed.json.accessToken), sid, 'a renewal keeps the session');
     access = renewed.json.accessToken; refresh = renewed.json.refreshToken;
     if (sql) {
-      const [{ n }] = await sql`select count(*)::int as n from sessions where id = ${sid}`;
+      const [{ n }] = await sql`select count(*)::int as n from sessions where id = ${sid as string}`;
       assert.equal(n, 1, 'one row per session');
     }
 
@@ -1382,7 +1382,8 @@ async function main() {
       let writeCall: Promise<{ status: number; json: Json }> | undefined;
       const write = () => send(racer.json.accessToken, [mut('cell.set', { pageId: racerPage, year: 2026, month: 3, day: 9, color: '#BBBBBB', comment: null })]);
       const join = () => as(racer.json.accessToken, 'POST', '/api/auth/join', { token: racerProof.token, requestId: randomUUID(), key: racer.key });
-      await sql.begin(async (tx) => {
+      await sql.begin(async (held) => {
+        const tx = held as unknown as postgres.Sql; // postgres.js types a transaction without its call signature
         await tx`select 1 from users where id = ${racer.id} for update`;
         if (writeFirst) writeCall = write(); else joinCall = join();
         await pause(400);
@@ -1627,7 +1628,8 @@ async function main() {
     // I4: a renewal of an absorbed account never says « deleted » (the state between its two reads, made by hand).
     const absorbed = await newInvisible();
     const absorber = await codeSignIn(`smoke-review-absorber-${stamp}@example.com`);
-    await sql.begin(async (tx) => {
+    await sql.begin(async (held) => {
+      const tx = held as unknown as postgres.Sql; // postgres.js types a transaction without its call signature
       await tx`set local session_replication_role = replica`; // keeps its tokens: the instant a join commits between two reads
       await tx`delete from users where id = ${absorbed.id}`;
       await tx`insert into deleted_accounts (user_id, reason, merged_into) values (${absorbed.id}, 'joined', ${absorber.userId})`;
@@ -1682,7 +1684,8 @@ async function main() {
     const appleProof = (await as(racer.json.accessToken, 'POST', '/api/auth/identity/prove', { provider: 'apple', identityToken: `test:apple:${subject}:x-${stamp}@example.com:false`, requestId: randomUUID() })).json;
     assert.equal(appleProof.exists, false);
     let attachCall: Promise<{ status: number; json: Json }> | undefined;
-    await sql.begin(async (tx) => {
+    await sql.begin(async (held) => {
+      const tx = held as unknown as postgres.Sql; // postgres.js types a transaction without its call signature
       await tx`insert into oauth_accounts (provider, subject, user_id) values ('apple', ${subject}, ${mover.userId})`;
       attachCall = as(racer.json.accessToken, 'POST', '/api/auth/attach', { token: appleProof.token });
       await new Promise((r) => setTimeout(r, 400));
@@ -4104,7 +4107,8 @@ async function main() {
       let locked = () => {};
       const isLocked = new Promise<void>((resolve) => { locked = resolve; });
       // The opening, as `/restore` does it: its key's session shared, a new session made, then committed.
-      const opening = sql.begin(async (tx) => {
+      const opening = sql.begin(async (held) => {
+        const tx = held as unknown as postgres.Sql; // postgres.js types a transaction without its call signature
         await tx`select id from sessions where id = ${keyedSession} for share`;
         [{ id: opened }] = await tx`insert into sessions (user_id, device) values (${asker.userId}, 'android') returning id`;
         locked();
@@ -4132,7 +4136,8 @@ async function main() {
       let locked = () => {};
       const isLocked = new Promise<void>((resolve) => { locked = resolve; });
       // The closing, as `closeSessions` does it for the session that stays: held, its keys forgotten.
-      const closing = sql.begin(async (tx) => {
+      const closing = sql.begin(async (held) => {
+        const tx = held as unknown as postgres.Sql; // postgres.js types a transaction without its call signature
         await tx`select id from sessions where user_id = ${asker.userId} for update`;
         await tx`delete from restore_keys where session_id = ${askerSession}`;
         locked();

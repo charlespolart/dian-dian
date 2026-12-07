@@ -137,7 +137,23 @@ release ; un correctif urgent de la production part du tag.
   appareil : à chaque montée, revoir `compileSdk` (écrit à la main à 37
   tant que Flutter fixe moins), `android.newDsl` et `android.builtInKotlin`
   (`flutter_app/android/gradle.properties`), et aligner les fichiers
-  Gradle sur le modèle d'app du nouveau Flutter.
+  Gradle sur le modèle d'app du nouveau Flutter. Deux choses vues le
+  2026-12-07, à traiter dans ce chantier-là et pas avant :
+  - l'avertissement du build Android (« plugins that apply Kotlin Gradle
+    Plugin : purchases_ui_flutter ») vient de `android.builtInKotlin=false`,
+    pas de la version du paquet : de 10.15.2 à 12.1.0, il n'applique
+    `kotlin-android` que si le Kotlin intégré d'AGP est éteint. Monter
+    RevenueCat ne l'enlève donc pas ; allumer `builtInKotlin` le fera, quand
+    tous les paquets le supportent ;
+  - iOS : le dépôt central de CocoaPods est en lecture seule depuis le 2
+    décembre 2026 (les versions déjà publiées s'installent toujours), et
+    RevenueCat 12 ne se distribue plus que par Swift Package Manager, que
+    la machine de build a éteint (`enable-swift-package-manager: false`).
+    Rester sur `purchases_flutter` 10.x tant que le passage à SPM n'a pas
+    été fait et essayé sur appareil ; les versions 10.17 et 10.19.3
+    changent des comportements d'achat (`syncPurchases` peut échouer sur
+    Android, vérification des droits par défaut), à ne monter qu'avec les
+    essais en bac à sable.
 - **Aucun déploiement automatique.** Backend : `./release-backend.sh
   patch|minor|major` puis `./deploy-prod.sh` (interactifs, lancés par
   Charles dans un terminal), `./rollback-prod.sh` en secours. App :
