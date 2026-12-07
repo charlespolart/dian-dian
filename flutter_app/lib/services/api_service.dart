@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../data/copy_rekey.dart';
 import 'key_store.dart';
 import 'keychain_keys.dart';
+import 'restore_key.dart';
 import 'storage_service.dart';
 import 'token_store.dart';
 import 'dev_host.dart';
@@ -150,10 +151,13 @@ class ApiService {
 
   /// Non-singleton constructor: the injection seam for tests (a `MockClient`
   /// + in-memory tokens) and for the end-to-end harness.
-  ApiService.custom({http.Client? client, TokenStore? tokens, KeyStore? keys})
+  ApiService.custom({http.Client? client, TokenStore? tokens, KeyStore? keys, RestoreKeyDevice? restoreKey, bool? restoreInvisible, DateTime Function()? clock})
       : _client = client ?? http.Client(),
         _tokens = tokens ?? StorageService(),
-        _keys = keys ?? (tokens == null ? StorageService() : const NoKeys());
+        _keys = keys ?? (tokens == null ? StorageService() : const NoKeys()),
+        _restoreKey = restoreKey ?? (tokens == null ? const ChannelRestoreKey() : const NoRestoreKey()),
+        _restoreInvisible = restoreInvisible ?? RestoreKey.forInvisible,
+        _now = clock ?? DateTime.now;
 
   /// One client for the whole app. The top-level `http.get()` helpers create
   /// and close a client per call, which costs a TCP + TLS handshake on every
@@ -161,6 +165,9 @@ class ApiService {
   final http.Client _client;
   final TokenStore _tokens;
   final KeyStore _keys;
+  final RestoreKeyDevice _restoreKey;
+  final bool _restoreInvisible;
+  final DateTime Function() _now;
 
   static const _timeout = Duration(seconds: 20);
 
@@ -726,6 +733,143 @@ class ApiService {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // The Android restore key (chantier 9, lot 6, case 89)
+  // ---------------------------------------------------------------------------
+
+  /// Whether this phone may hold a restore key (an Android, the lot on).
+  bool get restoreKeySupported => _restoreKey.supported;
+
+  /// One operation at a time on the phone's key, in the order asked: an
+  /// erasure asked first never lands after the creation that followed it,
+  /// which would leave the phone without the key the server believes it has.
+  Future<void> _restoreKeyQueue = Future<void>.value();
+  Future<T> _onRestoreKey<T>(Future<T> Function() run) {
+    final done = _restoreKeyQueue.then((_) => run());
+    _restoreKeyQueue = done.then((_) {}, onError: (_) {});
+    return done;
+  }
+
+  /// How long a phone that said it cannot hold a key is left alone, and
+  /// after how long a key made without the backup is made again.
+  static const _restoreUnsupportedFor = Duration(days: 30);
+  static const _restoreLocalFor = Duration(days: 7);
+
+  bool _restoreKeyMaking = false;
+  String? _restoreKeyFailedFor;
+
+  Future<DateTime?> _restoreDate(String name) async => DateTime.tryParse(await _keys.restoreNote(name) ?? '');
+
+  /// Makes the restore key of this phone's session when the server says it
+  /// has none ([profile]: the answer that opened or renewed the session,
+  /// `restoreKey: false`) — or has one that was made without the backup, a
+  /// week ago or more. Only on the server's word: a session reopened by an
+  /// account key, or by the restore key itself, has none and gets one here.
+  /// An account without an identity gets one only where the lot gives it
+  /// ([RestoreKey.forInvisible]). One creation at a time; one that fails is
+  /// not tried again before the next launch; a phone that cannot is left
+  /// alone for a month. Never thrown.
+  Future<void> keepRestoreKey(Map<String, dynamic> profile) async {
+    if (!_restoreKey.supported || _restoreKeyMaking) return;
+    final has = profile['restoreKey'];
+    final userId = profile['userId'];
+    if (has is! bool || userId is! String || userId == _restoreKeyFailedFor) return;
+    if (profile['kind'] != 'attached' && !(_restoreInvisible && profile['kind'] == 'invisible')) return;
+    _restoreKeyMaking = true;
+    try {
+      final unsupported = await _restoreDate('unsupported');
+      if (unsupported != null && _now().difference(unsupported) < _restoreUnsupportedFor) return;
+      if (has) {
+        final local = await _restoreDate('local');
+        if (local == null || _now().difference(local) < _restoreLocalFor) return;
+      }
+      var made = false;
+      try {
+        made = await _onRestoreKey(_makeRestoreKey);
+      } catch (e) {
+        debugPrint('Restore key not made: ${e.runtimeType}');
+      }
+      if (!made) _restoreKeyFailedFor = userId;
+    } catch (e) {
+      debugPrint('Restore key not looked at: ${e.runtimeType}');
+    } finally {
+      _restoreKeyMaking = false;
+    }
+  }
+
+  /// The server's challenge, the phone's key, its public half sent back.
+  /// True when the server kept it — or when the phone said it cannot hold
+  /// one, which is noted and is no failure.
+  Future<bool> _makeRestoreKey() async {
+    final asked = await apiFetch('/api/auth/restore-key/options', method: 'POST', body: const {});
+    if (asked.statusCode != 200) return false;
+    final ({String response, bool cloud}) made;
+    try {
+      made = await _restoreKey.create(jsonEncode((jsonDecode(asked.body) as Map)['options']));
+    } on RestoreKeyUnavailable {
+      await _keys.setRestoreNote('unsupported', _now().toIso8601String());
+      return true;
+    }
+    final kept = await apiFetch('/api/auth/restore-key', method: 'POST', body: {'response': jsonDecode(made.response)});
+    if (kept.statusCode != 200) return false;
+    // Made without the backup (no backup, or no screen lock that day): it
+    // follows a direct transfer only — made again later, should that change.
+    await _keys.setRestoreNote('local', made.cloud ? null : _now().toIso8601String());
+    await _keys.setRestoreNote('unsupported', null);
+    await _keys.setRestoreNote('tried', null); // a new key deserves a new try
+    return true;
+  }
+
+  /// The sessions signed out while the server could not be told (their
+  /// refresh tokens, at most five): closed by that token alone when the
+  /// network returns. Until then the server had forgotten nothing — the
+  /// restore key such a session made would still open the account (case
+  /// 89: « me déconnecter » forgets it).
+  Future<void> closeLeftSessions() => _closingLeft ??= _closeLeftSessions().whenComplete(() {
+        _closingLeft = null;
+      });
+
+  Future<void>? _closingLeft;
+
+  Future<void> _closeLeftSessions() async {
+    try {
+      final left = await _leftSessions();
+      if (left.isEmpty) return;
+      final still = <String>[];
+      for (final token in left) {
+        try {
+          final response = await _client
+              .post(Uri.parse('$baseUrl/api/auth/logout'), headers: {'Content-Type': 'application/json', ..._clientHeaders}, body: jsonEncode({'refreshToken': token}))
+              .timeout(_timeout);
+          // Closed, or no longer known: done. A server that cannot answer now: later.
+          if (response.statusCode == 429 || response.statusCode >= 500) still.add(token);
+        } catch (e) {
+          still.add(token);
+        }
+      }
+      // What a sign-out added meanwhile is kept.
+      final now = [for (final token in await _leftSessions()) if (!left.contains(token) || still.contains(token)) token];
+      await _keys.setRestoreNote('close', now.isEmpty ? null : jsonEncode(now));
+    } catch (e) {
+      debugPrint('Sessions left open not closed now: ${e.runtimeType}');
+    }
+  }
+
+  Future<List<String>> _leftSessions() async {
+    try {
+      final raw = jsonDecode(await _keys.restoreNote('close') ?? '[]');
+      return raw is List ? raw.whereType<String>().toList() : const [];
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  /// Keeps [refreshToken] to close its session on the server later.
+  Future<void> _leaveToClose(String refreshToken) async {
+    final left = [...await _leftSessions(), refreshToken];
+    await _keys.setRestoreNote('close', jsonEncode(left.length > 5 ? left.sublist(left.length - 5) : left));
+  }
+
   /// The session is over. The refused token goes; the account id stays
   /// unless the account itself was deleted: it says whose copy the phone
   /// keeps for the reconnection. A deleted account's key goes with it.
@@ -762,6 +906,11 @@ class ApiService {
       if (end == SessionEnd.accountDeleted && _deleting) end = SessionEnd.deletedHere;
     }
     _lastEnd = end;
+    // The server closed this session: its restore key opens nothing any
+    // more, and goes from the phone too. Not for an end the server did not
+    // decide (a token it no longer knows, an account key it refuses): that
+    // session may still live there, and its key reopen the account.
+    if (end != SessionEnd.reconnect && end != SessionEnd.notFound) unawaited(_onRestoreKey(_restoreKey.clear));
     try {
       await _tokens.deleteRefreshToken();
       if (!end.keepsCopy) {
@@ -957,9 +1106,21 @@ class ApiService {
   /// (review, minor 2).
   Future<void> logout() async {
     String? userId;
+    // The session's token, when the server could not be told now: it is
+    // told later ([closeLeftSessions], lot 6).
+    String? left;
     try {
       userId = await _tokens.getUserId();
-      if (!await deletesOnPhoneOnly()) await apiFetch('/api/auth/logout', method: 'POST');
+      if (!await deletesOnPhoneOnly()) {
+        final token = await _tokens.getRefreshToken();
+        try {
+          final response = await apiFetch('/api/auth/logout', method: 'POST');
+          if (response.statusCode == 429 || response.statusCode >= 500) left = token;
+        } catch (e) {
+          left = token;
+          debugPrint('Logout request failed: ${e.runtimeType}');
+        }
+      }
     } catch (e) {
       debugPrint('Logout request failed: ${e.runtimeType}');
     }
@@ -968,6 +1129,12 @@ class ApiService {
     // Each on its own: a keychain that cannot be read or written now (the
     // phone is locked) leaves the rest done (review of lot 5, M12).
     for (final step in <Future<void> Function()>[
+      () async {
+        final token = left;
+        if (token != null) await _leaveToClose(token);
+      },
+      // The restore key goes from the phone (case 89), whatever the server heard.
+      () => _onRestoreKey(_restoreKey.clear),
       _tokens.deleteRefreshToken,
       () async {
         final id = userId;

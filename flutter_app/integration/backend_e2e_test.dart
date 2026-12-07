@@ -69,6 +69,12 @@ class MemoryKeys implements KeyStore {
   Future<bool> deletionAsked(String userId) async => false;
   @override
   Future<void> markDeletionAsked(String userId) async {}
+
+  final notes = <String, String>{};
+  @override
+  Future<String?> restoreNote(String name) async => notes[name];
+  @override
+  Future<void> setRestoreNote(String name, String? value) async => value == null ? notes.remove(name) : notes[name] = value;
 }
 
 class MemoryTokens implements TokenStore {

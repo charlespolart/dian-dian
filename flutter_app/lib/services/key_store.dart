@@ -38,6 +38,17 @@ abstract class KeyStore {
   /// deletion, not one made on another device (case 66).
   Future<bool> deletionAsked(String userId);
   Future<void> markDeletionAsked(String userId);
+
+  /// A note about the Android restore key (chantier 9, lot 6), kept per
+  /// install, in the secure storage — which no backup and no transfer from
+  /// phone to phone carries: a note never follows to the next phone.
+  /// `tried`: the key was refused in a way that keeps it, never asked again;
+  /// `unsupported`, `local`: when the phone said it cannot hold a key, when
+  /// one was made without the backup; `pending`: a restore under way;
+  /// `close`: sessions signed out offline, to close on the server;
+  /// `failures`: native failures in a row. [value] null removes the note.
+  Future<String?> restoreNote(String name);
+  Future<void> setRestoreNote(String name, String? value);
 }
 
 /// A phone with no key at all: the token store of a test or of the
@@ -64,4 +75,8 @@ class NoKeys implements KeyStore {
   Future<bool> deletionAsked(String userId) async => false;
   @override
   Future<void> markDeletionAsked(String userId) async {}
+  @override
+  Future<String?> restoreNote(String name) async => null;
+  @override
+  Future<void> setRestoreNote(String name, String? value) async {}
 }

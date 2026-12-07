@@ -25,11 +25,14 @@ void main() {
 
   late ApiService api;
   /// [copies]: the accounts whose copy is on the phone; by default the one the secure storage names.
-  AuthProvider build(Future<http.Response> Function(http.Request) answer, FakeStorage storage, {FakeWs? ws, Set<String>? copies}) {
-    api = ApiService.custom(client: MockClient(answer), tokens: storage, keys: storage);
+  /// [restoreKey]: the phone's restore key (lot 6) — none by default, as on an iPhone.
+  AuthProvider build(Future<http.Response> Function(http.Request) answer, FakeStorage storage,
+      {FakeWs? ws, Set<String>? copies, FakeRestoreKey? restoreKey, bool restoreInvisible = false, FakeNetwork? network}) {
+    api = ApiService.custom(client: MockClient(answer), tokens: storage, keys: storage, restoreKey: restoreKey, restoreInvisible: restoreInvisible);
     return AuthProvider.custom(
       api: api, ws: ws ?? FakeWs(), storage: storage,
       copiesOnPhone: () async => copies ?? await storage.copiesOnPhone(),
+      network: network,
     );
   }
 
@@ -1089,6 +1092,124 @@ void main() {
       await settle();
       expect(await auth.newlyFound(), isNull);
       expect(asked.map((r) => r.url.path), isNot(contains('/api/auth/keys/peek')));
+    });
+  });
+
+  group('the Android restore key is made for the session, and a sign-out left untold is told (chantier 9, lot 6)', () {
+    String session(String token, {bool? restoreKey, String kind = 'attached'}) => jsonEncode({
+          'accessToken': 'a-$token', 'refreshToken': token, 'userId': 'u1', 'email': kind == 'attached' ? 'moi@exemple.fr' : null,
+          'kind': kind, 'methods': kind == 'attached' ? ['email'] : <String>[], 'restoreKey': ?restoreKey,
+        });
+    late List<http.Request> sent;
+    late FakeRestoreKey phone;
+
+    /// A server that keeps the keys it is given; [answers] first, by path.
+    Future<http.Response> Function(http.Request) server(Map<String, String> answers) => (req) async {
+          sent.add(req);
+          final path = req.url.path;
+          if (answers.containsKey(path)) return http.Response(answers[path]!, 200);
+          if (path == '/api/auth/restore-key/options') return http.Response(jsonEncode({'options': {'challenge': 'c1'}}), 200);
+          if (path == '/api/auth/restore-key' || path == '/api/auth/logout') return http.Response('{"ok":true}', 200);
+          return http.Response('{"error":"no route"}', 404);
+        };
+    List<String> paths() => [for (final r in sent) r.url.path];
+
+    setUp(() {
+      sent = [];
+      phone = FakeRestoreKey();
+    });
+
+    test('signing in on an Android whose session has no key makes it', () async {
+      final auth = build(server({'/api/auth/login': session('r1', restoreKey: false)}), FakeStorage(), restoreKey: phone);
+      await settle();
+      await auth.login('moi@exemple.fr', 'x');
+      await settle();
+      expect(phone.held, 'key-1');
+      expect(paths(), containsAllInOrder(['/api/auth/login', '/api/auth/restore-key/options', '/api/auth/restore-key']));
+    });
+
+    test('a launch in a session that has no key yet makes it (an app updated, a phone just restored)', () async {
+      final storage = FakeStorage()
+        ..values['user'] = 'u1'
+        ..values['refresh'] = 'r0';
+      build(server({'/api/auth/refresh': session('r1', restoreKey: false)}), storage, restoreKey: phone);
+      await settle();
+      expect(phone.held, 'key-1');
+    });
+
+    test('a launch in a session that has its key, or on an iPhone, asks nothing', () async {
+      for (final restoreKey in [true, null]) {
+        sent = [];
+        final storage = FakeStorage()
+          ..values['user'] = 'u1'
+          ..values['refresh'] = 'r0';
+        build(server({'/api/auth/refresh': session('r1', restoreKey: restoreKey)}), storage, restoreKey: phone);
+        await settle();
+        expect([phone.calls, paths()], [isEmpty, ['/api/auth/refresh']], reason: '$restoreKey');
+      }
+    });
+
+    test('a session reopened in the middle of a run (its token refused, its account key reopens it) gets a key too', () async {
+      final storage = FakeStorage()
+        ..values['user'] = 'u1'
+        ..values['refresh'] = 'r0'
+        ..values['key:u1'] = 'k'
+        ..values['created:u1'] = 'yes';
+      SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+      var refused = false;
+      final answer = server({'/api/auth/key': session('r2', restoreKey: false, kind: 'invisible')});
+      build((req) async {
+        if (req.url.path == '/api/auth/refresh') {
+          sent.add(req);
+          return refused ? http.Response('{"error":"gone","code":"invalid"}', 401) : http.Response(session('r1', restoreKey: true, kind: 'invisible'), 200);
+        }
+        if (req.url.path == '/api/sync') return http.Response('{"error":"expired"}', 401);
+        return answer(req);
+      }, storage, restoreKey: phone, restoreInvisible: true);
+      await settle();
+      expect(phone.calls, isEmpty, reason: 'its session had its key');
+      refused = true;
+      await api.apiFetch('/api/sync');
+      await settle();
+      expect([paths().contains('/api/auth/key'), phone.held], [true, 'key-1'], reason: 'the new session had none');
+    });
+
+    test('an account without an identity gets no key while the lot leaves it out', () async {
+      final storage = FakeStorage()
+        ..values['user'] = 'u1'
+        ..values['refresh'] = 'r0'
+        ..values['key:u1'] = 'k'
+        ..values['created:u1'] = 'yes';
+      SharedPreferences.setMockInitialValues({'current_account': 'u1'});
+      build(server({'/api/auth/refresh': session('r1', restoreKey: false, kind: 'invisible')}), storage, restoreKey: phone);
+      await settle();
+      expect(phone.calls, isEmpty);
+    });
+
+    test('a sign-out the server never heard of is told at the next launch, and when the network returns', () async {
+      final storage = FakeStorage()..values['note:close'] = jsonEncode(['r-left']);
+      final network = FakeNetwork();
+      var online = false;
+      final answer = server({});
+      build((req) async => online ? answer(req) : throw http.ClientException('no network'), storage, restoreKey: phone, network: network);
+      await settle();
+      expect(storage.values['note:close'], jsonEncode(['r-left']), reason: 'no network at this launch: kept');
+      online = true;
+      network.comeBack();
+      await settle();
+      expect([paths(), jsonDecode(sent.single.body)], [['/api/auth/logout'], {'refreshToken': 'r-left'}]);
+      expect(storage.values.containsKey('note:close'), isFalse);
+    });
+
+    test('signing out erases the key from the phone', () async {
+      final storage = FakeStorage()
+        ..values['user'] = 'u1'
+        ..values['refresh'] = 'r0';
+      phone.held = 'key-0';
+      final auth = build(server({'/api/auth/refresh': session('r1', restoreKey: true)}), storage, restoreKey: phone);
+      await settle();
+      await auth.logout();
+      expect([phone.held, auth.isAuthenticated], [null, false]);
     });
   });
 }

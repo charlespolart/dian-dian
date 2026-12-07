@@ -63,6 +63,19 @@ abstract class RestoreKeyDevice {
   Future<void> clear();
 }
 
+/// No restore key at all: a test, the end-to-end harness.
+class NoRestoreKey implements RestoreKeyDevice {
+  const NoRestoreKey();
+  @override
+  bool get supported => false;
+  @override
+  Future<({String response, bool cloud})> create(String requestJson) async => throw const RestoreKeyUnavailable();
+  @override
+  Future<String?> get(String requestJson) async => throw const RestoreKeyUnavailable();
+  @override
+  Future<void> clear() async {}
+}
+
 /// The phone itself: Credential Manager, through the channel of
 /// `android/app/src/main/kotlin/app/mydiandian/RestoreKeyChannel.kt`.
 class ChannelRestoreKey implements RestoreKeyDevice {

@@ -152,7 +152,11 @@ class AuthProvider extends ChangeNotifier {
         _copies = copiesOnPhone ?? (() async => (await LocalStore.accountsOnPhone()).toSet()) {
     // A copy open without its key asks what became of its account as soon
     // as the network is there (case 85).
-    _networkChanges = network?.onChange.listen((_) => unawaited(settleCopy()));
+    // …and a sign-out made offline is told to the server then (lot 6).
+    _networkChanges = network?.onChange.listen((_) {
+      unawaited(settleCopy());
+      unawaited(_api.closeLeftSessions());
+    });
     _api.onSessionEnded = _onSessionEnded;
     _api.onTokensRefreshed = _onTokensRefreshed;
     _api.onOwnJoin = _ownJoin;
@@ -1059,6 +1063,8 @@ class AuthProvider extends ChangeNotifier {
   Future<void> tryRestoreSession() async {
     _isLoading = true;
     notifyListeners();
+    // A session signed out while the server could not be told (lot 6).
+    unawaited(_api.closeLeftSessions());
 
     // What the phone holds decides (lib/data/launch_plan.dart), never the
     // network: enter, the welcome screen with what was found, or wait.
@@ -1209,6 +1215,7 @@ class AuthProvider extends ChangeNotifier {
           _isOffline = false;
           _ws.connect();
           unawaited(_keepSyncedEntry(result.profile!));
+          unawaited(_api.keepRestoreKey(result.profile!));
 
         case RefreshOutcome.invalid:
         case RefreshOutcome.accountDeleted:
@@ -1264,8 +1271,10 @@ class AuthProvider extends ChangeNotifier {
     _sessionEnded = null;
     _ws.connect();
     notifyListeners();
-    // The server just said what this account is: its synchronized entry.
+    // The server just said what this account is: its synchronized entry,
+    // and on an Android the restore key of this session (lot 6, case 89).
     unawaited(_keepSyncedEntry(data));
+    unawaited(_api.keepRestoreKey(data));
   }
 
   void _applyProfile(Map<String, dynamic> data) {
@@ -1308,6 +1317,7 @@ class AuthProvider extends ChangeNotifier {
     final moved = _userId != null && _userId != before;
     if (moved) unawaited(_entered(_userId!));
     unawaited(_keepSyncedEntry(profile));
+    unawaited(_api.keepRestoreKey(profile));
     if (wasOffline || moved) notifyListeners();
   }
 

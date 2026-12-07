@@ -8,7 +8,10 @@ import 'package:http/testing.dart';
 import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/services/key_store.dart';
 import 'package:dian_dian/services/keychain_keys.dart';
+import 'package:dian_dian/services/restore_key.dart';
 import 'package:dian_dian/services/token_store.dart';
+
+import 'auth_fakes.dart' show FakeRestoreKey;
 
 class FakeTokens implements TokenStore {
   String? refresh;
@@ -807,6 +810,244 @@ void main() {
     });
   });
 
+  group('the Android restore key: made on the server\'s word, erased with its session (chantier 9, lot 6)', () {
+    const attached = {'accessToken': 'a1', 'refreshToken': 'r1', 'userId': 'u1', 'kind': 'attached', 'methods': ['email']};
+    late FakeKeys keys;
+    late FakeTokens tokens;
+    late FakeRestoreKey phone;
+    late List<http.Request> sent;
+    late DateTime now;
+    var logoutStatus = 200;
+    var keepStatus = 200;
+
+    /// A phone in the session `a1` of the account `u1`.
+    Future<ApiService> signedIn({bool invisible = false}) async {
+      final api = ApiService.custom(
+        client: MockClient((req) async {
+          sent.add(req);
+          switch (req.url.path) {
+            case '/api/auth/login':
+              return http.Response(jsonEncode(attached), 200);
+            case '/api/auth/restore-key/options':
+              return http.Response(jsonEncode({'options': {'challenge': 'c${sent.length}', 'rp': {'id': 'diandian.overridedev.com'}}}), 200);
+            case '/api/auth/restore-key':
+              return http.Response(keepStatus == 200 ? '{"ok":true}' : '{"error":"refused","code":"invalid"}', keepStatus);
+            case '/api/auth/logout':
+              if (logoutStatus == 0) throw http.ClientException('no network');
+              return http.Response('{"ok":true}', logoutStatus);
+            default:
+              return http.Response('{"error":"Session ended","code":"session_revoked"}', 401);
+          }
+        }),
+        tokens: tokens, keys: keys, restoreKey: phone, restoreInvisible: invisible, clock: () => now,
+      );
+      await api.login('moi@exemple.fr', 'x');
+      sent.clear();
+      return api;
+    }
+
+    List<String> paths() => [for (final r in sent) r.url.path];
+
+    setUp(() {
+      keys = FakeKeys();
+      tokens = FakeTokens();
+      phone = FakeRestoreKey();
+      sent = [];
+      now = DateTime(2026, 12, 7, 10);
+      logoutStatus = 200;
+      keepStatus = 200;
+    });
+
+    test('a session that has no key gets one: the server\'s challenge, the phone\'s key, its public half kept', () async {
+      final api = await signedIn();
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect(paths(), ['/api/auth/restore-key/options', '/api/auth/restore-key']);
+      expect(sent.map((r) => r.headers['Authorization']), everyElement('Bearer a1'), reason: 'both asked by the session');
+      expect(jsonDecode(sent.last.body), {'response': {'id': 'key-1', 'made': 'c1'}}, reason: 'the answer of the phone, as an object');
+      expect([phone.calls, phone.held], [['create'], 'key-1']);
+      expect(keys.notes, isEmpty, reason: 'made with the backup: nothing to do again');
+    });
+
+    test('a session that has its key, or that is told nothing, asks nothing of the phone', () async {
+      final api = await signedIn();
+      await api.keepRestoreKey({...attached, 'restoreKey': true});
+      await api.keepRestoreKey(attached); // an iPhone, an older server, the lot switched off
+      await api.keepRestoreKey({...attached, 'restoreKey': 'false'});
+      expect([paths(), phone.calls], [isEmpty, isEmpty]);
+    });
+
+    test('a phone that cannot hold a key is asked nothing', () async {
+      phone.supported = false;
+      final api = await signedIn();
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect([api.restoreKeySupported, paths(), phone.calls], [false, isEmpty, isEmpty]);
+    });
+
+    test('an account without an identity gets none while the constant is off, one when it is on', () async {
+      const invisible = {'accessToken': 'a1', 'refreshToken': 'r1', 'userId': 'u1', 'kind': 'invisible', 'methods': <String>[], 'restoreKey': false};
+      var api = await signedIn();
+      await api.keepRestoreKey(invisible);
+      await api.keepRestoreKey({'userId': 'u1', 'restoreKey': false}); // its kind not said: never taken for an account with an identity
+      expect([paths(), phone.calls], [isEmpty, isEmpty]);
+      api = await signedIn(invisible: true);
+      await api.keepRestoreKey(invisible);
+      expect([paths().length, phone.held], [2, 'key-1']);
+    });
+
+    test('two answers that say « no key » at once make one key', () async {
+      final api = await signedIn();
+      phone.creating = Completer<void>();
+      final first = api.keepRestoreKey({...attached, 'restoreKey': false});
+      final second = api.keepRestoreKey({...attached, 'restoreKey': false});
+      phone.creating!.complete();
+      await Future.wait([first, second]);
+      expect([phone.calls, paths().length], [['create'], 2]);
+    });
+
+    test('a phone that says it cannot is not asked again for 30 days, launch after launch', () async {
+      phone.failure = const RestoreKeyUnavailable();
+      var api = await signedIn();
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect([paths(), phone.calls], [['/api/auth/restore-key/options'], ['create']]);
+      expect(keys.notes['unsupported'], now.toIso8601String());
+
+      phone.calls.clear();
+      now = now.add(const Duration(days: 29));
+      api = await signedIn(); // another launch
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect([paths(), phone.calls], [isEmpty, isEmpty], reason: 'not even the server is asked');
+
+      now = now.add(const Duration(days: 2));
+      phone.failure = null; // Google Play services were updated since
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect([phone.held, keys.notes.containsKey('unsupported')], ['key-1', false]);
+    });
+
+    test('a creation that fails is not tried again before the next launch — but another account is', () async {
+      phone.failure = const RestoreKeyFailure('CreateCredentialUnknownException');
+      final api = await signedIn();
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect(phone.calls, ['create'], reason: 'once in this launch');
+      phone.failure = null;
+      await api.keepRestoreKey({...attached, 'userId': 'u2', 'restoreKey': false});
+      expect(phone.held, 'key-1');
+      expect(keys.notes, isEmpty, reason: 'a failure of the moment is no « cannot »');
+    });
+
+    test('a key the server did not keep is not counted as made, and is tried again at the next launch only', () async {
+      keepStatus = 400;
+      final api = await signedIn();
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect(paths(), ['/api/auth/restore-key/options', '/api/auth/restore-key']);
+    });
+
+    test('a key made without the backup is made again a week later, not before', () async {
+      phone.cloud = false; // no backup, or no screen lock, that day
+      final api = await signedIn();
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect([phone.held, keys.notes['local']], ['key-1', now.toIso8601String()]);
+
+      now = now.add(const Duration(days: 6));
+      await api.keepRestoreKey({...attached, 'restoreKey': true});
+      expect(phone.held, 'key-1', reason: 'not yet');
+
+      now = now.add(const Duration(days: 2));
+      phone.cloud = true; // a screen lock was set since
+      await api.keepRestoreKey({...attached, 'restoreKey': true});
+      expect([phone.held, keys.notes.containsKey('local')], ['key-2', false], reason: 'made again, with the backup this time');
+      now = now.add(const Duration(days: 30));
+      await api.keepRestoreKey({...attached, 'restoreKey': true});
+      expect(phone.held, 'key-2', reason: 'and that is the end of it');
+    });
+
+    test('a key made lifts the mark of a restore that was refused: a new key deserves a new try', () async {
+      keys.notes['tried'] = 'yes';
+      final api = await signedIn();
+      await api.keepRestoreKey({...attached, 'restoreKey': false});
+      expect(keys.notes.containsKey('tried'), isFalse);
+    });
+
+    test('signing out erases the key from the phone, and tells the server', () async {
+      phone.held = 'key-1';
+      final api = await signedIn();
+      await api.logout();
+      expect([phone.calls, phone.held], [['clear'], null]);
+      expect(paths(), ['/api/auth/logout']);
+      expect(keys.notes, isEmpty, reason: 'the server was told: nothing left to close');
+    });
+
+    test('signing out offline keeps the session\'s token: the server is told when the network returns', () async {
+      phone.held = 'key-1';
+      logoutStatus = 0;
+      final api = await signedIn();
+      await api.logout();
+      expect([phone.held, tokens.refresh, api.accessToken], [null, null, null], reason: 'signed out on the phone all the same');
+      expect(jsonDecode(keys.notes['close']!), ['r1']);
+
+      sent.clear();
+      await api.closeLeftSessions(); // still no network
+      expect(jsonDecode(keys.notes['close']!), ['r1']);
+
+      logoutStatus = 500;
+      await api.closeLeftSessions(); // the server is down
+      expect(jsonDecode(keys.notes['close']!), ['r1']);
+
+      logoutStatus = 200;
+      sent.clear();
+      await api.closeLeftSessions();
+      expect([paths(), jsonDecode(sent.single.body), sent.single.headers.containsKey('Authorization')], [['/api/auth/logout'], {'refreshToken': 'r1'}, false], reason: 'by the session\'s own token, no access token');
+      expect(keys.notes.containsKey('close'), isFalse);
+      sent.clear();
+      await api.closeLeftSessions();
+      expect(sent, isEmpty, reason: 'nothing left: nothing asked');
+    });
+
+    test('a session the server no longer knows is not asked again', () async {
+      keys.notes['close'] = jsonEncode(['r-old', 'r-older']);
+      logoutStatus = 401;
+      final api = await signedIn();
+      await api.closeLeftSessions();
+      expect([sent.length, keys.notes.containsKey('close')], [2, false]);
+    });
+
+    test('a sign-out the server refuses for the moment (a renewal that cannot be made) keeps the token too', () async {
+      logoutStatus = 429;
+      final api = await signedIn();
+      await api.logout();
+      expect(jsonDecode(keys.notes['close']!), ['r1']);
+    });
+
+    test('a session the server closed erases the key from the phone; one it did not decide keeps it', () async {
+      for (final (code, erased) in [('session_revoked', true), ('password_changed', true), ('account_deleted', true), ('invalid', false)]) {
+        final device = FakeRestoreKey(held: 'key-1');
+        final api = ApiService.custom(
+          client: MockClient((req) async => http.Response(jsonEncode({'error': 'Session ended', 'code': code}), 401)),
+          tokens: FakeTokens(refresh: 'r1')..userId = 'u1', keys: FakeKeys(), restoreKey: device,
+        );
+        await api.apiFetch('/api/pages');
+        await Future<void>.delayed(Duration.zero);
+        expect(device.held, erased ? null : 'key-1', reason: code);
+      }
+    });
+
+    test('an erasure asked before a creation never erases the key that creation makes', () async {
+      phone.held = 'key-0';
+      phone.erasing = Completer<void>(); // the erasure is slow
+      final api = await signedIn();
+      final out = api.logout();
+      await Future<void>.delayed(Duration.zero);
+      await api.login('moi@exemple.fr', 'x');
+      final made = api.keepRestoreKey({...attached, 'restoreKey': false});
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(phone.calls, ['clear'], reason: 'the creation waits for the erasure asked before it');
+      phone.erasing!.complete();
+      await Future.wait([out, made]);
+      expect([phone.calls, phone.held], [['clear', 'create'], 'key-1']);
+    });
+  });
+
   group('the e-mail by code (chantier 9, lot 2)', () {
     tearDown(() => ApiService.acceptLanguage = null);
 
@@ -900,4 +1141,10 @@ class FakeKeys implements KeyStore {
   Future<bool> deletionAsked(String userId) async => asked.contains(userId);
   @override
   Future<void> markDeletionAsked(String userId) async => asked.add(userId);
+
+  final notes = <String, String>{};
+  @override
+  Future<String?> restoreNote(String name) async => notes[name];
+  @override
+  Future<void> setRestoreNote(String name, String? value) async => value == null ? notes.remove(name) : notes[name] = value;
 }

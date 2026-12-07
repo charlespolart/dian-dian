@@ -102,4 +102,13 @@ class StorageService implements TokenStore, KeyStore {
 
   @override
   Future<void> markInvisibleCreated(String userId) => _storage.write(key: 'invisible_created_$userId', value: 'yes');
+
+  // The notes of the Android restore key (chantier 9, lot 6): per install,
+  // here because the secure storage follows no backup and no transfer.
+  @override
+  Future<String?> restoreNote(String name) => _storage.read(key: 'restore_$name');
+
+  @override
+  Future<void> setRestoreNote(String name, String? value) =>
+      value == null ? _storage.delete(key: 'restore_$name') : _storage.write(key: 'restore_$name', value: value);
 }

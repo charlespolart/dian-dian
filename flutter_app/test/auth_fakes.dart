@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:dian_dian/services/keychain_keys.dart';
+import 'package:dian_dian/services/restore_key.dart';
 import 'package:dian_dian/services/storage_service.dart';
 
 /// The phone's secure storage, in memory.
@@ -71,4 +75,57 @@ class FakeStorage implements StorageService {
   Future<bool> invisibleCreated(String userId) async => values['created:$userId'] == 'yes';
   @override
   Future<void> markInvisibleCreated(String userId) async => values['created:$userId'] = 'yes';
+
+  @override
+  Future<String?> restoreNote(String name) async => locked ? throw const KeychainUnavailable() : values['note:$name'];
+  @override
+  Future<void> setRestoreNote(String name, String? value) async => value == null ? values.remove('note:$name') : values['note:$name'] = value;
+}
+
+/// A phone's restore key, in memory (chantier 9, lot 6): what Google Play
+/// services hold for the app.
+class FakeRestoreKey implements RestoreKeyDevice {
+  FakeRestoreKey({this.supported = true, this.held});
+
+  @override
+  bool supported;
+
+  /// The key the phone holds, or null.
+  String? held;
+
+  /// Whether a key made here can go to the backup.
+  bool cloud = true;
+
+  /// What the next creation or reading throws, when set.
+  Object? failure;
+
+  /// A creation, or an erasure, waits for it when set.
+  Completer<void>? creating;
+  Completer<void>? erasing;
+
+  final calls = <String>[];
+  int made = 0;
+
+  @override
+  Future<({String response, bool cloud})> create(String requestJson) async {
+    calls.add('create');
+    await creating?.future;
+    if (failure != null) throw failure!;
+    held = 'key-${++made}';
+    return (response: jsonEncode({'id': held, 'made': (jsonDecode(requestJson) as Map)['challenge']}), cloud: cloud);
+  }
+
+  @override
+  Future<String?> get(String requestJson) async {
+    calls.add('get');
+    if (failure != null) throw failure!;
+    return held == null ? null : jsonEncode({'id': held, 'signed': (jsonDecode(requestJson) as Map)['challenge']});
+  }
+
+  @override
+  Future<void> clear() async {
+    calls.add('clear');
+    await erasing?.future;
+    held = null;
+  }
 }
