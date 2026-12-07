@@ -1,3 +1,5 @@
+import 'tracker_settings.dart';
+
 class PageModel {
   final String id;
   final String userId;
@@ -16,6 +18,19 @@ class PageModel {
   /// the limit (none chosen → the most active ones).
   final bool keepFree;
 
+  /// Its settings (chantier 5): how it is coloured (null: never asked,
+  /// counted as every day), whether its colours go from more to less (null:
+  /// never asked), its reminder, the template it was made from and which of
+  /// its forms, whether it estimates the next time, and when its cadence was
+  /// confirmed (ISO, null: never).
+  final Cadence? cadence;
+  final bool? scale;
+  final Reminder reminder;
+  final String? template;
+  final TemplateForm? templateForm;
+  final bool estimate;
+  final String? fillConfirmedAt;
+
   const PageModel({
     required this.id,
     required this.userId,
@@ -27,6 +42,13 @@ class PageModel {
     this.recentCells = 0,
     this.lastCellAt,
     this.keepFree = false,
+    this.cadence,
+    this.scale,
+    this.reminder = Reminder.evening,
+    this.template,
+    this.templateForm,
+    this.estimate = false,
+    this.fillConfirmedAt,
   });
 
   factory PageModel.fromJson(Map<String, dynamic> json) {
@@ -46,6 +68,13 @@ class PageModel {
       recentCells: (json['recentCells'] ?? 0) as int,
       lastCellAt: json['lastCellAt'] as String?,
       keepFree: (json['keepFree'] ?? json['keep_free'] ?? false) as bool,
+      cadence: Cadence.parse(json['cadence']),
+      scale: json['scale'] as bool?,
+      reminder: Reminder.parse(json['reminder']),
+      template: json['template'] as String?,
+      templateForm: TemplateForm.parse(json['templateForm']),
+      estimate: (json['estimate'] ?? false) as bool,
+      fillConfirmedAt: json['fillConfirmedAt'] as String?,
     );
   }
 
@@ -61,6 +90,13 @@ class PageModel {
       'recentCells': recentCells,
       'lastCellAt': lastCellAt,
       'keepFree': keepFree,
+      'cadence': cadence?.name,
+      'scale': scale,
+      'reminder': reminder.name,
+      'template': template,
+      'templateForm': templateForm?.wire,
+      'estimate': estimate,
+      'fillConfirmedAt': fillConfirmedAt,
     };
   }
 
@@ -75,6 +111,11 @@ class PageModel {
     int? recentCells,
     String? lastCellAt,
     bool? keepFree,
+    Cadence? cadence,
+    bool? scale,
+    Reminder? reminder,
+    bool? estimate,
+    String? fillConfirmedAt,
   }) {
     return PageModel(
       id: id ?? this.id,
@@ -87,6 +128,13 @@ class PageModel {
       recentCells: recentCells ?? this.recentCells,
       lastCellAt: lastCellAt ?? this.lastCellAt,
       keepFree: keepFree ?? this.keepFree,
+      cadence: cadence ?? this.cadence,
+      scale: scale ?? this.scale,
+      reminder: reminder ?? this.reminder,
+      template: template,
+      templateForm: templateForm,
+      estimate: estimate ?? this.estimate,
+      fillConfirmedAt: fillConfirmedAt ?? this.fillConfirmedAt,
     );
   }
 }

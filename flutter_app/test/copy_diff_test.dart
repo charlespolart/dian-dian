@@ -5,6 +5,7 @@ import 'package:dian_dian/data/local_store.dart';
 import 'package:dian_dian/models/cell_model.dart';
 import 'package:dian_dian/models/legend_model.dart';
 import 'package:dian_dian/models/page_model.dart';
+import 'package:dian_dian/models/tracker_settings.dart';
 import 'package:dian_dian/models/year_cells.dart';
 
 // The original's copy holds tracker O with legends LA, LB and two days; the
@@ -119,5 +120,27 @@ void main() {
         g.kind,
     ];
     expect(kinds, ['page.update', 'legend.create', 'cell.set']);
+  });
+
+  test('settings changed on the account (chantier 5): the tracker\'s and each colour\'s, as gestures on the original', () {
+    final gestures = copyDiff(
+      origin: original(),
+      provisional: provisional(
+        pages: [page(p).copyWith(cadence: Cadence.occasional, reminder: Reminder.none, fillConfirmedAt: '2026-03-01T00:00:00Z')],
+        legends: [legend('la', p, 'Oui', 0), legend('lb', p, 'Non', 1).copyWith(inScale: false), legend('lc', p, 'Malade', 2).copyWith(inScale: false)],
+      ),
+      pages: origins.pages,
+      legends: origins.legends,
+    );
+    expect(gestures.where((g) => g.kind.endsWith('.settings') || g.kind == 'legend.create').map((g) => [g.kind, g.data]), [
+      ['page.settings', {'id': o, 'cadence': 'occasional', 'reminder': 'none', 'fillConfirmed': true}],
+      ['legend.settings', {'id': 'LB', 'inScale': false}],
+      ['legend.create', {'id': 'lc', 'pageId': o, 'color': '#AAAAAA', 'label': 'Malade'}],
+      ['legend.settings', {'id': 'lc', 'inScale': false}],
+    ]);
+  });
+
+  test('settings as they were: no gesture', () {
+    expect(copyDiff(origin: original(), provisional: provisional(), pages: origins.pages, legends: origins.legends).where((g) => g.kind.endsWith('.settings')), isEmpty);
   });
 }

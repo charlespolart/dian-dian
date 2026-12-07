@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../models/cell_model.dart';
 import '../models/legend_model.dart';
 import '../models/page_model.dart';
+import '../models/tracker_settings.dart';
 import '../models/year_cells.dart';
 import 'copy_rekey.dart';
 import 'mutation.dart';
@@ -56,7 +57,8 @@ class LocalStore {
   static final _holders = <String, int>{};
   bool _closed = false;
 
-  static const _schemaVersion = 1;
+  /// 2: the settings of a tracker and of its colours (chantier 5).
+  static const _schemaVersion = 2;
   static const _uuid = Uuid();
   static const _activityDays = 90;
 
@@ -83,7 +85,12 @@ class LocalStore {
     final db = await f.openDatabase(
       at,
       // In memory (tests), each open is a database of its own.
-      options: OpenDatabaseOptions(version: _schemaVersion, onCreate: (db, _) => _create(db), singleInstance: at != inMemoryDatabasePath),
+      options: OpenDatabaseOptions(
+        version: _schemaVersion,
+        onCreate: (db, _) => _create(db),
+        onUpgrade: (db, _, _) => _addSettings(db),
+        singleInstance: at != inMemoryDatabasePath,
+      ),
     );
     if (at == inMemoryDatabasePath) return LocalStore._(db, userId, null);
     _holders[at] = (_holders[at] ?? 0) + 1;
@@ -121,11 +128,13 @@ class LocalStore {
           id TEXT PRIMARY KEY, title TEXT NOT NULL, position INTEGER NOT NULL, palette TEXT,
           keep_free INTEGER NOT NULL DEFAULT 0, year INTEGER NOT NULL, created_at TEXT NOT NULL,
           rev INTEGER NOT NULL DEFAULT 0, edit_rev INTEGER NOT NULL DEFAULT 0,
-          content_rev INTEGER NOT NULL DEFAULT 0, legends_order_rev INTEGER NOT NULL DEFAULT 0)''')
+          content_rev INTEGER NOT NULL DEFAULT 0, legends_order_rev INTEGER NOT NULL DEFAULT 0,
+          ${_pageSettingColumns.values.join(', ')})''')
       ..execute('''CREATE TABLE legends (
           id TEXT PRIMARY KEY, page_id TEXT NOT NULL, color TEXT NOT NULL, label TEXT NOT NULL,
           position INTEGER NOT NULL, created_at TEXT NOT NULL,
-          rev INTEGER NOT NULL DEFAULT 0, edit_rev INTEGER NOT NULL DEFAULT 0)''')
+          rev INTEGER NOT NULL DEFAULT 0, edit_rev INTEGER NOT NULL DEFAULT 0,
+          ${_legendSettingColumns.values.join(', ')})''')
       ..execute('CREATE INDEX legends_page ON legends(page_id)')
       // A cleared day keeps its row with a null colour: its number is what
       // the next change of that day is compared with.
@@ -144,6 +153,35 @@ class LocalStore {
       ..execute('CREATE TABLE pending_delete (page_id TEXT PRIMARY KEY, until_ms INTEGER NOT NULL)')
       ..execute('CREATE TABLE outcomes (seq INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL)');
     await batch.commit(noResult: true);
+  }
+
+  /// The settings (schema 2, chantier 5): the columns and their SQL.
+  static const _pageSettingColumns = {
+    'cadence': 'cadence TEXT',
+    'scale': 'scale INTEGER',
+    'reminder': "reminder TEXT NOT NULL DEFAULT 'evening'",
+    'template': 'template TEXT',
+    'template_form': 'template_form TEXT',
+    'estimate': 'estimate INTEGER NOT NULL DEFAULT 0',
+    'fill_confirmed_at': 'fill_confirmed_at TEXT',
+  };
+  static const _legendSettingColumns = {
+    'in_scale': 'in_scale INTEGER NOT NULL DEFAULT 1',
+    // « nothing » is an SQLite keyword (DO NOTHING): the column is named apart.
+    'nothing_color': 'nothing_color INTEGER NOT NULL DEFAULT 0',
+    'template_slot': 'template_slot INTEGER',
+  };
+
+  /// From schema 1: each column that is not there yet. An older build that
+  /// opened the file set its version back to 1 and left the columns: the
+  /// next upgrade runs again and adds nothing twice.
+  static Future<void> _addSettings(Database db) async {
+    for (final (table, columns) in [('pages', _pageSettingColumns), ('legends', _legendSettingColumns)]) {
+      final have = {for (final c in await db.rawQuery('PRAGMA table_info($table)')) c['name'] as String};
+      for (final e in columns.entries) {
+        if (!have.contains(e.key)) await db.execute('ALTER TABLE $table ADD COLUMN ${e.value}');
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -173,6 +211,13 @@ class LocalStore {
           keepFree: r['keep_free'] == 1,
           recentCells: (activity[r['id']]?['recent'] as int?) ?? 0,
           lastCellAt: _iso(activity[r['id']]?['last'] as int?),
+          cadence: Cadence.parse(r['cadence']),
+          scale: r['scale'] == null ? null : r['scale'] == 1,
+          reminder: Reminder.parse(r['reminder']),
+          template: r['template'] as String?,
+          templateForm: TemplateForm.parse(r['template_form']),
+          estimate: r['estimate'] == 1,
+          fillConfirmedAt: r['fill_confirmed_at'] as String?,
         ),
     ];
     final legends = <String, List<LegendModel>>{};
@@ -184,6 +229,9 @@ class LocalStore {
         label: r['label'] as String,
         position: r['position'] as int,
         createdAt: r['created_at'] as String,
+        inScale: r['in_scale'] != 0,
+        nothing: r['nothing_color'] == 1,
+        templateSlot: r['template_slot'] as int?,
       ));
     }
     final byYear = <String, Map<int, List<CellModel>>>{};
@@ -238,7 +286,7 @@ class LocalStore {
     return _db.transaction((txn) async {
       final legends = <String, List<Map<String, dynamic>>>{};
       for (final r in await txn.query('legends', orderBy: 'page_id, position')) {
-        (legends[r['page_id'] as String] ??= []).add({'id': r['id'], 'color': r['color'], 'label': r['label']});
+        (legends[r['page_id'] as String] ??= []).add({'id': r['id'], 'color': r['color'], 'label': r['label'], ..._legendSettingsOf(r)});
       }
       final cells = <String, List<List<Object?>>>{};
       for (final r in await txn.query('cells', where: 'color IS NOT NULL', orderBy: 'page_id, year, month, day')) {
@@ -258,6 +306,8 @@ class LocalStore {
               'title': r['title'],
               'palette': _palette(r['palette'] as String?),
               'keepFree': r['keep_free'] == 1,
+              ..._pageSettingsOf(r),
+              if (r['fill_confirmed_at'] != null) 'fillConfirmed': true,
               'legends': legends[r['id']] ?? const <Map<String, dynamic>>[],
               'cells': cells[r['id']] ?? const <List<Object?>>[],
             },
@@ -451,7 +501,8 @@ class LocalStore {
         'id': id,
         'title': p['title'],
         if (p['palette'] != null) 'palette': jsonDecode(p['palette'] as String),
-        'legends': [for (final l in legends) {'id': l['id'], 'color': l['color'], 'label': l['label']}],
+        'legends': [for (final l in legends) {'id': l['id'], 'color': l['color'], 'label': l['label'], ..._legendSettingsOf(l)}],
+        ..._pageSettingsOf(p),
       }, pageId: id, title: p['title'] as String);
       creatingPages.add(id);
       lacking.add(id);
@@ -468,6 +519,10 @@ class LocalStore {
       if (!serverPages.contains(pageId) || deleting.contains(pageId)) continue; // made with its tracker above, or going
       if (serverLegends.contains(id) || creatingLegends.contains(id) || waiting.contains('legend:$id')) continue;
       await queue('legend.create', {'id': id, 'pageId': pageId, 'color': l['color'], 'label': l['label']}, pageId: pageId, title: titles[pageId], label: l['label'] as String?);
+      // A creation carries no settings of a colour: put apart, it says so after.
+      if (l['in_scale'] == 0) {
+        await queue('legend.settings', {'id': id, 'inScale': false}, pageId: pageId, title: titles[pageId], label: l['label'] as String?);
+      }
       creatingLegends.add(id);
       waiting.add('legend:$id');
     }
@@ -522,7 +577,7 @@ class LocalStore {
       if (last.isNotEmpty && _merges(last.first['kind'] as String, kind)) {
         final row = last.first;
         final previous = (jsonDecode(row['data'] as String) as Map).cast<String, dynamic>();
-        final merged = kind.endsWith('.update') ? {...previous, ...data} : data;
+        final merged = kind.endsWith('.update') || kind.endsWith('.settings') ? {...previous, ...data} : data;
         final waited = offline || row['waited'] == 1;
         if (const {'pages.reorder', 'pages.keep', 'legends.reorder'}.contains(kind)) {
           // An order or a choice names trackers or legends that may have been
@@ -595,6 +650,7 @@ class LocalStore {
         return 'cell:${_req<String>(d, 'pageId')}:${_req<int>(d, 'year')}-${_two(_req<int>(d, 'month'))}-${_two(_req<int>(d, 'day'))}';
       case 'page.create':
       case 'page.update':
+      case 'page.settings':
         return 'page:${_req<String>(d, 'id')}';
       case 'page.delete':
         return 'page-delete:${_req<String>(d, 'id')}';
@@ -604,6 +660,7 @@ class LocalStore {
         return 'pages-keep';
       case 'legend.create':
       case 'legend.update':
+      case 'legend.settings':
       case 'legend.delete':
         return 'legend:${_req<String>(d, 'id')}';
       case 'legends.reorder':
@@ -645,6 +702,7 @@ class LocalStore {
             where: 'page_id = ? AND year = ? AND month = ? AND day = ?', whereArgs: [d['pageId'], d['year'], d['month'], d['day']]);
         return rows.isEmpty ? null : rows.first['edit_rev'] as int;
       case 'page.update':
+      case 'page.settings':
         return col('pages', 'edit_rev', 'id = ?', [d['id']]);
       case 'page.delete':
         return col('pages', 'content_rev', 'id = ?', [d['id']]);
@@ -653,6 +711,7 @@ class LocalStore {
       case 'pages.keep':
         return int.tryParse(await _metaOf(db, 'keep_free_rev') ?? '') ?? 0;
       case 'legend.update':
+      case 'legend.settings':
       case 'legend.delete':
         return col('legends', 'edit_rev', 'id = ?', [d['id']]);
       case 'legends.reorder':
@@ -682,6 +741,7 @@ class LocalStore {
           'id': _req<String>(d, 'id'), 'title': _req<String>(d, 'title'), 'position': position,
           'palette': d['palette'] == null ? null : jsonEncode(d['palette']),
           'keep_free': 0, 'year': now.year, 'created_at': now.toUtc().toIso8601String(),
+          ..._pageSettingsRow(d),
         });
         final legends = (d['legends'] as List?) ?? const [];
         for (var i = 0; i < legends.length; i++) {
@@ -689,6 +749,7 @@ class LocalStore {
           await txn.insert('legends', {
             'id': _req<String>(l, 'id'), 'page_id': d['id'], 'color': _req<String>(l, 'color'), 'label': _req<String>(l, 'label'),
             'position': i, 'created_at': now.toUtc().toIso8601String(),
+            ..._legendSettingsRow(l),
           });
         }
       case 'page.update':
@@ -696,6 +757,16 @@ class LocalStore {
           if (d.containsKey('title')) 'title': _req<String>(d, 'title'),
           if (d.containsKey('palette')) 'palette': d['palette'] == null ? null : jsonEncode(d['palette']),
         }, where: 'id = ?', whereArgs: [_req<String>(d, 'id')]);
+      case 'page.settings':
+        final row = _pageSettingsRow(d);
+        if (d['fillConfirmed'] == true) {
+          final was = await txn.query('pages', columns: ['fill_confirmed_at'], where: 'id = ?', whereArgs: [_req<String>(d, 'id')]);
+          if (was.isNotEmpty && was.first['fill_confirmed_at'] == null) row['fill_confirmed_at'] = now.toUtc().toIso8601String();
+        }
+        if (row.isNotEmpty) await txn.update('pages', row, where: 'id = ?', whereArgs: [_req<String>(d, 'id')]);
+      case 'legend.settings':
+        final row = _legendSettingsRow(d);
+        if (row.isNotEmpty) await txn.update('legends', row, where: 'id = ?', whereArgs: [_req<String>(d, 'id')]);
       case 'page.delete':
         final id = _req<String>(d, 'id');
         await txn.delete('pending_delete', where: 'page_id = ?', whereArgs: [id]);
@@ -869,7 +940,7 @@ class LocalStore {
           continue;
         }
         // A tracker gone elsewhere: everything queued inside it goes too.
-        final trackerGone = r.status == 'deleted' && pageId != null && !m.kind.startsWith('legend.update') && !m.kind.startsWith('legend.delete');
+        final trackerGone = r.status == 'deleted' && pageId != null && !const {'legend.update', 'legend.settings', 'legend.delete'}.contains(m.kind);
         if (trackerGone) {
           final dependents = await txn.query('queue', where: 'page_id = ? AND seq > ?', whereArgs: [pageId, seq], orderBy: 'seq');
           for (final d in dependents) {
@@ -928,9 +999,11 @@ class LocalStore {
             where: 'page_id = ? AND year = ? AND month = ? AND day = ?', whereArgs: [d['pageId'], d['year'], d['month'], d['day']]);
       case 'page.create':
       case 'page.update':
+      case 'page.settings':
         await txn.update('pages', {'edit_rev': rev, 'rev': rev}, where: 'id = ?', whereArgs: [d['id']]);
       case 'legend.create':
       case 'legend.update':
+      case 'legend.settings':
         await txn.update('legends', {'edit_rev': rev, 'rev': rev}, where: 'id = ?', whereArgs: [d['id']]);
       case 'pages.reorder':
         await _setMeta(txn, 'pages_order_rev', '$rev');
@@ -1009,6 +1082,7 @@ class LocalStore {
           if (!waiting.contains('pages-keep')) 'keep_free': p['keepFree'] == true ? 1 : 0,
           'rev': p['rev'], 'content_rev': p['contentRev'], 'legends_order_rev': p['legendsOrderRev'],
           if (!mine) 'edit_rev': p['editRev'],
+          if (!mine) ..._pageSettingsRow(p, fillConfirmedAt: true),
         };
         if (existing.isEmpty) {
           await txn.insert('pages', {
@@ -1032,6 +1106,7 @@ class LocalStore {
         final row = <String, Object?>{
           'page_id': pageId, 'color': l['color'], 'label': l['label'], 'rev': l['rev'], 'edit_rev': l['editRev'],
           if (!orderWaiting || existing.isEmpty) 'position': l['position'],
+          ..._legendSettingsRow(l),
         };
         if (existing.isEmpty) {
           await txn.insert('legends', {...row, 'id': id, 'created_at': ''});
@@ -1150,6 +1225,45 @@ class LocalStore {
 
   static Future<void> _setMeta(DatabaseExecutor db, String key, String value) =>
       db.rawInsert('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [key, value]);
+
+  /// A tracker's settings as sent (a copy, a creation queued again): only
+  /// those set — never asked, nothing is said, and the server keeps its
+  /// defaults.
+  static Map<String, dynamic> _pageSettingsOf(Map<String, Object?> r) => {
+        if (r['cadence'] != null) 'cadence': r['cadence'],
+        if (r['scale'] != null) 'scale': r['scale'] == 1,
+        if (r['reminder'] != null && r['reminder'] != 'evening') 'reminder': r['reminder'],
+        if (r['template'] != null && r['template_form'] != null) ...{'template': r['template'], 'templateForm': r['template_form']},
+        if (r['estimate'] == 1) 'estimate': true,
+      };
+
+  /// A colour's settings as sent: only those that are not the defaults.
+  static Map<String, dynamic> _legendSettingsOf(Map<String, Object?> r) => {
+        if (r['in_scale'] == 0) 'inScale': false,
+        if (r['nothing_color'] == 1) 'nothing': true,
+        if (r['template_slot'] != null) 'templateSlot': r['template_slot'],
+      };
+
+  /// The columns of a tracker's settings named in [d] (a change, or the
+  /// server's row): a key absent leaves its column as it is. The date of the
+  /// confirmation only from the server ([fillConfirmedAt]); a change says
+  /// `fillConfirmed` instead.
+  static Map<String, Object?> _pageSettingsRow(Map<String, dynamic> d, {bool fillConfirmedAt = false}) => {
+        if (d.containsKey('cadence')) 'cadence': d['cadence'],
+        if (d.containsKey('scale')) 'scale': d['scale'] == null ? null : (d['scale'] == true ? 1 : 0),
+        if (d['reminder'] is String) 'reminder': d['reminder'],
+        if (d.containsKey('template')) 'template': d['template'],
+        if (d.containsKey('templateForm')) 'template_form': d['templateForm'],
+        if (d['estimate'] is bool) 'estimate': d['estimate'] == true ? 1 : 0,
+        if (fillConfirmedAt && d.containsKey('fillConfirmedAt')) 'fill_confirmed_at': d['fillConfirmedAt'],
+      };
+
+  /// The columns of a colour's settings named in [d].
+  static Map<String, Object?> _legendSettingsRow(Map<String, dynamic> d) => {
+        if (d['inScale'] is bool) 'in_scale': d['inScale'] == true ? 1 : 0,
+        if (d['nothing'] is bool) 'nothing_color': d['nothing'] == true ? 1 : 0,
+        if (d.containsKey('templateSlot')) 'template_slot': d['templateSlot'],
+      };
 
   static List<List<String>>? _palette(String? json) =>
       json == null ? null : [for (final row in jsonDecode(json) as List) (row as List).cast<String>()];

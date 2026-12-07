@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/models/page_model.dart';
+import 'package:dian_dian/models/tracker_settings.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
 
@@ -106,6 +107,25 @@ void main() {
     await p.updatePage('a', {'title': 'New'});
     expect(p.pages.single.title, 'New');
     expect(sink.log, [['page.update', {'id': 'a', 'title': 'New'}]]);
+  });
+
+  test('updateSettings changes a tracker\'s settings at once and writes only them (chantier 5)', () async {
+    final p = withPages([pageJson('a')]);
+    await p.updateSettings('a', cadence: Cadence.occasional, reminder: Reminder.none, confirmFill: true);
+    expect([p.pages.single.cadence, p.pages.single.reminder], [Cadence.occasional, Reminder.none]);
+    expect(p.pages.single.fillConfirmedAt, isNotNull);
+    await p.updateSettings('a', scale: true, estimate: true);
+    expect(sink.log, [
+      ['page.settings', {'id': 'a', 'cadence': 'occasional', 'reminder': 'none', 'fillConfirmed': true}],
+      ['page.settings', {'id': 'a', 'scale': true, 'estimate': true}],
+    ]);
+  });
+
+  test('a rename keeps the settings', () async {
+    final p = withPages([{...pageJson('a'), 'cadence': 'occasional', 'reminder': 'none', 'template': 'cycle', 'templateForm': 'new'}]);
+    await p.updatePage('a', {'title': 'Règles'});
+    expect([p.pages.single.cadence, p.pages.single.reminder, p.pages.single.template, p.pages.single.templateForm],
+        [Cadence.occasional, Reminder.none, 'cycle', TemplateForm.fresh]);
   });
 
   test('updatePage changes the palette and writes it', () async {

@@ -6,6 +6,13 @@ class LegendModel {
   final int position;
   final String createdAt;
 
+  /// Its settings (chantier 5): in the scale of the tracker or apart (a
+  /// « Malade » outside « from more to less »), the « nothing » colour of a
+  /// template, and its place in the template (null: added by the person).
+  final bool inScale;
+  final bool nothing;
+  final int? templateSlot;
+
   const LegendModel({
     required this.id,
     required this.pageId,
@@ -13,6 +20,9 @@ class LegendModel {
     required this.label,
     required this.position,
     required this.createdAt,
+    this.inScale = true,
+    this.nothing = false,
+    this.templateSlot,
   });
 
   factory LegendModel.fromJson(Map<String, dynamic> json) {
@@ -23,6 +33,9 @@ class LegendModel {
       label: (json['label'] ?? '') as String,
       position: (json['position'] ?? 0) as int,
       createdAt: (json['createdAt'] ?? json['created_at'] ?? '') as String,
+      inScale: (json['inScale'] ?? true) as bool,
+      nothing: (json['nothing'] ?? false) as bool,
+      templateSlot: json['templateSlot'] as int?,
     );
   }
 
@@ -34,6 +47,9 @@ class LegendModel {
       'label': label,
       'position': position,
       'created_at': createdAt,
+      'inScale': inScale,
+      'nothing': nothing,
+      'templateSlot': templateSlot,
     };
   }
 
@@ -44,6 +60,7 @@ class LegendModel {
     String? label,
     int? position,
     String? createdAt,
+    bool? inScale,
   }) {
     return LegendModel(
       id: id ?? this.id,
@@ -52,6 +69,9 @@ class LegendModel {
       label: label ?? this.label,
       position: position ?? this.position,
       createdAt: createdAt ?? this.createdAt,
+      inScale: inScale ?? this.inScale,
+      nothing: nothing,
+      templateSlot: templateSlot,
     );
   }
 }

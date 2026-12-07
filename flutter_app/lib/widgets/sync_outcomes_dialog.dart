@@ -70,7 +70,7 @@ class SyncOutcomesDialog extends StatelessWidget {
     final gone = <String, List<SyncOutcome>>{};
     for (final o in outcomes) {
       final page = _pageOf(o);
-      final legendOnly = o.kind == 'legend.update' || o.kind == 'legend.delete';
+      final legendOnly = o.kind == 'legend.update' || o.kind == 'legend.settings' || o.kind == 'legend.delete';
       if (o.status == 'deleted' && !legendOnly && page != null) {
         (gone[page] ??= []).add(o);
         continue;
@@ -106,6 +106,7 @@ class SyncOutcomesDialog extends StatelessWidget {
             ? _fill(lang.t('sync.renamed'), title: kept)
             : _fill(lang.t('sync.trackerChanged'), title: title));
       case 'legend.update':
+      case 'legend.settings':
       case 'legend.delete':
         final label = current['label'] as String? ?? o.legendLabel;
         if (o.status == 'deleted') return OutcomeLine(_fill(lang.t('sync.legendDeleted'), title: title, label: o.legendLabel));

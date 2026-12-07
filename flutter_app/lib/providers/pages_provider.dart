@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../data/change_sink.dart';
 import '../models/legend_model.dart';
 import '../models/page_model.dart';
+import '../models/tracker_settings.dart';
 import '../services/audio_service.dart';
 
 /// A legend to create along with a page (first-tracker flow).
@@ -205,6 +206,13 @@ class PagesProvider extends ChangeNotifier {
       recentCells: page.recentCells,
       lastCellAt: page.lastCellAt,
       keepFree: page.keepFree,
+      cadence: page.cadence,
+      scale: page.scale,
+      reminder: page.reminder,
+      template: page.template,
+      templateForm: page.templateForm,
+      estimate: page.estimate,
+      fillConfirmedAt: page.fillConfirmedAt,
     );
     _pages = [..._pages]..[index] = updated;
     notifyListeners();
@@ -212,6 +220,32 @@ class PagesProvider extends ChangeNotifier {
       'id': id,
       'title': ?title,
       if (updates.containsKey('palette')) 'palette': updates['palette'],
+    });
+  }
+
+  /// Changes a tracker's settings (chantier 5) on the phone at once, and
+  /// writes only those given. [confirmFill]: its cadence was answered — the
+  /// date is kept once (the safety net of lot 2 asks no more).
+  Future<void> updateSettings(String id, {Cadence? cadence, bool? scale, Reminder? reminder, bool? estimate, bool confirmFill = false}) async {
+    final index = _pages.indexWhere((p) => p.id == id);
+    if (index == -1 || _refused()) return;
+    final page = _pages[index];
+    _pages = [..._pages]
+      ..[index] = page.copyWith(
+        cadence: cadence,
+        scale: scale,
+        reminder: reminder,
+        estimate: estimate,
+        fillConfirmedAt: confirmFill && page.fillConfirmedAt == null ? DateTime.now().toUtc().toIso8601String() : null,
+      );
+    notifyListeners();
+    await _record('page.settings', {
+      'id': id,
+      'cadence': ?cadence?.name,
+      'scale': ?scale,
+      'reminder': ?reminder?.name,
+      'estimate': ?estimate,
+      if (confirmFill) 'fillConfirmed': true,
     });
   }
 

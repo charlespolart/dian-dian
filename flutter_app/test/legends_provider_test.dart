@@ -137,4 +137,21 @@ void main() {
     expect(sink.changes, isEmpty);
     expect(sink.refusals, 4);
   });
+
+  test('updateLegendSettings puts a colour apart at once and writes it (chantier 5)', () async {
+    final sink = RecordingSink();
+    final p = loaded(sink: sink)..setPageId('a');
+    await p.updateLegendSettings('l2', inScale: false);
+    expect(p.legendsFor('a').map((l) => l.inScale), [true, false]);
+    expect(sink.log, [['legend.settings', {'id': 'l2', 'inScale': false}]]);
+  });
+
+  test('a rename or a recolour keeps the colour\'s settings', () async {
+    final p = LegendsProvider(audio: AudioService.silent())
+      ..applyBootstrap({'a': [{...legend('l1', 'a', '#AAAAAA', 0), 'inScale': false, 'nothing': true, 'templateSlot': 3}]})
+      ..setPageId('a');
+    await p.updateLegend('l1', label: 'Repos', color: '#74C0FC');
+    final l = p.legendsFor('a').single;
+    expect([l.inScale, l.nothing, l.templateSlot], [false, true, 3]);
+  });
 }

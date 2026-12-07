@@ -181,6 +181,16 @@ class LegendsProvider extends ChangeNotifier {
     await _record('legend.update', {'id': id, 'label': ?label, 'color': ?color});
   }
 
+  /// Puts a colour apart from the scale, or back in it (chantier 5).
+  Future<void> updateLegendSettings(String id, {bool? inScale}) async {
+    final pageId = _pageOf(id);
+    if (pageId == null || _refused()) return;
+    final old = legendsFor(pageId).firstWhere((l) => l.id == id);
+    _replace(old.copyWith(inScale: inScale));
+    notifyListeners();
+    await _record('legend.settings', {'id': id, 'inScale': ?inScale});
+  }
+
   Future<void> deleteLegend(String id) async {
     final pageId = _pageOf(id) ?? _currentPageId;
     if (pageId == null || _refused()) return;

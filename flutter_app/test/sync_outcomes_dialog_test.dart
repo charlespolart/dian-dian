@@ -95,6 +95,19 @@ void main() {
     expect(find.text('The theme had been changed on another device. That theme is kept.'), findsOneWidget);
   });
 
+  testWidgets('settings changed elsewhere (chantier 5): the tracker\'s and a colour\'s are named, a colour gone takes only itself', (tester) async {
+    await show(tester, [
+      const SyncOutcome(kind: 'page.settings', data: {'id': 'p', 'reminder': 'none'}, status: 'changed', current: {'title': 'Humeur'}, pageTitle: 'Humeur'),
+      const SyncOutcome(kind: 'legend.settings', data: {'id': 'l', 'inScale': false}, status: 'changed', current: {'label': 'Bien', 'color': '#AAAAAA'}, pageTitle: 'Humeur', legendLabel: 'Bien'),
+      const SyncOutcome(kind: 'legend.settings', data: {'id': 'm', 'inScale': true}, status: 'deleted', pageTitle: 'Humeur', legendLabel: 'Malade'),
+    ], language: Language.en);
+    expect(find.text('3 changes made offline were not kept'), findsOneWidget);
+    expect(find.text('The legend "Bien" of "Humeur" had been changed on another device. That version is kept.'), findsOneWidget);
+    expect(find.text('"Humeur" had been changed on another device. That version is kept.'), findsOneWidget);
+    expect(find.text('The legend "Malade" of "Humeur" was deleted on another device.'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^"Humeur" was deleted')), findsNothing, reason: 'its tracker is still there');
+  });
+
   testWidgets('a refused tracker is one line; the days coloured in it are counted, not told apart (minor 2)', (tester) async {
     await show(tester, [
       const SyncOutcome(kind: 'page.create', data: {'id': 'p', 'title': 'Cinq'}, status: 'rejected', reason: 'tracker_limit', pageTitle: 'Cinq'),

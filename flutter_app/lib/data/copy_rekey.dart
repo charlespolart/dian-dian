@@ -71,6 +71,7 @@ class CopyIds {
           d['legends'] = [for (final l in (d['legends'] as List).cast<Map>()) {...l.cast<String, dynamic>(), 'id': _legend(l['id'])}];
         }
       case 'page.update':
+      case 'page.settings':
       case 'page.delete':
         d['id'] = _page(d['id']);
       case 'pages.reorder':
@@ -80,6 +81,7 @@ class CopyIds {
         d['id'] = _legend(d['id']);
         d['pageId'] = _page(d['pageId']);
       case 'legend.update':
+      case 'legend.settings':
       case 'legend.delete':
         d['id'] = _legend(d['id']);
       case 'legends.reorder':

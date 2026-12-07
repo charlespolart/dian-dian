@@ -26,6 +26,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/data/connectivity.dart';
 import 'package:dian_dian/data/local_store.dart';
+import 'package:dian_dian/models/tracker_settings.dart';
 import 'package:dian_dian/providers/auth_provider.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
 import 'package:dian_dian/providers/legends_provider.dart';
@@ -238,6 +239,16 @@ void main() {
     await one.settle();
     expect(one.legends.legendsFor(pageId).single.color, '#00FF00');
     expect(one.cells.cellsFor(pageId, year)!.get(1, 1)!.color, '#00FF00');
+
+    // Its settings (chantier 5): changed on one phone, accepted, read on the other.
+    await one.pages.updateSettings(pageId, cadence: Cadence.occasional, reminder: Reminder.none, confirmFill: true);
+    await one.legends.updateLegendSettings(one.legends.legendsFor(pageId).single.id, inScale: false);
+    await one.settle();
+    expect(one.sync.engine.value!.pendingCount, 0, reason: 'the server took both');
+    await two.settle();
+    final there = two.pages.pages.firstWhere((p) => p.id == pageId);
+    expect([there.cadence, there.reminder, there.fillConfirmedAt != null], [Cadence.occasional, Reminder.none, true]);
+    expect(two.legends.legendsFor(pageId).single.inScale, isFalse);
 
     // Cleanup.
     await one.sync.clear();

@@ -44,6 +44,16 @@ List<CopyGesture> copyDiff({
     if (page.title != was.title || palette) {
       gestures.add((kind: 'page.update', data: {'id': o, if (page.title != was.title) 'title': page.title, if (palette) 'palette': page.palette}));
     }
+    // Its settings (chantier 5): those answered since, never back to « never
+    // asked » (a null), never its template (set once, at its creation).
+    final settings = <String, dynamic>{
+      if (page.cadence != null && page.cadence != was.cadence) 'cadence': page.cadence!.name,
+      if (page.scale != null && page.scale != was.scale) 'scale': page.scale,
+      if (page.reminder != was.reminder) 'reminder': page.reminder.name,
+      if (page.estimate != was.estimate) 'estimate': page.estimate,
+      if (page.fillConfirmedAt != null && was.fillConfirmedAt == null) 'fillConfirmed': true,
+    };
+    if (settings.isNotEmpty) gestures.add((kind: 'page.settings', data: {'id': o, ...settings}));
 
     // Its legends: changed, made, removed, moved.
     final now = [...?provisional.legends[page.id]]..sort((a, b) => a.position.compareTo(b.position));
@@ -54,8 +64,12 @@ List<CopyGesture> copyDiff({
       final old = beforeById[idOf(l)];
       if (old == null) {
         gestures.add((kind: 'legend.create', data: {'id': l.id, 'pageId': o, 'color': l.color, 'label': l.label}));
-      } else if (old.label != l.label || old.color != l.color) {
-        gestures.add((kind: 'legend.update', data: {'id': old.id, if (old.label != l.label) 'label': l.label, if (old.color != l.color) 'color': l.color}));
+        if (!l.inScale) gestures.add((kind: 'legend.settings', data: {'id': l.id, 'inScale': false}));
+      } else {
+        if (old.label != l.label || old.color != l.color) {
+          gestures.add((kind: 'legend.update', data: {'id': old.id, if (old.label != l.label) 'label': l.label, if (old.color != l.color) 'color': l.color}));
+        }
+        if (old.inScale != l.inScale) gestures.add((kind: 'legend.settings', data: {'id': old.id, 'inScale': l.inScale}));
       }
     }
     final kept = {for (final l in now) idOf(l)};
