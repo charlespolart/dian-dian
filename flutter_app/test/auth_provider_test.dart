@@ -115,6 +115,32 @@ void main() {
     expect(await AuthProvider.accountCreatedAtOf('someone-else'), isNull);
   });
 
+  test('an account born offline knows its birth at once; the server\'s later date does not move it (reminders, choices review)', () async {
+    final storage = FakeStorage();
+    var online = false;
+    final auth = build((req) async {
+      if (!online) throw http.ClientException('no network');
+      if (req.url.path == '/api/auth/me' || req.url.path == '/api/auth/refresh' || req.url.path == '/api/auth/invisible' || req.url.path == '/api/auth/key') {
+        return http.Response(jsonEncode({'accessToken': 'a1', 'refreshToken': 'r1', 'userId': storage.values['user'], 'email': null, 'kind': 'invisible', 'methods': [],
+            'createdAt': '2099-01-02T08:00:00.000Z'}), 200);
+      }
+      return http.Response('{}', 404);
+    }, storage);
+    await settle();
+    final before = DateTime.now();
+    await auth.continueWithoutAccount();
+    await settle();
+    final born = auth.accountCreatedAt;
+    expect(born, isNotNull, reason: 'the phone saw it born');
+    expect(born!.difference(before).inSeconds.abs(), lessThan(5));
+    expect(await AuthProvider.accountCreatedAtOf(auth.userId!), born);
+    online = true;
+    await auth.onForeground();
+    await settle();
+    expect(auth.accountCreatedAt, born, reason: 'the earlier of the two: the server only saw it later');
+    expect(await AuthProvider.accountCreatedAtOf(auth.userId!), born);
+  });
+
   test('a session end, whatever it is, forgets the address kept on the phone (case 68)', () async {
     for (final code in ['password_changed', 'session_revoked', 'account_deleted']) {
       final storage = FakeStorage()

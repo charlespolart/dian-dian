@@ -237,15 +237,18 @@ class AuthProvider extends ChangeNotifier {
   int get invitationsShown => _invitationsShown;
   int _invitationsShown = 0;
 
-  /// When the account was made, as the server says it (chantier 4: the
-  /// reminders never come that day); null until the server has said it.
-  DateTime? get accountCreatedAt => _accountCreatedAt;
+  /// When the account was made (chantier 4: the reminders never come that
+  /// day): the earlier of the moment this phone made it and the server's
+  /// date — an account born offline exists for the server only at its first
+  /// network. Null until one of them is known.
+  DateTime? get accountCreatedAt => _createdFor == _userId ? _accountCreatedAt : null;
   DateTime? _accountCreatedAt;
+  String? _createdFor;
 
   static String _createdKey(String userId) => 'account_created_at_$userId';
 
-  /// [userId]'s creation date as last kept on this phone: an offline launch
-  /// still knows it. Null when the server never said it here.
+  /// [userId]'s creation date as kept on this phone: an offline launch still
+  /// knows it. Null when neither this phone nor the server ever said it here.
   static Future<DateTime?> accountCreatedAtOf(String userId) async {
     try {
       final kept = (await SharedPreferences.getInstance()).getString(_createdKey(userId));
@@ -253,6 +256,24 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  /// [at] for [userId]'s creation, when earlier than what is known.
+  void _noteCreated(String userId, DateTime at) {
+    if (_createdFor != userId) {
+      _createdFor = userId;
+      _accountCreatedAt = null;
+    }
+    if (_accountCreatedAt == null || at.isBefore(_accountCreatedAt!)) _accountCreatedAt = at;
+    unawaited(_keepCreated(userId, at));
+  }
+
+  static Future<void> _keepCreated(String userId, DateTime at) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final kept = DateTime.tryParse(prefs.getString(_createdKey(userId)) ?? '');
+      if (kept == null || at.isBefore(kept)) await prefs.setString(_createdKey(userId), at.toUtc().toIso8601String());
+    } catch (_) {}
   }
 
   /// Claims the invitation of [threshold] (case 11): true when it is this
@@ -549,6 +570,8 @@ class AuthProvider extends ChangeNotifier {
     await _storage.deleteEmail();
     await _entered(id);
     _userId = id;
+    // Born now, on this phone: the server will only see it at its first network.
+    _noteCreated(id, DateTime.now().toUtc());
     _isNewAccount = true;
     _hasKey = true;
     _email = null;
@@ -1434,10 +1457,7 @@ class AuthProvider extends ChangeNotifier {
     // kept per account for a launch without network.
     final createdAt = data['createdAt'] is String ? DateTime.tryParse(data['createdAt'] as String) : null;
     final owner = _userId;
-    if (createdAt != null && owner != null) {
-      _accountCreatedAt = createdAt;
-      unawaited(SharedPreferences.getInstance().then((p) => p.setString(_createdKey(owner), createdAt.toUtc().toIso8601String())));
-    }
+    if (createdAt != null && owner != null) _noteCreated(owner, createdAt);
     if (data['kind'] is String) {
       _kind = data['kind'] as String;
       _methods = List<String>.unmodifiable((data['methods'] as List? ?? const []).whereType<String>());
