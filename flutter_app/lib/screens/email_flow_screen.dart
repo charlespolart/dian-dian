@@ -184,7 +184,12 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
     final signIn = _signedIn;
     if (signIn == null || _entered) return;
     _entered = true;
-    await _auth.enter(signIn);
+    try {
+      await _auth.enter(signIn);
+    } catch (_) {
+      _entered = false; // not entered (the keychain refused): the person may try again
+      rethrow;
+    }
   }
 
   Future<void> _saveNewPassword() async {

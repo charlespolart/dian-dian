@@ -478,12 +478,14 @@ class ApiService {
   /// from the phone's copy ([_returnCopy]); a key refused, or an id taken,
   /// is [RefreshOutcome.notFound].
   Future<RefreshOutcome?> _openWithKey({bool again = false}) async {
+    // Counted before the first read: a sign-out during the keychain's reads
+    // counts too (review of the out-of-lot batch, M1).
+    final signOuts = _signOuts;
     final userId = await _tokens.getUserId();
     if (userId == null) return null;
     final key = await _keys.invisibleKey(userId);
     if (key == null) return null;
     final created = await _keys.invisibleCreated(userId);
-    final signOuts = _signOuts;
     try {
       final response = await _client
           .post(
@@ -492,8 +494,11 @@ class ApiService {
             body: jsonEncode({'id': userId, 'key': key, if (created) ...await _previousSession()}),
           )
           .timeout(_timeout);
+      // Signed out meanwhile: whatever it says is about a session the person
+      // left — a refusal ends nothing (another account may be open by now,
+      // M3), and a session it opened is closed, not kept (M2).
+      if (signOuts != _signOuts) return await _afterSignOut(response);
       if (response.statusCode == 200 || response.statusCode == 201) {
-        if (signOuts != _signOuts) return RefreshOutcome.offline; // signed out meanwhile
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         final opened = data['userId'];
         if (opened is String && opened != userId) {
@@ -571,6 +576,7 @@ class ApiService {
   /// word. Null when the phone holds no key or no copy of it;
   /// [RefreshOutcome.offline] when it could not be done now.
   Future<RefreshOutcome?> _returnCopy() async {
+    final signOuts = _signOuts;
     final userId = await _tokens.getUserId();
     if (userId == null) return null;
     try {
@@ -585,6 +591,8 @@ class ApiService {
             body: jsonEncode({'id': userId, 'key': key, 'origin': userId, ...copy.body}),
           )
           .timeout(_copyTimeout);
+      // Up to a minute on the wire: a sign-out meanwhile wins (M2).
+      if (signOuts != _signOuts) return await _afterSignOut(response);
       if (response.statusCode == 200 || response.statusCode == 201) {
         await _keys.markInvisibleCreated(userId);
         _accountEpoch++;
@@ -679,15 +687,32 @@ class ApiService {
     }
   }
 
-  /// Raised by each sign-out: a renewal, or an opening by the account key,
-  /// that was on its way when the person signed out is not kept when its
-  /// answer arrives — signed out stays signed out.
+  /// Raised by each sign-out: a renewal, an opening by the account key, or a
+  /// copy coming back, that was on its way when the person signed out is not
+  /// kept when its answer arrives — signed out stays signed out.
   int _signOuts = 0;
 
+  /// The answer to a request sent before a sign-out: nothing of it is kept.
+  /// A session it opened is noted to close on the server ([closeLeftSessions])
+  /// rather than left open there; a refusal ends nothing — it was about the
+  /// session left, and the phone may be in another account by now.
+  Future<RefreshOutcome> _afterSignOut(http.Response response) async {
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      try {
+        final token = (jsonDecode(response.body) as Map<String, dynamic>)['refreshToken'];
+        if (token is String) await _leaveToClose(token);
+        unawaited(closeLeftSessions());
+      } catch (e) {
+        debugPrint('Session opened after a sign-out not noted: ${e.runtimeType}');
+      }
+    }
+    return RefreshOutcome.offline;
+  }
+
   Future<RefreshOutcome> _doRefresh() async {
+    final signOuts = _signOuts; // before the keychain's read (M1)
     final refreshToken = await _tokens.getRefreshToken();
     if (refreshToken == null) return RefreshOutcome.invalid;
-    final signOuts = _signOuts;
 
     try {
       final response = await _client
@@ -698,8 +723,8 @@ class ApiService {
           )
           .timeout(_timeout);
 
+      if (signOuts != _signOuts) return await _afterSignOut(response); // signed out meanwhile (M2, M3)
       if (response.statusCode == 200) {
-        if (signOuts != _signOuts) return RefreshOutcome.offline; // signed out meanwhile
         await _sessionOpened(jsonDecode(response.body) as Map<String, dynamic>);
         return RefreshOutcome.ok;
       }
@@ -1093,37 +1118,62 @@ class ApiService {
           still.add(token);
         }
       }
-      // What a sign-out added meanwhile is kept.
-      final now = [for (final token in await _leftSessions()) if (!left.contains(token) || still.contains(token)) token];
-      await _keys.setRestoreNote('close', now.isEmpty ? null : jsonEncode(now));
+      // Those closed go; what was added meanwhile is kept.
+      await _editNotes(() async {
+        for (final note in _closeNotes) {
+          final now = [for (final token in await _leftIn(note)) if (!left.contains(token) || still.contains(token)) token];
+          await _keys.setRestoreNote(note, now.isEmpty ? null : jsonEncode(now));
+        }
+      });
     } catch (e) {
       debugPrint('Sessions left open not closed now: ${e.runtimeType}');
     }
   }
 
-  Future<List<String>> _leftSessions() async {
+  /// The two notes of sessions to close, five each at most: the sessions
+  /// signed out (`close`), and the ones a code or a link opened that nobody
+  /// entered yet (`close_code`) — apart, so that the second kind never
+  /// pushes the first out (review of the out-of-lot batch, M6).
+  static const _closeNotes = ['close', 'close_code'];
+
+  Future<List<String>> _leftIn(String note) async {
     try {
-      final raw = jsonDecode(await _keys.restoreNote('close') ?? '[]');
+      final raw = jsonDecode(await _keys.restoreNote(note) ?? '[]');
       return raw is List ? raw.whereType<String>().toList() : const [];
     } on FormatException {
       return const [];
     }
   }
 
-  /// Keeps [refreshToken] to close its session on the server later.
-  Future<void> _leaveToClose(String refreshToken) async {
-    final left = [for (final token in await _leftSessions()) if (token != refreshToken) token, refreshToken];
-    await _keys.setRestoreNote('close', jsonEncode(left.length > 5 ? left.sublist(left.length - 5) : left));
+  Future<List<String>> _leftSessions() async => [for (final note in _closeNotes) ...await _leftIn(note)];
+
+  /// One edit of the notes at a time: two read-then-write edits at once
+  /// would lose one of them (M6).
+  Future<void> _editingNotes = Future<void>.value();
+  Future<T> _editNotes<T>(Future<T> Function() edit) {
+    final done = _editingNotes.then((_) => edit());
+    _editingNotes = done.then((_) {}, onError: (_) {});
+    return done;
   }
+
+  /// Keeps [refreshToken] to close its session on the server later:
+  /// [pending], a session a code opened that the app has not entered.
+  Future<void> _leaveToClose(String refreshToken, {bool pending = false}) => _editNotes(() async {
+        final note = pending ? 'close_code' : 'close';
+        final left = [for (final token in await _leftIn(note)) if (token != refreshToken) token, refreshToken];
+        await _keys.setRestoreNote(note, jsonEncode(left.length > 5 ? left.sublist(left.length - 5) : left));
+      });
 
   /// The session of [refreshToken] is no longer to close: it was, or the
   /// app opened on it.
-  Future<void> _noLongerToClose(String refreshToken) async {
-    final left = await _leftSessions();
-    if (!left.contains(refreshToken)) return;
-    final now = [for (final token in left) if (token != refreshToken) token];
-    await _keys.setRestoreNote('close', now.isEmpty ? null : jsonEncode(now));
-  }
+  Future<void> _noLongerToClose(String refreshToken) => _editNotes(() async {
+        for (final note in _closeNotes) {
+          final left = await _leftIn(note);
+          if (!left.contains(refreshToken)) continue;
+          final now = [for (final token in left) if (token != refreshToken) token];
+          await _keys.setRestoreNote(note, now.isEmpty ? null : jsonEncode(now));
+        }
+      });
 
   /// The session is over. The refused token goes; the account id stays
   /// unless the account itself was deleted: it says whose copy the phone
@@ -1252,18 +1302,7 @@ class ApiService {
       {'email': email, 'code': code, 'requestId': requestId},
       ok: const {200, 201},
     );
-    _holdPending(data);
-    // To close on the server unless the app opens on it: kept at once, so
-    // that an app killed on the next screen does not leave a session open
-    // there for eighteen months ([closeLeftSessions] at the next launch).
-    final token = data['refreshToken'];
-    if (token is String) {
-      try {
-        await _leaveToClose(token);
-      } catch (e) {
-        debugPrint('Pending session not noted: ${e.runtimeType}');
-      }
-    }
+    await _holdPending(data);
     return data;
   }
 
@@ -1272,11 +1311,23 @@ class ApiService {
   /// it but its token, to close it on the server.
   Map<String, dynamic>? _pending;
 
-  void _holdPending(Map<String, dynamic> data) {
+  /// Holds the session a code (or a link by code) opened. To close on the
+  /// server unless the app opens on it: noted at once, so that an app killed
+  /// on the next screen does not leave a session open there for eighteen
+  /// months ([closeLeftSessions] at the next launch).
+  Future<void> _holdPending(Map<String, dynamic> data) async {
     _pending = data;
     _accessToken = data['accessToken'] as String;
     _ended = false;
     _lastEnd = null;
+    final token = data['refreshToken'];
+    if (token is String) {
+      try {
+        await _leaveToClose(token, pending: true);
+      } catch (e) {
+        debugPrint('Pending session not noted: ${e.runtimeType}');
+      }
+    }
   }
 
   /// The app opens on the session a code opened: it is kept on the phone.
@@ -1285,15 +1336,11 @@ class ApiService {
     if (data == null) return;
     // No longer to close — first: should the app die between the two, the
     // session is left open on the server, never closed under a phone that
-    // kept it.
+    // kept it. A note that cannot be removed now (the keychain refuses) is
+    // not entered: it would be closed under the phone at the next launch —
+    // the person tries again, the session still held (review, M5).
     final token = data['refreshToken'];
-    if (token is String) {
-      try {
-        await _noLongerToClose(token);
-      } catch (e) {
-        debugPrint('Pending session still noted: ${e.runtimeType}');
-      }
-    }
+    if (token is String) await _noLongerToClose(token);
     _pending = null;
     await _sessionOpened(data);
   }
@@ -1304,18 +1351,20 @@ class ApiService {
     final data = _pending;
     if (data == null) return;
     _pending = null;
-    final token = _accessToken;
     _accessToken = null;
     _lastProfile = null;
-    if (token == null) return;
+    final refresh = data['refreshToken'];
+    if (refresh is! String) return;
     try {
+      // By its refresh token alone, as [closeLeftSessions] closes one: its
+      // access token lives 15 minutes, and a person may stay longer on the
+      // screen that follows the code (review, I3).
       final response = await _client
-          .post(Uri.parse('$baseUrl/api/auth/logout'), headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token', ..._clientHeaders})
+          .post(Uri.parse('$baseUrl/api/auth/logout'), headers: {'Content-Type': 'application/json', ..._clientHeaders}, body: jsonEncode({'refreshToken': refresh}))
           .timeout(_timeout);
-      // Told: nothing left to close. Otherwise its token stays noted, and
-      // the server is told when the network returns ([closeLeftSessions]).
-      final refresh = data['refreshToken'];
-      if (refresh is String && response.statusCode != 429 && response.statusCode < 500) await _noLongerToClose(refresh);
+      // Told (closed, or no longer known): nothing left to close. Otherwise its
+      // token stays noted, and the server is told when the network returns.
+      if (response.statusCode != 429 && response.statusCode < 500) await _noLongerToClose(refresh);
     } catch (e) {
       debugPrint('Abandoned session not closed now: ${e.runtimeType}');
     }
@@ -1469,7 +1518,7 @@ class ApiService {
   /// there (case 24); keeps the session. The data says `passwordNotice`.
   Future<Map<String, dynamic>> linkProvider({required String provider, required String identityToken, required String code}) async {
     final data = await _authPost('/api/auth/oauth/link', {'provider': provider, 'identityToken': identityToken, 'code': code});
-    _holdPending(data);
+    await _holdPending(data);
     return data;
   }
 

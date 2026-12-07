@@ -18,8 +18,17 @@ class FakeTokens implements TokenStore {
   String? userId;
   FakeTokens({this.refresh});
 
+  /// When set, the next read of the refresh token waits for it (a slow keychain).
+  Completer<void>? readGate;
+
   @override
-  Future<String?> getRefreshToken() async => refresh;
+  Future<String?> getRefreshToken() async {
+    final gate = readGate;
+    readGate = null;
+    final read = refresh; // what the keychain held when the read began
+    if (gate != null) await gate.future;
+    return read;
+  }
   @override
   Future<void> setRefreshToken(String token) async => refresh = token;
   @override
@@ -1335,7 +1344,10 @@ void main() {
       return api;
     }
 
-    List<String> left() => [for (final t in jsonDecode(keys.notes['close'] ?? '[]') as List) t as String];
+    /// Every session the phone keeps to close: the ones signed out, then the ones a code opened and nobody entered.
+    List<String> left() => [
+          for (final name in ['close', 'close_code']) ...[for (final t in jsonDecode(keys.notes[name] ?? '[]') as List) t as String],
+        ];
 
     setUp(() {
       keys = FakeKeys();
@@ -1385,6 +1397,57 @@ void main() {
       expect([jsonDecode(sent.single.body), left()], [{'refreshToken': 'r1'}, isEmpty]);
     });
 
+    test('a person who leaves after the access token ran out still closes the session: by its refresh token (review, I3)', () async {
+      final api = ApiService.custom(
+        client: MockClient((req) async {
+          sent.add(req);
+          if (req.url.path == '/api/auth/email/verify') return http.Response(jsonEncode(opened), 200);
+          // Its access token lived 15 minutes: by that one alone, the server no longer knows it.
+          if (req.url.path == '/api/auth/logout') {
+            final body = req.body.isEmpty ? const {} : jsonDecode(req.body) as Map;
+            return body['refreshToken'] == 'r1' ? http.Response('{"ok":true}', 200) : http.Response('{"error":"Invalid or expired token"}', 401);
+          }
+          return http.Response('{"error":"no route"}', 404);
+        }),
+        tokens: tokens, keys: keys,
+      );
+      await api.verifyEmailCode(email: 'moi@exemple.fr', code: '123456', requestId: 'r-1');
+      sent.clear();
+      await api.abandonPending();
+      expect([sent.single.url.path, jsonDecode(sent.single.body), sent.single.headers.containsKey('Authorization')], ['/api/auth/logout', {'refreshToken': 'r1'}, false]);
+      expect(left(), isEmpty);
+    });
+
+    test('a session an identity link opened and nobody entered is to be closed too (review, M4)', () async {
+      final api = ApiService.custom(
+        client: MockClient((req) async => req.url.path == '/api/auth/oauth/link' ? http.Response(jsonEncode(opened), 200) : http.Response('{"ok":true}', 200)),
+        tokens: tokens, keys: keys,
+      );
+      await api.linkProvider(provider: 'apple', identityToken: 'id-token', code: '123456');
+      expect(left(), ['r1']);
+      await api.commitPending();
+      expect(left(), isEmpty);
+    });
+
+    test('sessions a code opened never push out a sign-out the server was not told of (review, M6)', () async {
+      keys.notes['close'] = jsonEncode(['s1', 's2', 's3', 's4', 's5']); // five sign-outs, offline
+      final api = build();
+      for (var i = 0; i < 6; i++) {
+        await api.verifyEmailCode(email: 'moi@exemple.fr', code: '123456', requestId: 'r-$i');
+      }
+      expect(left().take(5), ['s1', 's2', 's3', 's4', 's5']);
+    });
+
+    test('a session whose note cannot be removed is not entered: never closed later under the phone that kept it (review, M5)', () async {
+      final api = await pending();
+      keys.failNotes = true;
+      await expectLater(api.commitPending(), throwsA(isA<StateError>()));
+      expect(tokens.refresh, isNull, reason: 'not kept on the phone');
+      keys.failNotes = false;
+      await api.commitPending(); // the person tries again
+      expect([tokens.refresh, left()], ['r1', isEmpty]);
+    });
+
     test('a renewal that answers after the sign-out does not bring the session back', () async {
       final slow = Completer<void>();
       final store = FakeTokens(refresh: 'r1')..userId = 'u1';
@@ -1407,6 +1470,111 @@ void main() {
       await out;
       expect(await reading, isA<ApiUnreachable>(), reason: 'the request it was for is not sent again');
       expect([store.refresh, store.userId, api.accessToken], [null, null, null], reason: 'signed out stays signed out');
+    });
+
+    test('a sign-out that starts while the renewal reads its token still wins (review, M1)', () async {
+      final slow = Completer<void>();
+      final store = FakeTokens(refresh: 'r1')..userId = 'u1';
+      final api = ApiService.custom(
+        client: MockClient((req) async {
+          if (req.url.path == '/api/auth/refresh') return http.Response(jsonEncode({'accessToken': 'a2', 'refreshToken': 'r2', 'userId': 'u1', 'kind': 'attached'}), 200);
+          if (req.url.path == '/api/auth/logout') return http.Response('{"ok":true}', 200);
+          return http.Response('{"error":"expired"}', 401);
+        }),
+        tokens: store, keys: keys,
+      );
+      store.readGate = slow; // the keychain is slow to give the token
+      final reading = api.apiFetch('/api/pages').then<Object?>((r) => r, onError: (Object e) => e);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final out = api.logout();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      slow.complete();
+      await out;
+      await reading;
+      expect([store.refresh, api.accessToken], [null, null]);
+    });
+
+    test('a sign-out that starts while the account is being made from its key still wins (review, M1)', () async {
+      final slow = Completer<void>();
+      final store = FakeTokens()..userId = 'u1';
+      keys.keys['u1'] = 'k'; // an account the server has not made yet: the sign-out tells it nothing
+      final api = ApiService.custom(
+        client: MockClient((req) async {
+          if (req.url.path == '/api/auth/key' || req.url.path == '/api/auth/invisible') return http.Response(jsonEncode({'accessToken': 'a2', 'refreshToken': 'r2', 'userId': 'u1', 'kind': 'invisible'}), 200);
+          if (req.url.path == '/api/auth/logout') return http.Response('{"ok":true}', 200);
+          return http.Response('{"error":"expired"}', 401);
+        }),
+        tokens: store, keys: keys,
+      );
+      keys
+        ..readGate = slow
+        ..gateSkips = 1; // the read that asks whether the server has the account passes; the opening's own waits
+      final reading = api.apiFetch('/api/pages').then<Object?>((r) => r, onError: (Object e) => e);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final out = api.logout();
+      await Future<void>.delayed(const Duration(milliseconds: 50)); // the sign-out is done while the keychain still answers
+      slow.complete();
+      await out;
+      await reading;
+      expect([store.refresh, api.accessToken], [null, null]);
+    });
+
+    test('the session a late renewal or key opening made is closed on the server, not left open (review, M2)', () async {
+      final slow = Completer<void>();
+      final store = FakeTokens()..userId = 'u1';
+      keys
+        ..keys['u1'] = 'k'
+        ..created.add('u1');
+      final closed = <Object?>[];
+      final api = ApiService.custom(
+        client: MockClient((req) async {
+          if (req.url.path == '/api/auth/key') {
+            await slow.future;
+            return http.Response(jsonEncode({'accessToken': 'a2', 'refreshToken': 'r2', 'userId': 'u1', 'kind': 'invisible'}), 200);
+          }
+          if (req.url.path == '/api/auth/logout') {
+            closed.add(req.body.isEmpty ? null : jsonDecode(req.body));
+            return http.Response('{"ok":true}', 200);
+          }
+          return http.Response('{"error":"expired"}', 401);
+        }),
+        tokens: store, keys: keys,
+      );
+      final reading = api.apiFetch('/api/pages').then<Object?>((r) => r, onError: (Object e) => e);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final out = api.logout();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      slow.complete();
+      await out;
+      await reading;
+      await api.closeLeftSessions();
+      expect(closed, contains(equals({'refreshToken': 'r2'})), reason: 'the session the key opened after the sign-out is closed on the server');
+      expect([store.refresh, left()], [null, isEmpty]);
+    });
+
+    test('a refusal that arrives after a sign-out and a new sign-in does not end the new session (review, M3)', () async {
+      final slow = Completer<void>();
+      final store = FakeTokens(refresh: 'r1')..userId = 'u1';
+      final api = ApiService.custom(
+        client: MockClient((req) async {
+          if (req.url.path == '/api/auth/refresh') {
+            await slow.future;
+            return http.Response('{"error":"Invalid or expired refresh token","code":"session_revoked"}', 401);
+          }
+          if (req.url.path == '/api/auth/logout') return http.Response('{"ok":true}', 200);
+          if (req.url.path == '/api/auth/email/verify') return http.Response(jsonEncode({...opened, 'userId': 'u2', 'accessToken': 'b1', 'refreshToken': 'q1'}), 200);
+          return http.Response('{"error":"expired"}', 401);
+        }),
+        tokens: store, keys: keys,
+      );
+      final reading = api.apiFetch('/api/pages').then<Object?>((r) => r, onError: (Object e) => e); // A's renewal on its way
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await api.logout();
+      await api.verifyEmailCode(email: 'autre@exemple.fr', code: '123456', requestId: 'r-b');
+      await api.commitPending(); // signed in to B
+      slow.complete(); // A's refusal arrives now
+      await reading;
+      expect([store.refresh, store.userId, api.accessToken], ['q1', 'u2', 'b1'], reason: 'B stays signed in');
     });
 
     test('an account key that reopens the session after the sign-out began does not either', () async {
@@ -1509,8 +1677,23 @@ class FakeKeys implements KeyStore {
   Future<void> writeSynced(String userId, String key) async => synced[userId] = key;
   @override
   Future<void> dropSynced(String userId) async => synced.remove(userId);
+  /// When set, a read of a key waits for it (a slow keychain): the next
+  /// one, or the one after [gateSkips] more.
+  Completer<void>? readGate;
+  int gateSkips = 0;
   @override
-  Future<String?> invisibleKey(String userId) async => keys[userId];
+  Future<String?> invisibleKey(String userId) async {
+    if (gateSkips > 0 && readGate != null) {
+      gateSkips--;
+      return keys[userId];
+    }
+    final gate = readGate;
+    readGate = null;
+    final read = keys[userId]; // what the keychain held when the read began
+    if (gate != null) await gate.future;
+    return read;
+  }
+
   @override
   Future<void> setInvisibleKey(String userId, String key) async => keys[userId] = key;
   final asked = <String>{};
@@ -1532,8 +1715,13 @@ class FakeKeys implements KeyStore {
   Future<void> markDeletionAsked(String userId) async => asked.add(userId);
 
   final notes = <String, String>{};
+  /// A keychain that refuses to write.
+  bool failNotes = false;
   @override
   Future<String?> restoreNote(String name) async => notes[name];
   @override
-  Future<void> setRestoreNote(String name, String? value) async => value == null ? notes.remove(name) : notes[name] = value;
+  Future<void> setRestoreNote(String name, String? value) async {
+    if (failNotes) throw StateError('keychain locked');
+    value == null ? notes.remove(name) : notes[name] = value;
+  }
 }
