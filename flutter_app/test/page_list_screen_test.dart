@@ -15,6 +15,7 @@ import 'package:dian_dian/services/ad_service.dart';
 import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/sync_service.dart';
+import 'package:dian_dian/services/tip_journal.dart';
 import 'package:dian_dian/services/ws_service.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
 
@@ -31,7 +32,11 @@ class ListHarness {
   final selected = <String>[];
   late final Widget widget;
 
-  ListHarness({int pageCount = 2, bool vip = false, String? revealPageId, AudioService? audio}) {
+  /// The tips' journal, when asked for (chantier 8), and its events.
+  TipJournal? journal;
+  final tipEvents = <String>[];
+
+  ListHarness({int pageCount = 2, bool vip = false, String? revealPageId, AudioService? audio, bool tips = false, DateTime Function()? clock}) {
     final client = MockClient((req) async => http.Response('{"error":"x"}', 404));
     final api = ApiService.custom(client: client, tokens: FakeTokens());
     final rows = [for (var i = 0; i < pageCount; i++) pageJson('p$i', position: i, title: 'T$i')];
@@ -41,6 +46,18 @@ class ListHarness {
       ..applyBootstrap(2026, {for (final r in rows) r['id'] as String: <dynamic>[]});
     premium = PremiumProvider();
     if (vip) premium.setVip(true);
+    if (tips) {
+      journal = TipJournal(
+        cells: cells,
+        pages: pages,
+        fullCopy: () => true,
+        track: (e) async {
+          tipEvents.add(e);
+          return true;
+        },
+        clock: clock ?? DateTime.now,
+      );
+    }
     sync = SyncService(
       api: api,
       pages: pages,
@@ -59,6 +76,7 @@ class ListHarness {
         ChangeNotifierProvider.value(value: premium),
         Provider<SyncService>.value(value: sync),
         if (audio != null) ChangeNotifierProvider<AudioService>.value(value: audio),
+        if (journal != null) ChangeNotifierProvider<TipJournal>.value(value: journal!),
       ],
       child: MaterialApp(
         home: PageListScreen(

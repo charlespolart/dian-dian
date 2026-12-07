@@ -15,6 +15,9 @@ import 'utf16_length_limit.dart';
 import 'grid_geometry.dart';
 import '../data/tips.dart';
 import '../services/tip_journal.dart';
+import '../providers/pages_provider.dart';
+import 'tip_host.dart';
+import 'tip_overlay.dart';
 import '../data/legend_colors.dart';
 
 class CellEditorDialog extends StatefulWidget {
@@ -107,6 +110,81 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
   bool _hasCell = false;
   bool _editingComment = false;
 
+  // The tips (chantier 8): tip 4 and the date's gesture live in this window.
+  final _commentKey = GlobalKey();
+  final _rowsKey = GlobalKey();
+  final _footerKey = GlobalKey();
+  final _okKey = GlobalKey();
+  final _dateKey = GlobalKey();
+  final _tipsArrived = ValueNotifier(false);
+  Animation<double>? _entrance;
+
+  void _entranceDone(AnimationStatus s) {
+    if (s == AnimationStatus.completed) _tipsArrived.value = true;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_entrance != null) return;
+    // Arrived once the window's entrance is over (tip 4 comes at once then).
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == null || animation.isCompleted) {
+      _tipsArrived.value = true;
+    } else {
+      _entrance = animation..addStatusListener(_entranceDone);
+    }
+  }
+
+  Rect? _rectOf(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !box.attached) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  TipFacts _tipFacts() {
+    final journal = Provider.of<TipJournal?>(context, listen: false);
+    return TipFacts(
+      screen: TipScreen.dayWindow,
+      cellsTotal: journal?.cellsTotal ?? 0,
+      hasComment: journal?.hasComment ?? false,
+      trackers: context.read<PagesProvider>().pages.length,
+    );
+  }
+
+  TipTarget? _tipTarget(TipId id) {
+    final lang = context.read<LanguageProvider>();
+    switch (id) {
+      case TipId.comment:
+        final field = _rectOf(_commentKey);
+        if (field == null) return null;
+        final footer = _rectOf(_footerKey);
+        final rows = _rectOf(_rowsKey);
+        return TipTarget(
+          rects: [field],
+          radius: 6,
+          side: AxisDirection.down,
+          sentence: lang.t('tip.comment'),
+          // The colour rows are this window's first step, OK its last: never
+          // « elsewhere » (Cancel, the date, the barrier are).
+          neutral: [?rows, ?_rectOf(_okKey)],
+          placeAround: [field, ?footer],
+        );
+      case TipId.dateSwipe:
+        final date = _rectOf(_dateKey);
+        if (date == null) return null;
+        return TipTarget(
+          rects: [date],
+          radius: 6,
+          side: AxisDirection.down,
+          sentence: lang.t('tip.dateSwipe'),
+          finger: TipFinger.swipe(from: date.centerRight - const Offset(30, 0), to: date.centerLeft + const Offset(30, 0)),
+        );
+      default:
+        return null;
+    }
+  }
+
   static const List<String> _monthNames = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -163,6 +241,8 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
   @override
   void dispose() {
     _commentController.dispose();
+    _entrance?.removeStatusListener(_entranceDone);
+    _tipsArrived.dispose();
     super.dispose();
   }
 
@@ -171,9 +251,15 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
     final lang = context.read<LanguageProvider>();
     final legends = context.watch<LegendsProvider>().legends;
 
-    return AppDialog(
+    return TipHost(
+      ids: const {TipId.comment, TipId.dateSwipe},
+      immediate: true,
+      arrived: _tipsArrived,
+      facts: _tipFacts,
+      target: _tipTarget,
+      child: AppDialog(
       // Buttons stay put under the body (never scroll away or get cut).
-      footer: _hasCell ? _buildViewFooter(lang) : _buildEditFooter(lang),
+      footer: KeyedSubtree(key: _footerKey, child: _hasCell ? _buildViewFooter(lang) : _buildEditFooter(lang)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
         child: Column(
@@ -190,13 +276,16 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
           ],
         ),
       ),
+    ),
     );
   }
 
   Widget _buildDateNav() {
     return SwipeNav(
+      key: _dateKey,
       arrowSize: 16,
       arrowColor: AppColors.accent,
+      onSwiped: () => Provider.of<TipJournal?>(context, listen: false)?.note(Usage.dateSwipe),
       onPrev: () => _navigateDay(-1),
       onNext: () => _navigateDay(1),
       center: Text(
@@ -241,6 +330,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
         // Comment: view or edit
         if (_editingComment) ...[
           TextField(
+            key: _commentKey,
             controller: _commentController,
             autofocus: true,
             maxLength: 200,
@@ -258,6 +348,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
           // Show comment block with edit icon, or small "add" button if no comment
           if (comment.isNotEmpty)
             Column(
+              key: _commentKey,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -284,6 +375,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
             )
           else
             PressScale(
+              key: _commentKey,
               behavior: HitTestBehavior.opaque,
               onTap: () => setState(() => _editingComment = true),
               child: Padding(
@@ -334,13 +426,19 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
           ),
           const SizedBox(width: 20),
           PressScale(
+            key: _okKey,
             onTap: () async {
               final cells = context.read<CellsProvider>();
+              final tips = Provider.of<TipJournal?>(context, listen: false);
+              final before = cells.getCell(_month, _day)?.comment ?? '';
               final newComment = _commentController.text.trim();
               await cells.setCell(
                 _month, _day, _selectedColor!,
                 comment: newComment.isNotEmpty ? newComment : null,
               );
+              // A comment written (not the colour again: no fill.grid here).
+              if (newComment.isNotEmpty && newComment != before) tips?.note(Usage.commentAdd);
+              if (!mounted) return;
               setState(() => _editingComment = false);
             },
             child: Container(
@@ -424,6 +522,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
         ),
         const SizedBox(width: 20),
         PressScale(
+          key: _okKey,
           onTap: !canSave
               ? null
               : () async {
@@ -469,6 +568,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
         // Legend selection (the dialog grows with it; AppDialog scrolls
         // the body only once the screen is full)
         Column(
+          key: _rowsKey,
           mainAxisSize: MainAxisSize.min,
           children: legends.map((legend) {
             return _buildLegendRow(legend);
@@ -479,6 +579,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
 
         // Comment field
         TextField(
+          key: _commentKey,
           controller: _commentController,
           maxLength: 200,
           inputFormatters: const [Utf16LengthLimit(200)], // as the server counts

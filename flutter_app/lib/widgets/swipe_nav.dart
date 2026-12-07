@@ -10,6 +10,10 @@ class SwipeNav extends StatefulWidget {
   final Color? arrowColor;
   final EdgeInsets arrowPadding;
 
+  /// After [onPrev] or [onNext] when a swipe did it, not an arrow (the tips'
+  /// `editor.date_swipe`, chantier 8).
+  final VoidCallback? onSwiped;
+
   const SwipeNav({
     super.key,
     required this.center,
@@ -18,6 +22,7 @@ class SwipeNav extends StatefulWidget {
     this.arrowSize = 16,
     this.arrowColor,
     this.arrowPadding = const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    this.onSwiped,
   });
 
   @override
@@ -49,6 +54,7 @@ class _SwipeNavState extends State<SwipeNav> {
           } else {
             widget.onPrev();
           }
+          widget.onSwiped?.call();
         }
       },
       child: Row(

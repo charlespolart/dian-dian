@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/first_tracker_decision.dart';
 import 'data/sync_engine.dart';
+import 'data/tips.dart';
 import 'data/whats_new.dart';
 import 'providers/auth_provider.dart';
 import 'providers/cells_provider.dart';
@@ -819,6 +820,9 @@ class _AppShellState extends State<AppShell> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_lastTrackerIdKey, pageId);
     await prefs.setInt(_lastTrackerYearKey, year);
+    // Kept for the tips' notebook, also once back on the list (chantier 8).
+    final userId = _sessionUserId;
+    if (userId != null) await prefs.setString(tipKeys(userId)[3], pageId);
   }
 
   Future<void> _clearLastTracker() async {
@@ -1076,7 +1080,10 @@ class _AppShellState extends State<AppShell> {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         final target = systemBackTarget(_screen);
-        if (target != null) _navigate(target);
+        if (target != null) {
+          _tips.note(Usage.backEdge); // Android's back, from the edge as often as not
+          _navigate(target);
+        }
       },
       // A lifetime paid on top of a renewing subscription, said at launch (case 26, chantier 2).
       child: DoublePaymentWatcher(
@@ -1202,13 +1209,19 @@ class _AppShellState extends State<AppShell> {
       case AppScreen.settings:
         return BackSwipe(
           key: const ValueKey('settings'),
-          onBack: () => _navigate(AppScreen.pageList),
+          onBack: () {
+            _tips.note(Usage.backEdge); // back by the edge (chantier 8)
+            _navigate(AppScreen.pageList);
+          },
           child: SettingsScreen(onBack: () => _navigate(AppScreen.pageList)),
         );
       case AppScreen.tracker:
         return BackSwipe(
           key: ValueKey('tracker_$_activePageId'),
-          onBack: () => _navigate(AppScreen.pageList),
+          onBack: () {
+            _tips.note(Usage.backEdge);
+            _navigate(AppScreen.pageList);
+          },
           child: TrackerScreen(
             anchors: _anchors,
             entrance: _trackerEntrance,

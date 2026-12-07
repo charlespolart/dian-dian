@@ -32,6 +32,9 @@ class TipTarget {
   final List<Rect>? successRects;
   final TipFinger? finger;
 
+  /// Where the bubble goes beside (default: the framed targets).
+  final List<Rect>? placeAround;
+
   const TipTarget({
     required this.rects,
     this.zones,
@@ -43,6 +46,7 @@ class TipTarget {
     this.successSentence,
     this.successRects,
     this.finger,
+    this.placeAround,
   });
 
   static Rect grown(Rect r) => Rect.fromCenter(center: r.center, width: math.max(44, r.width), height: math.max(44, r.height));
@@ -145,13 +149,19 @@ class _TipHostState extends State<TipHost> {
     final journal = _journal;
     if (journal != null) {
       journal.removeListener(_journalChanged);
-      // The screen left: its success is skipped, its tip ignored.
+      // The screen left: its success is skipped, its tip ignored — once the
+      // tree, locked while it unmounts, can hear the journal again.
       if (_mine) {
-        if (_showing!.success) {
-          journal.finished();
-        } else {
-          journal.ignored();
-        }
+        final success = _showing!.success;
+        final me = this;
+        scheduleMicrotask(() {
+          if (!identical(journal.showing?.owner, me)) return;
+          if (success) {
+            journal.finished();
+          } else {
+            journal.ignored();
+          }
+        });
       }
     }
     super.dispose();
@@ -267,7 +277,8 @@ class _TipHostState extends State<TipHost> {
     if (_journal == null) return widget.child;
     final s = _showing;
     Widget? overlay;
-    if (s != null && _mine && !_armed && _routeCurrent) {
+    // Hidden, not gone, while the person types (tip 4's comment).
+    if (s != null && _mine && !_armed && _routeCurrent && !_typing) {
       final target = widget.target(s.id);
       final rects = target == null ? null : (s.success ? target.successRects ?? target.rects : target.rects).map(_local).toList();
       if (target != null && rects != null && rects.every((r) => r != null)) {
@@ -284,6 +295,7 @@ class _TipHostState extends State<TipHost> {
             key: ValueKey('tip.${s.id.wire}.${target.step}'),
             bubbleKey: _bubbleKey,
             targets: [for (final r in rects) r!],
+            placeAround: target.placeAround == null ? null : [for (final r in target.placeAround!.map(_local)) ?r],
             targetRadius: target.radius,
             side: target.side,
             title: t('tip.title', 'TIP'),

@@ -109,9 +109,14 @@ class TipOverlay extends StatefulWidget {
   /// not a touch elsewhere).
   final GlobalKey? bubbleKey;
 
+  /// The bubble goes beside these (default: the targets) — tip 4's goes
+  /// under the window's buttons.
+  final List<Rect>? placeAround;
+
   const TipOverlay({
     super.key,
     this.bubbleKey,
+    this.placeAround,
     required this.targets,
     this.targetRadius = 4,
     required this.side,
@@ -239,7 +244,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
             if (widget.finger != null && !_fingerGone && !success) _ghost(widget.finger!, reduced),
             CustomMultiChildLayout(
               // 11 pt from the targets themselves, as the mock-ups (their frames are 3 pt out).
-              delegate: _BubbleLayout(targets: targets, side: widget.side, safe: MediaQuery.paddingOf(context), placed: _bubbleSide),
+              delegate: _BubbleLayout(targets: widget.placeAround ?? targets, side: widget.side, safe: MediaQuery.paddingOf(context), placed: _bubbleSide),
               children: [
                 LayoutId(
                   id: _Slot.bubble,

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../models/legend_model.dart';
 import '../data/tracker_lock.dart';
+import '../data/tips.dart';
 import '../models/page_model.dart';
 import '../models/year_cells.dart';
 import '../providers/cells_provider.dart';
@@ -16,6 +17,7 @@ import '../providers/pages_provider.dart';
 import '../providers/premium_provider.dart';
 import '../services/audio_service.dart';
 import '../services/sync_service.dart';
+import '../services/tip_journal.dart';
 import '../theme/app_theme.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/ad_banner.dart';
@@ -38,6 +40,7 @@ import '../providers/auth_provider.dart';
 import 'identity_flow.dart';
 import '../widgets/account_section.dart';
 import '../widgets/no_account_premium_line.dart';
+import '../widgets/tip_host.dart';
 
 enum ListEntrance { cascade, none }
 
@@ -106,6 +109,14 @@ class PageListScreen extends StatefulWidget {
 
 class _PageListScreenState extends State<PageListScreen> {
   late int _selectedYear;
+
+  // The tips (chantier 8): tip 9 on +, the handle's gesture from the notebook.
+  final _plusKey = GlobalKey();
+  /// Each card's handle, as last built: no global key, two years of cards
+  /// live together while the year slides.
+  final _handles = <String, BuildContext>{};
+  final _tipsArrived = ValueNotifier(false);
+  Timer? _arrival;
   // Sign of the last year change: the cards and the label slide that way.
   int _yearDirection = 0;
   int? _draggingIndex;
@@ -128,6 +139,8 @@ class _PageListScreenState extends State<PageListScreen> {
   @override
   void initState() {
     super.initState();
+    // The cards' cascade is over within 700 ms: then tip 9 may come at once.
+    _arrival = Timer(const Duration(milliseconds: 700), () => _tipsArrived.value = true);
     _selectedYear = widget.selectedYear;
     _seenIds = context.read<PagesProvider>().pages.map((p) => p.id).toSet();
     WidgetsBinding.instance.addPostFrameCallback((_) => _firstBuildDone = true);
@@ -142,7 +155,42 @@ class _PageListScreenState extends State<PageListScreen> {
   @override
   void dispose() {
     _scroll?.dispose();
+    _arrival?.cancel();
+    _tipsArrived.dispose();
     super.dispose();
+  }
+
+  Rect? _rectOf(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !box.attached) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  TipFacts _tipFacts() {
+    final journal = Provider.of<TipJournal?>(context, listen: false);
+    return TipFacts(
+      screen: TipScreen.list,
+      cellsTotal: journal?.cellsTotal ?? 0,
+      hasComment: journal?.hasComment ?? false,
+      trackers: context.read<PagesProvider>().pages.length,
+    );
+  }
+
+  TipTarget? _tipTarget(TipId id) {
+    final lang = context.read<LanguageProvider>();
+    switch (id) {
+      case TipId.secondTracker:
+        final plus = _rectOf(_plusKey);
+        return plus == null ? null : TipTarget(rects: [plus], radius: plus.width / 2, side: AxisDirection.up, sentence: lang.t('tip.secondTracker'));
+      case TipId.reorder:
+        final pages = _sortedPages(context.read<PagesProvider>().pages);
+        final c = pages.isEmpty ? null : _handles[pages.first.id];
+        final box = c != null && c.mounted ? c.findRenderObject() as RenderBox? : null;
+        final handle = box == null || !box.hasSize || !box.attached ? null : box.localToGlobal(Offset.zero) & box.size;
+        return handle == null ? null : TipTarget(rects: [handle], radius: 6, side: AxisDirection.down, sentence: lang.t('tip.reorder'));
+      default:
+        return null;
+    }
   }
 
   ({AppearStyle style, Duration delay}) _appearanceOf(String id, int index) {
@@ -185,6 +233,7 @@ class _PageListScreenState extends State<PageListScreen> {
     final movedId = ids.removeAt(fromIndex);
     ids.insert(toIndex, movedId);
     context.read<PagesProvider>().reorderPages(ids);
+    Provider.of<TipJournal?>(context, listen: false)?.note(Usage.reorder);
     setState(() => _draggingIndex = null);
   }
 
@@ -203,6 +252,7 @@ class _PageListScreenState extends State<PageListScreen> {
 
     if (made != null && mounted) {
       final created = made.page;
+      Provider.of<TipJournal?>(context, listen: false)?.note(Usage.trackerCreate);
       // The new card is not an "appearance": the morph opens the tracker from
       // it once it has painted (centred fallback if it is off screen).
       _seenIds.add(created.id);
@@ -278,7 +328,13 @@ class _PageListScreenState extends State<PageListScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: false,
-      body: Stack(
+      body: TipHost(
+        ids: const {TipId.secondTracker, TipId.reorder},
+        immediate: true,
+        arrived: _tipsArrived,
+        facts: _tipFacts,
+        target: _tipTarget,
+        child: Stack(
         children: [
           Column(
             children: [
@@ -592,7 +648,10 @@ class _PageListScreenState extends State<PageListScreen> {
                                                             width: 28,
                                                             height: 28,
                                                           ),
-                                                      child: handleGlyph,
+                                                      child: Builder(builder: (c) {
+                                                        _handles[page.id] = c;
+                                                        return handleGlyph;
+                                                      }),
                                                     ),
                                                   ),
                                                 ),
@@ -660,6 +719,7 @@ class _PageListScreenState extends State<PageListScreen> {
                           ? 66
                           : 16)),
             child: PressScale(
+              key: _plusKey,
               onTap: _createPage,
               child: Container(
                 width: 48,
@@ -680,6 +740,7 @@ class _PageListScreenState extends State<PageListScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
