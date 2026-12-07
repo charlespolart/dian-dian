@@ -48,6 +48,9 @@ router.get('/', async (req, res) => {
         label: legends.label,
         position: legends.position,
         createdAt: legends.createdAt,
+        inScale: legends.inScale,
+        nothing: legends.nothing,
+        templateSlot: legends.templateSlot,
       })
         .from(legends)
         .innerJoin(pages, eq(pages.id, legends.pageId))

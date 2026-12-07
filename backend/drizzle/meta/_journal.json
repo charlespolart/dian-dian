@@ -316,6 +316,13 @@
       "when": 1796642487393,
       "tag": "0044_restore_keys_several",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796668341157,
+      "tag": "0045_tracker_settings",
+      "breakpoints": true
     }
   ]
 }

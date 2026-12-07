@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, uuid, text, smallint, integer, bigint, boolean, timestamp, date, doublePrecision, jsonb, primaryKey, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, smallint, integer, bigint, boolean, timestamp, date, doublePrecision, jsonb, primaryKey, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
 
 /**
  * A version number taken from the account's counter (`users.rev`, see
@@ -404,10 +404,30 @@ export const pages = pgTable('pages', {
   editRev: revColumn('edit_rev'),
   contentRev: revColumn('content_rev'),
   legendsOrderRev: revColumn('legends_order_rev'),
+  // Its settings (chantier 5; spec 2026-11-24-stats-design.md « Données et
+  // serveur »). cadence: how it is coloured — 'daily' (an empty day is not
+  // noted yet) or 'occasional' (nothing that day); null = never asked,
+  // counted as daily. scale: its colours go from more to less (the first in
+  // the legend is the highest level); null = never asked, counted as kinds.
+  // reminder: 'none', 'morning' or 'evening'. template: the template it was
+  // made from, never erased; template_form: which legend of it ('new', or
+  // 'old' — app 1.4.0's). estimate: the next time is estimated (occasional
+  // trackers). fill_confirmed_at: its cadence was confirmed after its
+  // creation (the safety net of lot 2 then never asks).
+  cadence: text('cadence'),
+  scale: boolean('scale'),
+  reminder: text('reminder').notNull().default('evening'),
+  template: text('template'),
+  templateForm: text('template_form'),
+  estimate: boolean('estimate').notNull().default(false),
+  fillConfirmedAt: timestamp('fill_confirmed_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   index('pages_user_id_idx').on(t.userId),
   uniqueIndex('pages_user_client_id_idx').on(t.userId, t.clientId),
+  check('pages_cadence_check', sql`${t.cadence} IS NULL OR ${t.cadence} IN ('daily', 'occasional')`),
+  check('pages_reminder_check', sql`${t.reminder} IN ('none', 'morning', 'evening')`),
+  check('pages_template_form_check', sql`${t.templateForm} IS NULL OR ${t.templateForm} IN ('new', 'old')`),
 ]);
 
 export const cells = pgTable('cells', {
@@ -437,12 +457,28 @@ export const legends = pgTable('legends', {
   color: text('color').notNull(),
   label: text('label').notNull(),
   position: integer('position').notNull().default(0),
+  // Its settings (chantier 5): in_scale false = apart, never in a level
+  // (Repos, Malade); nothing = the « nothing » colour of a template (Rien,
+  // 0 €), at most one per tracker; template_slot = its place in the form of
+  // the template its tracker was made from (the shape is recognised by it).
+  inScale: boolean('in_scale').notNull().default(true),
+  nothing: boolean('nothing').notNull().default(false),
+  templateSlot: integer('template_slot'),
   rev: revColumn('rev'),
   editRev: revColumn('edit_rev'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   index('legends_page_id_idx').on(t.pageId),
 ]);
+
+// A job the server runs once at startup (chantier 5: recognising the
+// trackers that existed before their settings): started_at bounds what it
+// touches, done_at says it ran to the end.
+export const serverJobs = pgTable('server_jobs', {
+  name: text('name').primaryKey(),
+  startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
+  doneAt: timestamp('done_at', { withTimezone: true }),
+});
 
 // What was deleted, and under which number: a phone that comes back learns
 // it (sync), and a change that waited for something deleted since is set

@@ -136,9 +136,14 @@ export async function takeBackTrackers(me: string, requestId: string, sessionId:
         const [page] = await tx.insert(pages).values({
           userId: me, title: t.title, palette: t.palette, position: last + 1 + i,
           rev, editRev: rev, contentRev: rev, legendsOrderRev: rev, keepFree: false,
+          cadence: t.cadence, scale: t.scale, reminder: t.reminder, template: t.template, templateForm: t.templateForm,
+          estimate: t.estimate, fillConfirmedAt: t.fillConfirmedAt,
         }).returning({ id: pages.id });
         if (t.legends.length > 0) {
-          await tx.insert(legends).values(t.legends.map((l) => ({ pageId: page.id, color: l.color, label: l.label, position: l.position, rev, editRev: rev })));
+          await tx.insert(legends).values(t.legends.map((l) => ({
+            pageId: page.id, color: l.color, label: l.label, position: l.position, rev, editRev: rev,
+            inScale: l.inScale ?? true, nothing: l.nothing ?? false, templateSlot: l.templateSlot ?? null,
+          })));
         }
         if (t.cells.length > 0) {
           await tx.insert(cells).values(t.cells.map((c) => ({ pageId: page.id, year: c.year, month: c.month, day: c.day, color: c.color, comment: c.comment, rev, editRev: rev })));

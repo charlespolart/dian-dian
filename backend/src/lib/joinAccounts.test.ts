@@ -54,7 +54,8 @@ test('take back: nothing to take when everything is here already', () => {
 });
 
 // A copy returning to its original (chantier 9, lot 5): what the join leaves to the phone's replay.
-const held = (id: string, originId: string | null, over: Partial<TrackerContent> = {}) => ({ ...tracker(over), id, position: 0, originId });
+const noSettings = { cadence: null, scale: null, reminder: 'evening', template: null, templateForm: null, estimate: false, fillConfirmedAt: null };
+const held = (id: string, originId: string | null, over: Partial<TrackerContent> = {}) => ({ ...tracker(over), ...noSettings, id, position: 0, originId });
 
 test('a join with `copy`: every tracker that has an origin is left to the replay, changed or not, its original there or not', () => {
   const account = [held('a1', null)];

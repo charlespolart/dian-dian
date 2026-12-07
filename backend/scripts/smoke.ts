@@ -3132,6 +3132,11 @@ async function main() {
     assert.equal((await nCall('POST', '/api/purchase/offer/decline')).status, 200);
     assert.equal((await nCall('GET', '/api/purchase/offer')).json.available.declined, true);
 
+    // Chantier 5: a tracker's settings come with it.
+    await sql`update pages set cadence = 'occasional', scale = true, reminder = 'none', template = 'reading', template_form = 'old', estimate = true
+      where user_id = ${o.id} and title = 'Lecture'`;
+    await sql`update legends set in_scale = false, nothing = true, template_slot = 3 where page_id = (select id from pages where user_id = ${o.id} and title = 'Lecture')`;
+
     // « Reprendre mes trackers » (case 38): a copy after the account's own, once; both sides told once (case 40).
     const requestId = randomUUID();
     let taken = await nCall('POST', '/api/purchase/take-back', { requestId });
@@ -3141,6 +3146,10 @@ async function main() {
     assert.equal((await sql`select count(*)::int as n from pages where user_id = ${o.id}`)[0].n, 3, 'the origin keeps its own, unchanged');
     const [copy] = await sql`select p.id, count(c.*)::int as points from pages p join cells c on c.page_id = p.id where p.user_id = ${n.id} and p.title = 'Lecture' group by p.id`;
     assert.equal(copy.points, 1, 'with its points');
+    const [kept] = await sql`select cadence, scale, reminder, template, template_form, estimate from pages where id = ${copy.id}`;
+    assert.deepEqual({ ...kept }, { cadence: 'occasional', scale: true, reminder: 'none', template: 'reading', template_form: 'old', estimate: true }, 'and its settings (chantier 5)');
+    const keptLegends = await sql`select in_scale, nothing, template_slot from legends where page_id = ${copy.id}`;
+    assert.ok(keptLegends.length > 0 && keptLegends.every((l) => !l.in_scale && l.nothing && l.template_slot === 3), 'and its legends\' settings');
     assert.equal((await sql`select 1 from pages where id = ${copy.id} and user_id = ${o.id}`).length, 0, 'a copy, under new ids');
     taken = await nCall('POST', '/api/purchase/take-back', { requestId });
     assert.deepEqual([taken.status, taken.json.taken], [200, 2], 'the same request again: the same answer');
@@ -4627,6 +4636,34 @@ async function main() {
     await sql`delete from login_failures where address = ${cycleMail}`;
     await sql`delete from email_codes where address = ${linkMail}`;
     await sql`delete from email_codes where address in ${sql([pwMail, codeMail])}`;
+  }
+
+  // --- chantier 5, lot 1: every tracker and legend carries its settings ------
+  {
+    const owner = await newInvisible();
+    const ownerCall = (method: string, path: string, body?: Json) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${owner.json.accessToken}` }, body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) as Json }));
+    const pageId = randomUUID();
+    const legendId = randomUUID();
+    const sent = await ownerCall('POST', '/api/sync/mutations', { mutations: [
+      { id: randomUUID(), kind: 'page.create', waited: false, base: null, data: { id: pageId, title: 'Pilule', legends: [{ id: legendId, color: '#AAAAAA', label: 'Prise' }] } },
+    ] });
+    assert.equal(sent.status, 200, JSON.stringify(sent.json));
+    const read = (await ownerCall('GET', '/api/sync?since=0')).json;
+    const page = read.pages.find((p: Json) => p.id === pageId);
+    assert.deepEqual(
+      [page.cadence, page.scale, page.reminder, page.template, page.templateForm, page.estimate, page.fillConfirmedAt],
+      [null, null, 'evening', null, null, false, null],
+      'a tracker never asked: no cadence, no order, the evening reminder',
+    );
+    const legend = read.legends.find((l: Json) => l.id === legendId);
+    assert.deepEqual([legend.inScale, legend.nothing, legend.templateSlot], [true, false, null]);
+    const boot = (await ownerCall('GET', '/api/bootstrap')).json;
+    const bootLegend = Object.values(boot.legends as Record<string, Json[]>).flat().find((l: Json) => l.id === legendId)
+      ?? (boot.legends as Json[]).find?.((l: Json) => l.id === legendId);
+    assert.deepEqual([bootLegend?.inScale, bootLegend?.nothing, bootLegend?.templateSlot], [true, false, null], `the bootstrap too: ${JSON.stringify(bootLegend)}`);
+    if (sql) await sql`delete from users where id = ${owner.id}`;
   }
 
   // --- validation, as it was before zod 4 (2026-12-07) -------------------------

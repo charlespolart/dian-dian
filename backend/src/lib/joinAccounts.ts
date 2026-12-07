@@ -38,12 +38,24 @@ type Executor = Tx | typeof database;
 export type TrackerContent = {
   title: string;
   palette: string | null;
-  legends: { color: string; label: string; position: number }[];
+  /** A legend's settings (chantier 5) are there when read from the base. */
+  legends: { color: string; label: string; position: number; inScale?: boolean; nothing?: boolean; templateSlot?: number | null }[];
   cells: { year: number; month: number; day: number; color: string; comment: string | null }[];
 };
 
+/** A tracker's settings (chantier 5), as stored. */
+export type TrackerSettings = {
+  cadence: string | null;
+  scale: boolean | null;
+  reminder: string;
+  template: string | null;
+  templateForm: string | null;
+  estimate: boolean;
+  fillConfirmedAt: Date | null;
+};
+
 /** `originId`: in an account made from a copy, the tracker of the original this one copies (lot 5). */
-export type Tracker = TrackerContent & { id: string; position: number; originId: string | null };
+export type Tracker = TrackerContent & TrackerSettings & { id: string; position: number; originId: string | null };
 
 const legendsKey = (t: TrackerContent) =>
   JSON.stringify([...t.legends].sort((a, b) => a.position - b.position).map((l) => [l.color.toUpperCase(), l.label]));
@@ -101,13 +113,19 @@ export function toTakeBack<T extends TrackerContent>(origins: T[][], account: Tr
 
 /** Every tracker of [userId], in its order, with its legends and days. */
 export async function trackersOf(ex: Executor, userId: string): Promise<Tracker[]> {
-  const rows = await ex.select({ id: pages.id, title: pages.title, palette: pages.palette, position: pages.position, originId: pages.originId })
-    .from(pages).where(eq(pages.userId, userId)).orderBy(asc(pages.position), asc(pages.createdAt));
+  const rows = await ex.select({
+    id: pages.id, title: pages.title, palette: pages.palette, position: pages.position, originId: pages.originId,
+    // Its settings (chantier 5): a take-back copies them with it.
+    cadence: pages.cadence, scale: pages.scale, reminder: pages.reminder, template: pages.template, templateForm: pages.templateForm,
+    estimate: pages.estimate, fillConfirmedAt: pages.fillConfirmedAt,
+  }).from(pages).where(eq(pages.userId, userId)).orderBy(asc(pages.position), asc(pages.createdAt));
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const [legendRows, cellRows] = await Promise.all([
-    ex.select({ pageId: legends.pageId, color: legends.color, label: legends.label, position: legends.position })
-      .from(legends).where(inArray(legends.pageId, ids)),
+    ex.select({
+      pageId: legends.pageId, color: legends.color, label: legends.label, position: legends.position,
+      inScale: legends.inScale, nothing: legends.nothing, templateSlot: legends.templateSlot,
+    }).from(legends).where(inArray(legends.pageId, ids)),
     ex.select({ pageId: cells.pageId, year: cells.year, month: cells.month, day: cells.day, color: cells.color, comment: cells.comment })
       .from(cells).where(inArray(cells.pageId, ids)),
   ]);

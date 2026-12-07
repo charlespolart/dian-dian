@@ -156,8 +156,14 @@ router.get('/', async (req, res) => {
         id: p.id, title: p.title, position: p.position, keepFree: p.keepFree, createdAt: p.createdAt,
         palette: p.palette ? JSON.parse(p.palette) : null,
         rev: p.rev, editRev: p.editRev, contentRev: p.contentRev, legendsOrderRev: p.legendsOrderRev,
+        // Its settings (chantier 5).
+        cadence: p.cadence, scale: p.scale, reminder: p.reminder, template: p.template, templateForm: p.templateForm,
+        estimate: p.estimate, fillConfirmedAt: p.fillConfirmedAt,
       })),
-      legends: legendRows.map((l) => ({ id: l.id, pageId: l.pageId, color: l.color, label: l.label, position: l.position, rev: l.rev, editRev: l.editRev })),
+      legends: legendRows.map((l) => ({
+        id: l.id, pageId: l.pageId, color: l.color, label: l.label, position: l.position, rev: l.rev, editRev: l.editRev,
+        inScale: l.inScale, nothing: l.nothing, templateSlot: l.templateSlot,
+      })),
       cells: cellsByPage,
       deletions: traceRows,
       pagesOrder: account.pagesOrderRev > since ? { rev: account.pagesOrderRev, ids: pageIds } : undefined,
