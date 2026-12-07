@@ -79,8 +79,16 @@ class FakeSdk implements RcSdk {
     return eligible;
   }
 
+  /// What RevenueCat offers (null: nothing, as RevenueCat unreachable).
+  Offerings? offerings$;
+
+  var offeringsAsked = 0;
+
   @override
-  Future<Offerings?> offerings() async => null;
+  Future<Offerings?> offerings() async {
+    offeringsAsked++;
+    return offerings$;
+  }
 
   @override
   Future<SdkInfo> syncPurchases() async {
