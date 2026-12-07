@@ -148,4 +148,22 @@ void main() {
     final r = Rhythm.of(page: tracker(), legends: legends, cellsByYear: days([(d(2026, 3, 1), '#C92A2A'), (d(2026, 3, 20), '#C92A2A')]), today: d(2026, 3, 10));
     expect(r.daysSinceLast(d(2026, 3, 10)), 9);
   });
+
+  // --- The STATS block of a tracker « seulement quand » (task 9) ----------
+
+  test('the block: how many in the year shown, and the days since the last one, across years', () {
+    final legends = [colour('#A61E4D', 0)];
+    final cells = days(periods(d(2026, 10, 20), n: 3)); // 20–24 Oct, 17–21 Nov, 15–19 Dec
+    final cycle = tracker(scale: true, template: 'cycle');
+    final jan = occasionalStats(page: cycle, legends: legends, cellsByYear: cells, year: 2027, today: d(2027, 1, 10));
+    expect([jan.count, jan.unit, jan.since], [0, RhythmUnit.times, 22]);
+    final last = occasionalStats(page: cycle, legends: legends, cellsByYear: cells, year: 2026, today: d(2027, 1, 10));
+    expect([last.count, last.since], [3, 22], reason: 'a past year: its episodes; the days since, still up to today');
+  });
+
+  test('the block of a tracker never coloured: no « since »', () {
+    final s = occasionalStats(page: tracker(), legends: [colour('#A61E4D', 0)], cellsByYear: const {}, year: 2026, today: d(2026, 3, 1));
+    expect([s.count, s.unit, s.since], [0, RhythmUnit.days, null]);
+  });
 }
+

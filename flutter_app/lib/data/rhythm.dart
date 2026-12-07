@@ -133,3 +133,24 @@ class Rhythm {
 
   static DateTime _day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 }
+
+/// The STATS block of a tracker « seulement quand » (chantier 5, « Bandeau du
+/// tracker »): how many in [year] — the subject's days, or the episodes begun
+/// in it — and the days from its last day to [today], across years (null:
+/// never coloured). A past year looks at its twelve months to its 31 December.
+({int count, RhythmUnit unit, int? since}) occasionalStats({
+  required PageModel page,
+  required List<LegendModel> legends,
+  required Map<int, YearCells> cellsByYear,
+  required int year,
+  required DateTime today,
+}) {
+  final rhythm = Rhythm.of(
+    page: page,
+    legends: legends,
+    cellsByYear: cellsByYear,
+    today: today,
+    until: year < today.year ? DateTime(year, 12, 31) : today,
+  );
+  return (count: rhythm.countIn(year), unit: rhythm.unit, since: rhythm.daysSinceLast(today));
+}

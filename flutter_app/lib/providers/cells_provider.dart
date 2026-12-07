@@ -75,6 +75,13 @@ class CellsProvider extends ChangeNotifier {
   /// of [year] (every page's cells for that year are known, possibly empty).
   bool isYearLoaded(int year) => _copyLoaded || _loadedYears.contains(year);
 
+  /// Every year the phone holds of [pageId], with its coloured days (the
+  /// rhythm of a tracker « seulement quand » looks across years, chantier 5).
+  Map<int, YearCells> yearsOf(String pageId) => {
+        for (final yc in _store.values)
+          if (yc.pageId == pageId) yc.year: yc,
+      };
+
   /// Every coloured day of [pageId], all years (all-time stats, on the phone).
   List<DateTime> allDays(String pageId) => [
         for (final yc in _store.values)

@@ -5,6 +5,8 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dian_dian/models/cell_model.dart';
+import 'package:dian_dian/models/year_cells.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/legends_provider.dart';
@@ -32,10 +34,21 @@ class TrackerHarness {
   late final Widget widget;
   late final PagesProvider pages;
 
-  TrackerHarness({TrackerEntrance entrance = TrackerEntrance.none, AudioService? audio, MorphAnchors? anchors, String title = 'Mood', bool vip = false, VoidCallback? onBack}) {
+  TrackerHarness({
+    TrackerEntrance entrance = TrackerEntrance.none,
+    AudioService? audio,
+    MorphAnchors? anchors,
+    String title = 'Mood',
+    bool vip = false,
+    VoidCallback? onBack,
+    Map<String, dynamic> page = const {},
+    Map<int, List<CellModel>>? days,
+    int year = 2026,
+    DateTime Function()? now,
+  }) {
     final client = MockClient((req) async => http.Response('{"error":"x"}', 404));
     final api = ApiService.custom(client: client, tokens: FakeTokens());
-    final rows = [pageJson('p0', title: title)];
+    final rows = [{...pageJson('p0', title: title), ...page}];
     pages = PagesProvider()..applyBootstrap(rows);
     final legends = LegendsProvider()
       ..applyBootstrap({
@@ -45,9 +58,13 @@ class TrackerHarness {
       })
       ..setPageId('p0');
     // The same service as the screen's, as the app's singleton is.
-    final cells = CellsProvider(audio: audio ?? AudioService.silent())
-      ..applyBootstrap(2026, {'p0': <dynamic>[]})
-      ..setContext(pageId: 'p0', year: 2026); // as the shell does before showing a tracker
+    final cells = CellsProvider(audio: audio ?? AudioService.silent());
+    if (days == null) {
+      cells.applyBootstrap(2026, {'p0': <dynamic>[]});
+    } else {
+      cells.applyCopy({'p0': {for (final e in days.entries) e.key: YearCells.fromList('p0', e.key, e.value)}});
+    }
+    cells.setContext(pageId: 'p0', year: year); // as the shell does before showing a tracker
     final sync = SyncService(
       api: api,
       pages: pages,
@@ -68,7 +85,7 @@ class TrackerHarness {
         if (audio != null) ChangeNotifierProvider<AudioService>.value(value: audio),
       ],
       child: MaterialApp(
-        home: TrackerScreen(anchors: anchors, pageId: 'p0', initialYear: 2026, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance),
+        home: TrackerScreen(anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now),
       ),
     );
   }
@@ -462,6 +479,59 @@ void main() {
     await tester.tap(find.byIcon(Icons.tune));
     await tester.pumpAndSettle();
     expect(find.text('Tracker settings'), findsOneWidget);
+  });
+
+  // Chantier 5, lot 1, task 9: the STATS block by cadence.
+  Finder inStat(String key, String text) => find.descendant(of: find.byKey(Key(key)), matching: find.text(text));
+  CellModel cycleDay(DateTime d) => CellModel(pageId: 'p0', year: d.year, month: d.month, day: d.day, color: '#FFEC99', updatedAt: '');
+  List<CellModel> period(DateTime first) => [for (var i = 0; i < 5; i++) cycleDay(DateTime(first.year, first.month, first.day + i))];
+
+  testWidgets('a tracker « every day » keeps its days, its streak and its share of the year', (tester) async {
+    tabletPortrait(tester);
+    await tester.pumpWidget(TrackerHarness(page: {'cadence': 'daily'}).widget);
+    await tester.pumpAndSettle();
+    for (final label in ['days', 'streak', 'year']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.text('times'), findsNothing);
+  });
+
+  testWidgets('a Cycle in January: « 0 times · since 22 d », its last day counted from December', (tester) async {
+    tabletPortrait(tester);
+    final days = {2026: [...period(DateTime(2026, 10, 20)), ...period(DateTime(2026, 11, 17)), ...period(DateTime(2026, 12, 15))]};
+    await tester.pumpWidget(TrackerHarness(page: {'cadence': 'occasional', 'scale': true, 'template': 'cycle', 'templateForm': 'new'}, days: days, year: 2027, now: () => DateTime(2027, 1, 10)).widget);
+    await tester.pumpAndSettle();
+    expect(inStat('stats.count', '0'), findsOneWidget);
+    expect(inStat('stats.count', 'times'), findsOneWidget);
+    expect(inStat('stats.since', '22 d'), findsOneWidget);
+    expect(inStat('stats.since', 'since'), findsOneWidget);
+    expect(find.text('streak'), findsNothing, reason: 'a streak means nothing here');
+  });
+
+  testWidgets('coloured today: « since » says today; never coloured: no « since »', (tester) async {
+    tabletPortrait(tester);
+    await tester.pumpWidget(TrackerHarness(page: {'cadence': 'occasional'}, days: {2026: [cycleDay(DateTime(2026, 3, 4))]}, now: () => DateTime(2026, 3, 4)).widget);
+    await tester.pumpAndSettle();
+    expect(inStat('stats.since', 'today'), findsOneWidget);
+    expect(inStat('stats.count', '1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(TrackerHarness(page: {'cadence': 'occasional'}, now: () => DateTime(2026, 3, 4)).widget);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stats.since')), findsNothing);
+    expect(inStat('stats.count', '0'), findsOneWidget);
+  });
+
+  testWidgets('folded, the bar shows the count and the days since', (tester) async {
+    tabletPortrait(tester);
+    final days = {2026: [...period(DateTime(2026, 2, 1)), ...period(DateTime(2026, 3, 1))]};
+    await tester.pumpWidget(TrackerHarness(page: {'cadence': 'occasional'}, days: days, now: () => DateTime(2026, 3, 10)).widget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.chevron_left));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('stats.count')), matching: find.byIcon(Icons.repeat)), findsOneWidget);
+    expect(inStat('stats.count', '10'), findsOneWidget, reason: 'days, not episodes: fewer than three gaps');
+    expect(find.descendant(of: find.byKey(const Key('stats.since')), matching: find.byIcon(Icons.history)), findsOneWidget);
+    expect(inStat('stats.since', '5'), findsOneWidget, reason: 'the 5th of March, five days ago');
   });
 }
 

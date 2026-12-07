@@ -31,6 +31,8 @@ import '../widgets/tracker_grid.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/utf16_length_limit.dart';
 import '../widgets/tracker_settings_sheet.dart';
+import '../data/rhythm.dart';
+import '../models/tracker_settings.dart';
 
 /// How the tracker arrives: by the open morph — its chrome (labels, sidebar,
 /// bar) then reveals itself once the stage hands over — or any other way,
@@ -57,7 +59,11 @@ class TrackerScreen extends StatefulWidget {
     this.onYearChanged,
     this.anchors,
     this.entrance = TrackerEntrance.none,
+    this.now = DateTime.now,
   });
+
+  /// Today, for the STATS block of a tracker « seulement quand » (tests).
+  final DateTime Function() now;
 
   @override
   State<TrackerScreen> createState() => _TrackerScreenState();
@@ -205,6 +211,32 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
     }
     setState(() => _editingTitle = false);
   }
+
+  /// The STATS block of a tracker « seulement quand », computed again only
+  /// when what it reads changed: the tracker, its legend, its days, the year
+  /// shown, the date.
+  ({int count, RhythmUnit unit, int? since})? _occasionalStats() {
+    final page = _page;
+    if (page.cadence != Cadence.occasional) return null;
+    final legends = context.read<LegendsProvider>().legendsFor(page.id);
+    final years = context.read<CellsProvider>().yearsOf(page.id);
+    final now = widget.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final inputs = <Object?>[page, legends, _year, today, ...years.values];
+    final memo = _occasionalMemo;
+    if (memo != null && memo.$1.length == inputs.length && [for (var i = 0; i < inputs.length; i++) _same(memo.$1[i], inputs[i])].every((s) => s)) {
+      return memo.$2;
+    }
+    final stats = occasionalStats(page: page, legends: legends, cellsByYear: years, year: _year, today: today);
+    _occasionalMemo = (inputs, stats);
+    return stats;
+  }
+
+  (List<Object?>, ({int count, RhythmUnit unit, int? since}))? _occasionalMemo;
+
+  /// The same object (a tracker, a legend list, a year of days: each is
+  /// replaced when it changes), or an equal value (the year, the date).
+  static bool _same(Object? a, Object? b) => identical(a, b) || (a is int || a is DateTime) && a == b;
 
   /// The tracker settings panel (chantier 5).
   void _openSettings() => TrackerSettingsSheet.show(context, pageId: _page.id);
@@ -1094,7 +1126,43 @@ FadeTransition(opacity: _revealActions, child:                         Row(
 
             // Stats at bottom
             _buildSectionHeader(lang.t('tracker.stats'), showLabels, sectionFs),
-            if (showLabels && (isLandscape || isTablet)) ...[
+            // A tracker « seulement quand » (chantier 5): how many times, and
+            // since when — a streak means nothing there.
+            if (_occasionalStats() case final occ?) ...[
+              if (showLabels)
+                Wrap(
+                  alignment: WrapAlignment.spaceEvenly,
+                  spacing: 12,
+                  children: [
+                    KeyedSubtree(
+                      key: const Key('stats.count'),
+                      child: _buildStat('${occ.count}', lang.t(occ.unit == RhythmUnit.times ? 'tracker.statTimes' : 'tracker.statDays'),
+                          fontSize: isTablet && !isLandscape ? 13.0 : 15.0),
+                    ),
+                    if (occ.since case final since?)
+                      KeyedSubtree(
+                        key: const Key('stats.since'),
+                        child: _buildStat(
+                          since == 0 ? lang.t('tracker.statSinceToday') : lang.t('tracker.statSinceDays').replaceAll('{n}', '$since'),
+                          lang.t('tracker.statSince'),
+                          fontSize: isTablet && !isLandscape ? 13.0 : 15.0,
+                        ),
+                      ),
+                  ],
+                )
+              else ...[
+                KeyedSubtree(key: const Key('stats.count'), child: _buildMiniStat(Icons.repeat, '${occ.count}')),
+                if (occ.since case final since?) ...[
+                  const SizedBox(height: 2),
+                  CustomPaint(
+                    size: const Size(double.infinity, 1),
+                    painter: _DashedLinePainter(color: AppColors.screenBorder),
+                  ),
+                  const SizedBox(height: 2),
+                  KeyedSubtree(key: const Key('stats.since'), child: _buildMiniStat(Icons.history, '$since')),
+                ],
+              ],
+            ] else if (showLabels && (isLandscape || isTablet)) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
