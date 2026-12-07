@@ -50,7 +50,6 @@ import 'widgets/whats_new_dialog.dart';
 import 'package:flutter/services.dart';
 import 'widgets/undo_delete_bar.dart';
 
-import 'services/ad_service.dart';
 import 'data/device_kind.dart';
 import 'services/api_service.dart';
 import 'services/sync_service.dart';
@@ -662,16 +661,10 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
-    // Init or disable ads based on premium status
-    if (auth.isAuthenticated) {
-      final adService = AdService();
-      if (context.read<PremiumProvider>().isPremium) {
-        adService.disable();
-      } else {
-        adService.enable();
-        adService.init();
-      }
-    }
+    // The ads start from the banner itself, after the consent (chantier
+    // 11, `AdConsent`): only for a known free account. A switch set here
+    // once, from a Premium state that may still be the previous account's,
+    // kept a free account without ads for the rest of the launch.
 
     // The phone joined an account (lot 3): the copy of the account it left
     // closes — kept, for what it may still have queued — and the account

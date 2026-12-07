@@ -35,6 +35,11 @@
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-7932342939488027~8256182939"/>
+        <!-- No app measurement before the consent (chantier 11): the ads SDK would
+             otherwise start it at launch, before the form, and for Premium too. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT"
+            android:value="true"/>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

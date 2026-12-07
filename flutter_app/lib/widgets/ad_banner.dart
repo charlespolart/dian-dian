@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/language_provider.dart';
 import '../providers/premium_provider.dart';
+import '../services/ad_consent.dart';
 import '../services/ad_service.dart';
 import '../theme/app_theme.dart';
 import 'premium_gate_dialog.dart';
@@ -13,6 +14,12 @@ import 'premium_gate_dialog.dart';
 /// space it may fill, landscape tablets), the banner is the anchored
 /// adaptive size for that width — wider and taller than the 320 × 50 one —
 /// and reloads when the width changes (a rotation).
+///
+/// Before its first ad, the consent (chantier 11): only for an account
+/// whose Premium state is known and free, Google's form where it is
+/// required, and only then the ads SDK ([AdConsent]). Every load goes
+/// through [_AdBannerWidgetState._maybeLoad]: `BannerAd.load` starts the
+/// SDK by itself.
 class AdBannerWidget extends StatefulWidget {
   final double? width;
 
@@ -32,12 +39,34 @@ class AdBannerWidget extends StatefulWidget {
 class _AdBannerWidgetState extends State<AdBannerWidget> {
   BannerAd? _bannerAd;
   bool _isLoaded = false;
+  /// The consent is being asked for this banner.
+  bool _asking = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (kIsWeb || AdService().isDisabled) return;
-    if (_bannerAd == null) _loadAd();
+    _maybeLoad(); // the Premium state, or the screen's route, changed
+  }
+
+  /// The one way to an ad: a known free account, the consent asked, the
+  /// ads allowed.
+  void _maybeLoad() {
+    if (kIsWeb || AdService().isDisabled || _bannerAd != null || _asking) return;
+    final premium = context.read<PremiumProvider>();
+    if (premium.isPremium || !premium.premiumKnown) return;
+    final route = ModalRoute.of(context);
+    _asking = true;
+    AdConsent().ready(isOnTop: () {
+      // Gone, or Premium meanwhile (a purchase under the paywall): no form.
+      if (!mounted || context.read<PremiumProvider>().isPremium) return null;
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state != null && state != AppLifecycleState.resumed) return false;
+      return route?.isCurrent ?? true; // a dialog or a screen over it: wait
+    }).then((allowed) {
+      _asking = false;
+      if (!allowed || !mounted || _bannerAd != null || context.read<PremiumProvider>().isPremium) return;
+      _loadAd();
+    });
   }
 
   @override
@@ -48,7 +77,7 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
     _bannerAd?.dispose();
     _bannerAd = null;
     _isLoaded = false;
-    if (!kIsWeb && !AdService().isDisabled) _loadAd();
+    _maybeLoad();
   }
 
   Future<void> _loadAd() async {
