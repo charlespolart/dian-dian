@@ -14,6 +14,7 @@
  */
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { text } from './textLength.js';
 import type { db as database } from '../db/index.js';
 import { accountKeys, cells, deletedAccounts, legends, oauthAccounts, pages, users } from '../db/schema.js';
 import { date, hex, id, palette } from '../sync/mutations.js';
@@ -78,17 +79,17 @@ export async function copyOriginOf(ex: Executor, copyOf: string | null): Promise
 // A day as the phone sends it: [year, month, day, colour, comment], and when
 // it was last changed (ms) — the free tier keeps the most active trackers
 // open, by these dates.
-const day = [date.year, date.month, date.day, hex, z.string().max(200).nullable()] as const;
+const day = [date.year, date.month, date.day, hex, text({ max: 200 }).nullable()] as const;
 const copyCell = z.union([z.tuple([...day]), z.tuple([...day, z.number().int().min(0)])]);
 
 const copyPage = z.object({
   id,
   /** The tracker of the original it is a copy of. */
   origin: id.optional(),
-  title: z.string().min(1).max(35),
+  title: text({ min: 1, max: 35 }),
   palette: palette.nullable().optional(),
   keepFree: z.boolean().optional(),
-  legends: z.array(z.object({ id, color: hex, label: z.string().min(1).max(30) }).strict()).max(12),
+  legends: z.array(z.object({ id, color: hex, label: text({ min: 1, max: 30 }) }).strict()).max(12),
   cells: z.array(copyCell).max(37_000),
 }).strict();
 
@@ -102,9 +103,9 @@ const copySchema = z.object({
   asked: z.boolean().optional(),
   pages: z.array(copyPage).max(500),
   settings: z.object({
-    theme: z.string().min(1).max(50).optional(),
-    language: z.string().max(10).nullable().optional(),
-    cursor: z.object({ id: z.string().min(1).max(50), enabled: z.boolean() }).strict().optional(),
+    theme: text({ min: 1, max: 50 }).optional(),
+    language: text({ max: 10 }).nullable().optional(),
+    cursor: z.object({ id: text({ min: 1, max: 50 }), enabled: z.boolean() }).strict().optional(),
   }).strict().optional(),
 }).strict();
 

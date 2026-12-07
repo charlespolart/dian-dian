@@ -49,6 +49,9 @@ function fakeFetch(routes: Record<string, Reply>) {
       // and the release checks run on — ends the test file with the promise
       // still pending, and every test after it is cancelled.
       return new Promise((_resolve, reject) => {
+        // Already cut short: refused at once, as a real fetch is — waiting
+        // for an abort that already happened would hang the file (review, M14).
+        if (init?.signal?.aborted) { reject(init.signal.reason); return; }
         const alive = setInterval(() => {}, 1000);
         init?.signal?.addEventListener('abort', () => {
           clearInterval(alive);
@@ -60,6 +63,15 @@ function fakeFetch(routes: Record<string, Reply>) {
   }) as typeof fetch;
   return { fn, seen };
 }
+
+test('the fake request that never answers gives up at once when it is asked already cut short', async () => {
+  const { fn } = fakeFetch({ [`GET ${BASE}/x`]: 'timeout' });
+  const settled = await Promise.race([
+    fn(`${BASE}/x`, { signal: AbortSignal.abort() }).then(() => 'answered', () => 'refused'),
+    new Promise((resolve) => setTimeout(() => resolve('still waiting'), 200)),
+  ]);
+  assert.equal(settled, 'refused');
+});
 
 const client = (routes: Record<string, Reply>, timeoutMs = 5000) => {
   const f = fakeFetch(routes);

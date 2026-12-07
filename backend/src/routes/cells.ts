@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { text } from '../lib/textLength.js';
 import { db } from '../db/index.js';
 import { cells, pages } from '../db/schema.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -70,7 +71,7 @@ const upsertCellSchema = z.object({
   month: z.number().int().min(1).max(12),
   day: z.number().int().min(1).max(31),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Couleur hex invalide'),
-  comment: z.string().max(200).nullable().optional(),
+  comment: text({ max: 200 }).nullable().optional(),
 });
 
 router.put('/:pageId', validate(upsertCellSchema), async (req, res) => {

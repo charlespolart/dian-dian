@@ -34,6 +34,8 @@ const BASE = process.env.SMOKE_BASE ?? 'http://localhost:3001';
 // set: a production address in SMOKE_BASE or in DATABASE_URL turns it off.
 const local = isLoopbackUrl(BASE) && isLoopbackDatabase(process.env.DATABASE_URL);
 const sql = local ? postgres(process.env.DATABASE_URL!, { max: 1 }) : null;
+/** Its own connection: it looks while `sql`'s one may be held by a transaction left open (`holdOpen`). */
+const lockProbe = local ? postgres(process.env.DATABASE_URL!, { max: 1 }) : null;
 const webhookSecret = local ? process.env.REVENUECAT_WEBHOOK_SECRET : undefined;
 // The version this checkout would run; only compared against the server when
 // the server IS this checkout (local dev, CI) — not when SMOKE_BASE points at prod.
@@ -104,6 +106,38 @@ async function codeSignIn(address: string): Promise<Json> {
   const r = await postJson('/api/auth/email/verify', { email: address, code: '123456', requestId: randomUUID() });
   assert.ok(r.status === 200 || r.status === 201, `verify: ${JSON.stringify(r.json)}`);
   return r.json;
+}
+
+/**
+ * Local only: a transaction held open until released — a closing that has
+ * not committed yet. Returns the release, which commits it.
+ */
+async function holdOpen(work: (tx: postgres.Sql) => Promise<void>): Promise<() => Promise<void>> {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let ready = () => {};
+  const isReady = new Promise<void>((resolve) => { ready = resolve; });
+  const done = sql!.begin(async (held) => {
+    await work(held as unknown as postgres.Sql);
+    ready();
+    await gate;
+  });
+  await isReady;
+  return async () => { release(); await done; };
+}
+
+/**
+ * Local only: until [waiting] requests of the server under test wait for a
+ * row lock (at most 10 s): the moment a held closing may commit, on a fast machine as
+ * on a slow one (review of the out-of-lot batch, M12). Without a fix the
+ * request may never wait: then the check after it says what went wrong.
+ */
+async function untilALockWaits(waiting = 1): Promise<void> {
+  for (const end = Date.now() + 10_000; Date.now() < end;) {
+    const [{ n }] = await lockProbe!`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`;
+    if (n >= waiting) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
 }
 
 /** Local only: gives [address]'s account a password, as an account of today has. */
@@ -1373,7 +1407,6 @@ async function main() {
     assert.equal((await postJson('/api/auth/invisible', { id: b2.id, key: b2.key })).json.code, 'joined');
 
     // A write to the phone's account racing the join: after it, the phone is told `joined`; before it, it moves.
-    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
     for (const writeFirst of [false, true]) {
       const racer = await newInvisible();
       const racerPage = await addTracker(racer.id, 'Course', [[2, '#AAAAAA', null]]);
@@ -1386,9 +1419,9 @@ async function main() {
         const tx = held as unknown as postgres.Sql; // postgres.js types a transaction without its call signature
         await tx`select 1 from users where id = ${racer.id} for update`;
         if (writeFirst) writeCall = write(); else joinCall = join();
-        await pause(400);
+        await untilALockWaits();
         if (writeFirst) joinCall = join(); else writeCall = write();
-        await pause(400);
+        await untilALockWaits(2);
       });
       const [joinDone, writeDone] = [await joinCall!, await writeCall!];
       assert.equal(joinDone.status, 200, JSON.stringify(joinDone.json));
@@ -4262,21 +4295,7 @@ async function main() {
   // transaction open while the sign-in arrives: no luck involved.
   if (sql && envFlag(process.env.OAUTH_TEST_TOKENS, false)) {
     const stamp = Date.now();
-    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-    /** A transaction held open until released: a closing that has not committed yet. */
-    const held = async (work: (tx: Json) => Promise<void>) => {
-      let release = () => {};
-      const gate = new Promise<void>((resolve) => { release = resolve; });
-      let ready = () => {};
-      const isReady = new Promise<void>((resolve) => { ready = resolve; });
-      const done = sql.begin(async (tx) => {
-        await work(tx);
-        ready();
-        await gate;
-      });
-      await isReady;
-      return async () => { release(); await done; };
-    };
+    const held = holdOpen;
     const sessionsOf = async (userId: string) => Number((await sql`select count(*)::int as n from sessions where user_id = ${userId}`)[0].n);
 
     // A password changed: a sign-in with the password of before, already checked, opens nothing.
@@ -4290,7 +4309,7 @@ async function main() {
       await tx`delete from sessions where user_id = ${owner.userId}`;
     });
     let racing = postJson('/api/auth/login', { email: pwMail, password: 'Tigre-du-Bengale-7' });
-    await pause(700); // its password was checked against the one of before; it waits for the account
+    await untilALockWaits();
     await commit();
     let late = await racing;
     assert.deepEqual([late.status, late.json.code], [401, 'wrong_password'], `a sign-in with the password of before: ${JSON.stringify(late.json).slice(0, 120)}`);
@@ -4305,7 +4324,7 @@ async function main() {
       await tx`delete from sessions where user_id = ${keyed.id}`;
     });
     racing = postJson('/api/auth/key', { id: keyed.id, key: keyed.key });
-    await pause(500);
+    await untilALockWaits();
     await commit();
     late = await racing;
     assert.deepEqual([late.status, late.json.code], [401, 'identity_added'], `a key of before: ${JSON.stringify(late.json).slice(0, 120)}`);
@@ -4321,7 +4340,7 @@ async function main() {
       await tx`delete from sessions where user_id = ${linked.json.userId}`;
     });
     racing = postJson('/api/auth/oauth', { provider: 'google', identityToken: token });
-    await pause(500);
+    await untilALockWaits();
     await commit();
     late = await racing;
     assert.deepEqual([late.status, late.json.code], [503, 'try_again'], `an identity of before: ${JSON.stringify(late.json).slice(0, 120)}`);
@@ -4336,7 +4355,7 @@ async function main() {
       await tx`delete from sessions where user_id = ${mover.userId}`;
     });
     racing = postJson('/api/auth/email/verify', { email: codeMail, code: '123456', requestId: randomUUID() });
-    await pause(500);
+    await untilALockWaits();
     await commit();
     late = await racing;
     assert.deepEqual([late.status, late.json.code], [503, 'try_again'], `a code for the address of before: ${JSON.stringify(late.json).slice(0, 120)}`);
@@ -4354,18 +4373,151 @@ async function main() {
       [{ id: made }] = await tx`insert into sessions (user_id) values (${asker.userId}) returning id`;
     });
     const closing = fetch(`${BASE}/api/auth/sessions/close-others`, { method: 'POST', headers: { Authorization: `Bearer ${asker.accessToken}` } });
-    await pause(400);
+    await untilALockWaits();
     await commit();
     assert.equal((await closing).status, 200);
     assert.equal((await sql`select count(*)::int as n from sessions where id = ${made}`)[0].n, 0, 'the session a sign-in was making is closed with the others');
     assert.equal(await sessionsOf(asker.userId), 1, 'only the phone that asked stays');
+
+    // A lost answer asked again while the account's sessions close (review of the out-of-lot batch, I1):
+    // the session of that answer went with the others, so the replay is over — it opens nothing.
+    const bearer = (token: string, path: string, body: Json) => fetch(`${BASE}${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, json: await r.json() as Json }));
+    /**
+     * A closing in two steps, as the real one goes: the account's row, then — once the replay waits —
+     * the sessions. A replay that took its session's row before the account's would deadlock with it
+     * (I1); one that holds the account first waits, then finds its session gone. Resolves to how the
+     * closing ended.
+     */
+    const closeAll = async (userId: string, replay: () => Promise<{ status: number; json: Json }>) => {
+      let step = () => {};
+      const stepGate = new Promise<void>((resolve) => { step = resolve; });
+      let holding = () => {};
+      const isHolding = new Promise<void>((resolve) => { holding = resolve; });
+      const closing = sql.begin(async (h) => {
+        const tx = h as unknown as postgres.Sql;
+        await tx`select id from users where id = ${userId} for update`;
+        holding();
+        await stepGate;
+        await tx`delete from sessions where user_id = ${userId}`;
+      }).then(() => 'committed', (err) => String(err?.message ?? err));
+      await isHolding;
+      const answer = replay();
+      await untilALockWaits();
+      step();
+      return { closed: await closing, answer: await answer };
+    };
+    // … by an e-mail code;
+    const replayMail = `smoke-race-replay-${stamp}@example.com`;
+    await knownCode(replayMail, '123456');
+    const replayId = randomUUID();
+    const firstAnswer = await postJson('/api/auth/email/verify', { email: replayMail, code: '123456', requestId: replayId });
+    assert.equal(firstAnswer.status, 201, JSON.stringify(firstAnswer.json));
+    let crossed = await closeAll(firstAnswer.json.userId, () => postJson('/api/auth/email/verify', { email: replayMail, code: '123456', requestId: replayId }));
+    assert.equal(crossed.closed, 'committed', 'the closing is not a deadlock\'s victim');
+    assert.deepEqual([crossed.answer.status, crossed.answer.json.code], [400, 'expired'], `a code asked again across a closing: ${JSON.stringify(crossed.answer.json).slice(0, 120)}`);
+    assert.equal(await sessionsOf(firstAnswer.json.userId), 0);
+    // … by a join into an account by its identity (« Continuer »);
+    const joinMail = `smoke-race-join-${stamp}@example.com`;
+    const joinOwner = await codeSignIn(joinMail);
+    const joiner = await newInvisible();
+    await knownCode(joinMail, '123456');
+    const joinProof = (await bearer(joiner.json.accessToken, '/api/auth/identity/prove', { email: joinMail, code: '123456', requestId: randomUUID() })).json;
+    const joinId = randomUUID();
+    const joinedOnce = await bearer(joiner.json.accessToken, '/api/auth/join', { token: joinProof.token, requestId: joinId, key: joiner.key });
+    assert.equal(joinedOnce.status, 200, JSON.stringify(joinedOnce.json));
+    crossed = await closeAll(joinOwner.userId, () => postJson('/api/auth/join', { requestId: joinId, id: joiner.id, key: joiner.key }));
+    assert.equal(crossed.closed, 'committed', 'the closing is not a deadlock\'s victim');
+    assert.deepEqual([crossed.answer.status, crossed.answer.json.code], [400, 'expired'], `a join asked again across a closing: ${JSON.stringify(crossed.answer.json).slice(0, 120)}`);
+    assert.equal(await sessionsOf(joinOwner.userId), 0);
+    // … by a join of two keys, while the account receives an identity (its keys go).
+    const keysFrom = await newInvisible();
+    const keysInto = await newInvisible();
+    const keysId = randomUUID();
+    const keysBody = { from: { id: keysFrom.id, key: keysFrom.key }, into: { id: keysInto.id, key: keysInto.key }, requestId: keysId };
+    const keysOnce = await postJson('/api/auth/keys/join', keysBody);
+    assert.equal(keysOnce.status, 200, JSON.stringify(keysOnce.json));
+    commit = await held(async (tx) => {
+      await tx`update users set email = ${`smoke-race-keys-${stamp}@example.com`}, email_verified = true where id = ${keysInto.id}`;
+      await tx`delete from account_keys where user_id = ${keysInto.id}`;
+      await tx`delete from sessions where user_id = ${keysInto.id}`;
+    });
+    racing = postJson('/api/auth/keys/join', keysBody);
+    await untilALockWaits();
+    await commit();
+    late = await racing;
+    assert.deepEqual([late.status, late.json.code], [400, 'invalid_key'], `a keys join asked again across an identity given: ${JSON.stringify(late.json).slice(0, 120)}`);
+    assert.equal(await sessionsOf(keysInto.id), 0);
+
+    // An identity linked by a code while the account's address changes: the link, the code and the
+    // session are one transaction — refused together, nothing is spent (review, M10).
+    const linkMail = `smoke-race-link-${stamp}@example.com`;
+    const linkOwner = await codeSignIn(linkMail);
+    await knownCode(linkMail, '123456');
+    const linkSubject = `race-link-${stamp}`;
+    commit = await held(async (tx) => {
+      await tx`update users set email = ${`smoke-race-link-moved-${stamp}@example.com`} where id = ${linkOwner.userId}`;
+      await tx`delete from sessions where user_id = ${linkOwner.userId}`;
+    });
+    racing = postJson('/api/auth/oauth/link', { provider: 'google', identityToken: `test:google:${linkSubject}:${linkMail}:true`, code: '123456' });
+    await untilALockWaits();
+    await commit();
+    late = await racing;
+    assert.deepEqual([late.status, late.json.code], [503, 'try_again'], `a link by the address of before: ${JSON.stringify(late.json).slice(0, 120)}`);
+    assert.equal((await sql`select count(*)::int as n from oauth_accounts where subject = ${linkSubject}`)[0].n, 0, 'no link left');
+    assert.equal((await sql`select used_at from email_codes where address = ${linkMail}`)[0]?.used_at ?? null, null, 'the code not spent');
+    assert.equal(await sessionsOf(linkOwner.userId), 0);
+
+    // A password sign-in by an address the account loses meanwhile (an address change undone): the
+    // password still matches, but not the address it was typed with (review, M9).
+    const undoMail = `smoke-race-undo-${stamp}@example.com`;
+    const undoOwner = await codeSignIn(undoMail);
+    await givePassword(undoMail, 'Tigre-du-Bengale-7');
+    commit = await held(async (tx) => {
+      await tx`update users set email = ${`smoke-race-undo-back-${stamp}@example.com`} where id = ${undoOwner.userId}`;
+      await tx`delete from sessions where user_id = ${undoOwner.userId}`;
+    });
+    racing = postJson('/api/auth/login', { email: undoMail, password: 'Tigre-du-Bengale-7' });
+    await untilALockWaits();
+    await commit();
+    late = await racing;
+    assert.deepEqual([late.status, late.json.code], [401, 'wrong_password'], `a password typed with the address of before: ${JSON.stringify(late.json).slice(0, 120)}`);
+    assert.equal(await sessionsOf(undoOwner.userId), 0);
+
+    // A closing holds the account against openings and joins only: a row that merely names the
+    // account — a renewal's token, a session another phone opens — never waits for it, so it can
+    // never deadlock with it (review, M7).
+    {
+      const { db: serverDb } = await import('../src/db/index.js');
+      const { closeSessions } = await import('../src/lib/closeSessions.js');
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      let ready = () => {};
+      const isReady = new Promise<void>((resolve) => { ready = resolve; });
+      const closing = serverDb.transaction(async (tx) => {
+        await closeSessions(tx, undoOwner.userId, { reason: 'session_revoked' });
+        ready();
+        await gate;
+      });
+      await isReady;
+      const naming = await lockProbe!.begin(async (tx) => {
+        const probe = tx as unknown as postgres.Sql;
+        await probe`set local lock_timeout = '3s'`;
+        return probe`insert into sessions (user_id) values (${undoOwner.userId}) returning id`;
+      }).then(() => 'did not wait', (err) => String(err?.message ?? err));
+      release();
+      await closing;
+      assert.equal(naming, 'did not wait', 'a row naming the account is not held up by a closing');
+    }
 
     // And nothing changes for a sign-in that crosses nothing: each of the four ways in still opens.
     assert.equal((await postJson('/api/auth/login', { email: pwMail, password: 'Lion-des-Neiges-8' })).status, 200);
     const plain = await newInvisible();
     assert.equal((await postJson('/api/auth/key', { id: plain.id, key: plain.key })).status, 200);
 
-    await sql`delete from users where id in ${sql([owner.userId, keyed.id, linked.json.userId, mover.userId, plain.id, asker.userId])}`;
+    await sql`delete from users where id in ${sql([owner.userId, keyed.id, linked.json.userId, mover.userId, plain.id, asker.userId, firstAnswer.json.userId, joinOwner.userId, keysInto.id, keysFrom.id, joiner.id, linkOwner.userId, undoOwner.userId])}`;
+    await sql`delete from email_codes where address = ${linkMail}`;
     await sql`delete from email_codes where address in ${sql([pwMail, codeMail])}`;
   }
 
@@ -4374,7 +4526,8 @@ async function main() {
   // must not move with it. A refusal still lists what is wrong; an id is any
   // 8-4-4-4-12 hexadecimal, as it always was (zod 4's own `uuid` also checks
   // the variant bits: `guid` is the check of before); an address is trimmed
-  // then checked; and an integer no number column could hold is now a 400
+  // then checked; a text's length counts UTF-16 units, not code points
+  // (`text()`); and an integer no number column could hold is now a 400
   // instead of a 500.
   {
     const refused = await postJson('/api/auth/copy/status', { id: 'not-an-id' });
@@ -4393,6 +4546,20 @@ async function main() {
     for (const email of ['a@b', 'a b@example.com', 'a..b@example.com', 'é@example.com', '']) {
       assert.equal((await postJson('/api/auth/email/code', { email })).status, 400, `not an address: ${email}`);
     }
+    // A length counts UTF-16 units, as the app counts it: 18 emoji are 36, past a title's 35.
+    const emoji = '\u{1F600}';
+    const writer = await newInvisible();
+    const titled = async (title: string) => {
+      const r = await fetch(`${BASE}/api/pages`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${writer.json.accessToken}` }, body: JSON.stringify({ title }),
+      });
+      return { status: r.status, json: await r.json() as Json };
+    };
+    assert.equal((await titled(emoji.repeat(18))).status, 400, 'a title of 36 UTF-16 units is refused');
+    const fits = await titled(emoji.repeat(17) + 'a');
+    assert.equal(fits.status, 201, `a title of 35 units is kept: ${JSON.stringify(fits.json)}`);
+    assert.equal(fits.json.title, emoji.repeat(17) + 'a');
+    if (sql) await sql`delete from users where id = ${writer.id}`;
     const huge = await call('POST', '/api/pages', { title: 'Trop', position: 2 ** 53 });
     assert.equal(huge.status, 400, `an integer past the safe range is refused, not passed to the database: ${JSON.stringify(huge.json)}`);
     if (sql) await sql`delete from email_codes where address = 'padded@example.com'`;
@@ -4448,6 +4615,7 @@ async function main() {
     assert.equal(n, 0, 'deleting the account deletes its purchase events');
     await (await import('../src/db/index.js')).db.$client.end();
     await sql.end();
+    await lockProbe?.end();
   }
   console.log('smoke: OK');
 }

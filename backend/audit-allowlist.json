@@ -1,0 +1,4 @@
+{
+  "_": "High or critical advisories the Security workflow holds back, each with why and until when (scripts/audit.ts). Past its date an advisory blocks again. Keep this list empty whenever a fix exists.",
+  "allowed": []
+}

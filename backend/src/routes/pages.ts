@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { text } from '../lib/textLength.js';
 import { db } from '../db/index.js';
 import { pages, cells, legends, users } from '../db/schema.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -28,11 +29,11 @@ router.get('/', async (req, res) => {
 
 const legendInputSchema = z.object({
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-  label: z.string().min(1).max(30),
+  label: text({ min: 1, max: 30 }),
 });
 
 const createPageSchema = z.object({
-  title: z.string().min(1).max(35).default('New Tracker'),
+  title: text({ min: 1, max: 35 }).default('New Tracker'),
   // Omitted by the 1.4.0 first-tracker flow when `replaces` is set: the new
   // page then takes the replaced page's position.
   position: z.number().int().min(0).optional(),
@@ -212,7 +213,7 @@ const paletteSchema = z.array(
 ).min(1).max(7);
 
 const updatePageSchema = z.object({
-  title: z.string().min(1).max(35).optional(),
+  title: text({ min: 1, max: 35 }).optional(),
   position: z.number().int().min(0).optional(),
   palette: paletteSchema.nullable().optional(),
 });

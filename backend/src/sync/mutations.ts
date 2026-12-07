@@ -11,6 +11,7 @@
  * phones online keep "the last writer wins".
  */
 import { z } from 'zod';
+import { text } from '../lib/textLength.js';
 import { maxFreeTrackers } from '../lib/premium.js';
 
 export const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
@@ -20,26 +21,26 @@ export const palette = z.array(z.array(hex).length(6)).min(1).max(7);
 
 /** The data of each kind of change. */
 export const mutationData = {
-  'cell.set': z.object({ pageId: id, ...date, color: hex, comment: z.string().max(200).nullable().optional() }).strict(),
+  'cell.set': z.object({ pageId: id, ...date, color: hex, comment: text({ max: 200 }).nullable().optional() }).strict(),
   'cell.clear': z.object({ pageId: id, ...date }).strict(),
   'page.create': z.object({
     id,
-    title: z.string().min(1).max(35),
+    title: text({ min: 1, max: 35 }),
     palette: palette.nullable().optional(),
-    legends: z.array(z.object({ id, color: hex, label: z.string().min(1).max(30) }).strict()).max(12).optional(),
+    legends: z.array(z.object({ id, color: hex, label: text({ min: 1, max: 30 }) }).strict()).max(12).optional(),
   }).strict(),
-  'page.update': z.object({ id, title: z.string().min(1).max(35).optional(), palette: palette.nullable().optional() }).strict(),
+  'page.update': z.object({ id, title: text({ min: 1, max: 35 }).optional(), palette: palette.nullable().optional() }).strict(),
   'page.delete': z.object({ id }).strict(),
   'pages.reorder': z.object({ ids: z.array(id).max(500) }).strict(),
   'pages.keep': z.object({ ids: z.array(id).max(maxFreeTrackers) }).strict(),
-  'legend.create': z.object({ id, pageId: id, color: hex, label: z.string().min(1).max(30) }).strict(),
-  'legend.update': z.object({ id, label: z.string().min(1).max(30).optional(), color: hex.optional() }).strict(),
+  'legend.create': z.object({ id, pageId: id, color: hex, label: text({ min: 1, max: 30 }) }).strict(),
+  'legend.update': z.object({ id, label: text({ min: 1, max: 30 }).optional(), color: hex.optional() }).strict(),
   'legend.delete': z.object({ id }).strict(),
   'legends.reorder': z.object({ pageId: id, ids: z.array(id).max(12) }).strict(),
   'setting.set': z.discriminatedUnion('key', [
-    z.object({ key: z.literal('theme'), value: z.string().min(1).max(50) }).strict(),
-    z.object({ key: z.literal('language'), value: z.string().max(10).nullable() }).strict(),
-    z.object({ key: z.literal('cursor'), value: z.object({ id: z.string().min(1).max(50), enabled: z.boolean() }).strict() }).strict(),
+    z.object({ key: z.literal('theme'), value: text({ min: 1, max: 50 }) }).strict(),
+    z.object({ key: z.literal('language'), value: text({ max: 10 }).nullable() }).strict(),
+    z.object({ key: z.literal('cursor'), value: z.object({ id: text({ min: 1, max: 50 }), enabled: z.boolean() }).strict() }).strict(),
   ]),
 } as const;
 

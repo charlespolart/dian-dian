@@ -29,13 +29,37 @@ export async function sendEmail(opts: EmailOptions): Promise<void> {
     return;
   }
   const fromName = opts.fromName ?? FROM_NAME;
-  await resend.emails.send({
+  await deliver(resend.emails, {
     from: `${fromName} <${FROM_EMAIL}>`,
     to: opts.to,
     replyTo: opts.replyTo,
     subject: opts.subject,
     html: opts.html,
   });
+}
+
+/** How long the provider has to take an e-mail. */
+export const EMAIL_TIMEOUT_MS = 10_000;
+
+/** What sends: Resend's `emails`, or a test's stand-in. */
+export type Sender = {
+  send(
+    payload: { from: string; to: string; replyTo?: string; subject: string; html: string },
+    options?: { signal?: AbortSignal },
+  ): Promise<{ data: unknown; error: { name?: string; statusCode?: number | null; message?: string } | null }>;
+};
+
+/**
+ * Hands [payload] to [sender], within [timeoutMs]. Throws when the provider
+ * refused it — Resend answers `{ error }` and never throws, so a refused code
+ * used to look sent (review of the out-of-lot batch, with M8) — or did not
+ * answer in time: some routes send while they hold the account's row, and
+ * every sign-in of that account waits behind them (M8). The error names the
+ * provider's reason, never the address.
+ */
+export async function deliver(sender: Sender, payload: Parameters<Sender['send']>[0], timeoutMs = EMAIL_TIMEOUT_MS): Promise<void> {
+  const { error } = await sender.send(payload, { signal: AbortSignal.timeout(timeoutMs) });
+  if (error) throw new Error(`E-mail not sent: ${error.name ?? 'error'}${error.statusCode ? ` (${error.statusCode})` : ''}`);
 }
 
 // ---------------------------------------------------------------------------

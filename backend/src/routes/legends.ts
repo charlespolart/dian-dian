@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { text } from '../lib/textLength.js';
 import { db } from '../db/index.js';
 import { legends, pages } from '../db/schema.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -33,7 +34,7 @@ router.get('/:pageId', async (req, res) => {
 
 const createLegendSchema = z.object({
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-  label: z.string().min(1).max(30),
+  label: text({ min: 1, max: 30 }),
   position: z.number().int().min(0).default(0),
 });
 
@@ -144,7 +145,7 @@ router.patch('/:pageId/recolor', validate(recolorLegendSchema), async (req, res)
 
 // Update legend (label/color)
 const updateLegendSchema = z.object({
-  label: z.string().min(1).max(30).optional(),
+  label: text({ min: 1, max: 30 }).optional(),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
 });
 

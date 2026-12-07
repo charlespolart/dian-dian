@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import { z } from 'zod';
+import { text } from '../lib/textLength.js';
 import * as argon2 from 'argon2';
 import { db } from '../db/index.js';
 import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs, accountNotices, cells, pages, syncMutations, restoreKeys } from '../db/schema.js';
@@ -113,7 +114,7 @@ async function openSession(tx: Tx, userId: string, provedBy?: ProofKind, device:
   // The account's row first — as a closing takes it (lib/closeSessions.ts) —
   // then what proved this sign-in, read again: it was checked against the
   // account as it was, and the account may have changed meanwhile.
-  const [account] = await lockAccounts(tx, [userId]);
+  const account = await holdAccount(tx, userId);
   if (!account || (stillOpens && !(await stillOpens(tx, account)))) throw new SessionNotOpened();
   const sessionId = await newSession(userId, tx, device);
   if (provedBy) await tx.update(sessions).set({ provedAt: new Date(), provedBy }).where(eq(sessions.id, sessionId));
@@ -138,6 +139,16 @@ const PROOF_MS = 10 * 60 * 1000;
 type StillOpens = (tx: Tx, account: typeof users.$inferSelect) => boolean | Promise<boolean>;
 class SessionNotOpened extends Error {}
 
+/**
+ * The account's row, held as a closing holds it (lib/closeSessions.ts):
+ * `FOR NO KEY UPDATE` excludes a closing and a join (`lockAccounts`), not
+ * the rows that merely name the account. Undefined once the account is gone.
+ */
+async function holdAccount(tx: Tx, userId: string): Promise<typeof users.$inferSelect | undefined> {
+  const [account] = await tx.select().from(users).where(eq(users.id, userId)).for('no key update');
+  return account;
+}
+
 /** The answer to a sign-in whose proof moved under it and has no better word: ask again. */
 const tryAgain = (res: Response) => { res.status(503).json({ error: 'The account changed meanwhile: try again', code: 'try_again' }); };
 
@@ -156,7 +167,11 @@ async function restoreKeyField(req: { headers: Record<string, unknown> }, sessio
 
 /** Opens a session: access + refresh tokens, the cookie, and the response body. */
 async function issueSession(res: Response, user: ProfileUser, provedBy?: ProofKind, stillOpens?: StillOpens) {
-  const { accessToken, refreshToken } = await db.transaction((tx) => openSession(tx, user.id, provedBy, deviceOf(res.req), stillOpens));
+  return sessionAnswer(res, user, await db.transaction((tx) => openSession(tx, user.id, provedBy, deviceOf(res.req), stillOpens)));
+}
+
+/** The answer that gives a phone the session [opened]: its tokens (and the cookie), the profile. */
+async function sessionAnswer(res: Response, user: ProfileUser, { accessToken, refreshToken }: { accessToken: string; refreshToken: string }) {
   setRefreshCookie(res, refreshToken);
   return { accessToken, refreshToken, ...(await profileOf(user)), ...(await restoreKeyField(res.req, null)) };
 }
@@ -412,7 +427,7 @@ router.post('/copy', async (req, res) => {
 const loginSchema = z.object({
   email: z.string().trim().email('Invalid email').max(255),
   // As long as anything the password rule accepts (128 characters, up to 4 bytes each).
-  password: z.string().min(1).max(512),
+  password: text({ min: 1, max: 512 }),
 });
 
 // Creating an account by address and password is closed, for every version
@@ -474,13 +489,14 @@ router.post('/email/verify', validate(emailSchema.extend({
         // A lost answer: its session never served and still exists, and the
         // address is still the account's. Once that session was closed (signed
         // out elsewhere, a password changed, an address change undone), the
-        // replay is over: it never brings anyone back in.
-        const [lost] = checked.sessionId
-          ? await tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, checked.sessionId)).limit(1)
-          : [];
-        const [user] = await tx.select().from(users).where(eq(users.id, checked.userId)).limit(1);
-        if (!lost || !user || !user.email || normalizeEmail(user.email) !== address) return { refused: 'expired' as const };
-        await tx.delete(sessions).where(eq(sessions.id, lost.id));
+        // replay is over: it never brings anyone back in. The account is held
+        // before the lost session is looked for — as a closing holds it — so
+        // a closing either came first, and took that session, or waits
+        // (review of the out-of-lot batch, I1).
+        const user = await holdAccount(tx, checked.userId);
+        if (!user || !user.email || normalizeEmail(user.email) !== address || !checked.sessionId) return { refused: 'expired' as const };
+        const lost = await tx.delete(sessions).where(eq(sessions.id, checked.sessionId)).returning({ id: sessions.id });
+        if (lost.length === 0) return { refused: 'expired' as const };
         const opened = await openSession(tx, user.id, 'code', deviceOf(req), stillTheAddress);
         await recordCodeUse(tx, address, { sessionId: opened.sessionId });
         return { user, opened, created: checked.created, passwordNotice: checked.passwordNotice };
@@ -558,8 +574,10 @@ router.post('/login', validate(loginSchema), async (req, res) => {
     }
     await clearLoginFailures(db, address);
     try {
-      // The password that matched is still the account's.
-      res.json(await issueSession(res, user, 'password', (_tx, account) => account.passwordHash === user.passwordHash));
+      // The password that matched is still the account's, and so is the address
+      // it was typed with (an address change undone meanwhile — review, M9).
+      res.json(await issueSession(res, user, 'password', (_tx, account) =>
+        account.passwordHash === user.passwordHash && account.email !== null && normalizeEmail(account.email) === address));
     } catch (err) {
       if (!(err instanceof SessionNotOpened)) throw err;
       res.status(401).json({ error: 'Invalid email or password', code: 'wrong_password' });
@@ -577,7 +595,7 @@ router.post('/login', validate(loginSchema), async (req, res) => {
 // password, or a new sign-in by a linked Apple or Google (case 77).
 router.post('/proof', requireAuth, validate(z.object({
   code: z.string().regex(/^\d{6}$/).optional(),
-  password: z.string().min(1).max(512).optional(),
+  password: text({ min: 1, max: 512 }).optional(),
   provider: z.enum(['apple', 'google']).optional(),
   identityToken: z.string().min(10).optional(),
 }).refine((body) => [body.code, body.password, body.identityToken].filter((x) => x !== undefined).length === 1
@@ -639,7 +657,7 @@ router.post('/proof', requireAuth, validate(z.object({
 // code; « Ce n'est pas moi qui l'ai créé » (case 70) removes it. Changing or
 // removing it closes the account's other sessions (case 51); adding one
 // closes nothing. The state already reached answers 200 (a lost answer).
-router.post('/password', requireAuth, validate(z.object({ password: z.string().max(512).nullable() })), async (req, res) => {
+router.post('/password', requireAuth, validate(z.object({ password: text({ max: 512 }).nullable() })), async (req, res) => {
   try {
     if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
     const [user] = await db.select().from(users).where(eq(users.id, req.userId!)).limit(1);
@@ -811,14 +829,21 @@ router.post('/oauth/link', validate(z.object({
     if (!claims) return;
     if (!claims.email) { res.status(400).json({ error: 'The provider gave no address', code: 'no_address' }); return; }
     const address = normalizeEmail(claims.email);
+    // The session is opened in the transaction that links: refused there, the
+    // link and the code are undone with it, and asking again works (review
+    // of the out-of-lot batch, M10).
     const outcome = await db.transaction(async (tx) => {
       const owner = await findUserByEmail(tx, address);
       if (!owner) return { refused: 'expired' as const };
       const known = await linkedUser(tx, provider, claims.subject);
       if (known && known.id !== owner.id) return { taken: true as const };
       // Already linked (the same request again, its answer lost): a sign-in by
-      // the provider, which proves no code.
-      if (known) return { user: known, passwordNotice: false, provedBy: 'provider' as const };
+      // the provider, which proves no code — as long as the link still holds
+      // once the account is held.
+      if (known) {
+        const opened = await openSession(tx, known.id, 'provider', deviceOf(req), async (inner) => (await linkedUser(inner, provider, claims.subject))?.id === known.id);
+        return { user: known, passwordNotice: false, opened };
+      }
       const checked = await verifyEmailCode(tx, address, code);
       if (!checked.ok) return { refused: checked.code };
       const [row] = await tx.insert(oauthAccounts).values({ provider, subject: claims.subject, userId: owner.id }).onConflictDoNothing().returning();
@@ -827,21 +852,17 @@ router.post('/oauth/link', validate(z.object({
       const passwordNotice = !owner.emailVerified && owner.passwordHash !== null;
       const [user] = await tx.update(users).set({ emailVerified: true }).where(eq(users.id, owner.id)).returning();
       await clearLoginFailures(tx, address);
-      return { user, passwordNotice, provedBy: 'code' as const };
+      // The address still the account's once it is held (an address change crossing the link).
+      const opened = await openSession(tx, user.id, 'code', deviceOf(req), (_inner, account) => account.email !== null && normalizeEmail(account.email) === address);
+      return { user, passwordNotice, opened };
     });
     if ('refused' in outcome) { res.status(400).json({ error: codeRefusalText[outcome.refused as CodeRefusal], code: outcome.refused }); return; }
     if ('taken' in outcome) { res.status(409).json({ error: 'This identity belongs to another account', code: 'identity_taken' }); return; }
-    try {
-      const linkedTo = outcome.user.id;
-      res.json({
-        ...(await issueSession(res, outcome.user, outcome.provedBy, async (tx) => (await linkedUser(tx, provider, claims.subject))?.id === linkedTo)),
-        passwordNotice: outcome.passwordNotice,
-      });
-    } catch (err) {
-      if (!(err instanceof SessionNotOpened)) throw err;
-      tryAgain(res);
-    }
+    res.json({ ...(await sessionAnswer(res, outcome.user, outcome.opened)), passwordNotice: outcome.passwordNotice });
   } catch (err) {
+    // The link moved, or the address, while the session was being opened:
+    // everything is undone — the code is not spent — and the person asks again.
+    if (err instanceof SessionNotOpened) { tryAgain(res); return; }
     console.error('OAuth link error:', err);
     res.status(500).json({ error: 'Server error' });
   }
@@ -1363,9 +1384,10 @@ router.post('/join', optionalAuth, validate(z.object({
       const done = proof.result as JoinRecord | null;
       if (proof.usedAt) {
         if (!done?.joined || done.requestId !== body.requestId || Date.now() - proof.usedAt.getTime() > JOIN_REPLAY_MS) return { refused: 'invalid_proof' as const };
-        const [lost] = await tx.select({ id: sessions.id }).from(sessions).where(eq(sessions.id, done.sessionId)).limit(1);
-        if (!lost) return { refused: 'expired' as const };
-        await tx.delete(sessions).where(eq(sessions.id, lost.id));
+        // The account held first, as a closing holds it (review of the out-of-lot batch, I1).
+        if (!(await holdAccount(tx, done.into))) return { refused: 'expired' as const };
+        const lost = await tx.delete(sessions).where(eq(sessions.id, done.sessionId)).returning({ id: sessions.id });
+        if (lost.length === 0) return { refused: 'expired' as const };
         const opened = await openSession(tx, done.into, proof.address ? 'code' : 'provider', deviceOf(req));
         await tx.update(identityProofs).set({ result: { ...done, sessionId: opened.sessionId } }).where(eq(identityProofs.id, proof.id));
         return { opened, into: done.into, added: done.added, rev: null, afterCommit: () => {}, said: { purchaseFollowed: done.purchaseFollowed ?? true, double: done.double ?? null } };
@@ -1465,12 +1487,23 @@ router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, 
       if (!record?.keysJoin) return false;
       const now = await resolveKey(db, from.id, from.key);
       if (!now.ok || now.userId !== target.userId) { refused(400, 'invalid_key'); return true; }
-      const opened = await db.transaction(async (tx) => {
-        await tx.delete(sessions).where(eq(sessions.id, record.sessionId)); // the session of the lost answer
-        const session = await openSession(tx, target.userId, undefined, deviceOf(req));
-        await tx.update(syncMutations).set({ result: { ...record, sessionId: session.sessionId } }).where(answered);
-        return session;
-      });
+      // The key of the account that went opens the one that stays: a standing
+      // proof, read again once the account is held — an identity given meanwhile
+      // took the keys (review of the out-of-lot batch, I1).
+      let opened: { accessToken: string; refreshToken: string };
+      try {
+        opened = await db.transaction(async (tx) => {
+          if (!(await holdAccount(tx, target.userId))) throw new SessionNotOpened();
+          await tx.delete(sessions).where(eq(sessions.id, record.sessionId)); // the session of the lost answer
+          const session = await openSession(tx, target.userId, undefined, deviceOf(req), (inner) => opensWith(inner, target.userId, from.key));
+          await tx.update(syncMutations).set({ result: { ...record, sessionId: session.sessionId } }).where(answered);
+          return session;
+        });
+      } catch (err) {
+        if (!(err instanceof SessionNotOpened)) throw err;
+        refused(400, 'invalid_key');
+        return true;
+      }
       await answer(opened, { added: record.added, purchaseFollowed: record.purchaseFollowed ?? true, double: record.double ?? null });
       return true;
     };
@@ -1655,7 +1688,7 @@ router.post('/forgot-password', validate(emailSchema), async (req, res) => {
 // session of the account ends (case 51).
 router.post('/reset-password', validate(emailSchema.extend({
   code: z.string().regex(/^\d{6}$/),
-  password: z.string().min(1).max(512),
+  password: text({ min: 1, max: 512 }),
 })), async (req, res) => {
   try {
     const address = normalizeEmail(req.body.email);
@@ -1804,9 +1837,9 @@ router.get('/devices', requireAuth, async (req, res) => {
 
 // Update user settings
 const settingsSchema = z.object({
-  theme: z.string().max(50).optional(),
-  language: z.string().max(10).nullable().optional(),
-  cursorId: z.string().max(50).optional(),
+  theme: text({ max: 50 }).optional(),
+  language: text({ max: 10 }).nullable().optional(),
+  cursorId: text({ max: 50 }).optional(),
   cursorEnabled: z.boolean().optional(),
 }).strict();
 

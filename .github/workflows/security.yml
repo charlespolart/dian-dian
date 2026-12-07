@@ -8,6 +8,10 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+  # Every Monday too: an advisory published after the last push shows within
+  # a week, not at the next push, however far off that is.
+  schedule:
+    - cron: '17 6 * * 1'
 
 jobs:
   gitleaks:
@@ -43,7 +47,8 @@ jobs:
         working-directory: backend
       # A high or critical advisory in the dependency tree fails the check. It
       # used to be ignored (`continue-on-error`), and one critical and four
-      # high ones piled up unseen until 2026-12-07. When one has no fix yet,
-      # say so here and name it, rather than switch the whole step off again.
-      - run: npm audit --audit-level=high
+      # high ones piled up unseen until 2026-12-07. One with no fix yet is
+      # named in backend/audit-allowlist.json, with why and until when — never
+      # the whole step switched off again.
+      - run: npx tsx scripts/audit.ts
         working-directory: backend
