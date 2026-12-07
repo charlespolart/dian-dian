@@ -427,3 +427,29 @@ Comparée à `master` (app 1.4.0, backend 1.2.1). Détail :
    ensemble, avec les stats et le zoom. Les formes d'attente ne se
    construisent pas : l'astuce 8 vise la roue (pas Éditer) et l'astuce 4
    dit « dans la vue Mois ». Les lots restent l'ordre de construction.
+
+## Lot 1 construit le 2026-12-07
+
+Plan `docs/superpowers/plans/2026-12-07-feature-tips-lot1.md` et sa section
+« Après la relecture des choix », qui prévaut sur ce qui précède quand ils
+diffèrent. À retenir :
+
+- **Pas de champ du serveur.** « D'où vient le compte » supposait une seule
+  année sur le téléphone ; depuis le chantier 10 il garde la copie complète
+  de toutes les années. `cells_total` et `has_comment` se calculent sur le
+  téléphone ; les astuces attendent que cette copie soit là.
+- Les conditions « dans ce tracker » lisent toutes ses années.
+- **L'état armé** : toucher la cible cache l'astuce sans la faire partir ; la
+  fenêtre que ce toucher ouvre la laisse attendre ; l'usage la termine, et
+  la réussite se montre au retour sur l'écran (sautée si l'écran est parti).
+  Une fenêtre que l'app ouvre d'elle-même l'interrompt sans compter de
+  sortie.
+- Les jours des fenêtres (`WindowDays`) : les nouveautés, la demande de
+  rappels et l'invitation ; la pop-up Premium (chantier 6) et « stats
+  prêtes » (chantier 5, lots 2–3) y écriront le leur.
+- Le vert de réussite est le vert du bouton d'ajout de chaque thème, poussé
+  plus loin du fond (les maquettes) ; la coche est dessinée (la police pixel
+  n'a pas de ✓).
+- Le carnet compte « x sur 6 » jusqu'au lot 2, qui ajoute les trois astuces
+  du zoom.
+

@@ -305,5 +305,5 @@ l'app.
 | purge des événements à 13 mois | registre | registre |
 | colonnes des trackers et des légendes, reconnaissance | stats | 5, lot 1 |
 | date de création du compte | rappels, pop-up | 4 |
-| `cells_total`, `has_comment` | astuces | 8, lot 1 |
+| ~~`cells_total`, `has_comment`~~ : calculés sur le téléphone, qui garde la copie complète depuis le chantier 10 (plan du chantier 8, lot 1) | astuces | 8, lot 1 |
 | bloc `upsell` et historique des pop-ups | pop-up | 6 |

@@ -15,7 +15,8 @@
 -- paid start here: read trial starts in subscription_events. The other names
 -- (purchase.with_account, restore.*, premium.*, after_purchase.*, offer.*,
 -- invitation.*, tracker_created.*, tracker.order_answered.*, and since
--- chantier 4 app.open — once a day per device — and reminder.*) are listed in
+-- chantier 4 app.open — once a day per device — and reminder.*, since chantier 8
+-- tip.shown / done / dismissed.<tip>[.notebook]) are listed in
 -- docs/REGISTRE.md, fiche 7.
 
 \pset format aligned
