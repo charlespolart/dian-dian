@@ -797,10 +797,12 @@ class LocalStore {
         final rows = await txn.query('legends', where: 'id = ?', whereArgs: [id]);
         if (rows.isEmpty) return;
         final old = rows.first;
-        if (d['color'] is String && d['color'] != old['color']) {
+        if (d['color'] is String && d['color'] != old['color'] && !await _shared(txn, old['page_id'] as String, old['color'] as String, id)) {
           // The legend's days take the new colour (as the server does it),
           // and so do the queued days in its old colour: merged with an
-          // earlier recolour, this change may leave before them (I5).
+          // earlier recolour, this change may leave before them (I5). A
+          // colour another legend shares keeps its days: they are that one's
+          // too (chantier 5).
           await _recolorWaiting(txn, old['page_id'] as String, old['color'] as String, d['color'] as String);
         }
         await txn.update('legends', {
@@ -973,6 +975,12 @@ class LocalStore {
     }
   }
 
+  /// Whether another legend of [pageId] than [legendId] has [color] (case
+  /// aside): two identical colours made before the editor forbade them.
+  Future<bool> _shared(Transaction txn, String pageId, String color, String legendId) async => (await txn.query('legends',
+          columns: ['id'], where: 'page_id = ? AND id != ? AND upper(color) = upper(?)', whereArgs: [pageId, legendId, color], limit: 1))
+      .isNotEmpty;
+
   /// Whether changes that waited (made or kept offline) are still queued.
   Future<bool> hasWaited() async =>
       (await _db.query('queue', columns: ['seq'], where: 'waited = 1', limit: 1)).isNotEmpty;
@@ -1102,7 +1110,7 @@ class LocalStore {
         final existing = await txn.query('legends', columns: ['id', 'color'], where: 'id = ?', whereArgs: [id]);
         final before = existing.isEmpty ? null : existing.first['color'] as String?;
         final after = l['color'] as String?;
-        if (before != null && after != null && before != after) await _recolorWaiting(txn, pageId, before, after);
+        if (before != null && after != null && before != after && !await _shared(txn, pageId, before, id)) await _recolorWaiting(txn, pageId, before, after);
         final row = <String, Object?>{
           'page_id': pageId, 'color': l['color'], 'label': l['label'], 'rev': l['rev'], 'edit_rev': l['editRev'],
           if (!orderWaiting || existing.isEmpty) 'position': l['position'],

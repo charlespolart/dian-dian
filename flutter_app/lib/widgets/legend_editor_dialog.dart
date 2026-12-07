@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../data/tracker_shape.dart';
+import '../models/legend_model.dart';
+import '../models/page_model.dart';
 import '../services/audio_service.dart';
+import '../services/events_service.dart';
 import '../providers/cells_provider.dart';
 import '../providers/language_provider.dart';
 import '../providers/legends_provider.dart';
+import '../providers/pages_provider.dart';
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
 import 'marquee_text.dart';
@@ -13,17 +20,28 @@ import 'drag_feedback.dart';
 import 'utf16_length_limit.dart';
 import 'press_scale.dart';
 
-/// Dialog for managing legends: list, add, delete, reorder.
+/// Dialog for managing legends: list, add, delete, reorder — and, since
+/// chantier 5, the order of the colours: the question of the second colour,
+/// the markers of a scale (TOP, BOTTOM, APART) with the chip that puts a
+/// colour apart, « Reverse the order », the line of a template that lost
+/// its shape. A colour already in the legend cannot be taken by another.
 class LegendEditorDialog extends StatefulWidget {
   final String pageId;
 
-  const LegendEditorDialog({super.key, required this.pageId});
+  /// Opened to check the order before it becomes a scale (a tracker with
+  /// days switched to « From more to less »): one line asks it.
+  final bool verifyOrder;
 
-  static Future<void> show(BuildContext context, {required String pageId, Offset? origin}) {
+  /// Records a product event (tests); by default, EventsService.
+  final void Function(String event)? track;
+
+  const LegendEditorDialog({super.key, required this.pageId, this.verifyOrder = false, this.track});
+
+  static Future<void> show(BuildContext context, {required String pageId, Offset? origin, bool verifyOrder = false, void Function(String event)? track}) {
     return showAppDialog(
       context: context,
       origin: origin,
-      builder: (_) => LegendEditorDialog(pageId: pageId),
+      builder: (_) => LegendEditorDialog(pageId: pageId, verifyOrder: verifyOrder, track: track),
     );
   }
 
@@ -42,6 +60,11 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
   // Legend being edited (label + color on one screen); null = the list.
   int? _editIndex;
   late List<List<String>> _palette;
+  // The order to check (chantier 5): asked when opened, or after answering
+  // « From more to less » on a tracker that has days.
+  late bool _verify = widget.verifyOrder;
+  // A colour another legend has was picked: one line says so.
+  bool _taken = false;
 
   @override
   void initState() {
@@ -51,6 +74,58 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
     _palette = AppTheme.defaultPalette
         .map((row) => List<String>.from(row))
         .toList();
+    // The first colour no legend has yet is the one selected.
+    outer:
+    for (var r = 0; r < _palette.length; r++) {
+      for (var c = 0; c < _palette[r].length; c++) {
+        if (!_takenBy(_palette[r][c])) {
+          _selectedColor = _palette[r][c];
+          _selectedPos = '$r,$c';
+          break outer;
+        }
+      }
+    }
+  }
+
+  List<LegendModel> get _models => _legends.cast<LegendModel>();
+
+  /// The tracker, for its settings; null without a PagesProvider (tests of
+  /// the plain list).
+  PageModel? get _page {
+    for (final p in context.read<PagesProvider?>()?.pages ?? const <PageModel>[]) {
+      if (p.id == widget.pageId) return p;
+    }
+    return null;
+  }
+
+  /// Whether a legend other than [except] has [hex], case aside.
+  bool _takenBy(String hex, {String? except}) =>
+      _models.any((l) => l.id != except && l.color.toUpperCase() == hex.toUpperCase());
+
+  /// Two legends of the same colour, made before the editor forbade them.
+  bool get _hasDuplicates => _models.map((l) => l.color.toUpperCase()).toSet().length < _models.length;
+
+  void _track(String event) => (widget.track ?? (String e) => unawaited(EventsService().track(e)))(event);
+
+  /// The answer to the question of the second colour.
+  Future<void> _answerOrder(bool scale) async {
+    final pages = context.read<PagesProvider?>();
+    if (pages == null) return;
+    final hasDays = context.read<CellsProvider>().allDays(widget.pageId).isNotEmpty;
+    await pages.updateSettings(widget.pageId, scale: scale);
+    _track('tracker.order_answered.${scale ? 'scale' : 'kinds'}');
+    if (mounted) setState(() => _verify = _verify || (scale && hasDays));
+  }
+
+  /// « ⇅ Reverse the order »: the whole list turned over, one change.
+  void _reverse() {
+    setState(() => _legends = _legends.reversed.toList());
+    _prov.reorderLegends(_models.map((l) => l.id).toList());
+  }
+
+  Future<void> _toggleInScale(LegendModel legend) async {
+    await _prov.updateLegendSettings(legend.id, inScale: !legend.inScale);
+    _refresh();
   }
 
   Color _parseHex(String hex) {
@@ -171,7 +246,7 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
             style: AppFonts.pixel(fontSize: 10, color: AppColors.accent),
           ),
         ),
-        _buildPalettePicker(),
+        _buildPalettePicker(lang),
       ],
     );
   }
@@ -205,6 +280,8 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
 
   Widget _buildList(LanguageProvider lang) {
     final legends = _legends;
+    final page = _page;
+    final scale = page?.scale == true;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -213,6 +290,10 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
           style: AppFonts.pixel(fontSize: 16, color: AppColors.title),
         ),
         const SizedBox(height: 16),
+        if (_verify) ...[
+          _note(lang.t('legend.verifyOrder'), color: AppColors.accent),
+          const SizedBox(height: 12),
+        ],
 
         if (legends.isEmpty)
           Padding(
@@ -228,6 +309,9 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
               return _DraggableLegendTile(
                 index: i,
                 legend: legends[i],
+                marker: _markerOf(legends[i] as LegendModel, lang),
+                chip: scale ? lang.t((legends[i] as LegendModel).inScale ? 'legend.inScale' : 'legend.outOfScale') : null,
+                onChip: () => _toggleInScale(legends[i] as LegendModel),
                 isDragging: _draggingIndex == i,
                 parseHex: _parseHex,
                 onDragStarted: () {
@@ -257,6 +341,38 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
               );
             }),
           ),
+        if (scale && legends.length >= 2)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: PressScale(
+              behavior: HitTestBehavior.opaque,
+              onTap: _reverse,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                // « ⇅ » drawn as an icon: the pixel font has no such glyph.
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.swap_vert, size: 14, color: AppColors.accent),
+                    const SizedBox(width: 4),
+                    Text(lang.t('legend.reverse'), style: AppFonts.pixel(fontSize: 10, color: AppColors.accent)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (page != null && page.scale == null && legends.length >= 2) ...[
+          const SizedBox(height: 8),
+          _buildOrderCard(lang),
+        ],
+        if (_hasDuplicates) ...[
+          const SizedBox(height: 8),
+          _note(lang.t('legend.duplicates')),
+        ],
+        if (_shapeLine(lang) case final line?) ...[
+          const SizedBox(height: 8),
+          _note(line),
+        ],
 
         const SizedBox(height: 16),
         CustomPaint(
@@ -266,7 +382,7 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
         const SizedBox(height: 16),
 
         // Color of the legend to add
-        _buildPalettePicker(),
+        _buildPalettePicker(lang),
 
         const SizedBox(height: 12),
 
@@ -299,6 +415,10 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
                   onTap: () async {
                     final label = _labelController.text.trim();
                     if (label.isEmpty) return;
+                    if (_takenBy(_selectedColor)) {
+                      setState(() => _taken = true);
+                      return;
+                    }
                     await _prov.createLegend(_selectedColor, label);
                     _labelController.clear();
                     _refresh();
@@ -353,12 +473,20 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
   void _onPaletteColorTap(String hex, String pos) async {
     context.read<AudioService?>()?.play(SoundCue.select);
     final legend = _editing;
+    // A colour another legend has: two would make a day ambiguous.
+    if (_takenBy(hex, except: legend?.id as String?)) {
+      setState(() => _taken = true);
+      return;
+    }
+    if (_taken) setState(() => _taken = false);
     if (legend != null) {
-      // Recolor the edited legend and its cells; stay on the editor.
+      // Recolor the edited legend and its cells; stay on the editor. A
+      // colour another legend shares keeps its days: they are that one's too.
       final oldColor = legend.color as String;
+      final shared = _takenBy(oldColor, except: legend.id as String);
       final cells = context.read<CellsProvider>();
       await _prov.updateLegend(legend.id as String, color: hex);
-      if (oldColor != hex) {
+      if (oldColor != hex && !shared) {
         await cells.recolorCells({oldColor: hex});
       }
       _refresh();
@@ -375,6 +503,8 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
     final isSelected = editing != null
         ? editing.color == hex
         : _selectedPos == pos;
+    // Another legend's colour: shown faded, it cannot be taken.
+    final taken = _takenBy(hex, except: editing?.id as String?);
     // Selection = an accent ring separated from the dot by a shell-colored
     // gap, so it reads on dark blues and purples as well as on pastels.
     // Unselected dots keep the same footprint (transparent ring).
@@ -393,13 +523,16 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
             width: 2,
           ),
         ),
-        child: Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _parseHex(hex),
-            border: Border.all(color: AppColors.dotBorder, width: 0.5),
+        child: Opacity(
+          opacity: taken ? 0.3 : 1,
+          child: Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: _parseHex(hex),
+              border: Border.all(color: AppColors.dotBorder, width: 0.5),
+            ),
           ),
         ),
       ),
@@ -423,7 +556,7 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
     );
   }
 
-  Widget _buildPalettePicker() {
+  Widget _buildPalettePicker(LanguageProvider lang) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -450,13 +583,109 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
             Icon(Icons.touch_app, size: 10, color: AppColors.textMuted),
             const SizedBox(width: 3),
             Text(
-              'long press to edit',
+              lang.t('legend.longPress'),
               style: AppFonts.dot(fontSize: 9, color: AppColors.textMuted),
             ),
           ],
         ),
+        if (_taken) ...[
+          const SizedBox(height: 8),
+          _note(lang.t('legend.colorTaken'), color: AppColors.btnResetText),
+        ],
       ],
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // The order of the colours (chantier 5)
+  // ---------------------------------------------------------------------------
+
+  /// A short line under the list.
+  Widget _note(String text, {Color? color}) => Text(
+        text,
+        textAlign: TextAlign.center,
+        style: AppFonts.dot(fontSize: 11, color: color ?? AppColors.textMuted),
+      );
+
+  /// TOP on the first colour of the scale, BOTTOM on its last, APART on a
+  /// colour out of it; nothing when the colours are not a scale.
+  String? _markerOf(LegendModel legend, LanguageProvider lang) {
+    if (_page?.scale != true) return null;
+    if (!legend.inScale) return lang.t('legend.apart');
+    final inScale = [for (final l in _models) if (l.inScale) l.id];
+    if (legend.id == inScale.first) return lang.t('legend.top');
+    if (legend.id == inScale.last) return lang.t('legend.bottom');
+    return null;
+  }
+
+  /// The question of the second colour: until answered, at each opening.
+  Widget _buildOrderCard(LanguageProvider lang) {
+    Widget option(String title, String hint, bool scale) => Expanded(
+          child: PressScale(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _answerOrder(scale),
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.inputBg,
+                border: Border.all(color: AppColors.inputBorder),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Column(
+                children: [
+                  Text(title, textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 10, color: AppColors.text)),
+                  const SizedBox(height: 4),
+                  Text(hint, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+                ],
+              ),
+            ),
+          ),
+        );
+    final first = _models[0].label, second = _models[1].label;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.sectionBorder),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        children: [
+          Text(
+            lang.t('legend.order.question').replaceAll('{a}', first).replaceAll('{b}', second),
+            textAlign: TextAlign.center,
+            style: AppFonts.dot(fontSize: 12, color: AppColors.text),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              option(lang.t('legend.order.scale'), lang.t('legend.order.scaleHint'), true),
+              const SizedBox(width: 8),
+              option(lang.t('legend.order.kinds'), lang.t('legend.order.kindsHint'), false),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _note(lang.t('tracker.changeAnytime')),
+        ],
+      ),
+    );
+  }
+
+  /// The line of a template whose legend lost its shape: its words become
+  /// general; removing the colour added, when that alone brings the shape
+  /// back, says so.
+  String? _shapeLine(LanguageProvider lang) {
+    final page = _page;
+    if (page == null) return null;
+    final shape = shapeOf(page, _models);
+    if (shape.badge != ShapeBadge.left) return null;
+    var line = lang.t(page.estimate ? 'legend.shapeLostEstimate' : 'legend.shapeLost').replaceAll('{template}', shape.template!.title(lang.lang));
+    for (final l in _models) {
+      if (shapeOf(page, [for (final o in _models) if (o.id != l.id) o]).badge == ShapeBadge.template) {
+        line = '$line ${lang.t('legend.shapeBack').replaceAll('{label}', l.label)}';
+        break;
+      }
+    }
+    return line;
   }
 }
 
@@ -889,6 +1118,13 @@ class _HuePainter extends CustomPainter {
 class _DraggableLegendTile extends StatelessWidget {
   final int index;
   final dynamic legend;
+
+  /// TOP, BOTTOM or APART (a scale); null otherwise.
+  final String? marker;
+
+  /// « in the scale » / « out of the scale » (a scale), toggled by a tap.
+  final String? chip;
+  final VoidCallback onChip;
   final bool isDragging;
   final Color Function(String) parseHex;
   final VoidCallback onDragStarted;
@@ -900,6 +1136,9 @@ class _DraggableLegendTile extends StatelessWidget {
   const _DraggableLegendTile({
     required this.index,
     required this.legend,
+    this.marker,
+    this.chip,
+    required this.onChip,
     required this.isDragging,
     required this.parseHex,
     required this.onDragStarted,
@@ -929,6 +1168,7 @@ class _DraggableLegendTile extends StatelessWidget {
       child: Icon(Icons.drag_handle, size: 20, color: AppColors.textMuted),
     );
     return Container(
+      key: const Key('legend.row'),
       margin: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
         color: ghost ? AppColors.dotEmpty : AppColors.inputBg,
@@ -959,7 +1199,10 @@ class _DraggableLegendTile extends StatelessWidget {
                 child: handleBox,
               ),
             Expanded(
-              child: Semantics(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+              Semantics(
                 button: true,
                 child: PressScale(
                   behavior: HitTestBehavior.opaque,
@@ -996,6 +1239,45 @@ class _DraggableLegendTile extends StatelessWidget {
                     ),
                   ),
                 ),
+              ),
+              // A scale (chantier 5): its marker, and the chip that puts the
+              // colour apart or back in the scale.
+              if (marker != null || chip != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+                  child: Row(
+                    children: [
+                      if (marker != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: AppColors.accent),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                          child: Text(marker!, style: AppFonts.pixel(fontSize: 8, color: AppColors.accent)),
+                        ),
+                      const Spacer(),
+                      if (chip != null)
+                        Semantics(
+                          button: true,
+                          child: PressScale(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: ghost ? null : onChip,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.shell,
+                                border: Border.all(color: AppColors.inputBorder),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(chip!, style: AppFonts.dot(fontSize: 10, color: AppColors.text)),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                ],
               ),
             ),
             Semantics(

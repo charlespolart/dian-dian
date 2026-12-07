@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/legends_provider.dart';
+import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/widgets/legend_editor_dialog.dart';
 
@@ -220,4 +221,205 @@ void main() {
     expect(played, contains(SoundCue.dragHover));
     expect(played.last, SoundCue.dragDrop);
   });
+
+  // --- Chantier 5, lot 1, task 7: the order of the colours -----------------
+
+  group('the order of the colours', () {
+    Future<OrderHarness> openOrder(WidgetTester tester, {Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool verifyOrder = false, Language? language, bool days = true}) async {
+      final h = OrderHarness(page: page, legends: legends, verifyOrder: verifyOrder, language: language, days: days);
+      await tester.pumpWidget(h.widget);
+      await tester.pump();
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      return h;
+    }
+
+    const answer = 'You can change this anytime in the tracker\'s settings.';
+
+    testWidgets('two colours never ordered: the card under the list asks how they go', (tester) async {
+      final h = await openOrder(tester);
+      expect(find.text('Great, Good: these colors go…'), findsOneWidget);
+      expect(find.text('like Heavy → Medium → Light'), findsOneWidget);
+      expect(find.text('like Running, Weights, Yoga'), findsOneWidget);
+      expect(find.text(answer), findsOneWidget);
+      await tester.tap(find.text('Different kinds'));
+      await tester.pumpAndSettle();
+      expect(h.sink.log, [['page.settings', {'id': 'p', 'scale': false}]]);
+      expect(h.events, ['tracker.order_answered.kinds']);
+      expect(find.text('Great, Good: these colors go…'), findsNothing, reason: 'answered for good');
+      expect(find.text('TOP'), findsNothing, reason: 'kinds: no scale markers');
+      expect(find.textContaining('Check the order'), findsNothing);
+    });
+
+    testWidgets('one colour, or the order answered: no card', (tester) async {
+      await openOrder(tester, legends: [legendJson('l1', 'p', '#FFEC99', 0, label: 'Great')]);
+      expect(find.textContaining('these colors go'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await openOrder(tester, page: {'scale': false});
+      expect(find.textContaining('these colors go'), findsNothing);
+    });
+
+    testWidgets('« From more to less » on a tracker with days: the markers, and the line asking to check the order', (tester) async {
+      final h = await openOrder(tester);
+      await tester.tap(find.text('From more to less'));
+      await tester.pumpAndSettle();
+      expect(h.sink.log, [['page.settings', {'id': 'p', 'scale': true}]]);
+      expect(h.events, ['tracker.order_answered.scale']);
+      expect(find.text('Check the order: the highest level at the top. Closing the legend means it\'s right.'), findsOneWidget);
+      expect(find.text('TOP'), findsOneWidget);
+      expect(find.text('BOTTOM'), findsOneWidget);
+      expect(find.text('Reverse the order'), findsOneWidget);
+    });
+
+    testWidgets('« From more to less » on a tracker without days: nothing to check', (tester) async {
+      await openOrder(tester, days: false);
+      await tester.tap(find.text('From more to less'));
+      await tester.pumpAndSettle();
+      expect(find.text('TOP'), findsOneWidget);
+      expect(find.textContaining('Check the order'), findsNothing);
+    });
+
+    testWidgets('opened to check the order (the tracker settings): the line is there from the start', (tester) async {
+      await openOrder(tester, page: {'scale': true}, verifyOrder: true);
+      expect(find.textContaining('Check the order'), findsOneWidget);
+    });
+
+    testWidgets('with a scale: TOP on the first in the scale, BOTTOM on its last, APART aside; the chip puts a colour apart and back', (tester) async {
+      final h = await openOrder(tester, page: {'scale': true}, legends: [
+        legendJson('l1', 'p', '#FFEC99', 0, label: 'Great'),
+        legendJson('l2', 'p', '#FFD43B', 1, label: 'Good'),
+        {...legendJson('l3', 'p', '#74C0FC', 2, label: 'Sick'), 'inScale': false},
+      ]);
+      Finder inRow(String label, String text) => find.descendant(of: find.ancestor(of: find.text(label), matching: find.byKey(const Key('legend.row'))), matching: find.text(text));
+      expect(inRow('Great', 'TOP'), findsOneWidget);
+      expect(inRow('Good', 'BOTTOM'), findsOneWidget);
+      expect(inRow('Sick', 'APART'), findsOneWidget);
+      expect(inRow('Sick', 'out of the scale'), findsOneWidget);
+      await tester.tap(inRow('Good', 'in the scale'));
+      await tester.pumpAndSettle();
+      expect(h.sink.log, [['legend.settings', {'id': 'l2', 'inScale': false}]]);
+      expect(inRow('Good', 'APART'), findsOneWidget);
+      expect(inRow('Great', 'TOP'), findsOneWidget);
+      expect(find.text('BOTTOM'), findsNothing, reason: 'one colour left in the scale: its top only');
+      await tester.tap(inRow('Sick', 'out of the scale'));
+      await tester.pumpAndSettle();
+      expect(h.sink.log.last, ['legend.settings', {'id': 'l3', 'inScale': true}]);
+    });
+
+    testWidgets('« ⇅ Reverse the order » (an arrow icon and its words) turns the list over in one change', (tester) async {
+      final h = await openOrder(tester, page: {'scale': true}, legends: [
+        legendJson('l1', 'p', '#FFEC99', 0, label: 'Great'),
+        legendJson('l2', 'p', '#FFD43B', 1, label: 'Good'),
+        legendJson('l3', 'p', '#74C0FC', 2, label: 'Meh'),
+      ]);
+      await tester.tap(find.text('Reverse the order'));
+      await tester.pumpAndSettle();
+      expect(h.sink.log, [['legends.reorder', {'pageId': 'p', 'ids': ['l3', 'l2', 'l1']}]]);
+      expect(tester.getTopLeft(find.text('Meh')).dy, lessThan(tester.getTopLeft(find.text('Great')).dy));
+    });
+
+    testWidgets('a colour already in the legend cannot be taken for another, whatever its case', (tester) async {
+      final h = await openOrder(tester, page: {'scale': false}, legends: [
+        legendJson('l1', 'p', '#ffec99', 0, label: 'Great'),
+        legendJson('l2', 'p', '#FFE5EC', 1, label: 'Good'), // the palette's first colour
+      ]);
+      await tester.tap(find.byKey(const Key('palette.2,2'))); // #FFEC99, Great's
+      await tester.pumpAndSettle();
+      expect(find.text('This color is already in the legend.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Again');
+      await tester.ensureVisible(find.text('+ Add'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('+ Add'));
+      await tester.pumpAndSettle();
+      expect(h.sink.changes.single.$2['color'], '#FFE8D6', reason: 'added in the first free colour, never in a taken one');
+
+      // Editing Good: Great's colour is refused.
+      await tester.tap(find.text('Good'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('palette.2,2')));
+      await tester.pumpAndSettle();
+      expect(h.sink.changes, hasLength(1), reason: 'no recolour');
+      expect(find.text('This color is already in the legend.'), findsOneWidget);
+      expect(h.legends.legendsFor('p')[1].color, '#FFE5EC');
+    });
+
+    testWidgets('two identical colours already there: one line says they count as one; recolouring one moves no day', (tester) async {
+      final h = await openOrder(tester, page: {'scale': false}, legends: [
+        legendJson('l1', 'p', '#FFEC99', 0, label: 'Run'),
+        legendJson('l2', 'p', '#FFEC99', 1, label: 'Gym'),
+      ]);
+      expect(find.text('Two identical colors: counted as one.'), findsOneWidget);
+      await tester.tap(find.text('Gym'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('palette.0,3')));
+      await tester.pumpAndSettle();
+      expect(h.sink.log, [['legend.update', {'id': 'l2', 'color': '#E6F4EA'}]]);
+      expect(h.cells.getCell(1, 1)!.color, '#FFEC99', reason: 'the day is Run\'s, the first one');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Two identical colors: counted as one.'), findsNothing);
+    });
+
+    testWidgets('a template that lost its shape says it in one line; the colour added named when removing it brings the shape back', (tester) async {
+      await openOrder(tester, page: {'scale': true, 'cadence': 'occasional', 'template': 'cycle', 'templateForm': 'new', 'estimate': true}, legends: [
+        {...legendJson('l1', 'p', '#A61E4D', 0, label: 'Heavy'), 'templateSlot': 0},
+        {...legendJson('l2', 'p', '#E64980', 1, label: 'Medium'), 'templateSlot': 1},
+        {...legendJson('l3', 'p', '#FAA2C1', 2, label: 'Light'), 'templateSlot': 2},
+        {...legendJson('l4', 'p', '#C2255C', 3, label: 'Traces'), 'inScale': false},
+      ]);
+      expect(find.text('Cycle no longer has the template\'s legend: same calculations and same estimate, with more general sentences. Removing "Traces" brings them back.'), findsOneWidget);
+    });
+
+    testWidgets('a template with its shape, or a tracker that estimates nothing: the line says only what holds', (tester) async {
+      await openOrder(tester, page: {'scale': true, 'cadence': 'daily', 'template': 'mood', 'templateForm': 'new'}, legends: [
+        {...legendJson('l1', 'p', '#FFEC99', 0, label: 'Great'), 'templateSlot': 1},
+        {...legendJson('l2', 'p', '#FFD43B', 1, label: 'Super'), 'templateSlot': 0},
+      ]);
+      expect(find.text('Mood no longer has the template\'s legend: same calculations, with more general sentences.'), findsOneWidget);
+    });
+
+    testWidgets('the hint of the palette speaks the app\'s language', (tester) async {
+      await openOrder(tester, language: Language.fr);
+      expect(find.text('appui long pour modifier'), findsOneWidget);
+      expect(find.text('long press to edit'), findsNothing);
+    });
+  });
 }
+
+class OrderHarness {
+  final sink = RecordingSink();
+  final events = <String>[];
+  late final PagesProvider pages;
+  late final LegendsProvider legends;
+  late final CellsProvider cells;
+  late final Widget widget;
+
+  OrderHarness({Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool verifyOrder = false, Language? language, bool days = true}) {
+    pages = PagesProvider(audio: AudioService.silent(), sink: sink)..applyBootstrap([{...pageJson('p', title: 'Mood'), ...page}]);
+    this.legends = LegendsProvider(audio: AudioService.silent(), sink: sink)
+      ..applyBootstrap({'p': legends ?? [legendJson('l1', 'p', '#FFEC99', 0, label: 'Great'), legendJson('l2', 'p', '#FFD43B', 1, label: 'Good')]})
+      ..setPageId('p');
+    cells = CellsProvider(audio: AudioService.silent(), sink: sink)
+      ..applyBootstrap(2026, {'p': [if (days) [1, 1, '#FFEC99']]})
+      ..setContext(pageId: 'p', year: 2026);
+    final lang = LanguageProvider();
+    if (language != null) lang.setLang(language);
+    widget = MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: lang),
+        ChangeNotifierProvider.value(value: pages),
+        ChangeNotifierProvider.value(value: this.legends),
+        ChangeNotifierProvider.value(value: cells),
+      ],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => LegendEditorDialog.show(context, pageId: 'p', verifyOrder: verifyOrder, track: events.add),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+  }
+}
+

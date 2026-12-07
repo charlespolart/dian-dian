@@ -238,4 +238,35 @@ void main() {
     expect(ids.rekey('page.settings', {'id': p1, 'cadence': 'daily'}), {'id': 'new-page', 'cadence': 'daily'});
     expect(ids.rekey('legend.settings', {'id': l1, 'inScale': false}), {'id': 'new-legend', 'inScale': false});
   });
+
+  test('a colour two legends share: recolouring one moves no day, on the phone or from the server; recolouring the last one does', () async {
+    Map<String, dynamic> shared({String second = '#AAAAAA'}) {
+      final j = cycleJson();
+      (j['legends'] as List)
+        ..clear()
+        ..add({'id': l1, 'pageId': p1, 'color': '#AAAAAA', 'label': 'Run', 'position': 0, 'rev': 6, 'editRev': 6})
+        ..add({'id': l2, 'pageId': p1, 'color': second, 'label': 'Gym', 'position': 1, 'rev': 7, 'editRev': 7});
+      j['cells'] = {
+        p1: [[2026, 3, 1, '#AAAAAA', null, 8, 8, 0]],
+      };
+      return j;
+    }
+
+    final s = await memory();
+    await s.applyServer(SyncDelta.fromJson(shared()));
+    await s.record('cell.set', {'pageId': p1, 'year': 2026, 'month': 3, 'day': 2, 'color': '#AAAAAA', 'comment': null}, offline: true);
+    await s.record('legend.update', {'id': l2, 'color': '#BBBBBB'}, offline: true);
+    var copy = await s.load();
+    expect([copy.cells[p1]![2026]!.get(3, 1)!.color, copy.cells[p1]![2026]!.get(3, 2)!.color], ['#AAAAAA', '#AAAAAA'], reason: 'the days are Run\'s');
+    expect((await s.pending()).first.data['color'], '#AAAAAA', reason: 'the queued day too');
+    await s.record('legend.update', {'id': l1, 'color': '#CCCCCC'}, offline: true);
+    copy = await s.load();
+    expect(copy.cells[p1]![2026]!.get(3, 1)!.color, '#CCCCCC', reason: 'no longer shared: recoloured as always');
+
+    final other = await memory();
+    await other.applyServer(SyncDelta.fromJson(shared()));
+    await other.applyServer(SyncDelta.fromJson(shared(second: '#BBBBBB')..['full'] = false));
+    expect((await other.load()).cells[p1]![2026]!.get(3, 1)!.color, '#AAAAAA', reason: 'the server moved no day either');
+  });
 }
+
