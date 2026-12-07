@@ -1,0 +1,157 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:dian_dian/data/tips.dart';
+import 'package:dian_dian/models/cell_model.dart';
+import 'package:dian_dian/services/audio_service.dart';
+import 'package:dian_dian/widgets/tip_host.dart';
+import 'package:dian_dian/widgets/tip_overlay.dart';
+
+import 'helpers.dart';
+import 'tracker_screen_test.dart' show TrackerHarness;
+
+// Chantier 8, lot 1, task 4: the tips on the tracker screen (1, 2, 3, 8).
+
+class RecordingAudio extends AudioService {
+  RecordingAudio() : super.silent();
+  final cues = <SoundCue>[];
+  @override
+  void play(SoundCue cue) => cues.add(cue);
+}
+
+CellModel cell(int month, int day, {String color = '#FFEC99'}) =>
+    CellModel(pageId: 'p0', year: 2026, month: month, day: day, color: color, updatedAt: '');
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  var clock = DateTime(2026, 12, 9, 20);
+
+  Future<TrackerHarness> open(WidgetTester tester, {List<CellModel> days = const [], Map<String, dynamic> page = const {}, void Function(TrackerHarness h)? before, AudioService? audio}) async {
+    tabletPortrait(tester); // the test font is wider than the app's: a phone's sidebar overflows
+    final h = TrackerHarness(tips: true, now: () => clock, days: {2026: days}, page: page, audio: audio);
+    await tester.runAsync(() => h.journal!.sessionStarted('u1'));
+    before?.call(h);
+    await tester.pumpWidget(h.widget);
+    return h;
+  }
+
+  /// The tip's first framed target, on screen.
+  Rect framed(WidgetTester tester) {
+    final overlay = tester.widget<TipOverlay>(find.byType(TipOverlay));
+    return overlay.targets.first.shift(tester.getTopLeft(find.byType(TipHost)));
+  }
+
+  Future<void> still(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  setUp(() => clock = DateTime(2026, 12, 9, 20));
+
+  testWidgets('tip 1 on a fresh daily tracker: yesterday framed; colouring it from its window succeeds, shown once back', (tester) async {
+    final audio = RecordingAudio();
+    final h = await open(tester, days: [cell(12, 9)], audio: audio);
+    await still(tester);
+    expect(find.text('Yesterday counts too: tap a day to color it.'), findsOneWidget);
+    await tester.tapAt(framed(tester).center);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Yesterday counts too: tap a day to color it.'), findsNothing, reason: 'hidden under the window');
+    await tester.tap(find.text('Sport').last); // in the window, above the sidebar's
+    await tester.pump();
+    await tester.tap(find.text('OK').last);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(h.tipEvents, ['tip.shown.other_day', 'tip.done.other_day']);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text("THAT'S IT!"), findsOneWidget);
+    expect(audio.cues, contains(SoundCue.select));
+  });
+
+  testWidgets('a window the app opens over it: gone, no showing counted', (tester) async {
+    final h = await open(tester, days: [cell(12, 9)]);
+    await still(tester);
+    expect(h.journal!.showing?.id, TipId.otherDay);
+    showDialog<void>(context: tester.element(find.text('Sport').first), builder: (_) => const Text('a notice'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.journal!.showing, isNull);
+    expect(h.journal!.record.state(TipId.otherDay).shows, 0);
+  });
+
+  testWidgets('tip 2 on the second usage day: Aujourd\'hui framed; its touch succeeds', (tester) async {
+    clock = DateTime(2026, 12, 8, 20);
+    final h = await open(tester, days: [cell(12, 1)], before: (h) {
+      h.journal!.note(Usage.fillGrid);
+      clock = DateTime(2026, 12, 9, 20);
+      h.journal!.note(Usage.fillGrid);
+    });
+    await still(tester);
+    expect(find.text("Each day, tap here: today's square opens, even from another year."), findsOneWidget);
+    await tester.tapAt(framed(tester).center);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(h.tipEvents, ['tip.shown.today_button', 'tip.done.today_button']);
+  });
+
+  testWidgets('tip 3, the brush: the last colour, then the days; one showing; its success names the colour', (tester) async {
+    final h = await open(tester, days: [cell(12, 1), cell(12, 9)], before: (h) {
+      h.journal!.note(Usage.fillGrid);
+      h.journal!.note(Usage.fillToday);
+    });
+    await still(tester);
+    expect(find.text('Several days to color? Tap a color…'), findsOneWidget);
+    expect(find.text('1/2'), findsOneWidget);
+    await tester.tapAt(framed(tester).center);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('…then tap the squares: each one colors in a single tap.'), findsOneWidget);
+    expect(find.text('2/2'), findsOneWidget);
+    await tester.tapAt(framed(tester).center);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.tipEvents, ['tip.shown.brush', 'tip.done.brush']);
+    expect(find.text('Tap Sport again to put the brush away.'), findsOneWidget);
+  });
+
+  testWidgets('tip 3: the brush put away without a day: ignored', (tester) async {
+    final h = await open(tester, days: [cell(12, 1), cell(12, 9)], before: (h) {
+      h.journal!.note(Usage.fillGrid);
+      h.journal!.note(Usage.fillToday);
+    });
+    await still(tester);
+    final chip = framed(tester).center;
+    await tester.tapAt(chip);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tapAt(chip); // the brush put away
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(h.journal!.showing, isNull);
+    expect(h.tipEvents, ['tip.shown.brush']);
+  });
+
+  testWidgets('tip 8: ten coloured days and four usage days: the settings wheel', (tester) async {
+    final h = await open(tester, days: [for (var d = 1; d <= 10; d++) cell(11, d), cell(12, 3), cell(12, 4), cell(12, 5), cell(12, 6), cell(12, 7), cell(12, 8), cell(12, 9)], before: (h) {
+      for (final u in [Usage.fillGrid, Usage.fillToday, Usage.fillBrush]) {
+        h.journal!.note(u);
+      }
+      for (var d = 6; d <= 9; d++) {
+        clock = DateTime(2026, 12, d, 20);
+        h.journal!.note(Usage.fillGrid);
+      }
+    });
+    await still(tester);
+    expect(find.text('The name, the legend, the habit, the reminder: change it all here.'), findsOneWidget);
+    await tester.tapAt(framed(tester).center);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(h.tipEvents, ['tip.shown.tracker_settings', 'tip.done.tracker_settings']);
+  });
+
+  testWidgets('an occasional tracker: none of tips 1 to 3', (tester) async {
+    final h = await open(tester, days: [cell(12, 1)], page: {'cadence': 'occasional'});
+    await still(tester);
+    expect(h.journal!.showing, isNull);
+    expect(h.tipEvents, isEmpty);
+  });
+}

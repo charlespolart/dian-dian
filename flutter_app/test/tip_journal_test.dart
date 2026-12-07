@@ -220,6 +220,23 @@ void main() {
     expect(rig.journal.busy, isFalse);
   });
 
+  test('the screen that proposes owns the tip; a tip it cannot show gives way; the notebook\'s is claimed by the screen it opens', () async {
+    final rig = Rig();
+    await rig.journal.sessionStarted('u1');
+    final screen = Object();
+    expect(rig.journal.propose(trackerFacts(rig), owner: screen, canShow: (id) => id != TipId.otherDay), isNull, reason: 'nothing else qualifies');
+    expect(rig.journal.record.state(TipId.otherDay).shows, 0, reason: 'not shown, not counted');
+    expect(rig.journal.propose(trackerFacts(rig), owner: screen), TipId.otherDay);
+    expect(rig.journal.showing!.owner, same(screen));
+    rig.journal.ignored();
+    rig.journal.showFromNotebook(TipId.rename);
+    expect(rig.journal.showing!.owner, isNull);
+    final other = Object();
+    expect(rig.journal.claim(other, {TipId.rename}), isTrue);
+    expect(rig.journal.claim(screen, {TipId.rename}), isFalse, reason: 'already claimed');
+    expect(rig.journal.showing!.owner, same(other));
+  });
+
   test('the keys of an account, for its deletion', () {
     expect(tipKeys('u1'), ['features_used_u1', 'tips_u1', 'usage_days_u1', 'tips_last_tracker_u1']);
   });

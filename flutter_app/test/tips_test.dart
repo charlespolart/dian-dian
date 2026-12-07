@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dian_dian/data/tips.dart';
+import 'package:dian_dian/providers/language_provider.dart';
 
 // Chantier 8, lot 1: the tips, the record and the rules
 // (docs/superpowers/specs/2026-11-25-feature-tips-design.md).
@@ -128,6 +129,10 @@ void main() {
     });
   });
 
+  test('a tip the screen cannot show now (its target out of sight) gives way to the next', () {
+    expect(nextTip(facts: tracker(colouredDays: 10), record: used({}, usageDays: 4), now: now, openingTaken: false, skip: {TipId.otherDay}), TipId.todayButton);
+  });
+
   group('the rhythm', () {
     test('at most one per opening', () {
       expect(next(tracker(), openingTaken: true), isNull);
@@ -216,4 +221,13 @@ void main() {
       expect(TipRecord().noteUsage(Usage.trackerCreate).known(TipId.secondTracker), isTrue);
     });
   });
+
+  test('every tip text exists in the four languages', () {
+    final keys = LanguageProvider.keysOf(Language.fr).where((k) => k.startsWith('tip.')).toSet();
+    expect(keys, hasLength(greaterThanOrEqualTo(17)));
+    for (final l in Language.values) {
+      expect(LanguageProvider.keysOf(l).where((k) => k.startsWith('tip.')).toSet(), keys, reason: l.name);
+    }
+  });
 }
+

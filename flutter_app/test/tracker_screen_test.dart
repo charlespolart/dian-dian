@@ -26,6 +26,7 @@ import 'package:dian_dian/theme/motion.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
 import 'package:dian_dian/widgets/swipe_nav.dart';
 import 'package:dian_dian/widgets/tracker_grid.dart';
+import 'package:dian_dian/services/tip_journal.dart';
 
 import 'helpers.dart';
 
@@ -34,6 +35,11 @@ import 'helpers.dart';
 class TrackerHarness {
   late final Widget widget;
   late final PagesProvider pages;
+  late final CellsProvider cells;
+
+  /// The tips' journal, when asked for (chantier 8), and its events.
+  TipJournal? journal;
+  final tipEvents = <String>[];
 
   TrackerHarness({
     TrackerEntrance entrance = TrackerEntrance.none,
@@ -47,10 +53,12 @@ class TrackerHarness {
     int year = 2026,
     DateTime Function()? now,
     ValueNotifier<int>? openToday,
+    bool tips = false,
+    List<Map<String, dynamic>> morePages = const [],
   }) {
     final client = MockClient((req) async => http.Response('{"error":"x"}', 404));
     final api = ApiService.custom(client: client, tokens: FakeTokens());
-    final rows = [{...pageJson('p0', title: title), ...page}];
+    final rows = [{...pageJson('p0', title: title), ...page}, ...morePages];
     pages = PagesProvider()..applyBootstrap(rows);
     final legends = LegendsProvider()
       ..applyBootstrap({
@@ -60,7 +68,19 @@ class TrackerHarness {
       })
       ..setPageId('p0');
     // The same service as the screen's, as the app's singleton is.
-    final cells = CellsProvider(audio: audio ?? AudioService.silent());
+    cells = CellsProvider(audio: audio ?? AudioService.silent());
+    if (tips) {
+      journal = TipJournal(
+        cells: cells,
+        pages: pages,
+        fullCopy: () => true,
+        track: (e) async {
+          tipEvents.add(e);
+          return true;
+        },
+        clock: now ?? DateTime.now,
+      );
+    }
     if (days == null) {
       cells.applyBootstrap(2026, {'p0': <dynamic>[]});
     } else {
@@ -85,6 +105,7 @@ class TrackerHarness {
         ChangeNotifierProvider(create: (_) => vip ? (PremiumProvider()..setVip(true)) : PremiumProvider()),
         Provider<SyncService>.value(value: sync),
         if (audio != null) ChangeNotifierProvider<AudioService>.value(value: audio),
+        if (journal != null) ChangeNotifierProvider<TipJournal>.value(value: journal!),
       ],
       child: MaterialApp(
         home: ValueListenableBuilder<int>(

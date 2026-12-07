@@ -239,7 +239,8 @@ class TipFacts {
 /// The tip that may show now, or null (spec, « Les neuf astuces du chemin »
 /// and « Le rythme »): the first of the path whose conditions hold, unless
 /// this opening had its tip, another window showed today (tip 1 passes
-/// under [firstDayException]), or the record says no.
+/// under [firstDayException]), the record says no, or the screen cannot
+/// show it now ([skip]: its target out of sight).
 TipId? nextTip({
   required TipFacts facts,
   required TipRecord record,
@@ -247,12 +248,13 @@ TipId? nextTip({
   required bool openingTaken,
   DateTime? otherWindowOn,
   bool firstDayException = false,
+  Set<TipId> skip = const {},
 }) {
   if (openingTaken) return null;
   final windowToday = otherWindowOn != null && _dayOf(otherWindowOn) == _dayOf(now);
   for (final id in TipId.path) {
     if (windowToday && !(firstDayException && id == TipId.otherDay)) continue;
-    if (record.known(id)) continue;
+    if (skip.contains(id) || record.known(id)) continue;
     final s = record.state(id);
     if (s.end != null || s.shows >= 2) continue;
     if (s.shows == 1 && (s.lastShown == null || _daysBetween(s.lastShown!, now) < 2)) continue;

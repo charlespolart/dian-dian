@@ -30,6 +30,11 @@ class TrackerGrid extends StatelessWidget {
   /// around today — for the tracker's reveal after the morph. Null: visible.
   final Animation<double>? chrome;
 
+  /// The dots' box and their geometry, at each build: where a day's dot is
+  /// on screen (the tips, chantier 8). No global key: two grids live
+  /// together while the year slides.
+  final void Function(BuildContext box, TrackerGridGeometry geometry)? onBox;
+
   const TrackerGrid({
     super.key,
     required this.year,
@@ -39,6 +44,7 @@ class TrackerGrid extends StatelessWidget {
     this.pop,
     this.anchors,
     this.chrome,
+    this.onBox,
   });
 
   static bool _never(int month, int day) => false;
@@ -231,9 +237,24 @@ class TrackerGrid extends StatelessWidget {
             ],
           ),
         );
-        return anchors == null ? box : MorphAnchor.grid(anchors: anchors, geometry: geometry, child: box);
+        final reported = onBox == null ? box : _BoxReport(onBox: onBox!, geometry: geometry, child: box);
+        return anchors == null ? reported : MorphAnchor.grid(anchors: anchors, geometry: geometry, child: reported);
       },
     );
+  }
+}
+
+/// Hands the dots' box to [onBox] at each build.
+class _BoxReport extends StatelessWidget {
+  final void Function(BuildContext box, TrackerGridGeometry geometry) onBox;
+  final TrackerGridGeometry geometry;
+  final Widget child;
+  const _BoxReport({required this.onBox, required this.geometry, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    onBox(context, geometry);
+    return child;
   }
 }
 

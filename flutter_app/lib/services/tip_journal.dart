@@ -16,7 +16,11 @@ class TipShowing {
   final TipId id;
   final bool notebook;
   final bool success;
-  const TipShowing(this.id, {this.notebook = false, this.success = false});
+
+  /// The screen that shows it (its host); null for a notebook tip not yet
+  /// claimed by the screen it opens.
+  final Object? owner;
+  const TipShowing(this.id, {this.notebook = false, this.success = false, this.owner});
 }
 
 /// The tips' journal on the phone (chantier 8, spec « Le relevé » and « Le
@@ -135,7 +139,7 @@ class TipJournal extends ChangeNotifier {
   /// The tip that may show on a screen with these [facts], marked shown; null
   /// when none may (not ready, the gate closed, a tip already there, the
   /// rhythm, the record).
-  TipId? propose(TipFacts facts) {
+  TipId? propose(TipFacts facts, {Object? owner, bool Function(TipId id)? canShow}) {
     if (!ready || _showing != null || !mayShow()) return null;
     _touchDay();
     final now = _clock();
@@ -143,7 +147,10 @@ class TipJournal extends ChangeNotifier {
     final shownToday = {for (final e in _windows.entries) if (e.value == today) e.key};
     final created = _createdAt?.toLocal();
     final firstDay = created != null && DateTime(created.year, created.month, created.day) == today;
-    final id = nextTip(
+    TipId? id;
+    final skip = <TipId>{};
+    while (true) {
+      id = nextTip(
       facts: facts,
       record: _record,
       now: now,
@@ -152,13 +159,17 @@ class TipJournal extends ChangeNotifier {
       // The reminders prompt of the account's first day is part of the
       // welcome: it lets tip 1 through (spec, « Le premier jour »).
       firstDayException: firstDay && shownToday.length == 1 && shownToday.single == 'reminders',
+      skip: skip,
     );
+      if (id == null || canShow == null || canShow(id)) break;
+      skip.add(id); // out of sight now: the next one may show
+    }
     if (id == null) return null;
     _beforeShowing = _record;
     _openingBefore = _openingTaken;
     _record = _record.shown(id, now);
     _openingTaken = true;
-    _showing = TipShowing(id);
+    _showing = TipShowing(id, owner: owner);
     _save();
     unawaited(_track('tip.shown.${id.wire}'));
     notifyListeners();
@@ -172,6 +183,16 @@ class TipJournal extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The screen [owner] takes the notebook's tip when it is one of [ids] and
+  /// nobody has it yet.
+  bool claim(Object owner, Set<TipId> ids) {
+    final s = _showing;
+    if (s == null || s.owner != null || !ids.contains(s.id)) return false;
+    _showing = TipShowing(s.id, notebook: s.notebook, success: s.success, owner: owner);
+    notifyListeners();
+    return true;
+  }
+
   /// The person did [usage] (spec, « Le relevé »): noted; the tip on screen
   /// whose gesture it is succeeds.
   void note(String usage) {
@@ -181,7 +202,7 @@ class TipJournal extends ChangeNotifier {
     final s = _showing;
     if (s != null && !s.success && s.id.finalUsages.contains(usage)) {
       _record = _record.ended(s.id, TipEnd.done);
-      _showing = TipShowing(s.id, notebook: s.notebook, success: true);
+      _showing = TipShowing(s.id, notebook: s.notebook, success: true, owner: s.owner);
       unawaited(_track('tip.done.${s.id.wire}${s.notebook ? '.notebook' : ''}'));
       notifyListeners();
     }

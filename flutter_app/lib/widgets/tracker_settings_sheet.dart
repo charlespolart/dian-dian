@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../data/tips.dart';
+import '../services/tip_journal.dart';
 import '../data/tracker_shape.dart';
 import '../models/legend_model.dart';
 import '../models/page_model.dart';
@@ -106,7 +108,10 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
   void _saveName() {
     final page = _pageOf(context.read<PagesProvider>());
     final name = _name.text.trim();
-    if (page != null && name.isNotEmpty && name != page.title) context.read<PagesProvider>().updatePage(widget.pageId, {'title': name});
+    if (page != null && name.isNotEmpty && name != page.title) {
+      context.read<PagesProvider>().updatePage(widget.pageId, {'title': name});
+      Provider.of<TipJournal?>(context, listen: false)?.note(Usage.rename);
+    }
   }
 
   @override
@@ -255,7 +260,11 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
           ),
           PressScale(
             behavior: HitTestBehavior.opaque,
-            onTap: () => LegendEditorDialog.show(context, pageId: widget.pageId),
+            onTap: () {
+              // Asked for: the tips' `legend.editor` (not the order check the app opens itself).
+              Provider.of<TipJournal?>(context, listen: false)?.note(Usage.legendEditor);
+              LegendEditorDialog.show(context, pageId: widget.pageId);
+            },
             child: Padding(
               padding: const EdgeInsets.all(4),
               child: Text(lang.t('trackerSettings.editLegend'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),

@@ -105,8 +105,13 @@ class TipOverlay extends StatefulWidget {
   final VoidCallback onUnderstood;
   final VoidCallback? onFinished;
 
+  /// On the bubble, for a host that must know where it is (a touch on it is
+  /// not a touch elsewhere).
+  final GlobalKey? bubbleKey;
+
   const TipOverlay({
     super.key,
+    this.bubbleKey,
     required this.targets,
     this.targetRadius = 4,
     required this.side,
@@ -254,7 +259,9 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
 
   Widget _bubble(bool success) {
     final edge = success ? AppColors.okText : AppColors.accent;
-    return Semantics(
+    return KeyedSubtree(
+      key: widget.bubbleKey,
+      child: Semantics(
       key: const Key('tip.bubble'),
       container: true,
       liveRegion: true,
@@ -305,6 +312,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
           ],
         ],
       ),
+    ),
     ),
     );
   }

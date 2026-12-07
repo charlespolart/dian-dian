@@ -13,6 +13,8 @@ import 'swipe_nav.dart';
 import 'press_scale.dart';
 import 'utf16_length_limit.dart';
 import 'grid_geometry.dart';
+import '../data/tips.dart';
+import '../services/tip_journal.dart';
 import '../data/legend_colors.dart';
 
 class CellEditorDialog extends StatefulWidget {
@@ -20,11 +22,16 @@ class CellEditorDialog extends StatefulWidget {
   final int day;
   final int year;
 
+  /// Opened by touching this day on a grid: a colour set here is the
+  /// tips' `fill.grid` (chantier 8); from Aujourd'hui or a reminder, not.
+  final bool fromDay;
+
   const CellEditorDialog({
     super.key,
     required this.month,
     required this.day,
     required this.year,
+    this.fromDay = false,
   });
 
   static Future<void> show(
@@ -33,6 +40,7 @@ class CellEditorDialog extends StatefulWidget {
     required int day,
     required int year,
     Offset? origin,
+    bool fromDay = false,
   }) {
     final legends = context.read<LegendsProvider>().legends;
     if (legends.isEmpty) {
@@ -82,7 +90,7 @@ class CellEditorDialog extends StatefulWidget {
     return showAppDialog(
       context: context,
       origin: origin,
-      builder: (_) => CellEditorDialog(month: month, day: day, year: year),
+      builder: (_) => CellEditorDialog(month: month, day: day, year: year, fromDay: fromDay),
     );
   }
 
@@ -420,6 +428,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
               ? null
               : () async {
                   final cells = context.read<CellsProvider>();
+                  final tips = Provider.of<TipJournal?>(context, listen: false);
                   final navigator = Navigator.of(context);
                   final comment = _commentController.text.trim();
                   await cells.setCell(
@@ -428,6 +437,8 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
                     _selectedColor!,
                     comment: comment.isNotEmpty ? comment : null,
                   );
+                  if (widget.fromDay) tips?.note(Usage.fillGrid);
+                  if (comment.isNotEmpty) tips?.note(Usage.commentAdd);
                   navigator.pop();
                 },
           child: Container(

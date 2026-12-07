@@ -32,7 +32,13 @@ import '../widgets/tracker_grid.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/utf16_length_limit.dart';
 import '../widgets/tracker_settings_sheet.dart';
+import '../data/legend_colors.dart';
 import '../data/rhythm.dart';
+import '../data/tips.dart';
+import '../services/tip_journal.dart';
+import '../widgets/grid_geometry.dart';
+import '../widgets/tip_host.dart';
+import '../widgets/tip_overlay.dart';
 import '../models/tracker_settings.dart';
 
 /// How the tracker arrives: by the open morph — its chrome (labels, sidebar,
@@ -109,6 +115,15 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   double? _shellLeft;
 
   late final AnimationController _reveal;
+
+  // The tips (chantier 8): where their targets are, and the arrival's end.
+  final _tipsArrived = ValueNotifier(false);
+  final _todayKey = GlobalKey();
+  final _wheelKey = GlobalKey();
+  final _titleKey = GlobalKey();
+  final _chipKeys = <String, GlobalKey>{};
+  (BuildContext, TrackerGridGeometry, int)? _gridBox;
+  GlobalKey _chipKey(String legendId) => _chipKeys.putIfAbsent(legendId, GlobalKey.new);
   late final Animation<double> _revealGrid;
   late final Animation<double> _revealSidebar;
   late final Animation<double> _revealBar;
@@ -156,7 +171,10 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
     final pages = context.read<PagesProvider>().pages;
     final page = pages.firstWhere((p) => p.id == widget.pageId);
     _titleController = TextEditingController(text: page.title);
-    _reveal = AnimationController(vsync: this, duration: revealTotal);
+    _reveal = AnimationController(vsync: this, duration: revealTotal)
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed) _tipsArrived.value = true;
+      });
     _revealGrid = _revealSlice(0);
     _revealSidebar = _revealSlice(1);
     _revealBar = _revealSlice(2);
@@ -213,6 +231,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
         _reveal.forward();
       } else {
         _reveal.value = 1;
+        _tipsArrived.value = true;
       }
     }
   }
@@ -220,6 +239,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   @override
   void dispose() {
     _reveal.dispose();
+    _tipsArrived.dispose();
     _titleController.dispose();
     super.dispose();
   }
@@ -228,6 +248,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
     final newTitle = _titleController.text.trim();
     if (newTitle.isNotEmpty && newTitle != _page.title) {
       context.read<PagesProvider>().updatePage(_page.id, {'title': newTitle});
+      _note(Usage.rename);
     }
     setState(() => _editingTitle = false);
   }
@@ -259,7 +280,165 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   static bool _same(Object? a, Object? b) => identical(a, b) || (a is int || a is DateTime) && a == b;
 
   /// The tracker settings panel (chantier 5).
-  void _openSettings() => TrackerSettingsSheet.show(context, pageId: _page.id);
+  void _openSettings() {
+    _note(Usage.trackerSettings);
+    TrackerSettingsSheet.show(context, pageId: _page.id);
+  }
+
+  /// A usage for the tips (chantier 8), when the app has them.
+  void _note(String usage) => Provider.of<TipJournal?>(context, listen: false)?.note(usage);
+
+  /// What this tracker says to the tips: every year of its days.
+  TipFacts _tipFacts() {
+    final page = _page;
+    final legends = context.read<LegendsProvider>().legendsFor(page.id);
+    final years = context.read<CellsProvider>().yearsOf(page.id);
+    final journal = Provider.of<TipJournal?>(context, listen: false);
+    bool filled(DateTime d) => years[d.year]?.get(d.month, d.day) != null;
+    final now = widget.now();
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime? first;
+    DateTime? last;
+    String? lastColour;
+    var coloured = 0;
+    for (final y in years.values) {
+      for (final c in y.values) {
+        coloured++;
+        final d = DateTime(c.year, c.month, c.day);
+        if (first == null || d.isBefore(first)) first = d;
+        if (last == null || d.isAfter(last)) {
+          last = d;
+          lastColour = c.color;
+        }
+      }
+    }
+    return TipFacts(
+      screen: TipScreen.tracker,
+      daily: page.cadence != Cadence.occasional,
+      hasLegend: legends.isNotEmpty,
+      recentEmpty: [
+        for (var i = 1; i <= 7; i++)
+          if (DateTime(today.year, today.month, today.day - i) case final d when d.year == _year && !filled(d)) d,
+      ],
+      brushDays: [
+        for (var i = 0; i <= 6; i++)
+          if (DateTime(today.year, today.month, today.day - i) case final d when d.year == _year && !filled(d) && first != null && !d.isBefore(first)) d,
+      ],
+      colouredDays: coloured,
+      todayEmpty: !filled(today),
+      lastColour: lastColour == null ? null : legendOfColor(legends, lastColour)?.id,
+      cellsTotal: journal?.cellsTotal ?? 0,
+      hasComment: journal?.hasComment ?? false,
+      trackers: context.read<PagesProvider>().pages.length,
+    );
+  }
+
+  Rect? _rectOf(GlobalKey key) {
+    final box = key.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !box.attached) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  /// A day's dot on screen, when the grid of its year shows.
+  Rect? _dotRect(DateTime d) {
+    final grid = _gridBox;
+    if (grid == null || grid.$3 != _year || d.year != _year || !grid.$1.mounted) return null;
+    final box = grid.$1.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !box.attached) return null;
+    final centre = box.localToGlobal(grid.$2.center(month: d.month, day: d.day));
+    return Rect.fromCenter(center: centre, width: grid.$2.dotSize, height: grid.$2.dotSize);
+  }
+
+  AxisDirection _besideOf(Rect r) => r.center.dx > MediaQuery.sizeOf(context).width / 2 ? AxisDirection.left : AxisDirection.right;
+
+  /// Where each of this screen's tips points now (null: out of sight).
+  TipTarget? _tipTarget(TipId id) {
+    final lang = context.read<LanguageProvider>();
+    final facts = _tipFacts();
+    final now = widget.now();
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    switch (id) {
+      case TipId.otherDay:
+        if (facts.recentEmpty.isEmpty) return null;
+        final day = facts.recentEmpty.first;
+        final r = _dotRect(day);
+        if (r == null) return null;
+        return TipTarget(rects: [r], radius: r.width / 2, side: _besideOf(r), sentence: lang.t(day == yesterday ? 'tip.otherDay.yesterday' : 'tip.otherDay.past'));
+      case TipId.todayButton:
+        final r = _rectOf(_todayKey);
+        return r == null ? null : TipTarget(rects: [r], radius: 6, side: AxisDirection.right, sentence: lang.t('tip.todayButton'));
+      case TipId.brush:
+        final legends = context.read<LegendsProvider>().legendsFor(_page.id);
+        final chips = {for (final l in legends) l.id: _rectOf(_chipKey(l.id))};
+        final selected = _selectedLegendId;
+        if (selected == null) {
+          final framed = chips[facts.lastColour] ?? (legends.isEmpty ? null : chips[legends.first.id]);
+          if (framed == null) return null;
+          return TipTarget(
+            rects: [framed],
+            zones: [for (final r in chips.values) if (r != null) TipTarget.grown(r)],
+            radius: 6,
+            side: AxisDirection.right,
+            step: '1/2',
+            sentence: lang.t('tip.brush.1'),
+          );
+        }
+        // Step 2: the days the brush is for; else the first empty day before today.
+        var days = facts.brushDays.take(3).toList();
+        if (days.isEmpty) {
+          final years = context.read<CellsProvider>().yearsOf(_page.id);
+          for (var i = 1; i <= 366; i++) {
+            final d = DateTime(now.year, now.month, now.day - i);
+            if (d.year != _year) break;
+            if (years[d.year]?.get(d.month, d.day) == null) {
+              days = [d];
+              break;
+            }
+          }
+        }
+        final rects = [for (final d in days) ?_dotRect(d)];
+        final grid = _gridBox == null ? null : _rectOfContext(_gridBox!.$1);
+        final chip = chips[selected];
+        if (rects.isEmpty || grid == null) return null;
+        final label = legends.where((l) => l.id == selected).firstOrNull?.label ?? '';
+        return TipTarget(
+          rects: rects,
+          zones: [grid],
+          radius: rects.first.width / 2,
+          side: _besideOf(rects.first),
+          step: '2/2',
+          sentence: lang.t('tip.brush.2'),
+          successRects: chip == null ? null : [chip],
+          successSentence: lang.t('tip.brush.done').replaceAll('{color}', label.trim().isEmpty ? lang.t('tip.brush.thisColor') : label),
+        );
+      case TipId.trackerSettings:
+        final r = _rectOf(_wheelKey);
+        return r == null ? null : TipTarget(rects: [r], radius: 8, side: AxisDirection.down, sentence: lang.t('tip.trackerSettings'));
+      case TipId.rename:
+        final r = _rectOf(_titleKey);
+        return r == null ? null : TipTarget(rects: [r], radius: 6, side: AxisDirection.down, sentence: lang.t('tip.rename'));
+      case TipId.backEdge:
+        final size = MediaQuery.sizeOf(context);
+        final edge = Rect.fromLTWH(0, size.height * 0.3, 20, size.height * 0.4);
+        return TipTarget(
+          rects: [edge],
+          zones: [Rect.fromLTWH(0, 0, 40, size.height)],
+          radius: 4,
+          side: AxisDirection.right,
+          sentence: lang.t('tip.backEdge'),
+          finger: TipFinger.swipe(from: Offset(18, size.height / 2), to: Offset(140, size.height / 2)),
+        );
+      default:
+        return null;
+    }
+  }
+
+  Rect? _rectOfContext(BuildContext c) {
+    if (!c.mounted) return null;
+    final box = c.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !box.attached) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
 
   void _showDetailedStats() {
     final premium = context.read<PremiumProvider>();
@@ -383,7 +562,13 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
       // The layout ignores the keyboard (removeViewInsets): a title being
       // edited does not squeeze the grid. The banner sits outside it, so its
       // system bar stays the real one (AdBannerFrame) while a keyboard is up.
-      body: Stack(
+      body: TipHost(
+        ids: const {TipId.otherDay, TipId.todayButton, TipId.brush, TipId.trackerSettings, TipId.rename, TipId.backEdge},
+        facts: _tipFacts,
+        target: _tipTarget,
+        arrived: _tipsArrived,
+        reserveBottom: useWideLayout ? 0 : AdBannerWidget.reservedHeight(premium: context.watch<PremiumProvider>().isPremium),
+        child: Stack(
         children: [
           MediaQuery.removeViewInsets(
             context: context,
@@ -402,6 +587,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
             child: AdBannerWidget(width: useWideLayout ? _shellLeft : null),
           ),
         ],
+      ),
       ),
     );
   }
@@ -450,6 +636,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
                     onTapOutside: (_) => _saveTitle(),
                   )
                 : PressScale(
+                    key: _titleKey,
                     behavior: HitTestBehavior.opaque,
                     onTap: () => setState(() => _editingTitle = true),
                     // Pencil: the title is renamed by tapping it, which
@@ -485,6 +672,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
               children: [
                 // The tracker's settings (chantier 5).
                 PressScale(
+                  key: _wheelKey,
                   behavior: HitTestBehavior.opaque,
                   onTap: _openSettings,
                   child: Padding(
@@ -534,25 +722,27 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
                 chrome: _revealGrid,
                 year: _year,
                 pop: pop,
+                onBox: (box, geometry) => _gridBox = (box, geometry, _year),
                 getCellColor: (month, day) => cellsProv.getCellColor(month, day),
                 hasComment: (month, day) => (cellsProv.getCell(month, day)?.comment ?? '').isNotEmpty,
                 onCellPress: (month, day, at) {
                   final existingCell = cellsProv.getCell(month, day);
                   if (existingCell != null) {
                     // Cell is filled → open dialog to view/edit comment
-                    CellEditorDialog.show(context, month: month, day: day, year: _year, origin: at);
+                    CellEditorDialog.show(context, month: month, day: day, year: _year, origin: at, fromDay: true);
                   } else if (_selectedLegendId != null) {
                     // Legend selected as brush → fill directly
                     try {
                       final legend = legends.firstWhere((l) => l.id == _selectedLegendId);
                       cellsProv.setCell(month, day, legend.color);
+                      _note(Usage.fillBrush);
                     } catch (_) {
                       // Legend was deleted, deselect
                       setState(() => _selectedLegendId = null);
                     }
                   } else {
                     // No brush selected → open dialog
-                    CellEditorDialog.show(context, month: month, day: day, year: _year, origin: at);
+                    CellEditorDialog.show(context, month: month, day: day, year: _year, origin: at, fromDay: true);
                   }
                 },
               ),
@@ -769,6 +959,7 @@ FadeTransition(opacity: _revealBar, child:                 Align(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         PressScale(
+                          key: _titleKey,
                           onTap: () => setState(() => _editingTitle = true),
                           child: _editingTitle
                               ? TextField(
@@ -861,6 +1052,7 @@ FadeTransition(opacity: _revealActions, child:                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             PressScale(
+                              key: _wheelKey,
                               behavior: HitTestBehavior.opaque,
                               onTap: _openSettings,
                               child: Padding(
@@ -1032,6 +1224,7 @@ FadeTransition(opacity: _revealActions, child:                         Row(
                     ...legends.map<Widget>((legend) {
                       final isSelected = _selectedLegendId == legend.id;
                       return PressScale(
+                        key: _chipKey(legend.id),
                         behavior: HitTestBehavior.opaque,
                         onTap: () {
                           setState(() {
@@ -1096,7 +1289,10 @@ FadeTransition(opacity: _revealActions, child:                         Row(
                     Center(child: _MaybePulse(
                       pulse: legends.isEmpty,
                       child: PressScale(
-                        onTapAt: (at) => LegendEditorDialog.show(context, pageId: _page.id, origin: at),
+                        onTapAt: (at) {
+                          _note(Usage.legendEditor);
+                          LegendEditorDialog.show(context, pageId: _page.id, origin: at);
+                        },
                         child: DashedBorder(
                         color: AppColors.inputBorder,
                         borderRadius: 4,
@@ -1259,9 +1455,13 @@ FadeTransition(opacity: _revealActions, child:                         Row(
             ),
           );
     return Semantics(
+      key: _todayKey,
       button: true,
       child: PressScale(
-        onTap: _openToday,
+        onTap: () {
+          _note(Usage.fillToday); // the button itself, not a reminder's path
+          unawaited(_openToday());
+        },
         child: DashedBorder(
           color: AppColors.inputBorder,
           borderRadius: 6,
