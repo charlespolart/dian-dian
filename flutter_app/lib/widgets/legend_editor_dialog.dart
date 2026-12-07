@@ -1298,24 +1298,31 @@ class _DraggableLegendTile extends StatelessWidget {
                           ),
                           child: Text(marker!, style: AppFonts.pixel(fontSize: 8, color: AppColors.accent)),
                         ),
-                      const Spacer(),
-                      if (chip != null)
-                        Semantics(
-                          button: true,
-                          child: PressScale(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: ghost ? null : onChip,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppColors.shell,
-                                border: Border.all(color: AppColors.inputBorder),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(chip!, style: AppFonts.dot(fontSize: 10, color: AppColors.text)),
-                            ),
-                          ),
+                      // The chip takes what is left, wrapping its words when that is little.
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: chip == null
+                              ? null
+                              : Semantics(
+                                  button: true,
+                                  child: PressScale(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: ghost ? null : onChip,
+                                    child: Container(
+                                      margin: const EdgeInsets.only(left: 6),
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.shell,
+                                        border: Border.all(color: AppColors.inputBorder),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(chip!, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 10, color: AppColors.text)),
+                                    ),
+                                  ),
+                                ),
                         ),
+                      ),
                     ],
                   ),
                 ),

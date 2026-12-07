@@ -440,4 +440,28 @@ void main() {
     expect(find.text('OK'), findsNothing, reason: 'the editor closed');
     expect(rec.players.played, [SoundCue.dialogOpen, SoundCue.select, SoundCue.dotFill]);
   });
+
+  // Chantier 5, lot 1: the gear opens the tracker settings, beside the stats and the export.
+  testWidgets('portrait: the gear beside the stats opens the tracker settings', (tester) async {
+    tabletPortrait(tester); // a phone's size overflows the sidebar's year row under the test font only
+    await tester.pumpWidget(TrackerHarness().widget);
+    await tester.pumpAndSettle();
+    final gear = find.byIcon(Icons.tune);
+    expect(gear, findsOneWidget);
+    expect(tester.getTopLeft(gear).dx, lessThan(tester.getTopLeft(find.byIcon(Icons.bar_chart)).dx));
+    await tester.tap(gear);
+    await tester.pumpAndSettle();
+    expect(find.text('Tracker settings'), findsOneWidget);
+  });
+
+  testWidgets('landscape: the gear sits with the stats and the export icons of the panel', (tester) async {
+    landscape(tester);
+    ignoreOverflowUnderTestFont(tester);
+    await tester.pumpWidget(TrackerHarness().widget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.tune));
+    await tester.pumpAndSettle();
+    expect(find.text('Tracker settings'), findsOneWidget);
+  });
 }
+

@@ -1,0 +1,184 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:dian_dian/models/tracker_settings.dart';
+import 'package:dian_dian/providers/cells_provider.dart';
+import 'package:dian_dian/providers/language_provider.dart';
+import 'package:dian_dian/providers/legends_provider.dart';
+import 'package:dian_dian/providers/pages_provider.dart';
+import 'package:dian_dian/services/audio_service.dart';
+import 'package:dian_dian/widgets/tracker_setting_choices.dart';
+import 'package:dian_dian/widgets/tracker_settings_sheet.dart';
+
+import 'helpers.dart';
+
+// Chantier 5, lot 1, task 8: the tracker settings panel (spec « Les réglages
+// du tracker »).
+
+class SettingsHarness {
+  final sink = RecordingSink();
+  final events = <String>[];
+  late final PagesProvider pages;
+  late final LegendsProvider legends;
+  late final Widget widget;
+
+  SettingsHarness({Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool days = true}) {
+    pages = PagesProvider(audio: AudioService.silent(), sink: sink)..applyBootstrap([{...pageJson('p', title: 'Reading'), ...page}]);
+    this.legends = LegendsProvider(audio: AudioService.silent(), sink: sink)
+      ..applyBootstrap({'p': legends ?? [legendJson('l1', 'p', '#FA5252', 0, label: '1 h'), legendJson('l2', 'p', '#FFC9C9', 1, label: 'None')]})
+      ..setPageId('p');
+    final cells = CellsProvider(audio: AudioService.silent(), sink: sink)
+      ..applyBootstrap(2026, {'p': [if (days) [3, 1, '#FA5252']]})
+      ..setContext(pageId: 'p', year: 2026);
+    widget = MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        ChangeNotifierProvider.value(value: pages),
+        ChangeNotifierProvider.value(value: this.legends),
+        ChangeNotifierProvider.value(value: cells),
+      ],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => TrackerSettingsSheet.show(context, pageId: 'p', track: events.add),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Map<String, dynamic> get settings => sink.log.where((e) => e[0] == 'page.settings').last[1] as Map<String, dynamic>;
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  Future<SettingsHarness> open(WidgetTester tester, {Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool days = true}) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final h = SettingsHarness(page: page, legends: legends, days: days);
+    await tester.pumpWidget(h.widget);
+    await tester.pump();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    return h;
+  }
+
+  Future<void> tapText(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(text).last);
+    await tester.pumpAndSettle();
+  }
+
+  bool selected(WidgetTester tester, String title) => tester.widget<SettingChoice>(find.widgetWithText(SettingChoice, title)).selected;
+
+  testWidgets('in order: the badge, the name, the legend, the cadence, the order, the reminder, the closing line', (tester) async {
+    await open(tester, page: {'cadence': 'daily', 'scale': true, 'template': 'reading', 'templateForm': 'new'}, legends: [
+      for (final (i, l) in ['1 h or more', '30 min', '15 min', 'None'].indexed)
+        {...legendJson('l$i', 'p', ['#FA5252', '#FF8787', '#FFA8A8', '#FFC9C9'][i], i, label: l), 'templateSlot': i, if (i == 3) 'nothing': true},
+    ]);
+    final order = [
+      'Template Reading · its sentences stay', 'Edit the legend ›', 'You color it…', 'Its colors go…', 'Reminder',
+      'Everything can be changed anytime; the stats are recalculated at once.', 'Close',
+    ];
+    final ys = [for (final t in order) tester.getTopLeft(find.text(t)).dy];
+    expect(ys, [...ys]..sort(), reason: 'top to bottom: $order');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Reading');
+    expect(selected(tester, 'Every day'), isTrue);
+    expect(selected(tester, 'From more to less'), isTrue);
+    expect(find.textContaining('Estimate'), findsNothing, reason: 'every day: nothing to estimate');
+  });
+
+  testWidgets('the badge: one\'s own, or left from a template', (tester) async {
+    await open(tester);
+    expect(find.text('Your own tracker'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, page: {'cadence': 'occasional', 'scale': true, 'template': 'cycle', 'templateForm': 'new'});
+    expect(find.text('Your own tracker, from the template Cycle'), findsOneWidget);
+  });
+
+  testWidgets('never asked: neither the cadence nor the order is chosen', (tester) async {
+    await open(tester);
+    for (final t in ['Every day', 'Only when it happens', 'From more to less', 'Different kinds']) {
+      expect(selected(tester, t), isFalse, reason: t);
+    }
+  });
+
+  testWidgets('« Only when it happens » puts the reminder to No, says it, and one gesture undoes it', (tester) async {
+    final h = await open(tester, page: {'cadence': 'daily', 'reminder': 'evening'});
+    await tapText(tester, 'Only when it happens');
+    expect(h.settings, {'id': 'p', 'cadence': 'occasional', 'reminder': 'none', 'fillConfirmed': true});
+    expect(find.text('Reminder set to No: it would ring on the days without.'), findsOneWidget);
+    await tapText(tester, 'UNDO');
+    expect(h.settings, {'id': 'p', 'reminder': 'evening'});
+    expect(h.pages.pages.single.reminder, Reminder.evening);
+    expect(find.textContaining('Reminder set to No'), findsNothing);
+  });
+
+  testWidgets('back to « Every day » brings no reminder back', (tester) async {
+    final h = await open(tester, page: {'cadence': 'occasional', 'reminder': 'none'});
+    await tapText(tester, 'Every day');
+    expect(h.settings, {'id': 'p', 'cadence': 'daily', 'fillConfirmed': true});
+    expect(h.pages.pages.single.reminder, Reminder.none);
+  });
+
+  testWidgets('a reminder changed is not a cadence confirmed', (tester) async {
+    final h = await open(tester, page: {'cadence': 'daily'});
+    await tapText(tester, 'Morning');
+    expect(h.settings, {'id': 'p', 'reminder': 'morning'});
+    await tapText(tester, 'Every day');
+    expect(h.sink.log.where((e) => e[0] == 'page.settings'), hasLength(1), reason: 'the cadence it has: nothing to change');
+  });
+
+  testWidgets('« From more to less » on a tracker with days opens the legend to check its order', (tester) async {
+    final h = await open(tester);
+    await tapText(tester, 'From more to less');
+    expect(h.settings, {'id': 'p', 'scale': true});
+    expect(h.events, ['tracker.order_answered.scale']);
+    expect(find.text('Check the order: the highest level at the top. Closing the legend means it\'s right.'), findsOneWidget);
+  });
+
+  testWidgets('« From more to less » without days, or « Different kinds »: no check', (tester) async {
+    final h = await open(tester, days: false);
+    await tapText(tester, 'From more to less');
+    expect(find.textContaining('Check the order'), findsNothing);
+    await tapText(tester, 'Different kinds');
+    expect(h.settings, {'id': 'p', 'scale': false});
+    expect(h.events, ['tracker.order_answered.scale'], reason: 'answered once; a later change is a change');
+  });
+
+  testWidgets('one colour: the order is not asked', (tester) async {
+    await open(tester, legends: [legendJson('l1', 'p', '#FA5252', 0, label: 'Read')]);
+    expect(find.text('Its colors go…'), findsNothing);
+  });
+
+  testWidgets('the estimate: only for a tracker « only when »; a Cycle says the periods', (tester) async {
+    final h = await open(tester, page: {'cadence': 'occasional'});
+    expect(find.text('Estimate the next time'), findsOneWidget);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(h.settings, {'id': 'p', 'estimate': true});
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, page: {'cadence': 'occasional', 'template': 'cycle', 'templateForm': 'new', 'estimate': true});
+    expect(find.text('Estimate the next periods'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+  });
+
+  testWidgets('the name is changed from the panel too', (tester) async {
+    final h = await open(tester);
+    await tester.enterText(find.byType(TextField), 'Books');
+    await tapText(tester, 'Close');
+    expect(h.sink.log.single, ['page.update', {'id': 'p', 'title': 'Books'}]);
+  });
+
+  testWidgets('« Edit the legend › » opens the legend', (tester) async {
+    await open(tester);
+    await tapText(tester, 'Edit the legend ›');
+    expect(find.text('Legend'), findsOneWidget);
+  });
+}

@@ -30,6 +30,7 @@ import '../widgets/swipe_nav.dart';
 import '../widgets/tracker_grid.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/utf16_length_limit.dart';
+import '../widgets/tracker_settings_sheet.dart';
 
 /// How the tracker arrives: by the open morph — its chrome (labels, sidebar,
 /// bar) then reveals itself once the stage hands over — or any other way,
@@ -204,6 +205,9 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
     }
     setState(() => _editingTitle = false);
   }
+
+  /// The tracker settings panel (chantier 5).
+  void _openSettings() => TrackerSettingsSheet.show(context, pageId: _page.id);
 
   void _showDetailedStats() {
     final premium = context.read<PremiumProvider>();
@@ -427,6 +431,15 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // The tracker's settings (chantier 5).
+                PressScale(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _openSettings,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                    child: Icon(Icons.tune, size: 18, color: AppColors.accent, semanticLabel: context.read<LanguageProvider>().t('trackerSettings.title')),
+                  ),
+                ),
                 PressScale(
                   behavior: HitTestBehavior.opaque,
                   onTap: _showDetailedStats,
@@ -795,6 +808,15 @@ FadeTransition(opacity: _revealStars, child:                         Row(
 FadeTransition(opacity: _revealActions, child:                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            PressScale(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _openSettings,
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: Icon(Icons.tune, size: 20, color: AppColors.accent, semanticLabel: context.read<LanguageProvider>().t('trackerSettings.title')),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
                             PressScale(
                               behavior: HitTestBehavior.opaque,
                               onTap: _showDetailedStats,

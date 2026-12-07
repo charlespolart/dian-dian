@@ -1,0 +1,256 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../data/tracker_shape.dart';
+import '../models/legend_model.dart';
+import '../models/page_model.dart';
+import '../models/tracker_settings.dart';
+import '../providers/cells_provider.dart';
+import '../providers/language_provider.dart';
+import '../providers/legends_provider.dart';
+import '../providers/pages_provider.dart';
+import '../services/events_service.dart';
+import '../theme/app_theme.dart';
+import 'app_dialog.dart';
+import 'legend_editor_dialog.dart';
+import 'press_scale.dart';
+import 'tracker_setting_choices.dart';
+import 'utf16_length_limit.dart';
+
+/// A tracker's settings (chantier 5, spec « Les réglages du tracker »), in
+/// order: its badge, its name, its legend, how it is coloured, how its
+/// colours go, its reminder, its estimate (« seulement quand »), the closing
+/// line. Everything changes at once; nothing is definitive.
+class TrackerSettingsSheet extends StatefulWidget {
+  final String pageId;
+
+  /// Records a product event (tests); by default, EventsService.
+  final void Function(String event)? track;
+
+  const TrackerSettingsSheet({super.key, required this.pageId, this.track});
+
+  static Future<void> show(BuildContext context, {required String pageId, Offset? origin, void Function(String event)? track}) =>
+      showAppDialog(context: context, origin: origin, builder: (_) => TrackerSettingsSheet(pageId: pageId, track: track));
+
+  @override
+  State<TrackerSettingsSheet> createState() => _TrackerSettingsSheetState();
+}
+
+class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
+  final _name = TextEditingController();
+
+  /// The reminder put to No by « Seulement quand »: one gesture restores it.
+  Reminder? _reminderBefore;
+
+  @override
+  void initState() {
+    super.initState();
+    _name.text = _pageOf(context.read<PagesProvider>())?.title ?? '';
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  PageModel? _pageOf(PagesProvider pages) {
+    for (final p in pages.pages) {
+      if (p.id == widget.pageId) return p;
+    }
+    return null;
+  }
+
+  void _track(String event) => (widget.track ?? (String e) => unawaited(EventsService().track(e)))(event);
+
+  Future<void> _setCadence(PageModel page, Cadence cadence) async {
+    if (page.cadence == cadence) return;
+    // « Seulement quand » has no reminder: it would ring on the days without.
+    final silence = cadence == Cadence.occasional && page.reminder != Reminder.none;
+    setState(() => _reminderBefore = silence ? page.reminder : null);
+    await context.read<PagesProvider>().updateSettings(widget.pageId, cadence: cadence, reminder: silence ? Reminder.none : null, confirmFill: true);
+  }
+
+  Future<void> _undoReminder() async {
+    final before = _reminderBefore;
+    if (before == null) return;
+    setState(() => _reminderBefore = null);
+    await context.read<PagesProvider>().updateSettings(widget.pageId, reminder: before);
+  }
+
+  Future<void> _setReminder(Reminder reminder) async {
+    setState(() => _reminderBefore = null);
+    await context.read<PagesProvider>().updateSettings(widget.pageId, reminder: reminder);
+  }
+
+  /// « Du plus au moins » on a tracker that has days: its legend opens to
+  /// check the order first (spec « Les trackers déjà créés », point 4).
+  Future<void> _setOrder(PageModel page, bool scale) async {
+    if (page.scale == scale) return;
+    final hasDays = context.read<CellsProvider>().allDays(widget.pageId).isNotEmpty;
+    final pages = context.read<PagesProvider>();
+    if (page.scale == null) _track('tracker.order_answered.${scale ? 'scale' : 'kinds'}');
+    await pages.updateSettings(widget.pageId, scale: scale);
+    if (!mounted || !scale || !hasDays) return;
+    await LegendEditorDialog.show(context, pageId: widget.pageId, verifyOrder: true);
+  }
+
+  /// The name, kept when the panel closes (a blank one changes nothing).
+  void _close(PageModel page) {
+    final name = _name.text.trim();
+    if (name.isNotEmpty && name != page.title) context.read<PagesProvider>().updatePage(widget.pageId, {'title': name});
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.read<LanguageProvider>();
+    final page = _pageOf(context.watch<PagesProvider>());
+    final legends = [...context.watch<LegendsProvider>().legendsFor(widget.pageId)]..sort((a, b) => a.position.compareTo(b.position));
+    if (page == null) return const SizedBox.shrink();
+    return AppDialog(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(child: Text(lang.t('trackerSettings.title'), style: AppFonts.pixel(fontSize: 16, color: AppColors.title))),
+            const SizedBox(height: 12),
+            Center(child: Text(_badge(page, legends, lang), textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted))),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _name,
+              inputFormatters: const [Utf16LengthLimit(35)],
+              style: AppFonts.dot(fontSize: 14, color: AppColors.inputText),
+              decoration: InputDecoration(
+                hintText: lang.t('tracker.titleHint'),
+                counterText: '',
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+            _legendRow(legends, lang),
+            const SizedBox(height: 14),
+            SettingTitle(lang.t('sheet.colorIt')),
+            SettingChoice(
+              title: lang.t('trackerSettings.daily'),
+              hint: lang.t('trackerSettings.dailyHint'),
+              selected: page.cadence == Cadence.daily,
+              onTap: () => _setCadence(page, Cadence.daily),
+            ),
+            SettingChoice(
+              title: lang.t('trackerSettings.occasional'),
+              hint: lang.t('trackerSettings.occasionalHint'),
+              selected: page.cadence == Cadence.occasional,
+              onTap: () => _setCadence(page, Cadence.occasional),
+            ),
+            if (legends.length >= 2) ...[
+              const SizedBox(height: 10),
+              SettingTitle(lang.t('trackerSettings.colorsGo')),
+              SettingChoice(
+                title: lang.t('legend.order.scale'),
+                hint: lang.t('legend.order.scaleHint'),
+                selected: page.scale == true,
+                onTap: () => _setOrder(page, true),
+              ),
+              SettingChoice(
+                title: lang.t('legend.order.kinds'),
+                hint: lang.t('legend.order.kindsHint'),
+                selected: page.scale == false,
+                onTap: () => _setOrder(page, false),
+              ),
+            ],
+            const SizedBox(height: 10),
+            SettingTitle(lang.t('reminder.title')),
+            ReminderChoices(value: page.reminder, lang: lang, onChanged: _setReminder),
+            if (_reminderBefore != null) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(child: Text(lang.t('trackerSettings.reminderOff'), style: AppFonts.dot(fontSize: 11, color: AppColors.text))),
+                  PressScale(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _undoReminder,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Text(lang.t('trackerSettings.undo'), style: AppFonts.pixel(fontSize: 11, color: AppColors.accent)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (page.cadence == Cadence.occasional) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      lang.t(page.template == 'cycle' ? 'sheet.estimateCycle' : 'trackerSettings.estimate'),
+                      style: AppFonts.dot(fontSize: 13, color: AppColors.text),
+                    ),
+                  ),
+                  Switch(
+                    value: page.estimate,
+                    activeTrackColor: AppColors.accent,
+                    onChanged: (v) => context.read<PagesProvider>().updateSettings(widget.pageId, estimate: v),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 14),
+            Text(lang.t('trackerSettings.closing'), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+            const SizedBox(height: 14),
+            Center(
+              child: PressScale(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _close(page),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Text(lang.t('trackerSettings.close'), style: AppFonts.pixel(fontSize: 12, color: AppColors.accent)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Where its words come from: its template, kept or left, or its own.
+  String _badge(PageModel page, List<LegendModel> legends, LanguageProvider lang) {
+    final shape = shapeOf(page, legends);
+    return switch (shape.badge) {
+      ShapeBadge.template => lang.t('trackerSettings.badgeTemplate').replaceAll('{name}', shape.template!.title(lang.lang)),
+      ShapeBadge.left => lang.t('trackerSettings.badgeLeft').replaceAll('{name}', shape.template!.title(lang.lang)),
+      ShapeBadge.custom => lang.t('trackerSettings.badgeCustom'),
+    };
+  }
+
+  /// The legend's dots, and « Modifier la légende › ».
+  Widget _legendRow(List<LegendModel> legends, LanguageProvider lang) => Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                for (final l in legends)
+                  Container(width: 12, height: 12, decoration: BoxDecoration(shape: BoxShape.circle, color: LegendPreview.colorOf(l.color))),
+              ],
+            ),
+          ),
+          PressScale(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => LegendEditorDialog.show(context, pageId: widget.pageId),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Text(lang.t('trackerSettings.editLegend'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+            ),
+          ),
+        ],
+      );
+}
