@@ -247,8 +247,43 @@ export const sessions = pgTable('sessions', {
   // most hourly: « Mes appareils » (chantier 9, lot 5, case 79).
   device: text('device'),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).defaultNow().notNull(),
+  // The number of the request that opened this session by a restore key
+  // (chantier 9, lot 6): the same request asked again — its answer was lost
+  // — replaces this session instead of leaving it open beside the new one.
+  restoreRequest: uuid('restore_request'),
 }, (t) => [
   index('sessions_user_id_idx').on(t.userId),
+]);
+
+// The Android restore key (chantier 9, lot 6, case 89): Google Play services
+// make a key pair on the phone and carry it to the person's next Android;
+// the server keeps its public half, for the session of the phone that made
+// it. Whatever closes that session deletes its row here by the constraint:
+// the key then opens nothing, even already carried to another phone. Opening
+// by the key makes a new session; this one, and its key, stay as they were.
+// The same key may be registered by another session of the same account
+// (should Android hand a second phone the key it restored): it opens while
+// one of them lives.
+export const restoreKeys = pgTable('restore_keys', {
+  sessionId: uuid('session_id').primaryKey().references(() => sessions.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  credId: text('cred_id').notNull(), // the credential id, base64url: random, chosen by the phone
+  publicKey: text('public_key').notNull(), // COSE, base64url
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index('restore_keys_cred_id_idx').on(t.credId),
+]);
+
+// The challenges the server gave to be signed with a restore key: 32 random
+// bytes, 5 minutes, deleted when used. One asked by a session (to make its
+// key) serves that session only; one asked without a session (to open by a
+// key) serves no session's creation.
+export const restoreChallenges = pgTable('restore_challenges', {
+  challenge: text('challenge').primaryKey(),
+  sessionId: uuid('session_id'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, (t) => [
+  index('restore_challenges_expires_at_idx').on(t.expiresAt),
 ]);
 
 export const refreshTokens = pgTable('refresh_tokens', {

@@ -50,4 +50,18 @@ export const env = {
   // through POST /api/test/revenuecat. The server refuses to start with it
   // in production.
   REVENUECAT_STUB: envFlag(process.env.REVENUECAT_STUB, false),
+  // The Android restore key (chantier 9, lot 6). `off`: the server makes
+  // none, opens nothing by one, and no longer tells an Android to make one
+  // — the lot leaves without a new version of the app.
+  RESTORE_KEYS: envFlag(process.env.RESTORE_KEYS, true),
+  // The name the keys are made under. Fixed for good: a key made under one
+  // name is refused under another, whatever the site's domain becomes.
+  RESTORE_KEY_RP_ID: process.env.RESTORE_KEY_RP_ID || 'diandian.overridedev.com',
+  // SHA-256 fingerprints of the certificates the Android app is signed
+  // with, as the Play Console shows them (`AB:CD:…`), comma-separated.
+  // Empty: every Android app's origin is accepted (the origin is no
+  // security boundary here — only Google Play services sign with a key,
+  // and only for the app that made it); set: only these.
+  ANDROID_CERT_SHA256: commaList('ANDROID_CERT_SHA256'),
+  ANDROID_PACKAGE: process.env.ANDROID_PACKAGE || 'app.mydiandian',
 };
