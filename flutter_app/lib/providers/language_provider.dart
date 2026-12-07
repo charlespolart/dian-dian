@@ -454,6 +454,7 @@ class LanguageProvider extends ChangeNotifier {
       'settings.about': 'À propos',
       'settings.contact': 'Idée, bug ou question ?',
       'settings.privacy': 'Politique de confidentialité',
+      'settings.adChoices': 'Choix publicitaires',
       'settings.terms': "Conditions d'utilisation",
       'settings.legal': 'Mentions légales',
 
@@ -1025,6 +1026,7 @@ class LanguageProvider extends ChangeNotifier {
       'settings.about': 'About',
       'settings.contact': 'Idea, bug or question?',
       'settings.privacy': 'Privacy Policy',
+      'settings.adChoices': 'Ad privacy choices',
       'settings.terms': 'Terms of Use',
       'settings.legal': 'Legal Notice',
 
@@ -1589,6 +1591,7 @@ class LanguageProvider extends ChangeNotifier {
       'settings.about': '关于',
       'settings.contact': '想法、bug 或问题？',
       'settings.privacy': '隐私政策',
+      'settings.adChoices': '广告隐私选择',
       'settings.terms': '使用条款',
       'settings.legal': '法律声明',
 
@@ -2153,6 +2156,7 @@ class LanguageProvider extends ChangeNotifier {
       'settings.about': '關於',
       'settings.contact': '想法、bug 或問題？',
       'settings.privacy': '隱私權政策',
+      'settings.adChoices': '廣告隱私選擇',
       'settings.terms': '使用條款',
       'settings.legal': '法律聲明',
 

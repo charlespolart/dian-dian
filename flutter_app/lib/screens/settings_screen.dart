@@ -24,6 +24,7 @@ import '../services/sync_service.dart';
 import '../widgets/connection_needed_dialog.dart';
 import '../widgets/session_dialogs.dart';
 import '../widgets/account_section.dart';
+import '../widgets/ad_choices_row.dart';
 
 class SettingsScreen extends StatelessWidget {
   final VoidCallback onBack;
@@ -161,6 +162,8 @@ class SettingsScreen extends StatelessWidget {
                             lang.t('settings.privacy'),
                           ),
                         ),
+                        // Where Google requires a way back on the ads choice (chantier 11).
+                        AdChoicesRow(tile: (label, onTap) => _buildLinkTile(label: label, onTap: onTap)),
                         _buildLinkTile(
                           label: lang.t('settings.terms'),
                           onTap: () => _openLegal(
