@@ -32,6 +32,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // flutter_local_notifications (the reminders, chantier 4) uses
+        // java.time on every Android version.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -83,4 +86,7 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
     // RestoreKeyCodeTest (the JVM, no phone): ./gradlew :app:testDebugUnitTest
     testImplementation("junit:junit:4.13.2")
+    // java.time for flutter_local_notifications (the reminders), the version
+    // its README names for 23.x.
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

@@ -2,6 +2,10 @@
     <!-- Explicit rather than relying on a plugin manifest merge: the app talks
          to the API and the WebSocket sync on every launch. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- The reminders (chantier 4) are scheduled again after a reboot. Inexact
+         alarms only: neither SCHEDULE_EXACT_ALARM nor USE_EXACT_ALARM. The
+         plugin's own manifest brings POST_NOTIFICATIONS. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application
         android:label="Dian Dian"
         android:name="${applicationName}"
@@ -43,6 +47,17 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- flutter_local_notifications: shows a scheduled reminder, and
+             schedules them again after a reboot or an update of the app. -->
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

@@ -54,6 +54,9 @@ dependencies:
   sqflite: ^2.4.6
   uuid: ^4.6.0
   connectivity_plus: ^7.3.2
+  flutter_local_notifications: ^23.0.4
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
   flutter_test:
