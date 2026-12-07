@@ -15,7 +15,42 @@ class SdkInfo {
   final String appUserId;
   final bool premium;
   final String? stateKey;
-  const SdkInfo({required this.appUserId, required this.premium, required this.stateKey});
+
+  /// A lifetime held while a subscription still renews: the subscription to
+  /// cancel (`store` `apple`|`google`, `product`, `cancelUrl`) — the shape the
+  /// server's `double` has (case 26, [doubleOf]). Null otherwise.
+  final Map<String, dynamic>? double;
+  const SdkInfo({required this.appUserId, required this.premium, required this.stateKey, this.double});
+}
+
+/// What a store sheet came to (chantier 2: the purchase journey).
+enum PurchaseOutcome {
+  bought,
+  /// The person closed the sheet.
+  cancelled,
+  /// Waiting for a payment (Android's slow card, iOS « Ask to Buy »).
+  pending,
+  /// The store says it is bought already (case 31: then as a restore).
+  owned,
+  failed,
+}
+
+/// A lifetime held while a subscription renews — a payment being retried
+/// counts, a family share or a refund does not: the subscription to cancel,
+/// as the server says it (case 26, `doubleOf` in backend/src/lib/purchases.ts).
+Map<String, dynamic>? doubleOf({required bool premiumActive, required bool hasLifetime, required Iterable<SubscriptionInfo> subscriptions}) {
+  if (!premiumActive || !hasLifetime) return null;
+  for (final s in subscriptions) {
+    if (!s.willRenew || s.ownershipType == OwnershipType.familyShared || s.refundedAt != null) continue;
+    if (!s.isActive && s.billingIssuesDetectedAt == null) continue;
+    final store = s.store == Store.playStore ? 'google' : 'apple';
+    return {
+      'store': store,
+      'product': s.productIdentifier,
+      'cancelUrl': s.managementURL ?? (store == 'google' ? 'https://play.google.com/store/account/subscriptions' : 'https://apps.apple.com/account/subscriptions'),
+    };
+  }
+  return null;
 }
 
 /// The part of RevenueCat's SDK the app uses: the injection seam of the tests.
@@ -30,6 +65,9 @@ abstract class RcSdk {
 
   /// The store's purchases sent to RevenueCat without a dialog (after a join it did not follow).
   Future<SdkInfo> syncPurchases();
+
+  /// iOS: of [productIds], those whose trial the customer may still have.
+  Future<Set<String>> trialEligibility(List<String> productIds);
   void listen(void Function(SdkInfo info) onInfo);
 }
 
@@ -43,7 +81,22 @@ class _PurchasesSdk implements RcSdk {
       stateKey: premium == null
           ? null
           : '${premium.store.name}|${premium.productIdentifier}|${premium.originalPurchaseDate}|${premium.latestPurchaseDate}',
+      double: doubleOf(
+        premiumActive: premium != null,
+        // The app sells no consumable: a purchase outside subscriptions is the lifetime.
+        hasLifetime: info.nonSubscriptionTransactions.isNotEmpty,
+        subscriptions: info.subscriptionsByProductIdentifier.values,
+      ),
     );
+  }
+
+  @override
+  Future<Set<String>> trialEligibility(List<String> productIds) async {
+    final answers = await Purchases.checkTrialOrIntroductoryPriceEligibility(productIds);
+    return {
+      for (final e in answers.entries)
+        if (e.value.status == IntroEligibilityStatus.introEligibilityStatusEligible) e.key,
+    };
   }
 
   @override
@@ -186,18 +239,55 @@ class PurchaseService {
     onInfo?.call(info);
   }
 
-  /// Buys [package] for the account. Null when it was cancelled or failed;
-  /// else what the SDK says (Premium on its word, to be verified).
-  Future<SdkInfo?> purchasePackage(Package package) async {
-    if (_identifiedAs == null) return null;
+  /// Buys [package] for the account: what the store sheet came to, and what
+  /// the SDK says when it bought (Premium on its word, to be verified).
+  Future<({PurchaseOutcome outcome, SdkInfo? info})> purchasePackage(Package package) async {
+    if (_identifiedAs == null) return (outcome: PurchaseOutcome.failed, info: null);
     try {
       final info = await _sdk.purchase(package);
       _heard(info);
-      return info.appUserId == _identifiedAs ? info : null;
-    } on PlatformException catch (e) {
-      final code = PurchasesErrorHelper.getErrorCode(e);
-      if (code != PurchasesErrorCode.purchaseCancelledError) debugPrint('PurchaseService.purchasePackage error: ${e.message}');
-      return null;
+      return info.appUserId == _identifiedAs ? (outcome: PurchaseOutcome.bought, info: info) : (outcome: PurchaseOutcome.failed, info: null);
+    } catch (e) {
+      final outcome = outcomeOf(e);
+      if (outcome != PurchaseOutcome.cancelled) debugPrint('PurchaseService.purchasePackage: $outcome (${e.runtimeType})');
+      return (outcome: outcome, info: null);
+    }
+  }
+
+  /// The outcome a store error says. Any error that is not the store's —
+  /// or whose code the SDK cannot read — is a failure.
+  static PurchaseOutcome outcomeOf(Object error) {
+    if (error is! PlatformException) return PurchaseOutcome.failed;
+    try {
+      return switch (PurchasesErrorHelper.getErrorCode(error)) {
+        PurchasesErrorCode.purchaseCancelledError => PurchaseOutcome.cancelled,
+        PurchasesErrorCode.paymentPendingError => PurchaseOutcome.pending,
+        PurchasesErrorCode.productAlreadyPurchasedError => PurchaseOutcome.owned,
+        _ => PurchaseOutcome.failed,
+      };
+    } catch (_) {
+      return PurchaseOutcome.failed;
+    }
+  }
+
+  /// Of [products], those whose trial this person may have (chantier 2:
+  /// never « 7 jours gratuits » to whom had it). Android: the offer Google
+  /// gives the person — it gives only what the person may have — has a free
+  /// phase (and that offer is the one bought). iOS: RevenueCat is asked, for
+  /// the products that have a free trial, within 3 s; only « eligible »
+  /// counts — « unknown » writes no trial. Any failure: none.
+  Future<Set<String>> eligibleForTrial(List<StoreProduct> products) async {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return {for (final p in products) if (p.defaultOption?.freePhase != null) p.identifier};
+    }
+    final candidates = [for (final p in products) if (p.introductoryPrice != null && p.introductoryPrice!.price == 0) p.identifier];
+    if (candidates.isEmpty || _identifiedAs == null) return {};
+    try {
+      final eligible = await _sdk.trialEligibility(candidates).timeout(const Duration(seconds: 3));
+      return eligible.intersection(candidates.toSet());
+    } catch (e) {
+      debugPrint('PurchaseService.eligibleForTrial: ${e.runtimeType}');
+      return {};
     }
   }
 

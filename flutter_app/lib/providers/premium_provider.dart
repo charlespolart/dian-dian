@@ -29,7 +29,14 @@ class PurchaseAttempt {
 
   /// The store's state of the purchase (once-per-purchase key while the server has not answered).
   final String? stateKey;
-  const PurchaseAttempt({required this.bought, this.answer, this.stateKey});
+
+  /// What the store sheet came to (chantier 2: the purchase journey).
+  final PurchaseOutcome outcome;
+
+  /// A subscription still renewing beside the lifetime just bought, as the
+  /// SDK sees it: said when the server could not be asked (case 26).
+  final Map<String, dynamic>? sdkDouble;
+  const PurchaseAttempt({required this.bought, this.answer, this.stateKey, this.outcome = PurchaseOutcome.failed, this.sdkDouble});
 }
 
 /// Premium on the phone (chantier 9, lot 4): the server decides.
@@ -141,6 +148,7 @@ class PremiumProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     if (_account != userId) {
       _account = userId;
+      _double = null;
       _provisional = prefs.getString(_provisionalKey(userId));
       _refused = prefs.getString(_refusedKey(userId));
       _arrivalAsked = prefs.getString(_arrivalKey(userId));
@@ -204,8 +212,17 @@ class PremiumProvider extends ChangeNotifier {
   /// What the SDK says of the account: a « yes » the server has not given
   /// lights Premium provisionally and asks the server (an arrival without a
   /// gesture, case 31) — once per state of the SDK; a « no » changes nothing.
+  /// A lifetime held while a subscription still renews, as the SDK last
+  /// said it for the session's account (case 26, at launch — chantier 2).
+  Map<String, dynamic>? get double => _double;
+  Map<String, dynamic>? _double;
+
   Future<void> _onInfo(SdkInfo info) async {
     final account = _account;
+    if (account != null && info.appUserId == account && !_sameDouble(info.double, _double)) {
+      _double = info.double;
+      notifyListeners();
+    }
     if (account == null || info.appUserId != account || !info.premium || info.stateKey == null) return;
     if (_serverPremium || info.stateKey == _refused) return;
     await _light(account, info.stateKey!);
@@ -277,10 +294,17 @@ class PremiumProvider extends ChangeNotifier {
   Future<PurchaseAttempt> purchasePackage(Package package) async {
     final account = _account;
     if (!await ensureIdentified()) return const PurchaseAttempt(bought: false);
-    final info = await _purchaseService.purchasePackage(package);
-    if (info == null || account == null) return const PurchaseAttempt(bought: false);
+    final result = await _purchaseService.purchasePackage(package);
+    final info = result.info;
+    if (info == null || account == null) return PurchaseAttempt(bought: false, outcome: result.outcome);
     if (info.premium && info.stateKey != null) await _light(account, info.stateKey!);
-    return PurchaseAttempt(bought: info.premium, answer: await _ask('purchase'), stateKey: info.stateKey);
+    return PurchaseAttempt(
+      bought: info.premium,
+      answer: await _ask('purchase'),
+      stateKey: info.stateKey,
+      outcome: result.outcome,
+      sdkDouble: info.double,
+    );
   }
 
   /// « Restaurer les achats »: the SDK, then always the server (cases 32 to 36).
@@ -399,3 +423,6 @@ class PremiumProvider extends ChangeNotifier {
     super.dispose();
   }
 }
+
+bool _sameDouble(Map<String, dynamic>? a, Map<String, dynamic>? b) =>
+    (a == null && b == null) || (a != null && b != null && a['store'] == b['store'] && a['product'] == b['product'] && a['cancelUrl'] == b['cancelUrl']);

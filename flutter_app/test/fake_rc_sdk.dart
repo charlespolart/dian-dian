@@ -17,7 +17,18 @@ class FakeSdk implements RcSdk {
   /// Reading the customer fails (right after configure).
   bool failCustomerInfo = false;
 
-  SdkInfo get info => SdkInfo(appUserId: user ?? r'$RCAnonymousID:x', premium: premium, stateKey: premium ? state : null);
+  /// What the next purchase does: null buys; an error is thrown as the store would.
+  Object? purchaseError;
+
+  /// A lifetime held while a subscription renews (the server's `double` shape).
+  Map<String, dynamic>? double;
+
+  /// The ids the store says are eligible for their trial (iOS), or an error.
+  Set<String> eligible = {};
+  Object? eligibilityError;
+  final askedEligibility = <List<String>>[];
+
+  SdkInfo get info => SdkInfo(appUserId: user ?? r'$RCAnonymousID:x', premium: premium, stateKey: premium ? state : null, double: double);
 
   @override
   Future<void> configure(String appUserId) async {
@@ -52,7 +63,21 @@ class FakeSdk implements RcSdk {
   }
 
   @override
-  Future<SdkInfo> purchase(Package package) async => throw UnimplementedError();
+  Future<SdkInfo> purchase(Package package) async {
+    calls.add('purchase ${package.identifier}');
+    final error = purchaseError;
+    if (error != null) throw error;
+    premium = true;
+    return info;
+  }
+
+  @override
+  Future<Set<String>> trialEligibility(List<String> productIds) async {
+    askedEligibility.add(productIds);
+    final error = eligibilityError;
+    if (error != null) throw error;
+    return eligible;
+  }
 
   @override
   Future<Offerings?> offerings() async => null;

@@ -1,4 +1,6 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/data/change_sink.dart';
@@ -45,6 +47,35 @@ void main() {
     verify = FakeVerify();
   });
   tearDown(() => SettingsSink.sink = null);
+
+  group('the purchase journey and a lifetime paid twice (chantier 2)', () {
+    final yearly = Package('\$rc_annual', PackageType.annual,
+        const StoreProduct('yearly', 'Yearly', 'Premium Yearly', 14.99, '\$14.99', 'USD'), const PresentedOfferingContext('default', null, null));
+
+    test('a purchase says what the store sheet came to', () async {
+      final p = await provider();
+      await p.onAccount('u1', serverKnows: true);
+      sdk.purchaseError = PlatformException(code: '${PurchasesErrorCode.purchaseCancelledError.index}');
+      expect((await p.purchasePackage(yearly)).outcome, PurchaseOutcome.cancelled);
+      sdk.purchaseError = null;
+      final bought = await p.purchasePackage(yearly);
+      expect([bought.outcome, bought.bought], [PurchaseOutcome.bought, true]);
+    });
+
+    test('the SDK\'s double payment comes with a purchase, and is kept for the account', () async {
+      final p = await provider();
+      await p.onAccount('u1', serverKnows: true);
+      const twice = {'store': 'apple', 'product': 'dian_dian_premium_yearly', 'cancelUrl': 'https://apps.apple.com/account/subscriptions'};
+      sdk.double = twice;
+      expect((await p.purchasePackage(yearly)).sdkDouble, twice);
+      sdk.tell();
+      await settle();
+      expect(p.double, twice);
+      sdk.failLogIn = true; // RevenueCat not reached for u2: nothing new is heard
+      await p.onAccount('u2', serverKnows: true);
+      expect(p.double, isNull, reason: 'another account: not its subscription');
+    });
+  });
 
   group('whether the Premium state is known (chantier 11: no ad consent asked before)', () {
     test('a fresh phone does not know it until the server says it', () async {

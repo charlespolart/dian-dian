@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:purchases_flutter/purchases_flutter.dart';
 
 import 'package:dian_dian/services/purchase_service.dart';
 
@@ -84,4 +87,104 @@ void main() {
     expect(sdk.calls, isEmpty);
     expect(none.identifiedAs, isNull);
   });
+
+  group('what a purchase came to (chantier 2: the purchase journey)', () {
+    PlatformException storeSaid(PurchasesErrorCode code) => PlatformException(code: '${code.index}', message: code.name);
+    final yearly = Package('\$rc_annual', PackageType.annual,
+        const StoreProduct('yearly', 'Yearly', 'Premium Yearly', 14.99, '\$14.99', 'USD'), const PresentedOfferingContext('default', null, null));
+
+    test('bought: the SDK\'s word comes with it', () async {
+      await purchases.identify('u1');
+      final r = await purchases.purchasePackage(yearly);
+      expect([r.outcome, r.info?.premium], [PurchaseOutcome.bought, true]);
+    });
+
+    test('cancelled, pending, already owned and failed are told apart', () async {
+      await purchases.identify('u1');
+      final seen = <PurchaseOutcome>[];
+      for (final error in <Object>[
+        storeSaid(PurchasesErrorCode.purchaseCancelledError),
+        storeSaid(PurchasesErrorCode.paymentPendingError),
+        storeSaid(PurchasesErrorCode.productAlreadyPurchasedError),
+        storeSaid(PurchasesErrorCode.storeProblemError),
+        PlatformException(code: 'not a number'), // the SDK's parse would throw
+        StateError('anything else'),
+      ]) {
+        sdk.purchaseError = error;
+        seen.add((await purchases.purchasePackage(yearly)).outcome);
+      }
+      expect(seen, [
+        PurchaseOutcome.cancelled, PurchaseOutcome.pending, PurchaseOutcome.owned,
+        PurchaseOutcome.failed, PurchaseOutcome.failed, PurchaseOutcome.failed,
+      ]);
+    });
+
+    test('nothing is bought outside an account', () async {
+      final r = await purchases.purchasePackage(yearly);
+      expect([r.outcome, sdk.calls], [PurchaseOutcome.failed, isEmpty]);
+    });
+  });
+
+  group('who may have the trial (chantier 2: never « 7 jours gratuits » to whom had it)', () {
+    StoreProduct product(String id, {IntroductoryPrice? intro, SubscriptionOption? option}) =>
+        StoreProduct(id, id, id, 14.99, '\$14.99', 'USD', introductoryPrice: intro, defaultOption: option);
+    const freeWeek = IntroductoryPrice(0, '\$0.00', 'P1W', 1, PeriodUnit.week, 1);
+    SubscriptionOption withTrial(String id) => SubscriptionOption(id, id, id, const [], const [], false,
+        const Period(PeriodUnit.year, 1, 'P1Y'), false, null,
+        const PricingPhase(Period(PeriodUnit.week, 1, 'P1W'), RecurrenceMode.finiteRecurring, 1, Price('Free', 0, 'USD'), OfferPaymentMode.freeTrial),
+        null, null, null);
+
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('iOS: RevenueCat is asked, for the products that have a free trial, and only « eligible » counts', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await purchases.identify('u1');
+      sdk.eligible = {'yearly'};
+      final eligible = await purchases.eligibleForTrial([product('yearly', intro: freeWeek), product('lifetime'), product('monthly', intro: freeWeek)]);
+      expect(eligible, {'yearly'});
+      expect(sdk.askedEligibility.single, ['yearly', 'monthly'], reason: 'never the lifetime, which has no trial');
+    });
+
+    test('iOS: RevenueCat unreachable or slow: no trial is written', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await purchases.identify('u1');
+      sdk.eligibilityError = Exception('offline');
+      expect(await purchases.eligibleForTrial([product('yearly', intro: freeWeek)]), isEmpty);
+    });
+
+    test('Android: the offer Google gives the person says it (a free phase, or none)', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await purchases.identify('u1');
+      final eligible = await purchases.eligibleForTrial([product('yearly', option: withTrial('yearly')), product('monthly')]);
+      expect(eligible, {'yearly'});
+      expect(sdk.askedEligibility, isEmpty, reason: 'Android answers « unknown »: not asked');
+    });
+  });
+
+  group('a lifetime held while a subscription renews (case 26, seen by the SDK)', () {
+    SubscriptionInfo sub({bool active = true, bool renews = true, String? billingIssue, String? refunded, OwnershipType owner = OwnershipType.purchased, Store store = Store.appStore, String? url}) =>
+        SubscriptionInfo('dian_dian_premium_yearly', '2026-01-01', false, active, renews,
+            billingIssuesDetectedAt: billingIssue, refundedAt: refunded, ownershipType: owner, store: store, managementURL: url);
+
+    test('a lifetime and a renewing subscription: the subscription to cancel, where', () {
+      expect(doubleOf(premiumActive: true, hasLifetime: true, subscriptions: [sub(url: 'https://apps.apple.com/account/subscriptions')]),
+          {'store': 'apple', 'product': 'dian_dian_premium_yearly', 'cancelUrl': 'https://apps.apple.com/account/subscriptions'});
+      expect(doubleOf(premiumActive: true, hasLifetime: true, subscriptions: [sub(store: Store.playStore)])!['cancelUrl'],
+          'https://play.google.com/store/account/subscriptions', reason: 'no URL from the store: its subscriptions page');
+    });
+
+    test('a payment being retried counts: the subscription is not active, and still renews', () {
+      expect(doubleOf(premiumActive: true, hasLifetime: true, subscriptions: [sub(active: false, billingIssue: '2026-12-01')]), isNotNull);
+    });
+
+    test('nothing to say otherwise', () {
+      expect(doubleOf(premiumActive: true, hasLifetime: false, subscriptions: [sub()]), isNull, reason: 'no lifetime');
+      expect(doubleOf(premiumActive: true, hasLifetime: true, subscriptions: [sub(renews: false)]), isNull, reason: 'cancelled already');
+      expect(doubleOf(premiumActive: true, hasLifetime: true, subscriptions: [sub(owner: OwnershipType.familyShared)]), isNull);
+      expect(doubleOf(premiumActive: true, hasLifetime: true, subscriptions: [sub(refunded: '2026-12-02')]), isNull);
+      expect(doubleOf(premiumActive: true, hasLifetime: true, subscriptions: [sub(active: false)]), isNull, reason: 'ended');
+      expect(doubleOf(premiumActive: false, hasLifetime: true, subscriptions: [sub()]), isNull);
+    });
+  });
 }
+
