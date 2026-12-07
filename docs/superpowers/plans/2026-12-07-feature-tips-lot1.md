@@ -84,3 +84,53 @@
 
 **Files:** `docs/REGISTRE.md` (fiche 3: the record's keys on the phone; fiche 7: `tip.shown|done|dismissed.<id>[.notebook]`), `backend/src/routes/legal.ts` (four languages: the tips' events), `backend/scripts/prod-events.sql` (comment), `docs/FABLE.md` (row 8 lot 1 built; device tests), the spec (built note), `flutter_app/CHANGELOG.md`, `backend/CHANGELOG.md` (policy).
 - [ ] Backend unit tests (the register's test) and the app suite green; commit with the ledger line.
+
+## Après la relecture des choix (2026-12-07)
+
+Relecture Opus du plan, du code et des maquettes. Ce qui suit **prévaut** sur
+les tâches ci-dessus quand ils diffèrent.
+
+**Lecture et compte**
+- Prêt = `SyncService.activated != null` (la copie complète appliquée ; un compte neuf l'est tout de suite), revu à chaque notification de `CellsProvider` ; pas de `hasFullCopy`. `cellsTotal` = `CellsProvider.totalDots` ; `hasComment` = un nouveau getter sur toutes les années.
+- Astuce 1 : les jours vides d'hier à sept jours avant, visibles dans l'année affichée (jour 0 compris : la seule case est celle du jour). Astuce 3 : les jours vides d'aujourd'hui et des six d'avant, après le premier point (la maquette encadre le jour même). Astuces 1 et 2 : seulement si le tracker a au moins une légende.
+- La graine des comptes anciens : en « tenues pour connues » (jamais en faux usages), une fois `activated != null`, pour le compte de la session.
+
+**Fenêtres et rythme**
+- `WindowDays.note(window)` / `WindowDays.last()` ; l'invitation note aussi la sienne ; le journal garde le dernier jour en mémoire (lu au début de session, mis à jour à chaque note). Les chantiers 5 (lots 2–3) et 6 noteront « stats prêtes » et la pop-up : une ligne dans FABLE.
+- Exception du premier jour : `ReminderProposer.busy` (en attente ou affichée) ; l'astuce 1 attend qu'elle soit fausse.
+- Une ouverture : un lancement, ou un retour après 30 min ou plus **cachée** (`onHide`, pas `inactive`). Un jour d'usage se compte aussi au changement de jour sans nouvelle ouverture.
+- La porte des astuces (`mayShow`, donnée par le shell) : `_landed`, rien au-dessus (`Navigator.canPop` faux ; l'astuce 4 vit dans sa fenêtre), `_invitation.busy` faux, `ReminderProposer.busy` faux, app au premier plan. Inversement, la proposition des rappels attend qu'aucune astuce ne soit affichée ni en réussite.
+- Une fenêtre que l'app ouvre d'elle-même pendant une astuce l'**interrompt** : elle part sans compter de sortie (le relevé revient à l'avant).
+- Arrivée finie : l'écran du tracker attend la fin de son `_reveal` ; la liste, la fin de son entrée ; l'astuce 4, la fin de l'animation de la route de la fenêtre. Le minuteur des 1,5 s repart quand la porte s'ouvre ou que le journal devient prêt.
+- Saisie : un champ de texte avec le focus, ou un clavier ouvert (`viewInsets.bottom > 0`), compte comme un geste en cours.
+
+**L'état armé et la réussite**
+- Un appui sur la cible (son rect gonflé à 44 pt au moins) **arme** l'astuce : cadre et bulle se cachent. Si aucune fenêtre ne s'ouvre et aucun usage n'arrive, elle revient au relâcher. Si une fenêtre s'ouvre, elle attend : l'usage final la termine (relevé et `tip.done` aussitôt) ; la fenêtre refermée sans l'usage → « ignorée ».
+- La réussite (cadre plein `okText` — trait plein, `okText` poussé **loin** du fond, comme le code de la tâche 3 —, « C'EST ÇA ! », le son et la vibration de `SoundCue.select` quand l'aspect de réussite commence) se joue quand l'écran de la cible redevient l'écran courant ; elle est sautée si l'écran est parti (astuce 9 vers le nouveau tracker, bord de retour).
+- Le pinceau : `TrackerScreen` signale le changement de `_selectedLegendId` ; une couleur touchée (l'encadrée ou une autre) → étape 2 avec elle ; cibles de l'étape 2 = ses jours (trois au plus), sinon le premier jour vide d'avant aujourd'hui visible ; pinceau rangé sans case → ignorée ; réussite : le cadre passe sur la puce de la couleur du pinceau, la phrase la nomme (étiquette vide : « cette couleur ») ; une sortie, un `tip.shown.brush`. Un pinceau déjà actif quand l'astuce 3 se qualifie : étape 2 d'emblée.
+- Astuce 4 : dans sa fenêtre, les lignes de couleur et le champ commentaire sont neutres (ne la font pas partir) ; Annuler, les flèches ou le glissement de date, la barrière : ailleurs.
+- Le dessin : dans une `Stack` de l'écran (jamais l'`Overlay` racine, qui resterait au-dessus des fenêtres poussées ensuite) ; pour l'astuce 4, autour de l'`AppDialog` dans la route de la fenêtre. Un `Listener` translucide à la racine de l'hôte ; seuls la bulle et « COMPRIS » prennent les touchers ; le succès se décide par l'usage, jamais par le toucher.
+- Les cibles sont remesurées à chaque reconstruction et toutes les 300 ms tant que l'astuce est là ; une cible hors de l'écran → pas d'astuce. Clés globales par `State` seulement, jamais dans `TrackerGrid` (la case se calcule par `TrackerGridGeometry`).
+- Le clignotement : deux états menés par un `Timer` (pas un contrôleur qui redessine chaque image). Réduire les animations : sortie à zéro aussi.
+- Les bords : la bannière pub (`AdBannerWidget.reservedHeight`) s'ajoute au bas protégé ; la barre d'annulation et le toast de synchro, passagers, sont acceptés.
+- Astuce 8 : la bulle sous la roue en portrait.
+- Accessibilité : la bulle est une région annoncée (`Semantics(liveRegion)`), « COMPRIS » un bouton.
+
+**Usages, précisions**
+- `fill.today` dans le `onTap` du bouton Aujourd'hui seulement (pas le chemin du rappel) ; `fromDay` sur les ouvertures de la grille ; seul le OK du mode saisie note `fill.grid` (pas le OK du commentaire en mode vue).
+- `tracker.rename` : le titre et le `_saveName` des réglages, seulement si le nom change.
+- `legend.editor` : pas à la création (`page_list_screen.dart:221`), pas sur « du plus au moins » (`verifyOrder`).
+- `nav.back_edge` : les deux `BackSwipe` et le retour système d'Android (`PopScope`).
+- `editor.date_swipe` : `SwipeNav` distingue le glissement des flèches (un rappel à part).
+
+**Le carnet**
+- « x sur N » se calcule sur la liste des astuces du chemin. « Compris » depuis le carnet range aussi l'astuce du chemin.
+- `tips_last_tracker_<id>` vérifié à l'usage : supprimé ou verrouillé → le premier tracker libre, sinon la liste. Repli des cibles : astuce 1 → le jour vide le plus récent avant aujourd'hui dans l'année, sinon la case du jour ; astuce 3 → la puce de la première couleur ; un tracker sans légende → la liste ; `comment` sur un jour déjà commenté → son commentaire ; `reorder` avec un seul tracker : joué quand même.
+
+**Tests et autres**
+- Les téléphones sont en portrait (`orientation_policy.dart`) : tailles d'essai 320×568, 390×844, 834×1194, 1194×834 ; une tablette qui tourne replace l'astuce.
+- `TipHost` lit le journal en option : absent, il ne fait rien (les tests existants restent tels quels ; ceux des astuces l'activent).
+- Le journal vient après `SyncService` dans les fournisseurs (ou le lit tard).
+- Un test que toutes les clés `tip.*` existent dans les quatre langues ; la relecture du français et de l'anglais par Charles dans la liste de fin de release (FABLE).
+- `tip.shown` part quand l'astuce paraît ; hors ligne, les événements se perdent (documenté).
+- Tâche 7 : « pas de logique serveur » ; le texte de la politique part avec la release du backend ; FABLE ligne 8, `CONFIRMATION.md` et la spec corrigés (plus de champs du bootstrap).
