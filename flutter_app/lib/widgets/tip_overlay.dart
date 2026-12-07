@@ -1,0 +1,476 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show PathMetric;
+
+import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/widgets.dart';
+
+import '../theme/app_theme.dart';
+import '../theme/motion.dart';
+
+/// The tips' look (chantier 8, spec « La forme d'une astuce »; the mock-ups
+/// prevail): the blinking frame, the bubble, the ghost finger, the success.
+
+/// The bubble's room: 230 pt at most, 8 pt from each edge of a narrow screen.
+double bubbleWidth(double screenWidth) => math.min(230, screenWidth - 16);
+
+/// Where a bubble goes: its rect, the side of the target it sits on, and
+/// where along its facing edge the arrow's centre is.
+class BubblePlacement {
+  final Rect rect;
+  final AxisDirection side;
+  final double arrow;
+  const BubblePlacement(this.rect, this.side, this.arrow);
+}
+
+/// The bubble beside [targets] (their frames), on [side] when there is
+/// room, else the opposite side, else across: never over a target, 8 pt
+/// inside the screen and its [safe] insets, 11 pt from the targets.
+BubblePlacement placeBubble({
+  required List<Rect> targets,
+  required Size bubble,
+  required Size screen,
+  required EdgeInsets safe,
+  required AxisDirection side,
+}) {
+  const gap = 11.0, margin = 8.0, framePad = 3.0;
+  final anchor = targets.reduce((a, b) => a.expandToInclude(b));
+  final left = safe.left + margin, top = safe.top + margin;
+  final right = screen.width - safe.right - margin, bottom = screen.height - safe.bottom - margin;
+  double clampX(double x) => x.clamp(left, math.max(left, right - bubble.width));
+  double clampY(double y) => y.clamp(top, math.max(top, bottom - bubble.height));
+
+  Rect at(AxisDirection s) => switch (s) {
+        AxisDirection.right => Offset(anchor.right + gap, clampY(anchor.center.dy - bubble.height / 2)) & bubble,
+        AxisDirection.left => Offset(anchor.left - gap - bubble.width, clampY(anchor.center.dy - bubble.height / 2)) & bubble,
+        AxisDirection.up => Offset(clampX(anchor.center.dx - bubble.width / 2), anchor.top - gap - bubble.height) & bubble,
+        AxisDirection.down => Offset(clampX(anchor.center.dx - bubble.width / 2), anchor.bottom + gap) & bubble,
+      };
+  bool fits(Rect r) =>
+      r.left >= left - 0.01 && r.top >= top - 0.01 && r.right <= right + 0.01 && r.bottom <= bottom + 0.01 &&
+      !targets.any((t) => t.inflate(framePad).overlaps(r));
+
+  final opposite = flipAxisDirection(side);
+  final across = axisDirectionIsReversed(side) == axisDirectionIsReversed(AxisDirection.down)
+      ? [AxisDirection.down, AxisDirection.up, AxisDirection.right, AxisDirection.left]
+      : [AxisDirection.up, AxisDirection.down, AxisDirection.left, AxisDirection.right];
+  final order = <AxisDirection>{side, opposite, ...across};
+  var chosen = side;
+  var rect = at(side);
+  for (final s in order) {
+    final r = at(s);
+    if (fits(r)) {
+      chosen = s;
+      rect = r;
+      break;
+    }
+  }
+  if (!fits(rect)) rect = Offset(clampX(rect.left), clampY(rect.top)) & bubble; // no room anywhere: on screen at least
+  final horizontal = chosen == AxisDirection.left || chosen == AxisDirection.right;
+  final arrow = horizontal
+      ? (anchor.center.dy - rect.top).clamp(10.0, math.max(10.0, bubble.height - 20))
+      : (anchor.center.dx - rect.left).clamp(10.0, math.max(10.0, bubble.width - 20));
+  return BubblePlacement(rect, chosen, arrow.toDouble());
+}
+
+
+/// A ghost finger replaying a one-finger swipe from [from] to [to] (the
+/// notebook's date swipe and back edge; the pinch is lot 2).
+class TipFinger {
+  final Offset from, to;
+  const TipFinger.swipe({required this.from, required this.to});
+}
+
+/// A tip drawn above a screen: the frames around [targets], the bubble on
+/// [side], a ghost finger if any, then the success. It takes no touch but
+/// the bubble's own (« COMPRIS »): what lies under it acts as usual.
+class TipOverlay extends StatefulWidget {
+  /// The targets, in this overlay's coordinates; three frames at most.
+  final List<Rect> targets;
+
+  /// The targets' own corner radius: the frame's is 3 pt more.
+  final double targetRadius;
+  final AxisDirection side;
+  final String title;
+  final String? step;
+  final String sentence;
+  final String understood;
+  final String successTitle;
+
+  /// The gesture was done: the frame turns solid green, the bubble says so,
+  /// then everything leaves and [onFinished] is called.
+  final bool success;
+  final String? successSentence;
+  final TipFinger? finger;
+  final VoidCallback onUnderstood;
+  final VoidCallback? onFinished;
+
+  const TipOverlay({
+    super.key,
+    required this.targets,
+    this.targetRadius = 4,
+    required this.side,
+    required this.title,
+    this.step,
+    required this.sentence,
+    required this.understood,
+    required this.successTitle,
+    this.success = false,
+    this.successSentence,
+    this.finger,
+    required this.onUnderstood,
+    this.onFinished,
+  });
+
+  @override
+  State<TipOverlay> createState() => _TipOverlayState();
+}
+
+class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
+  /// The blink: 0.66 s shown, 0.44 s at 22 %, in steps.
+  late final _blink = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+  late final _arrive = AnimationController(vsync: this, duration: AppMotion.quick);
+  late final _leave = AnimationController(vsync: this, duration: AppMotion.quick);
+  late final _finger = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
+  bool _fingerGone = false;
+  Timer? _successTimer;
+
+  /// The side the bubble took, known at layout: the arrow points back.
+  final _bubbleSide = ValueNotifier(AxisDirection.right);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final reduced = AppMotion.reduced(context);
+    if (reduced) {
+      _arrive.value = 1;
+    } else {
+      _arrive.forward();
+      _blink.repeat();
+      if (widget.finger != null) {
+        _finger.addStatusListener((s) {
+          if (s == AnimationStatus.completed && mounted) setState(() => _fingerGone = true);
+        });
+        _finger.repeat(count: 3);
+      }
+    }
+    if (widget.success) _succeed();
+  }
+
+  @override
+  void didUpdateWidget(TipOverlay old) {
+    super.didUpdateWidget(old);
+    if (widget.success && !old.success) _succeed();
+  }
+
+  void _succeed() {
+    _blink.stop();
+    _successTimer?.cancel();
+    final hold = widget.successSentence != null ? const Duration(milliseconds: 2500) : const Duration(milliseconds: 1200);
+    _successTimer = Timer(hold, () async {
+      if (!mounted) return;
+      if (AppMotion.reduced(context)) {
+        _leave.value = 1;
+      } else {
+        await _leave.forward();
+      }
+      if (mounted) widget.onFinished?.call();
+    });
+  }
+
+  @override
+  void dispose() {
+    _successTimer?.cancel();
+    _blink.dispose();
+    _arrive.dispose();
+    _leave.dispose();
+    _finger.dispose();
+    _bubbleSide.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = AppMotion.reduced(context);
+    final success = widget.success;
+    final targets = widget.targets.take(3).toList();
+    final frames = IgnorePointer(
+      child: CustomPaint(
+        size: Size.infinite,
+        painter: _FramePainter(
+          rects: [for (final t in targets) t.inflate(3)],
+          radius: widget.targetRadius + 3,
+          color: success ? AppColors.okText : AppColors.accent,
+          halo: Color.lerp(success ? AppColors.okText : AppColors.accent, AppColors.bg, success ? 0.75 : 0.82)!,
+          dashed: !success,
+        ),
+      ),
+    );
+    final scale = reduced ? const AlwaysStoppedAnimation<double>(1) : Tween<double>(begin: 0.9, end: 1).animate(CurvedAnimation(parent: _arrive, curve: AppMotion.enter));
+    return FadeTransition(
+      opacity: ReverseAnimation(_leave),
+      child: FadeTransition(
+        opacity: _arrive,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (success)
+              KeyedSubtree(key: const Key('tip.frame.done'), child: frames)
+            else
+              AnimatedBuilder(
+                animation: _blink,
+                builder: (_, child) => Opacity(key: const Key('tip.frame.blink'), opacity: _blink.value < 0.6 ? 1 : 0.22, child: child),
+                child: frames,
+              ),
+            if (widget.finger != null && !_fingerGone && !success) _ghost(widget.finger!, reduced),
+            CustomMultiChildLayout(
+              // 11 pt from the targets themselves, as the mock-ups (their frames are 3 pt out).
+              delegate: _BubbleLayout(targets: targets, side: widget.side, safe: MediaQuery.paddingOf(context), placed: _bubbleSide),
+              children: [
+                LayoutId(
+                  id: _Slot.bubble,
+                  child: ScaleTransition(key: const Key('tip.bubble.grow'), scale: scale, child: _bubble(success)),
+                ),
+                LayoutId(
+                  id: _Slot.arrow,
+                  child: IgnorePointer(child: ScaleTransition(scale: scale, child: _Arrow(color: success ? AppColors.okText : AppColors.accent, side: _bubbleSide))),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _bubble(bool success) {
+    final edge = success ? AppColors.okText : AppColors.accent;
+    return Container(
+      key: const Key('tip.bubble'),
+      padding: const EdgeInsets.fromLTRB(13, 10, 13, 10),
+      decoration: BoxDecoration(
+        color: AppColors.shell,
+        border: Border.all(color: edge, width: 1.5),
+        borderRadius: BorderRadius.circular(11),
+        boxShadow: [BoxShadow(color: AppColors.title.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 4))],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              // The pixel font has no ✓: the check is drawn.
+              if (success) Padding(padding: const EdgeInsets.only(right: 4), child: Icon(Icons.check, key: const Key('tip.success.check'), size: 11, color: edge)),
+              Expanded(child: Text(success ? widget.successTitle : widget.title, style: AppFonts.pixel(fontSize: 9, color: edge))),
+              if (widget.step != null && !success) Text(widget.step!, style: AppFonts.pixel(fontSize: 9, color: edge)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (!success || widget.successSentence != null)
+            Text(success ? widget.successSentence! : widget.sentence, style: AppFonts.dot(fontSize: 14, color: AppColors.text)),
+          if (!success) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onUnderstood,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: AppColors.tab,
+                    border: Border.all(color: AppColors.tabBorder),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(widget.understood, style: AppFonts.pixel(fontSize: 9, color: AppColors.text)),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _ghost(TipFinger f, bool reduced) => IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _finger,
+          builder: (_, _) {
+            // As the mock-ups: hidden, in, the swipe, held, out.
+            final t = reduced ? 0.5 : _finger.value;
+            final move = reduced ? 0.5 : AppMotion.enter.transform(((t - 0.1) / 0.62).clamp(0.0, 1.0));
+            final shown = reduced
+                ? 1.0
+                : t < 0.1
+                    ? 0.0
+                    : t < 0.2
+                        ? (t - 0.1) / 0.1
+                        : t < 0.72
+                            ? 1.0
+                            : t < 0.86
+                                ? 1 - (t - 0.72) / 0.14
+                                : 0.0;
+            final at = Offset.lerp(f.from, f.to, move)!;
+            return Stack(children: [
+              Positioned.fill(child: CustomPaint(painter: _TrailPainter(from: f.from, to: at, color: AppColors.accent.withValues(alpha: 0.45 * shown)))),
+              Positioned(
+                left: at.dx - 16,
+                top: at.dy - 16,
+                child: Opacity(
+                  opacity: shown,
+                  child: Container(
+                    key: const Key('tip.finger'),
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.accent.withValues(alpha: 0.38),
+                      border: Border.all(color: AppColors.bg.withValues(alpha: 0.85), width: 2),
+                    ),
+                  ),
+                ),
+              ),
+            ]);
+          },
+        ),
+      );
+}
+
+enum _Slot { bubble, arrow }
+
+class _BubbleLayout extends MultiChildLayoutDelegate {
+  final List<Rect> targets;
+  final AxisDirection side;
+  final EdgeInsets safe;
+  final ValueNotifier<AxisDirection> placed;
+  _BubbleLayout({required this.targets, required this.side, required this.safe, required this.placed});
+
+  @override
+  void performLayout(Size size) {
+    final width = bubbleWidth(size.width);
+    final bubble = layoutChild(_Slot.bubble, BoxConstraints.tightFor(width: width).copyWith(maxHeight: size.height));
+    final p = placeBubble(targets: targets, bubble: bubble, screen: size, safe: safe, side: side);
+    positionChild(_Slot.bubble, p.rect.topLeft);
+    layoutChild(_Slot.arrow, BoxConstraints.tight(const Size(_Arrow.size, _Arrow.size)));
+    const half = _Arrow.size / 2;
+    final centre = switch (p.side) {
+      AxisDirection.right => Offset(p.rect.left, p.rect.top + p.arrow),
+      AxisDirection.left => Offset(p.rect.right, p.rect.top + p.arrow),
+      AxisDirection.down => Offset(p.rect.left + p.arrow, p.rect.top),
+      AxisDirection.up => Offset(p.rect.left + p.arrow, p.rect.bottom),
+    };
+    positionChild(_Slot.arrow, centre - const Offset(half, half));
+    placed.value = p.side; // repaints the arrow, after this layout
+  }
+
+  @override
+  bool shouldRelayout(_BubbleLayout old) => old.targets != targets || old.side != side || old.safe != safe;
+}
+
+/// The bubble's arrow: a 9 pt square turned 45°, half outside the bubble.
+class _Arrow extends StatelessWidget {
+  static const size = 13.0;
+  final Color color;
+  final ValueNotifier<AxisDirection> side;
+  const _Arrow({required this.color, required this.side});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: _ArrowPainter(color: color, side: side));
+}
+
+class _ArrowPainter extends CustomPainter {
+  final Color color;
+  final ValueNotifier<AxisDirection> side;
+  _ArrowPainter({required this.color, required this.side}) : super(repaint: side);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // The bubble sits on this side of its target: the arrow points back.
+    final c = size.center(Offset.zero);
+    const h = 6.4;
+    final (tip, a, b) = switch (side.value) {
+      AxisDirection.right => (c + const Offset(-h, 0), c + const Offset(0, -h), c + const Offset(0, h)),
+      AxisDirection.left => (c + const Offset(h, 0), c + const Offset(0, -h), c + const Offset(0, h)),
+      AxisDirection.down => (c + const Offset(0, -h), c + const Offset(-h, 0), c + const Offset(h, 0)),
+      AxisDirection.up => (c + const Offset(0, h), c + const Offset(-h, 0), c + const Offset(h, 0)),
+    };
+    final fill = Path()
+      ..moveTo(a.dx, a.dy)
+      ..lineTo(tip.dx, tip.dy)
+      ..lineTo(b.dx, b.dy)
+      ..close();
+    canvas.drawPath(fill, Paint()..color = AppColors.shell);
+    final edge = Path()
+      ..moveTo(a.dx, a.dy)
+      ..lineTo(tip.dx, tip.dy)
+      ..lineTo(b.dx, b.dy);
+    canvas.drawPath(edge, Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5);
+  }
+
+  @override
+  bool shouldRepaint(_ArrowPainter old) => old.color != color || old.side != side;
+}
+
+/// The frames: a dashed (or, at the success, solid) 2 pt line 3 pt around
+/// each target, and a 3 pt halo of the line's colour mixed toward the
+/// background.
+class _FramePainter extends CustomPainter {
+  final List<Rect> rects;
+  final double radius;
+  final Color color, halo;
+  final bool dashed;
+  _FramePainter({required this.rects, required this.radius, required this.color, required this.halo, required this.dashed});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final r in rects) {
+      final rr = RRect.fromRectAndRadius(r, Radius.circular(radius));
+      canvas.drawRRect(rr.inflate(2.5), Paint()
+        ..color = halo
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3);
+      final line = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2;
+      if (!dashed) {
+        canvas.drawRRect(rr, line);
+        continue;
+      }
+      final path = Path()..addRRect(rr);
+      for (final PathMetric m in path.computeMetrics()) {
+        for (var d = 0.0; d < m.length; d += 7) {
+          canvas.drawPath(m.extractPath(d, math.min(d + 4, m.length)), line);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FramePainter old) => old.rects != rects || old.color != color || old.dashed != dashed || old.radius != radius;
+}
+
+class _TrailPainter extends CustomPainter {
+  final Offset from, to;
+  final Color color;
+  _TrailPainter({required this.from, required this.to, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (from == to) return;
+    canvas.drawLine(from, to, Paint()
+      ..shader = LinearGradient(colors: [color.withValues(alpha: 0), color]).createShader(Rect.fromPoints(from, to))
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round);
+  }
+
+  @override
+  bool shouldRepaint(_TrailPainter old) => old.from != from || old.to != to || old.color != color;
+}

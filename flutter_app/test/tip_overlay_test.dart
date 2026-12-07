@@ -1,0 +1,223 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:dian_dian/theme/app_theme.dart';
+import 'package:dian_dian/widgets/tip_overlay.dart';
+
+// Chantier 8, lot 1: the tip's look — where the bubble goes.
+
+void main() {
+  const bubble = Size(220, 90);
+  BubblePlacement place(List<Rect> targets, Size screen, AxisDirection side, {EdgeInsets safe = EdgeInsets.zero}) =>
+      placeBubble(targets: targets, bubble: bubble, screen: screen, safe: safe, side: side);
+
+  bool overlaps(Rect a, List<Rect> targets) => targets.any((t) => t.inflate(3).overlaps(a));
+
+  test('on the tip\'s side when there is room, 11 pt from the target', () {
+    final target = Rect.fromLTWH(60, 300, 30, 30);
+    final p = place([target], const Size(390, 844), AxisDirection.right);
+    expect(p.side, AxisDirection.right);
+    expect(p.rect.left, target.right + 11);
+    expect(p.rect.center.dy, closeTo(target.center.dy, 0.01));
+  });
+
+  test('flips when the side lacks room, and never covers the target', () {
+    final target = Rect.fromLTWH(330, 300, 30, 30);
+    final p = place([target], const Size(390, 844), AxisDirection.right);
+    expect(p.side, AxisDirection.left);
+    expect(overlaps(p.rect, [target]), isFalse);
+  });
+
+  test('8 pt from the edges and inside the safe area, whatever the target', () {
+    for (final screen in const [Size(360, 640), Size(390, 844), Size(844, 390)]) {
+      for (final target in [Rect.fromLTWH(2, 2, 20, 20), Rect.fromLTWH(screen.width - 22, screen.height - 22, 20, 20), Rect.fromLTWH(screen.width / 2, 40, 20, 20)]) {
+        for (final side in AxisDirection.values) {
+          final p = place([target], screen, side, safe: const EdgeInsets.only(top: 24, bottom: 20));
+          expect(p.rect.left, greaterThanOrEqualTo(8), reason: '$screen $target $side');
+          expect(p.rect.top, greaterThanOrEqualTo(24 + 8), reason: '$screen $target $side');
+          expect(p.rect.right, lessThanOrEqualTo(screen.width - 8), reason: '$screen $target $side');
+          expect(p.rect.bottom, lessThanOrEqualTo(screen.height - 20 - 8), reason: '$screen $target $side');
+          expect(overlaps(p.rect, [target]), isFalse, reason: '$screen $target $side');
+        }
+      }
+    }
+  });
+
+  test('several targets (the brush\'s days): beside all of them, covering none', () {
+    final days = [Rect.fromLTWH(300, 400, 12, 12), Rect.fromLTWH(300, 414, 12, 12), Rect.fromLTWH(286, 414, 12, 12)];
+    final p = place(days, const Size(390, 844), AxisDirection.left);
+    expect(p.side, AxisDirection.left);
+    expect(overlaps(p.rect, days), isFalse);
+  });
+
+  test('landscape, a target at the bottom asked below: above it instead', () {
+    final target = Rect.fromLTWH(400, 340, 40, 30);
+    final p = place([target], const Size(844, 390), AxisDirection.down);
+    expect(p.side, AxisDirection.up);
+    expect(p.rect.bottom, target.top - 11);
+  });
+
+  test('the arrow points at the target\'s centre, kept off the corners', () {
+    final target = Rect.fromLTWH(60, 300, 30, 30);
+    final p = place([target], const Size(390, 844), AxisDirection.right);
+    expect(p.rect.top + p.arrow, closeTo(target.center.dy, 1));
+    final low = place([Rect.fromLTWH(60, 800, 30, 30)], const Size(390, 844), AxisDirection.right);
+    expect(low.arrow, inInclusiveRange(10, bubble.height - 20));
+  });
+
+  test('the bubble is at most 230 wide, less on a narrow screen', () {
+    expect(bubbleWidth(390), 230);
+    expect(bubbleWidth(240), 240 - 16);
+  });
+
+  group('the success colour (okText), on the seven themes', () {
+    double luminanceGap(Color a, Color b) => (a.computeLuminance() - b.computeLuminance()).abs();
+
+    test('the add button\'s colour, pushed away from the background: the mock-ups\' values on Default and Midnight', () {
+      final d = AppColors.colorsFor(AppThemeType.defaultTheme);
+      expect(d.okText, isSameColorAs(const Color(0xFF5C6F4F)));
+      final m = AppColors.colorsFor(AppThemeType.midnight);
+      expect(m.okText, isSameColorAs(const Color(0xFF8FC6DF)));
+    });
+
+    test('every theme: reads on its background and on its shell, apart from the accent, with its own fill and border', () {
+      for (final t in AppThemeType.values) {
+        final c = AppColors.colorsFor(t);
+        expect(luminanceGap(c.okText, c.bg), greaterThan(luminanceGap(c.btnAddText, c.bg)), reason: '${t.name}: more contrast than the add button');
+        expect(luminanceGap(c.okText, c.shell), greaterThan(0.12), reason: t.name);
+        expect(c.okText, isNot(isSameColorAs(c.accent)), reason: t.name);
+        expect(c.okBg, isSameColorAs(c.btnAdd), reason: t.name);
+        expect(c.okBorder, isSameColorAs(c.btnAddBorder), reason: t.name);
+      }
+    });
+  });
+
+  group('the overlay', () {
+    final target = Rect.fromLTWH(60, 300, 30, 30);
+    var understood = 0;
+    var finished = 0;
+
+    Widget overlay({bool reduce = false, TipFinger? finger, bool success = false, String? successSentence, String? step}) => MediaQuery(
+          data: MediaQueryData(size: const Size(390, 844), disableAnimations: reduce),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: TipOverlay(
+              targets: [target],
+              side: AxisDirection.right,
+              title: 'ASTUCE',
+              step: step,
+              sentence: 'Hier compte aussi : touchez un jour pour le colorier.',
+              understood: 'COMPRIS',
+              successTitle: 'C\'EST ÇA !',
+              success: success,
+              successSentence: successSentence,
+              finger: finger,
+              onUnderstood: () => understood++,
+              onFinished: () => finished++,
+            ),
+          ),
+        );
+
+    double frameOpacity(WidgetTester tester) => tester.widget<Opacity>(find.byKey(const Key('tip.frame.blink'))).opacity;
+
+    setUp(() {
+      understood = 0;
+      finished = 0;
+    });
+
+    testWidgets('the frame blinks in two steps, no fade: 0.66 s shown, 0.44 s at 22 %', (tester) async {
+      await tester.pumpWidget(overlay());
+      expect(frameOpacity(tester), 1);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(frameOpacity(tester), 1);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(frameOpacity(tester), 0.22);
+      await tester.pump(const Duration(milliseconds: 420));
+      expect(frameOpacity(tester), 1);
+    });
+
+    testWidgets('reduce motion: the frame stays, the bubble does not grow', (tester) async {
+      await tester.pumpWidget(overlay(reduce: true));
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(frameOpacity(tester), 1);
+      expect(tester.widget<ScaleTransition>(find.byKey(const Key('tip.bubble.grow'))).scale.value, 1);
+    });
+
+    testWidgets('the bubble: ASTUCE, the step, the sentence; « COMPRIS » calls back', (tester) async {
+      await tester.pumpWidget(overlay(step: '1/2'));
+      await tester.pump(const Duration(milliseconds: 250));
+      for (final t in ['ASTUCE', '1/2', 'Hier compte aussi : touchez un jour pour le colorier.', 'COMPRIS']) {
+        expect(find.text(t), findsOneWidget, reason: t);
+      }
+      final bubble = tester.getRect(find.byKey(const Key('tip.bubble')));
+      expect(bubble.left, target.right + 11);
+      expect(bubble.width, lessThanOrEqualTo(230));
+      await tester.tap(find.text('COMPRIS'));
+      expect(understood, 1);
+    });
+
+    testWidgets('arrival: a fade and a growth from 0.9 in 200 ms', (tester) async {
+      await tester.pumpWidget(overlay());
+      expect(tester.widget<ScaleTransition>(find.byKey(const Key('tip.bubble.grow'))).scale.value, closeTo(0.9, 0.001));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.widget<ScaleTransition>(find.byKey(const Key('tip.bubble.grow'))).scale.value, 1);
+    });
+
+    testWidgets('success: the frame turns solid green, « ✓ C\'EST ÇA ! », 1.2 s then gone', (tester) async {
+      await tester.pumpWidget(overlay());
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpWidget(overlay(success: true));
+      expect(find.text('C\'EST ÇA !'), findsOneWidget);
+      expect(find.byKey(const Key('tip.success.check')), findsOneWidget, reason: 'drawn: the pixel font has no ✓');
+      expect(find.text('COMPRIS'), findsNothing);
+      expect(find.byKey(const Key('tip.frame.done')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(finished, 0);
+      await tester.pump(const Duration(milliseconds: 150)); // 1.2 s: it starts to leave
+      await tester.pump(const Duration(milliseconds: 250)); // 200 ms out
+      expect(finished, 1);
+    });
+
+    testWidgets('success with a sentence (the brush): 2.5 s', (tester) async {
+      await tester.pumpWidget(overlay(success: true, successSentence: 'Touchez Bien de nouveau pour ranger le pinceau.'));
+      expect(find.text('Touchez Bien de nouveau pour ranger le pinceau.'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 2400));
+      expect(finished, 0);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(finished, 1);
+    });
+
+    testWidgets('the ghost finger replays its swipe three times (2.2 s each), then goes; frame and bubble stay', (tester) async {
+      await tester.pumpWidget(overlay(finger: const TipFinger.swipe(from: Offset(300, 500), to: Offset(200, 500))));
+      expect(find.byKey(const Key('tip.finger')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 6500));
+      expect(find.byKey(const Key('tip.finger')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('tip.finger')), findsNothing);
+      expect(find.byKey(const Key('tip.bubble')), findsOneWidget);
+    });
+
+    testWidgets('reduce motion: the finger stays still, mid-gesture', (tester) async {
+      await tester.pumpWidget(overlay(reduce: true, finger: const TipFinger.swipe(from: Offset(300, 500), to: Offset(200, 500))));
+      await tester.pump(const Duration(seconds: 8));
+      final at = tester.getCenter(find.byKey(const Key('tip.finger')));
+      expect(at.dx, closeTo(250, 1));
+    });
+
+    testWidgets('no touch is taken except « COMPRIS »: the overlay lets everything through', (tester) async {
+      var below = 0;
+      await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(children: [
+          Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => below++)),
+          Positioned.fill(child: overlay()),
+        ]),
+      ));
+      await tester.tapAt(target.center);
+      await tester.tapAt(const Offset(20, 20));
+      expect(below, 2);
+    });
+  });
+}
+

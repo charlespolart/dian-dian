@@ -35,6 +35,20 @@ class AppThemeColors {
     required this.inputText, required this.star, required this.dotEmpty,
     required this.dotBorder,
   });
+
+  /// A tip's success (chantier 8; the mock-ups' « ok » colours): the theme's
+  /// add-button green, its text pushed 15 % further from the background so
+  /// that it reads stronger than the button — never toward white or black.
+  Color get okText => _awayFrom(btnAddText, bg, 0.15);
+  Color get okBg => btnAdd;
+  Color get okBorder => btnAddBorder;
+
+  static Color _awayFrom(Color c, Color from, double t) => Color.from(
+        alpha: c.a,
+        red: (c.r + (c.r - from.r) * t).clamp(0.0, 1.0),
+        green: (c.g + (c.g - from.g) * t).clamp(0.0, 1.0),
+        blue: (c.b + (c.b - from.b) * t).clamp(0.0, 1.0),
+      );
 }
 
 const _themes = <AppThemeType, AppThemeColors>{
@@ -186,6 +200,9 @@ class AppColors {
   static Color get star => _current.star;
   static Color get dotEmpty => _current.dotEmpty;
   static Color get dotBorder => _current.dotBorder;
+  static Color get okText => _current.okText;
+  static Color get okBg => _current.okBg;
+  static Color get okBorder => _current.okBorder;
 }
 
 class AppFonts {
