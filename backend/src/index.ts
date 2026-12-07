@@ -16,6 +16,7 @@ import { db } from './db/index.js';
 import { RETENTION_PURGE_EVERY_MS, runInvisibleErasures, runRetentionPurge } from './lib/retention.js';
 import { setupWebSocket } from './lib/ws.js';
 import { purgeEmptySessions } from './lib/sessions.js';
+import { acceptedOrigins, purgeRestoreChallenges } from './lib/restoreKeys.js';
 import { addressKey } from './lib/addressKey.js';
 import { testTokensAllowed } from './lib/identityGuard.js';
 import { rcStub, startRevenueCat } from './lib/revenuecat.js';
@@ -204,6 +205,14 @@ app.use('/api/auth/key', keyLimiter);
 app.use('/api/auth/keys/peek', keyLimiter);
 app.use('/api/auth/copy/status', keyLimiter);
 // (`POST /api/auth/copy` has its limiter with its reader, above.)
+// The Android restore key (lot 6): opening by one has the budget of the
+// account keys (it is asked without a session); a session making its key,
+// the budget of a signed-in account's proofs. `/restore` covers
+// `/restore/options` (a whole path segment), not `/restore-key`.
+app.use('/api/auth/restore', keyLimiter);
+app.use('/api/auth/restore-key', accountLimiter);
+// A sign-out told late, by its refresh token alone, is asked without a session too.
+app.use('/api/auth/logout', keyLimiter);
 app.use('/api/auth/keys/preview', accountLimiter);
 app.use('/api/auth/keys/join', accountLimiter);
 app.use('/api/auth/login', authLimiter);
@@ -254,6 +263,7 @@ async function purgeExpiredTokens() {
     await purgeEmptySessions(); // a session whose tokens are all gone renews nothing
     await purgeEmailCodes(now);
     await purgeLoginFailures(now);
+    await purgeRestoreChallenges(now); // challenges nobody answered in their 5 minutes
     await db.delete(identityProofs).where(lt(identityProofs.expiresAt, new Date(now.getTime() - 60 * 60 * 1000))); // proofs, an hour past their expiry
     await db.delete(accountNotices).where(lt(accountNotices.createdAt, new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000))); // notices, 90 days
     await db.delete(emailChanges).where(lt(emailChanges.expiresAt, now)); // undo links over: their old addresses free again
@@ -354,4 +364,8 @@ app.get('*', (req, res) => {
 
 server.listen(env.PORT, () => {
   console.log(`Server running on http://localhost:${env.PORT}`);
+  // The Android restore key (lot 6): said at each start, so that a missing
+  // setting is never a silent one. A malformed fingerprint stops the start.
+  const origins = acceptedOrigins(env.ANDROID_CERT_SHA256);
+  console.log(`Restore keys: ${!env.RESTORE_KEYS ? 'off (RESTORE_KEYS)' : origins === 'any' ? 'on, every Android origin accepted (no ANDROID_CERT_SHA256)' : `on, ${origins.length} signing certificate(s) accepted`}`);
 });

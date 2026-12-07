@@ -2,8 +2,9 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import * as argon2 from 'argon2';
 import { db } from '../db/index.js';
-import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs, accountNotices, cells, pages, syncMutations } from '../db/schema.js';
+import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs, accountNotices, cells, pages, syncMutations, restoreKeys } from '../db/schema.js';
 import { keysFollow, opensWith, peekState, resolveKey, sameKey } from '../lib/accountKeys.js';
+import { acceptedOrigins, challengeOf, checkAssertion, checkRegistration, creationOptions, newChallenge, requestOptions, takeChallenge, tellsRestoreKey } from '../lib/restoreKeys.js';
 import { copyFate, parseCopy, receiveCopy, type CopyFate } from '../lib/copies.js';
 import type { OAuthClaims } from '../lib/oauth.js';
 import { isNull } from 'drizzle-orm';
@@ -17,7 +18,7 @@ import { absorbedInto, joinAccounts, lockAccounts, replaceable, summarize } from
 import { countAccount, laterKind } from '../lib/accountCounts.js';
 import { closeSessions } from '../lib/closeSessions.js';
 import type { Tx } from '../lib/revs.js';
-import { and, lt } from 'drizzle-orm';
+import { and, gt, inArray, lt } from 'drizzle-orm';
 import { signAccessToken, generateRefreshToken, hashToken } from '../lib/jwt.js';
 import { validate } from '../middleware/validate.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
@@ -117,11 +118,24 @@ async function openSession(tx: Tx, userId: string, provedBy?: ProofKind, device:
 
 const PROOF_MS = 10 * 60 * 1000;
 
+/**
+ * Whether the session has a restore key (chantier 9, lot 6, case 89), said
+ * to an Android in every answer that opens or renews a session: the app
+ * makes one when it has none. Nothing is said to anyone else, nor when the
+ * lot is switched off. [sessionId] null: a session just opened has none.
+ */
+async function restoreKeyField(req: { headers: Record<string, unknown> }, sessionId: string | null): Promise<{ restoreKey?: boolean }> {
+  if (!tellsRestoreKey(deviceOf(req), env.RESTORE_KEYS)) return {};
+  if (sessionId === null) return { restoreKey: false };
+  const [held] = await db.select({ sessionId: restoreKeys.sessionId }).from(restoreKeys).where(eq(restoreKeys.sessionId, sessionId)).limit(1);
+  return { restoreKey: held !== undefined };
+}
+
 /** Opens a session: access + refresh tokens, the cookie, and the response body. */
 async function issueSession(res: Response, user: ProfileUser, provedBy?: ProofKind) {
   const { accessToken, refreshToken } = await db.transaction((tx) => openSession(tx, user.id, provedBy, deviceOf(res.req)));
   setRefreshCookie(res, refreshToken);
-  return { accessToken, refreshToken, ...(await profileOf(user)) };
+  return { accessToken, refreshToken, ...(await profileOf(user)), ...(await restoreKeyField(res.req, null)) };
 }
 
 /**
@@ -455,6 +469,7 @@ router.post('/email/verify', validate(emailSchema.extend({
       accessToken: outcome.opened.accessToken,
       refreshToken: outcome.opened.refreshToken,
       ...(await profileOf(outcome.user)),
+      ...(await restoreKeyField(req, null)),
       created: outcome.created,
       passwordNotice: outcome.passwordNotice,
     });
@@ -1302,7 +1317,7 @@ router.post('/join', optionalAuth, validate(z.object({
     const said = 'said' in outcome ? outcome.said : await afterJoin(outcome.proofId, outcome.from, outcome.into, outcome.carried);
     const [user] = await db.select().from(users).where(eq(users.id, outcome.into)).limit(1);
     setRefreshCookie(res, outcome.opened.refreshToken);
-    res.json({ accessToken: outcome.opened.accessToken, refreshToken: outcome.opened.refreshToken, ...(await profileOf(user)), added: outcome.added, ...said });
+    res.json({ accessToken: outcome.opened.accessToken, refreshToken: outcome.opened.refreshToken, ...(await profileOf(user)), ...(await restoreKeyField(req, null)), added: outcome.added, ...said });
   } catch (err) {
     console.error('Join error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -1345,7 +1360,7 @@ router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, 
     const answer = async (opened: { accessToken: string; refreshToken: string }, said: { added: number; purchaseFollowed: boolean; double: Double | null }) => {
       const [user] = await db.select().from(users).where(eq(users.id, target.userId)).limit(1);
       setRefreshCookie(res, opened.refreshToken);
-      res.json({ accessToken: opened.accessToken, refreshToken: opened.refreshToken, ...(await profileOf(user)), ...said });
+      res.json({ accessToken: opened.accessToken, refreshToken: opened.refreshToken, ...(await profileOf(user)), ...(await restoreKeyField(req, null)), ...said });
     };
     const answered = and(eq(syncMutations.userId, target.userId), eq(syncMutations.id, requestId));
 
@@ -1664,7 +1679,7 @@ router.post('/refresh', async (req, res) => {
 
     const accessToken = await signAccessToken(stored.userId, stored.sessionId);
     setRefreshCookie(res, next.token);
-    res.json({ accessToken, refreshToken: next.token, ...(await profileOf(user)) });
+    res.json({ accessToken, refreshToken: next.token, ...(await profileOf(user)), ...(await restoreKeyField(req, stored.sessionId)) });
   } catch (err) {
     console.error('Refresh error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -1753,9 +1768,185 @@ router.post('/sessions/close-others', requireAuth, async (req, res) => {
   }
 });
 
-// Logout
-router.post('/logout', requireAuth, async (req, res) => {
+// --- The Android restore key (chantier 9, lot 6, case 89) ---------------------
+// Google Play services make a key pair on the phone and carry it to the
+// person's next Android. A session makes its key (`/restore-key`); a phone
+// without a session opens by the key it holds (`/restore`), which makes a
+// NEW session of the same account — the one that made the key, and its key,
+// stay as they were. The key is tied to its session (schema.ts): whatever
+// closes that session makes the server forget it.
+const restoreOrigins = acceptedOrigins(env.ANDROID_CERT_SHA256);
+const restoreOff = (res: Response) => { res.status(404).json({ error: 'Not found' }); };
+
+// What is written to the log of a key: why one was refused and the origin it
+// came from, and each origin accepted while there is no list — once each.
+// An origin is the hash of a public certificate; nothing else is written.
+const restoreSaid = new Set<string>();
+function sayRestore(line: string) {
+  if (restoreSaid.has(line) || restoreSaid.size >= 200) return;
+  restoreSaid.add(line);
+  console.warn(`Restore key: ${line}`);
+}
+const sayOrigin = (origin: string) => { if (restoreOrigins === 'any') sayRestore(`origin ${origin} accepted (no ANDROID_CERT_SHA256)`); };
+
+// The challenge a session makes its key with.
+router.post('/restore-key/options', requireAuth, async (req, res) => {
   try {
+    if (!env.RESTORE_KEYS) { restoreOff(res); return; }
+    if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
+    res.json({ options: creationOptions(await newChallenge(db, req.sessionId), env.RESTORE_KEY_RP_ID) });
+  } catch (err) {
+    console.error('Restore key options error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// The key a session's phone made: its public half is kept for that session,
+// in place of the one it had. The same key may come from another session of
+// the same account (a restored phone handed the key it holds): both rows
+// live. Never from another account, never with another public key.
+router.post('/restore-key', requireAuth, validate(z.object({ response: z.record(z.unknown()) })), async (req, res) => {
+  try {
+    if (!env.RESTORE_KEYS) { restoreOff(res); return; }
+    if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
+    const sessionId = req.sessionId;
+    const userId = req.userId!;
+    const refused = (why: string, origin: string | null) => {
+      sayRestore(`not kept (${why}), origin ${origin ?? 'none'}`);
+      res.status(400).json({ error: 'This restore key was not accepted', code: 'invalid' });
+    };
+    const challenge = challengeOf(req.body.response);
+    if (!challenge || !(await takeChallenge(db, challenge, sessionId))) { refused('challenge', null); return; }
+    const checked = await checkRegistration(req.body.response, { challenge, origins: restoreOrigins, rpId: env.RESTORE_KEY_RP_ID, packageName: env.ANDROID_PACKAGE });
+    if (!checked.ok) { refused(checked.why, checked.origin); return; }
+    const outcome = await db.transaction(async (tx) => {
+      // A closing under way finishes first: a key is never kept for a session that is going.
+      const [alive] = await tx.select({ id: sessions.id }).from(sessions).where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId))).for('share');
+      if (!alive) return 'gone' as const;
+      const same = await tx.select({ userId: restoreKeys.userId, publicKey: restoreKeys.publicKey }).from(restoreKeys).where(eq(restoreKeys.credId, checked.credId));
+      if (same.some((k) => k.userId !== userId || k.publicKey !== checked.publicKey)) return 'foreign' as const;
+      const [had] = await tx.select({ sessionId: restoreKeys.sessionId }).from(restoreKeys).where(eq(restoreKeys.sessionId, sessionId)).limit(1);
+      await tx.insert(restoreKeys).values({ sessionId, userId, credId: checked.credId, publicKey: checked.publicKey })
+        .onConflictDoUpdate({ target: restoreKeys.sessionId, set: { credId: checked.credId, publicKey: checked.publicKey, createdAt: new Date() } });
+      if (!had) await countAccount(tx, 'account.restore_key.made');
+      return 'kept' as const;
+    });
+    if (outcome === 'gone') { res.status(401).json({ error: 'Session ended', code: 'invalid' }); return; }
+    if (outcome === 'foreign') { refused('foreign', checked.origin); return; }
+    sayOrigin(checked.origin);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Restore key error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// The challenge a phone without a session signs with the key it holds.
+router.post('/restore/options', async (_req, res) => {
+  try {
+    if (!env.RESTORE_KEYS) { restoreOff(res); return; }
+    res.json({ options: requestOptions(await newChallenge(db, null), env.RESTORE_KEY_RP_ID) });
+  } catch (err) {
+    console.error('Restore options error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// A phone opens by the restore key it holds (case 89). In this order, and
+// nothing is said of an account before the signature is good:
+// the key's rows by its id (`forgotten`: no session has this key); the
+// challenge, taken before anything is verified; the signature, the origin
+// and the relying party (`invalid`); one of its sessions still alive, locked
+// (`forgotten`: closed, or its tokens ran out); then only what the account
+// is. The account opened is the one of the key's row — never one the answer
+// names (`userHandle` is not signed).
+// An account without an identity is opened only on a phone that holds its
+// copy or its mark (`holds`, principle 7: `not_here`), and gets the account
+// key that phone drew (`key`, principle 4): it then reopens by itself.
+// `requestId`: the same request asked again (its answer was lost) replaces
+// the session it had opened.
+router.post('/restore', validate(z.object({
+  response: z.record(z.unknown()),
+  requestId: z.string().uuid(),
+  holds: z.array(z.string().uuid()).max(20).optional(),
+  key: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'A key is 32 bytes in base64url').optional(),
+})), async (req, res) => {
+  try {
+    if (!env.RESTORE_KEYS) { restoreOff(res); return; }
+    const { response, requestId, holds = [], key } = req.body as { response: Record<string, unknown>; requestId: string; holds?: string[]; key?: string };
+    const credId = typeof response.id === 'string' ? response.id : null;
+    type Refusal = { refused: 'forgotten' | 'invalid' | 'not_here' | 'key_needed'; why?: string; origin?: string | null };
+    type Opened = { user: typeof users.$inferSelect; opened: Awaited<ReturnType<typeof openSession>>; origin: string };
+    const outcome = await db.transaction(async (tx): Promise<Refusal | Opened> => {
+      const rows = credId ? await tx.select().from(restoreKeys).where(eq(restoreKeys.credId, credId)) : [];
+      if (rows.length === 0) return { refused: 'forgotten' };
+      // One key, one account, one public half — whatever the table holds.
+      if (rows.some((row) => row.userId !== rows[0].userId || row.publicKey !== rows[0].publicKey)) return { refused: 'invalid', why: 'ambiguous', origin: null };
+      const challenge = challengeOf(response);
+      if (!challenge || !(await takeChallenge(tx, challenge, null))) return { refused: 'invalid', why: 'challenge', origin: null };
+      const checked = await checkAssertion(response, { challenge, origins: restoreOrigins, rpId: env.RESTORE_KEY_RP_ID, publicKey: rows[0].publicKey, packageName: env.ANDROID_PACKAGE });
+      if (!checked.ok) return { refused: 'invalid', why: checked.why, origin: checked.origin };
+      // A closing under way finishes first: the key of a session just closed opens nothing.
+      const alive = await tx.select({ id: sessions.id }).from(sessions).where(and(
+        inArray(sessions.id, rows.map((row) => row.sessionId)),
+        sql`exists (select 1 from ${refreshTokens} where ${refreshTokens.sessionId} = ${sessions.id} and ${refreshTokens.expiresAt} > now())`,
+      )).for('share');
+      if (alive.length === 0) return { refused: 'forgotten' };
+      const userId = rows[0].userId;
+      const [user] = await tx.select().from(users).where(eq(users.id, userId)).limit(1);
+      if (!user) return { refused: 'forgotten' };
+      const providers = (await tx.select({ provider: oauthAccounts.provider }).from(oauthAccounts).where(eq(oauthAccounts.userId, userId))).map((row) => row.provider);
+      const kind = accountKind(user, providers).kind;
+      if (kind === 'invisible') {
+        if (!holds.includes(userId)) return { refused: 'not_here' };
+        if (!key) return { refused: 'key_needed' };
+      }
+      const lost = await tx.delete(sessions).where(and(eq(sessions.userId, userId), eq(sessions.restoreRequest, requestId))).returning({ id: sessions.id });
+      const opened = await openSession(tx, userId, undefined, deviceOf(req));
+      await tx.update(sessions).set({ restoreRequest: requestId }).where(eq(sessions.id, opened.sessionId));
+      if (kind === 'invisible') await tx.insert(accountKeys).values({ userId, keyHash: hashToken(key!) }).onConflictDoNothing();
+      if (lost.length === 0) await countAccount(tx, `account.restored.${kind}`);
+      return { user, opened, origin: checked.origin };
+    });
+    if ('refused' in outcome) {
+      const refusal = outcome;
+      if (refusal.refused === 'invalid') sayRestore(`opened nothing (${refusal.why}), origin ${refusal.origin ?? 'none'}`);
+      if (refusal.refused !== 'key_needed') await countAccount(db, `account.restore.refused.${refusal.refused}`);
+      const conflict = refusal.refused === 'not_here' || refusal.refused === 'key_needed';
+      res.status(conflict ? 409 : 401).json({ error: 'This restore key opens nothing', code: refusal.refused });
+      return;
+    }
+    sayOrigin(outcome.origin);
+    // A contact, as opening by the account key is: the automatic erasures count from it.
+    await touchLastSeen(outcome.user.id);
+    setRefreshCookie(res, outcome.opened.refreshToken);
+    res.json({
+      accessToken: outcome.opened.accessToken,
+      refreshToken: outcome.opened.refreshToken,
+      ...(await profileOf(outcome.user)),
+      ...(await restoreKeyField(req, null)),
+    });
+  } catch (err) {
+    console.error('Restore error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Logout. With the access token, as ever. Without one, by the session's own
+// refresh token alone (lot 6): a sign-out made offline is told when the
+// network returns — until then the server had forgotten nothing, restore
+// key included (case 89). The same answer whether the token is known or not.
+router.post('/logout', optionalAuth, async (req, res) => {
+  try {
+    if (!req.userId) {
+      const told = req.body?.refreshToken || req.cookies?.refreshToken;
+      if (typeof told !== 'string' || told === '') { res.status(401).json({ error: 'Missing token' }); return; }
+      const [held] = await db.select({ sessionId: refreshTokens.sessionId }).from(refreshTokens).where(eq(refreshTokens.tokenHash, hashToken(told))).limit(1);
+      if (held?.sessionId) await db.delete(sessions).where(eq(sessions.id, held.sessionId));
+      res.clearCookie('refreshToken', { path: '/api/auth' });
+      res.json({ ok: true });
+      return;
+    }
     // The whole session closes: every token of its chain goes with it (a
     // token left before the last renewal would otherwise still renew it).
     const token = req.body?.refreshToken || req.cookies?.refreshToken;

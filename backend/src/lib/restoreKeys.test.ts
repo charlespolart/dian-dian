@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { acceptedOrigins, challengeOf, checkAssertion, checkRegistration, creationOptions, originOf, requestOptions } from './restoreKeys.js';
+import { acceptedOrigins, challengeOf, checkAssertion, checkRegistration, creationOptions, originOf, requestOptions, tellsRestoreKey } from './restoreKeys.js';
 import { softwareRestoreKey, TEST_ORIGIN } from './softwareRestoreKey.js';
 
 const RP = 'diandian.overridedev.com';
@@ -77,15 +77,16 @@ test('the reading options: a challenge, the relying party, no credential named',
 test('a key made by a phone is kept by its id and its public key, and then opens by its signature', async () => {
   const { phone, response, credId, publicKey } = await registered();
   assert.equal(credId, response.id);
+  assert.equal((await checkRegistration(JSON.parse(softwareRestoreKey().create(JSON.stringify(creationOptions('c', RP)))), { challenge: 'c', origins: 'any', rpId: RP }) as { origin?: string }).origin, TEST_ORIGIN, 'an accepted answer says where it came from');
   const { c, response: answer } = asserted(phone);
-  assert.deepEqual(await checkAssertion(answer, { challenge: c, origins: 'any', rpId: RP, publicKey }), { ok: true });
+  assert.deepEqual(await checkAssertion(answer, { challenge: c, origins: 'any', rpId: RP, publicKey }), { ok: true, origin: TEST_ORIGIN });
 });
 
 test('the key that followed to another phone signs as the first did', async () => {
   const { phone, publicKey } = await registered();
   const next = softwareRestoreKey({ state: phone.state() });
   const { c, response } = asserted(next);
-  assert.deepEqual(await checkAssertion(response, { challenge: c, origins: 'any', rpId: RP, publicKey }), { ok: true });
+  assert.equal((await checkAssertion(response, { challenge: c, origins: 'any', rpId: RP, publicKey })).ok, true);
 });
 
 test('an assertion arrives with the user not verified (Android forces it): accepted', async () => {
@@ -100,7 +101,7 @@ test('the user handle is never read: one replaced by another changes nothing', a
   const { phone, publicKey } = await registered();
   const { c, response } = asserted(phone);
   const forged = { ...response, response: { ...response.response, userHandle: b64u('another account') } };
-  assert.deepEqual(await checkAssertion(forged, { challenge: c, origins: 'any', rpId: RP, publicKey }), { ok: true });
+  assert.equal((await checkAssertion(forged, { challenge: c, origins: 'any', rpId: RP, publicKey })).ok, true);
 });
 
 test('a counter that does not rise is no refusal: two phones restored from one backup say the same', async () => {
@@ -174,6 +175,11 @@ test('whatever is sent in place of a response is refused, never thrown', async (
     const reading = await checkAssertion(junk, { challenge: challenge(), origins: 'any', rpId: RP, publicKey });
     assert.deepEqual([creation.ok, reading.ok], [false, false], JSON.stringify(junk));
   }
+});
+
+test('only an Android is told whether its session has a key, and nobody once the lot is switched off', () => {
+  assert.deepEqual((['android', 'iphone', 'ipad', 'web', 'other', null] as const).map((device) => tellsRestoreKey(device, true)), [true, false, false, false, false, false]);
+  assert.equal(tellsRestoreKey('android', false), false);
 });
 
 // Case 89: whatever closes the session of a phone makes the server forget its key. Every closing

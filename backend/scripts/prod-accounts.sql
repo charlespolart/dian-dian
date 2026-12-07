@@ -28,6 +28,13 @@
 -- what became of the account, or sends the copy), account.copy.replayed (a
 -- join that left at least one tracker of a copy to the phone's replay: a
 -- copy that went back to its original).
+-- Lot 6 (the Android restore key, case 89): account.restore_key.made (a
+-- session of an Android whose phone made its key), account.restored.attached
+-- / .invisible (a session opened on a new Android by the key Google
+-- carried), account.restore.refused.forgotten (the key's session was
+-- closed: the spec's rule), .invalid (a signature, an origin or a challenge
+-- refused: a setting to look at) and .not_here (an account without an
+-- identity on a phone that holds neither its copy nor its mark).
 
 \pset format aligned
 SET default_transaction_read_only = on;
@@ -63,5 +70,16 @@ SELECT sum(count) FILTER (WHERE kind = 'account.created.invisible') AS invisible
        sum(count) FILTER (WHERE kind = 'account.copy.returned') AS effaces_revenus,
        sum(count) FILTER (WHERE kind = 'account.copy.refused_deleted') AS copies_refusees_supprime,
        sum(count) FILTER (WHERE kind = 'account.copy.replayed') AS copies_revenues_a_l_original
+FROM sync_stats
+WHERE week >= (date_trunc('week', now()) - interval '7 weeks')::date;
+
+\echo === La clé de restauration Android (lot 6), 8 dernières semaines ===
+\echo rouverts_* : sessions ouvertes sur un nouvel Android par la clé que Google a portée. refus_oublie : la session de la clé avait été fermée (voulu). refus_invalide : une signature, une origine ou un défi refusés, à regarder (ANDROID_CERT_SHA256, RESTORE_KEY_RP_ID). refus_absent : un compte sans identité, sur un téléphone qui n a ni sa copie ni sa marque.
+SELECT sum(count) FILTER (WHERE kind = 'account.restore_key.made') AS cles_creees,
+       sum(count) FILTER (WHERE kind = 'account.restored.attached') AS rouverts_avec_compte,
+       sum(count) FILTER (WHERE kind = 'account.restored.invisible') AS rouverts_sans_compte,
+       sum(count) FILTER (WHERE kind = 'account.restore.refused.forgotten') AS refus_oublie,
+       sum(count) FILTER (WHERE kind = 'account.restore.refused.invalid') AS refus_invalide,
+       sum(count) FILTER (WHERE kind = 'account.restore.refused.not_here') AS refus_absent
 FROM sync_stats
 WHERE week >= (date_trunc('week', now()) - interval '7 weeks')::date;

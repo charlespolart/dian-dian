@@ -23,7 +23,13 @@
  * account erased by the server, or never known, back under its id and key),
  * account.copy.refused_deleted (a copy of data deleted on request, case
  * 86), account.copy.replayed (a copy returned to its original with trackers
- * left to the phone's replay).
+ * left to the phone's replay);
+ * lot 6: account.restore_key.made (a session of an Android whose phone made
+ * its restore key — not a key made again), account.restored.attached /
+ * .invisible (a session opened by a restore key, once per request),
+ * account.restore.refused.forgotten / .invalid / .not_here (a key that
+ * opened nothing: its session closed; a signature, an origin or a challenge
+ * refused; an account without an identity on a phone that does not hold it).
  */
 import { sql } from 'drizzle-orm';
 import type { db as database } from '../db/index.js';

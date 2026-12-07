@@ -24,6 +24,7 @@ import { and, eq, gt, isNull, lt } from 'drizzle-orm';
 import { verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { db } from '../db/index.js';
 import { restoreChallenges } from '../db/schema.js';
+import type { Device } from './device.js';
 import type { Tx } from './revs.js';
 
 type Executor = Tx | typeof db;
@@ -39,6 +40,15 @@ export function originOf(fingerprint: string): string {
   const hex = fingerprint.trim().replace(/:/g, '');
   if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error('Not a SHA-256 fingerprint (32 bytes of hexadecimal)');
   return `${ANDROID_ORIGIN}${Buffer.from(hex, 'hex').toString('base64url')}`;
+}
+
+/**
+ * Whether an answer that opens or renews a session says if that session has
+ * a restore key: only to an Android (the app then makes one), and to nobody
+ * once the lot is switched off.
+ */
+export function tellsRestoreKey(device: Device | null, enabled: boolean): boolean {
+  return enabled && device === 'android';
 }
 
 /** The origins accepted: those of [fingerprints], or any Android app's when there is none. */
@@ -113,7 +123,7 @@ function reason(err: unknown): string {
  * the credential's id and its public key (COSE, base64url) when it answers
  * [expected], or why not.
  */
-export async function checkRegistration(response: unknown, expected: Expected): Promise<{ ok: true; credId: string; publicKey: string } | Refused> {
+export async function checkRegistration(response: unknown, expected: Expected): Promise<{ ok: true; credId: string; publicKey: string; origin: string } | Refused> {
   const checked = originChecked(response, expected);
   if ('ok' in checked) return checked;
   try {
@@ -127,7 +137,7 @@ export async function checkRegistration(response: unknown, expected: Expected): 
     });
     const credential = verified.registrationInfo?.credential;
     if (!verified.verified || !credential || credential.id !== (response as { id?: unknown }).id) return { ok: false, why: 'unverified', origin: checked.origin };
-    return { ok: true, credId: credential.id, publicKey: Buffer.from(credential.publicKey).toString('base64url') };
+    return { ok: true, credId: credential.id, publicKey: Buffer.from(credential.publicKey).toString('base64url'), origin: checked.origin };
   } catch (err) {
     return { ok: false, why: reason(err), origin: checked.origin };
   }
@@ -139,7 +149,7 @@ export async function checkRegistration(response: unknown, expected: Expected): 
  * is [publicKey]. The user is not verified (Android forces it); the user
  * handle is not read; the counter is not compared.
  */
-export async function checkAssertion(response: unknown, expected: Expected & { publicKey: string }): Promise<{ ok: true } | Refused> {
+export async function checkAssertion(response: unknown, expected: Expected & { publicKey: string }): Promise<{ ok: true; origin: string } | Refused> {
   const checked = originChecked(response, expected);
   if ('ok' in checked) return checked;
   try {
@@ -153,7 +163,7 @@ export async function checkAssertion(response: unknown, expected: Expected & { p
       requireUserVerification: false,
       credential: { id, publicKey: new Uint8Array(Buffer.from(expected.publicKey, 'base64url')), counter: 0 },
     });
-    return verified.verified ? { ok: true } : { ok: false, why: 'signature', origin: checked.origin };
+    return verified.verified ? { ok: true, origin: checked.origin } : { ok: false, why: 'signature', origin: checked.origin };
   } catch (err) {
     return { ok: false, why: reason(err), origin: checked.origin };
   }

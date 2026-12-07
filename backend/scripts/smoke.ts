@@ -24,6 +24,7 @@ import postgres from 'postgres';
 import WebSocket from 'ws';
 import { envFlag } from '../src/lib/envFlag.js';
 import { isLoopbackDatabase, isLoopbackUrl } from '../src/lib/loopback.js';
+import { softwareRestoreKey, type SoftwareRestoreKey } from '../src/lib/softwareRestoreKey.js';
 
 const BASE = process.env.SMOKE_BASE ?? 'http://localhost:3001';
 // What no route shows (the raw purchase events, the columns of a product
@@ -109,6 +110,29 @@ async function codeSignIn(address: string): Promise<Json> {
 async function givePassword(address: string, pwd: string): Promise<void> {
   const argon2 = (await import('argon2')).default;
   await sql!`update users set password_hash = ${await argon2.hash(pwd, { type: argon2.argon2id })} where email = ${address}`;
+}
+
+/**
+ * The restore key an Android makes for the session of [accessToken]
+ * (chantier 9, lot 6): the phone that holds it — [phone] when one is given
+ * (it then replaces the key that phone held).
+ */
+async function restoreKeyOf(accessToken: string, phone: SoftwareRestoreKey = softwareRestoreKey()): Promise<SoftwareRestoreKey> {
+  const headers = { Authorization: `Bearer ${accessToken}`, 'X-Device': 'android' };
+  const asked = await postJson('/api/auth/restore-key/options', {}, headers);
+  assert.equal(asked.status, 200, `restore-key/options: ${JSON.stringify(asked.json)}`);
+  const made = await postJson('/api/auth/restore-key', { response: JSON.parse(phone.create(JSON.stringify(asked.json.options))) }, headers);
+  assert.deepEqual([made.status, made.json], [200, { ok: true }], 'restore-key');
+  return phone;
+}
+
+/** What a phone without a session gets when it asks to be opened by the restore key it holds. */
+async function restoreBy(phone: SoftwareRestoreKey, extra: Record<string, unknown> = {}): Promise<{ status: number; json: Json }> {
+  const asked = await postJson('/api/auth/restore/options', {}, { 'X-Device': 'android' });
+  assert.equal(asked.status, 200, `restore/options: ${JSON.stringify(asked.json)}`);
+  const response = phone.get(JSON.stringify(asked.json.options));
+  assert.ok(response, 'the phone holds a key');
+  return postJson('/api/auth/restore', { response: JSON.parse(response), requestId: randomUUID(), ...extra }, { 'X-Device': 'android' });
 }
 
 /** Posts one RevenueCat event to the webhook; `authorization: null` sends none. */
@@ -946,6 +970,7 @@ async function main() {
     await postJson('/api/auth/oauth', { provider: 'apple', identityToken: appleToken, link: true });
     await knownCode(newMail, '999999');
     assert.equal((await postJson('/api/auth/oauth/link', { provider: 'apple', identityToken: appleToken, code: '999999' })).status, 200);
+    const ownerPhone = await restoreKeyOf(owner.accessToken);
     const token = await undoToken(owner.userId);
     const page = await undoPage(token);
     assert.equal(page.status, 200);
@@ -958,6 +983,7 @@ async function main() {
     assert.equal(back.password_hash, null, 'the password set since goes');
     assert.equal((await sql`select 1 from oauth_accounts where user_id = ${owner.userId}`).length, 0, 'Apple linked since goes');
     assert.equal((await as(owner.accessToken, 'GET', '/api/auth/me')).json.code, 'session_revoked', 'every session is closed');
+    assert.deepEqual([(await restoreBy(ownerPhone)).status, (await restoreBy(ownerPhone)).json.code], [401, 'forgotten'], 'and their restore keys with them (lot 6, case 89)');
     assert.ok((await undo(token)).text.includes('ne vaut plus'), 'a link serves once');
 
     // An undo link no longer serves after 7 days, nor when its old address was taken meanwhile.
@@ -1194,11 +1220,13 @@ async function main() {
     const legacy = `smoke-legacy-${stamp}@example.com`;
     const [legacyUser] = await sql`insert into users (email, password_hash) values (${legacy}, ${await argon2.hash('old-password', { type: argon2.argon2id })}) returning id`;
     const legacySession = (await postJson('/api/auth/login', { email: legacy, password: 'old-password' })).json;
+    const legacyPhone = await restoreKeyOf(legacySession.accessToken);
     const notice = await proveCode(asker.json.accessToken, legacy);
     assert.deepEqual([notice.json.exists, notice.json.passwordNotice], [true, true]);
     assert.equal((await as(asker.json.accessToken, 'POST', '/api/auth/identity/disown', { token: notice.json.token })).status, 200);
     assert.equal((await sql`select password_hash from users where id = ${legacyUser.id}`)[0].password_hash, null);
     assert.equal((await as(legacySession.accessToken, 'GET', '/api/auth/me')).json.code, 'password_changed');
+    assert.equal((await restoreBy(legacyPhone)).json.code, 'forgotten', '« Ce n\'est pas moi qui l\'ai créé » makes the server forget the restore keys too (case 70)');
 
     // An account not yet created on the server (its creation refused for the limit, case 6): proved by its id and key.
     const pending = { id: randomUUID(), key: randomBytes(32).toString('base64url') };
@@ -3806,6 +3834,292 @@ async function main() {
 
     await sql`delete from users where id in ${sql([a.id, idle.id, attached.userId, ofAttached.id, large.id, purged.id, never.id, stranger.id, o.id, att.id])}`;
     await sql`delete from deleted_accounts where user_id in ${sql([deleted.id, p.id, s2.id, liar.id, c.id])}`;
+  }
+
+  // --- lot 6: the Android restore key (case 89) --------------------------------
+  // Google Play services make a key on the phone and carry it to the next
+  // Android; the server keeps its public half for the session that made it.
+  if (sql) {
+    const stamp = Date.now();
+    const android = { 'X-Device': 'android' };
+    const as = (token: string, method: string, path: string, body?: unknown, headers: Record<string, string> = android) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Forwarded-For': someNet(), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => null) as Json }));
+    const signIn = async (mail: string, headers: Record<string, string> = android): Promise<Json> => {
+      await knownCode(mail, '123456');
+      const r = await postJson('/api/auth/email/verify', { email: mail, code: '123456', requestId: randomUUID() }, headers);
+      assert.ok(r.status === 200 || r.status === 201, `verify: ${JSON.stringify(r.json)}`);
+      return r.json;
+    };
+    const invisible = async (): Promise<{ id: string; key: string; json: Json }> => {
+      const account = { id: randomUUID(), key: randomBytes(32).toString('base64url') };
+      const r = await postJson('/api/auth/invisible', account, android);
+      assert.equal(r.status, 201, JSON.stringify(r.json));
+      return { ...account, json: r.json };
+    };
+    const count = async (kind: string) => Number((await sql`select coalesce(sum(count), 0)::int as n from sync_stats where kind = ${kind}`)[0].n);
+    const sessionsOf = async (userId: string) => Number((await sql`select count(*)::int as n from sessions where user_id = ${userId}`)[0].n);
+    const copyOf = (phone: SoftwareRestoreKey) => softwareRestoreKey({ state: phone.state() }); // the key, carried to another phone
+    const refusal = async (phone: SoftwareRestoreKey, extra: Record<string, unknown> = {}) => {
+      const r = await restoreBy(phone, extra);
+      return [r.status, r.json?.code];
+    };
+    const made = await count('account.restore_key.made');
+    const restored = await count('account.restored.attached');
+
+    // An Android is told whether its session has a key — by every answer that opens a session — and
+    // nobody else is told anything.
+    const mail = `smoke-restore-${stamp}@example.com`;
+    const first = await signIn(mail);
+    assert.equal(first.restoreKey, false, '/email/verify');
+    const iphone = await signIn(mail, { 'X-Device': 'iphone' });
+    assert.equal('restoreKey' in iphone, false, 'an iPhone is told nothing');
+    assert.equal('restoreKey' in (await signIn(mail, {})), false, 'nor an app that names no device (1.4.0)');
+    const told = await invisible();
+    assert.equal(told.json.restoreKey, false, '/invisible');
+    assert.equal((await postJson('/api/auth/key', { id: told.id, key: told.key }, android)).json.restoreKey, false, '/key');
+    await givePassword(mail, 'Tigre-du-Bengale-7');
+    assert.equal((await postJson('/api/auth/login', { email: mail, password: 'Tigre-du-Bengale-7' }, android)).json.restoreKey, false, '/login');
+    const copied = await postJson('/api/auth/copy', {
+      id: randomUUID(), key: randomBytes(32).toString('base64url'), origin: randomUUID(),
+      pages: [{ id: randomUUID(), title: 'Sport', legends: [{ id: randomUUID(), color: '#8CE99A', label: 'Yes' }], cells: [[2026, 1, 1, '#8CE99A', null]] }],
+    }, android);
+    assert.deepEqual([copied.status, copied.json.restoreKey], [201, false], '/copy');
+    let byGoogle: Json = null;
+    if (envFlag(process.env.OAUTH_TEST_TOKENS, false)) {
+      byGoogle = (await postJson('/api/auth/oauth', { provider: 'google', identityToken: `test:google:restore-${stamp}:smoke-restore-g-${stamp}@example.com:true` }, android)).json;
+      assert.equal(byGoogle.restoreKey, false, '/oauth');
+    }
+
+    // The phone makes its key; the next renewal says the session has one.
+    const phone = await restoreKeyOf(first.accessToken);
+    const renewed = await postJson('/api/auth/refresh', { refreshToken: first.refreshToken }, android);
+    assert.deepEqual([renewed.status, renewed.json.restoreKey], [200, true], 'the session has its key');
+    assert.equal('restoreKey' in (await postJson('/api/auth/refresh', { refreshToken: iphone.refreshToken }, { 'X-Device': 'iphone' })).json, false);
+    assert.equal(await count('account.restore_key.made'), made + 1);
+    const [kept] = await sql`select cred_id, public_key from restore_keys where user_id = ${first.userId}`;
+    assert.ok(kept.cred_id.length >= 40 && kept.public_key.length >= 80, 'an id and a public key, nothing else');
+
+    // On the next phone the key opens a NEW session of the same account; the old phone stays in.
+    const next = copyOf(phone);
+    let sessions = await sessionsOf(first.userId);
+    const opened = await restoreBy(next, { key: randomBytes(32).toString('base64url') });
+    assert.equal(opened.status, 200, JSON.stringify(opened.json));
+    assert.deepEqual([opened.json.userId, opened.json.kind, opened.json.email, opened.json.restoreKey], [first.userId, 'attached', mail, false]);
+    assert.equal((await as(opened.json.accessToken, 'GET', '/api/auth/me')).status, 200, 'the new phone is in');
+    assert.equal((await as(renewed.json.accessToken, 'GET', '/api/auth/me')).status, 200, 'the old one stays in');
+    assert.equal(await sessionsOf(first.userId), sessions + 1, 'one session more');
+    assert.equal((await sql`select device from sessions where user_id = ${first.userId} order by created_at desc limit 1`)[0].device, 'android');
+    assert.equal((await sql`select count(*)::int as n from account_keys where user_id = ${first.userId}`)[0].n, 0, 'an account that has an identity gets no key, whatever the phone sent');
+    assert.equal(await count('account.restored.attached'), restored + 1);
+    assert.equal((await restoreBy(next)).status, 200, 'reading does not use the key up: it opens again');
+
+    // A request asked again (its answer was lost, the app was killed) replaces the session it had
+    // opened: never a phantom device left for 18 months in « Mes appareils ».
+    const requestId = randomUUID();
+    sessions = await sessionsOf(first.userId);
+    const lost = await restoreBy(next, { requestId });
+    const again = await restoreBy(next, { requestId });
+    assert.deepEqual([lost.status, again.status], [200, 200]);
+    assert.equal(await sessionsOf(first.userId), sessions + 1, 'one session, not two');
+    assert.equal((await postJson('/api/auth/refresh', { refreshToken: lost.json.refreshToken })).status, 401, 'the lost one is gone');
+    assert.equal((await as(again.json.accessToken, 'GET', '/api/auth/me')).status, 200);
+    assert.equal(await count('account.restored.attached'), restored + 3, 'counted once for the request asked twice');
+
+    // A challenge serves once, for five minutes, and only for what it was given for.
+    const asked = await postJson('/api/auth/restore/options', {}, android);
+    const options = asked.json.options;
+    assert.deepEqual([options.rpId, options.allowCredentials, options.userVerification, typeof options.challenge], ['diandian.overridedev.com', [], 'discouraged', 'string']);
+    const answer = JSON.parse(next.get(JSON.stringify(options))!);
+    assert.equal((await postJson('/api/auth/restore', { response: answer, requestId: randomUUID() }, android)).status, 200);
+    const twice = await postJson('/api/auth/restore', { response: answer, requestId: randomUUID() }, android);
+    assert.deepEqual([twice.status, twice.json.code], [401, 'invalid'], 'the same answer again');
+    const late = (await postJson('/api/auth/restore/options', {}, android)).json.options;
+    await sql`update restore_challenges set expires_at = now() - interval '1 second' where challenge = ${late.challenge}`;
+    assert.equal((await postJson('/api/auth/restore', { response: JSON.parse(next.get(JSON.stringify(late))!), requestId: randomUUID() }, android)).json.code, 'invalid', 'a challenge that ran out');
+    const never = { challenge: randomBytes(32).toString('base64url'), rpId: options.rpId };
+    assert.equal((await postJson('/api/auth/restore', { response: JSON.parse(next.get(JSON.stringify(never))!), requestId: randomUUID() }, android)).json.code, 'invalid', 'a challenge the server never gave');
+    const bearer = (token: string) => ({ Authorization: `Bearer ${token}`, ...android });
+    const toMake = (await postJson('/api/auth/restore-key/options', {}, bearer(opened.json.accessToken))).json.options;
+    assert.deepEqual([toMake.rp.id, toMake.attestation, Buffer.from(toMake.user.id, 'base64url').length], [options.rpId, 'none', 16]);
+    assert.ok(!JSON.stringify(toMake).includes(first.userId) && !JSON.stringify(toMake).includes(mail), 'the key carries nothing of the person');
+    const crossed = await postJson('/api/auth/restore', { response: JSON.parse(next.get(JSON.stringify({ challenge: toMake.challenge, rpId: options.rpId }))!), requestId: randomUUID() }, android);
+    assert.deepEqual([crossed.status, crossed.json.code], [401, 'invalid'], 'a challenge given to make a key opens nothing');
+    const toOpen = (await postJson('/api/auth/restore/options', {}, android)).json.options;
+    const back = await postJson('/api/auth/restore-key', { response: JSON.parse(softwareRestoreKey().create(JSON.stringify({ ...toMake, challenge: toOpen.challenge }))) }, bearer(opened.json.accessToken));
+    assert.deepEqual([back.status, back.json.code], [400, 'invalid'], 'a challenge given to open makes no key');
+    const taken = await postJson('/api/auth/restore-key', { response: JSON.parse(softwareRestoreKey().create(JSON.stringify(toMake))) }, bearer(renewed.json.accessToken));
+    assert.deepEqual([taken.status, taken.json.code], [400, 'invalid'], 'a challenge given to one session makes no key for another');
+    assert.equal((await postJson('/api/auth/restore-key', { response: JSON.parse(softwareRestoreKey().create(JSON.stringify(toMake))) }, bearer(opened.json.accessToken))).status, 200, '…and is still good for its own');
+    assert.equal((await postJson('/api/auth/restore-key/options', {}, android)).status, 401, 'no session, no key made');
+
+    // The account a key opens is the one the server kept it for — never one the answer names.
+    const victim = await signIn(`smoke-restore-victim-${stamp}@example.com`);
+    const forged = JSON.parse(next.get(JSON.stringify((await postJson('/api/auth/restore/options', {}, android)).json.options))!);
+    forged.response.userHandle = Buffer.from(victim.userId).toString('base64url');
+    const named = await postJson('/api/auth/restore', { response: forged, requestId: randomUUID() }, android);
+    assert.deepEqual([named.status, named.json.userId], [200, first.userId]);
+
+    // The new phone makes its own key; the old phone's still opens, its session lives.
+    const own = await restoreKeyOf(again.json.accessToken, next);
+    assert.equal((await restoreBy(copyOf(phone))).status, 200, 'the old phone\'s key');
+    assert.equal((await restoreBy(copyOf(own))).status, 200, 'the new phone\'s key');
+    // A session that makes a key again (one made without the cloud backup, made again later)
+    // replaces its own: the one before opens nothing.
+    const before = own.state();
+    const keys = await count('account.restore_key.made');
+    await restoreKeyOf(again.json.accessToken, own);
+    assert.deepEqual(await refusal(softwareRestoreKey({ state: before })), [401, 'forgotten']);
+    assert.equal((await restoreBy(own)).status, 200);
+    assert.equal(await count('account.restore_key.made'), keys, 'a key replaced is not one more session with a key');
+
+    // Should Android hand a restored phone the key it already holds: two sessions of the account
+    // share it, and it opens while one of them lives. Never another account, never another key under its id.
+    const sharedMail = `smoke-restore-shared-${stamp}@example.com`;
+    const s1 = await signIn(sharedMail);
+    const s2 = await signIn(sharedMail);
+    const keeper = softwareRestoreKey({ keeps: true });
+    await restoreKeyOf(s1.accessToken, keeper);
+    await restoreKeyOf(s2.accessToken, keeper);
+    assert.deepEqual((await sql`select count(*)::int as n, count(distinct cred_id)::int as ids from restore_keys where user_id = ${s1.userId}`)[0], { n: 2, ids: 1 });
+    const stranger = (await postJson('/api/auth/restore-key/options', {}, bearer(victim.accessToken))).json.options;
+    const foreign = await postJson('/api/auth/restore-key', { response: JSON.parse(keeper.create(JSON.stringify(stranger))) }, bearer(victim.accessToken));
+    assert.deepEqual([foreign.status, foreign.json.code], [400, 'invalid'], 'a key of one account is never registered by another');
+    const impostor = softwareRestoreKey();
+    impostor.create(JSON.stringify(stranger));
+    const swapped = softwareRestoreKey({ keeps: true, state: JSON.stringify({ ...JSON.parse(keeper.state()), privateKey: JSON.parse(impostor.state()).privateKey }) });
+    const s3 = await signIn(sharedMail);
+    const other = (await postJson('/api/auth/restore-key/options', {}, bearer(s3.accessToken))).json.options;
+    const replaced = await postJson('/api/auth/restore-key', { response: JSON.parse(swapped.create(JSON.stringify(other))) }, bearer(s3.accessToken));
+    assert.deepEqual([replaced.status, replaced.json.code], [400, 'invalid'], 'nor is another public key registered under its id');
+    assert.equal((await as(s1.accessToken, 'POST', '/api/auth/logout', { refreshToken: s1.refreshToken })).status, 200);
+    assert.equal((await restoreBy(keeper)).status, 200, 'one of its two sessions lives');
+    // A key that would be kept under two accounts (two registrations at the same instant: nothing
+    // forbids it in the table) opens neither.
+    const [{ id: victimSession }] = await sql`select id from sessions where user_id = ${victim.userId} limit 1`;
+    await sql`insert into restore_keys (session_id, user_id, cred_id, public_key) select ${victimSession}, ${victim.userId}, cred_id, public_key from restore_keys where user_id = ${s1.userId} limit 1`;
+    assert.deepEqual(await refusal(keeper), [401, 'invalid'], 'a key kept under two accounts');
+    await sql`delete from restore_keys where session_id = ${victimSession}`;
+    assert.equal((await restoreBy(keeper)).status, 200);
+
+    // --- Whatever closes a session takes its key (case 89), even already carried to another phone.
+    const forgotten = await count('account.restore.refused.forgotten');
+    const outMail = `smoke-restore-out-${stamp}@example.com`;
+    const out = await signIn(outMail);
+    const outPhone = copyOf(await restoreKeyOf(out.accessToken));
+    assert.equal((await as(out.accessToken, 'POST', '/api/auth/logout', { refreshToken: out.refreshToken })).status, 200);
+    assert.deepEqual(await refusal(outPhone), [401, 'forgotten'], 'signing out');
+    assert.equal(await count('account.restore.refused.forgotten'), forgotten + 1);
+
+    // A sign-out made offline is told later, by the session's own token alone.
+    const off = await signIn(outMail);
+    const offPhone = await restoreKeyOf(off.accessToken);
+    const toldLater = await postJson('/api/auth/logout', { refreshToken: off.refreshToken });
+    assert.deepEqual([toldLater.status, toldLater.json], [200, { ok: true }]);
+    assert.equal((await as(off.accessToken, 'GET', '/api/auth/me')).status, 401, 'the session is closed');
+    assert.deepEqual(await refusal(offPhone), [401, 'forgotten'], 'a sign-out the server learns late');
+    assert.deepEqual((await postJson('/api/auth/logout', { refreshToken: 'not-a-token' })).json, { ok: true }, 'an unknown token says nothing');
+    assert.equal((await postJson('/api/auth/logout', {})).status, 401, 'no token at all');
+
+    const here = await signIn(outMail);
+    const there = await signIn(outMail);
+    const therePhone = await restoreKeyOf(there.accessToken);
+    const herePhone = await restoreKeyOf(here.accessToken);
+    assert.equal((await as(here.accessToken, 'POST', '/api/auth/sessions/close-others')).status, 200);
+    assert.deepEqual(await refusal(therePhone), [401, 'forgotten'], '« Déconnecter mes autres appareils »');
+    assert.equal((await restoreBy(herePhone)).status, 200, 'the phone that asked keeps its own');
+
+    await givePassword(outMail, 'Tigre-du-Bengale-7');
+    const changed = await signIn(outMail);
+    const changedPhone = await restoreKeyOf(changed.accessToken);
+    const changer = await signIn(outMail);
+    assert.equal((await as(changer.accessToken, 'POST', '/api/auth/password', { password: 'Lion-des-Neiges-8' })).status, 200);
+    assert.deepEqual(await refusal(changedPhone), [401, 'forgotten'], 'a password changed');
+
+    // A session whose tokens ran out opens nothing, without waiting for the hourly purge.
+    const stale = await signIn(outMail);
+    const stalePhone = await restoreKeyOf(stale.accessToken);
+    const [{ session_id: staleSession }] = await sql`select session_id from restore_keys where user_id = ${stale.userId} order by created_at desc limit 1`;
+    await sql`update refresh_tokens set expires_at = now() - interval '1 minute' where session_id = ${staleSession}`;
+    assert.deepEqual(await refusal(stalePhone), [401, 'forgotten'], 'a session that ran out');
+
+    const gone = await signIn(`smoke-restore-gone-${stamp}@example.com`);
+    const gonePhone = await restoreKeyOf(gone.accessToken);
+    assert.equal((await as(gone.accessToken, 'DELETE', '/api/auth/account')).status, 200);
+    assert.deepEqual(await refusal(gonePhone), [401, 'forgotten'], 'an account deleted');
+
+    // --- An account without an identity: opened only on a phone that has its copy or its mark
+    // (principle 7), and it then gets a key of its own (principle 4).
+    const notHere = await count('account.restore.refused.not_here');
+    const quiet = await invisible();
+    const quietPhone = await restoreKeyOf(quiet.json.accessToken);
+    assert.deepEqual(await refusal(copyOf(quietPhone)), [409, 'not_here'], 'a phone that names no account it holds');
+    assert.deepEqual(await refusal(copyOf(quietPhone), { holds: [randomUUID()] }), [409, 'not_here'], 'or names another');
+    assert.equal(await count('account.restore.refused.not_here'), notHere + 2);
+    const mine = randomBytes(32).toString('base64url');
+    const quietRequest = randomUUID();
+    await sql`update users set last_seen_at = now() - interval '40 days' where id = ${quiet.id}`;
+    const invisibles = await count('account.restored.invisible');
+    const entered = await restoreBy(copyOf(quietPhone), { holds: [randomUUID(), quiet.id], key: mine, requestId: quietRequest });
+    assert.deepEqual([entered.status, entered.json.userId, entered.json.kind, entered.json.restoreKey], [200, quiet.id, 'invisible', false], JSON.stringify(entered.json));
+    assert.ok((await sql`select last_seen_at > now() - interval '1 minute' as recent from users where id = ${quiet.id}`)[0].recent, 'opening by the restore key is a contact: the erasure clocks start again');
+    assert.equal((await restoreBy(copyOf(quietPhone), { holds: [quiet.id], key: mine, requestId: quietRequest })).status, 200, 'the same request again');
+    assert.equal((await sql`select count(*)::int as n from account_keys where user_id = ${quiet.id}`)[0].n, 2, 'its first key, and the one this phone drew — once');
+    assert.equal(await count('account.restored.invisible'), invisibles + 1);
+    assert.equal((await postJson('/api/auth/key', { id: quiet.id, key: mine })).status, 200, 'the key the phone drew reopens the account');
+    const keyless = await postJson('/api/auth/restore', { response: JSON.parse(copyOf(quietPhone).get(JSON.stringify((await postJson('/api/auth/restore/options', {}, android)).json.options))!), requestId: randomUUID(), holds: [quiet.id] }, android);
+    assert.deepEqual([keyless.status, keyless.json.code], [409, 'key_needed'], 'never an account without an identity opened on a phone that would hold no key for it');
+
+    // An identity given from another device closes this phone's session, and its key with it.
+    const fromElsewhere = await postJson('/api/auth/key', { id: quiet.id, key: quiet.key }, android);
+    const quietMail = `smoke-restore-quiet-${stamp}@example.com`;
+    await knownCode(quietMail, '123456');
+    const proof = await as(fromElsewhere.json.accessToken, 'POST', '/api/auth/identity/prove', { email: quietMail, code: '123456', requestId: randomUUID() });
+    assert.equal(proof.status, 200, JSON.stringify(proof.json));
+    assert.equal((await as(fromElsewhere.json.accessToken, 'POST', '/api/auth/attach', { token: proof.json.token })).status, 200);
+    assert.deepEqual(await refusal(quietPhone, { holds: [quiet.id] }), [401, 'forgotten'], 'an identity given from another device');
+
+    // A phone that reopens its account by the key and names the session it held: replaced, key and all.
+    const reopened = await invisible();
+    const reopenedPhone = await restoreKeyOf(reopened.json.accessToken);
+    assert.equal((await postJson('/api/auth/key', { id: reopened.id, key: reopened.key, previous: reopened.json.refreshToken }, android)).status, 200);
+    assert.deepEqual(await refusal(reopenedPhone, { holds: [reopened.id], key: mine }), [401, 'forgotten'], 'a session replaced by the account key');
+
+    // Two accounts without an identity joined by the key: the one that goes takes its sessions.
+    const from = await invisible();
+    const into = await invisible();
+    const fromPhone = await restoreKeyOf(from.json.accessToken);
+    const joinedByKey = await postJson('/api/auth/keys/join', { from: { id: from.id, key: from.key }, into: { id: into.id, key: into.key }, requestId: randomUUID() }, android);
+    assert.deepEqual([joinedByKey.status, joinedByKey.json.restoreKey], [200, false], `/keys/join: ${JSON.stringify(joinedByKey.json)}`);
+    assert.deepEqual(await refusal(fromPhone, { holds: [from.id, into.id], key: mine }), [401, 'forgotten'], 'two accounts joined by the key');
+
+    // An account joined into one that has an identity.
+    const joinMail = `smoke-restore-join-${stamp}@example.com`;
+    await signIn(joinMail);
+    const joiner = await invisible();
+    const joinerPhone = await restoreKeyOf(joiner.json.accessToken);
+    await knownCode(joinMail, '123456');
+    const exists = await as(joiner.json.accessToken, 'POST', '/api/auth/identity/prove', { email: joinMail, code: '123456', requestId: randomUUID() });
+    assert.equal(exists.json.exists, true, JSON.stringify(exists.json));
+    const joined = await as(joiner.json.accessToken, 'POST', '/api/auth/join', { token: exists.json.token, requestId: randomUUID(), key: joiner.key });
+    assert.deepEqual([joined.status, joined.json.restoreKey], [200, false], `/join: ${JSON.stringify(joined.json)}`);
+    assert.deepEqual(await refusal(joinerPhone, { holds: [joiner.id], key: mine }), [401, 'forgotten'], 'an account joined into another');
+
+    // Opening by a key has the budget of the account keys (per network), not the one of making a key.
+    const net = someNet();
+    let limited = 0;
+    for (let i = 0; i < 125 && limited === 0; i++) {
+      if ((await postJson('/api/auth/restore/options', {}, android, net)).status === 429) limited = i;
+    }
+    assert.ok(limited >= 100 && limited <= 120, `limited after ${limited} questions`);
+    assert.equal((await postJson('/api/auth/restore', { response: {}, requestId: randomUUID() }, android, net)).status, 429, 'the opening shares it');
+    assert.equal((await postJson('/api/auth/restore-key/options', {}, android, net)).status, 401, 'making a key does not');
+
+    await sql`delete from users where email in ${sql([mail, sharedMail, outMail, joinMail, quietMail, `smoke-restore-victim-${stamp}@example.com`, `smoke-restore-g-${stamp}@example.com`])}`;
+    await sql`delete from users where id in ${sql([told.id, copied.json.userId, reopened.id, into.id, quiet.id])}`;
+    await sql`delete from deleted_accounts where user_id in ${sql([gone.userId, from.id, joiner.id])}`;
+    await sql`delete from restore_challenges`;
   }
 
   // --- cleanup --------------------------------------------------------------

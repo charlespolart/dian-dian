@@ -30,7 +30,12 @@ export type SoftwareRestoreKey = {
   state(): string;
 };
 
-export function softwareRestoreKey(opts: { origin?: string; packageName?: string | null; state?: string; counter?: number } = {}): SoftwareRestoreKey {
+/**
+ * [keeps]: a creation hands back the key the phone already holds instead of
+ * making a new pair — what the server must stand, should Android do so on a
+ * phone that was restored.
+ */
+export function softwareRestoreKey(opts: { origin?: string; packageName?: string | null; state?: string; counter?: number; keeps?: boolean } = {}): SoftwareRestoreKey {
   let held: Held | null = opts.state ? (JSON.parse(opts.state) as Held | null) : null;
   const origin = opts.origin ?? TEST_ORIGIN;
   const packageName = opts.packageName === undefined ? 'app.mydiandian' : opts.packageName;
@@ -41,15 +46,17 @@ export function softwareRestoreKey(opts: { origin?: string; packageName?: string
   return {
     create(optionsJson) {
       const options = JSON.parse(optionsJson) as { challenge: string; rp: { id: string }; user: { id: string } };
-      const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
-      const jwk = publicKey.export({ format: 'jwk' });
-      const credId = crypto.randomBytes(32);
-      held = {
-        credId: b64u(credId),
-        privateKey: b64u(privateKey.export({ format: 'der', type: 'pkcs8' })),
-        rpId: options.rp.id,
-        userHandle: options.user.id,
-      };
+      if (!(opts.keeps && held)) {
+        const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+        held = {
+          credId: b64u(crypto.randomBytes(32)),
+          privateKey: b64u(privateKey.export({ format: 'der', type: 'pkcs8' })),
+          rpId: options.rp.id,
+          userHandle: options.user.id,
+        };
+      }
+      const credId = Buffer.from(held.credId, 'base64url');
+      const jwk = crypto.createPublicKey(crypto.createPrivateKey({ key: Buffer.from(held.privateKey, 'base64url'), format: 'der', type: 'pkcs8' })).export({ format: 'jwk' });
       // COSE_Key, EC2 / ES256 / P-256: {1: 2, 3: -7, -1: 1, -2: x, -3: y}.
       const coseKey = Buffer.concat([
         Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]), Buffer.from(jwk.x!, 'base64url'),
