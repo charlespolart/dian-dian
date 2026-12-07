@@ -430,8 +430,10 @@ formulaire certifié. Charles : le chantier entre dans la release unique.
 - Le formulaire de Google (déjà dans le paquet `google_mobile_ads`),
   affiché avant la première bannière là où il est requis ; un moyen de
   revenir sur son choix dans les réglages.
-- Spec à écrire. Chantier 11, construit après le compte (9), dont l'écran
-  d'accueil décide du moment où la première bannière peut apparaître.
+- Chantier 11, construit le 2026-12-07 après le compte (9) : spec
+  `docs/superpowers/specs/2026-12-07-ad-consent-design.md` (le formulaire à
+  la première bannière d'un compte gratuit, « Choix publicitaires » dans
+  les réglages, rien pour Premium, pas d'écran de suivi d'Apple).
 - Le constat et sa source : `docs/REGISTRE.md`, fiche 9.
 
 ## Fait récemment

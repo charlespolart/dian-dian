@@ -80,7 +80,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 | 8 | Astuces : les fonctions cachées montrées une à une, carnet d'astuces, événements | `2026-11-25-feature-tips-design.md` ; maquettes https://claude.ai/artifact/3HsujtgXLrre5FbtaViGmE | lot 1 : deux champs du bootstrap (backend, avant l'app) ; 5 lot 1 si déjà là (la roue des réglages pour l'astuce 8) ; lot 2 (astuces du zoom) : 7 ; les événements avec le registre RGPD ; le lot 1 juste après les rappels (4), *mon choix* du 2026-11-25 | à estimer |
 | 9 | Entrer sans mur : compte sans identité créé en coulisse, écran d'accueil à quatre boutons, e-mail par code, créer son compte ou rejoindre le sien, Premium sans compte (achat, restauration, reprise des trackers par l'achat), annonces entre deux téléphones, clé dans le trousseau iCloud, écran « Mes données », clé de restauration Android en dernier lot | `2026-11-25-account-later-design.md` ; cas illustrés `2026-11-26-sans-compte-hors-ligne-stories.html` | 10 (il s'appuie sur la copie du téléphone) ; passe avant 2 (le paywall doit connaître le compte invisible) | à estimer, gros ; le plan commence par les vérifications RevenueCat en bac à sable et sur appareils |
 | 10 | Utiliser l'app sans réseau, avec ou sans compte : copie complète sur le téléphone, file des modifications, « le serveur gagne » en cas de conflit, sessions qui durent | `2026-11-26-offline-sync-design.md` ; mêmes cas illustrés | 3 | fait le 2026-11-27 (plan `docs/superpowers/plans/2026-11-27-offline-sync.md`), relu, fusionné ; essais sur deux téléphones à la fin de la release |
-| 11 | Consentement publicitaire : le formulaire de Google affiché avant la première bannière AdMob là où il est requis (Espace économique européen, Royaume-Uni, Suisse), un moyen de revenir sur son choix dans les réglages, et l'écran de suivi d'Apple si le formulaire le demande. Ajouté le 2026-11-26 : l'app affiche aujourd'hui la publicité sans rien demander | spec à écrire ; le constat et ses sources : `docs/REGISTRE.md`, fiche 9 | 9 (son écran d'accueil décide du moment où la première bannière peut apparaître) ; le message de consentement publié dans AdMob (fait le 2026-11-26) | à estimer, petit |
+| 11 | Consentement publicitaire : le formulaire de Google affiché avant la première bannière AdMob là où il est requis (Espace économique européen, Royaume-Uni, Suisse), un moyen de revenir sur son choix dans les réglages, et l'écran de suivi d'Apple si le formulaire le demande. Ajouté le 2026-11-26 : l'app affiche aujourd'hui la publicité sans rien demander | spec à écrire ; le constat et ses sources : `docs/REGISTRE.md`, fiche 9 | 9 (son écran d'accueil décide du moment où la première bannière peut apparaître) ; le message de consentement publié dans AdMob (fait le 2026-11-26) | construit le 2026-12-07 (spec `docs/superpowers/specs/2026-12-07-ad-consent-design.md`, plan `docs/superpowers/plans/2026-12-07-ad-consent.md`) ; essais sur appareil à la fin de la release |
 | — | Registre RGPD du projet et politique de confidentialité, en quatre langues ; purge des événements produit au-delà de 13 mois. **Construit le 2026-11-26** : `docs/REGISTRE.md` (onze fiches, les écarts connus), la politique réécrite, la purge, un moyen de tenir une opposition aux événements, les polices du site servies par le site | plan `docs/superpowers/plans/2026-11-26-rgpd-register.md` | — | fait |
 
 Chaque spec finit par une section « Relecture » (du 2026-11-23, ou du
@@ -132,6 +132,13 @@ release ; un correctif urgent de la production part du tag.
 - **Jamais `dart format`** dans `flutter_app` (pas de `page_width`, lignes
   posées à la main jusqu'à ~140 colonnes). Les garde-fous sont
   `flutter analyze`, les tests et `git diff --stat`.
+- **L'écran de suivi d'Apple (ATT)** n'est pas dans la release (chantier
+  11, décidé le 2026-12-07) : le formulaire de Google ne le demande que si
+  un message « IDFA » est publié dans AdMob, et aucun ne l'est.
+  L'ajouter plus tard demande trois choses : publier ce message dans
+  AdMob ; ajouter `NSUserTrackingUsageDescription` dans `Info.plist`
+  (et ses traductions, quatre langues) ; déclarer le « suivi » dans la
+  fiche de confidentialité de l'App Store.
 - **Mettre Flutter à jour** est possible depuis le chantier 3 (AGP 9.1.1,
   Gradle 9.3.1, Kotlin 2.4.0), comme un chantier à part, testé sur
   appareil : à chaque montée, revoir `compileSdk` (écrit à la main à 37
@@ -360,6 +367,34 @@ La liste à faire à la fin :
   essais sans compte, avec la sauvegarde qui porte la copie — l'app doit
   continuer dans le même compte, sans le message « Ces trackers viennent
   d'une sauvegarde… », et `rouverts_sans_compte` monte.
+- chantier 11 (consentement publicitaire). Un build de **débogage** se fait
+  passer pour l'Europe : `flutter run --dart-define=AD_CONSENT_GEOGRAPHY=eea
+  --dart-define=AD_CONSENT_TEST_DEVICE=<id>` (l'identifiant de test, le SDK
+  l'écrit dans les journaux au premier lancement : « Use new
+  ConsentDebugSettings.Builder().addTestDeviceHashedId(…) » sur Android,
+  « …testDeviceIdentifiers = @[…] » sur iOS) ; ajouter
+  `--dart-define=AD_CONSENT_RESET=true` pour repartir d'un téléphone qui
+  n'a jamais choisi (sinon, réinstaller). Sur un Android **et** sur un
+  iPhone :
+  - un compte gratuit : rien sur l'écran d'accueil ni à la création du
+    premier tracker ; le formulaire de Google en arrivant sur la liste,
+    avant toute bannière, puis la bannière ;
+  - « Accepter » puis, après réinitialisation, « Refuser » : la bannière
+    reste dans les deux cas ; « Gérer les options » aussi ;
+  - Réglages → « Choix publicitaires » (juste après « Politique de
+    confidentialité ») ouvre le second formulaire de Google ; en mode
+    avion, le message « Connexion impossible, réessayez » ;
+  - sur l'iPhone, les **deux** formulaires (consentement et options)
+    s'affichent bien — l'app tourne sous UIScene, le SDK les présente
+    depuis la fenêtre principale ;
+  - un compte Premium : ni formulaire, ni bannière, ni ligne dans les
+    réglages ;
+  - un premier lancement en mode avion : pas de bannière, pas de message ;
+    le formulaire au lancement suivant, avec le réseau ;
+  - sans `AD_CONSENT_GEOGRAPHY` (ou avec `other`) : pas de formulaire, pas
+    de ligne dans les réglages, la bannière comme avant ;
+  - les rapports d'AdMob (« Confidentialité et messagerie ») montrent les
+    choix quelques heures plus tard.
 
 ## Le repli du trousseau synchronisé (chantier 9, lot 5)
 

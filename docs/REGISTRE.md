@@ -569,26 +569,40 @@ documents du projet, jamais une ligne qui décrit une personne.
 | | |
 |---|---|
 | Créée le | 2026-11-26 |
-| Code | `flutter_app/lib/services/ad_service.dart`, `flutter_app/lib/widgets/ad_banner.dart`, `flutter_app/ios/Runner/Info.plist`, `backend/src/index.ts` (`/app-ads.txt`) |
+| Code | `flutter_app/lib/services/ad_service.dart`, `flutter_app/lib/services/ad_consent.dart`, `flutter_app/lib/widgets/ad_banner.dart`, `flutter_app/lib/widgets/ad_choices_row.dart`, `flutter_app/ios/Runner/Info.plist`, `flutter_app/android/app/src/main/AndroidManifest.xml`, `backend/src/index.ts` (`/app-ads.txt`) |
+| Mise à jour | 2026-12-07 (chantier 11) |
 
 **Finalité.** Financer la version gratuite : une bannière Google AdMob pour
 les comptes qui ne sont pas Premium, sur iPhone, iPad et Android.
 
-**Ce qui est fait.** L'app démarre le SDK de Google et demande une bannière
-sans aucun réglage (`AdRequest()`). Google décide seul de ce qu'il collecte
-(identifiants de l'appareil, données d'usage) et en est responsable. Sur
-iOS, l'app n'affiche pas l'écran de suivi d'Apple (ATT) : l'identifiant
-publicitaire n'y est donc pas accessible. Sur Android, rien ne retient le
-SDK de le lire.
+**Ce qui est fait** (chantier 11, 2026-12-07). Avant la première bannière
+d'un compte gratuit, l'app demande à Google si un choix est requis sur ce
+téléphone (le SDK UMP de Google, dans le paquet `google_mobile_ads`) et,
+s'il l'est — Espace économique européen, Royaume-Uni, Suisse : Google en
+décide —, montre son formulaire ; le SDK des annonces ne démarre
+qu'ensuite, et seulement si Google le permet. Jamais sur l'écran d'accueil
+ni à la création du premier tracker, jamais par-dessus une autre fenêtre de
+l'app. Le choix est gardé sur le téléphone par le SDK de Google (les clés
+`IABTCF_…` du cadre TCF), pas sur notre serveur ; Google le redemande quand
+il le faut. Les réglages offrent « Choix publicitaires » là où Google
+demande un moyen de revenir sur son choix. Un compte Premium : ni demande à
+Google, ni formulaire, ni SDK des annonces (le statut doit être connu
+d'abord). La mesure d'app de Google attend le consentement
+(`DELAY_APP_MEASUREMENT_INIT`, `GADDelayAppMeasurementInit`). Sur iOS,
+l'app n'affiche pas l'écran de suivi d'Apple (ATT) : l'identifiant
+publicitaire n'y est pas lisible. La bannière elle-même reste une demande
+sans réglage (`AdRequest()`) : le SDK applique le choix de lui-même.
 
-**Base légale requise.** Le consentement : la lecture d'un identifiant sur
-l'appareil le demande (article 82 de la loi Informatique et Libertés,
-recommandation de la CNIL sur les applications mobiles), et Google exige
-depuis 2024 un formulaire de consentement certifié pour servir autre chose
-que des annonces limitées dans l'Espace économique européen, au Royaume-Uni
-et en Suisse.
+**Base légale.** Le consentement, recueilli par le formulaire certifié de
+Google (TCF) là où il est requis (article 82 de la loi Informatique et
+Libertés, recommandation de la CNIL sur les applications mobiles ; Google
+exige depuis 2024 un formulaire certifié pour servir autre chose que des
+annonces limitées dans l'Espace économique européen, au Royaume-Uni et en
+Suisse). Hors de ces pays, Google décide seul de ce qu'il collecte et en
+est responsable.
 
-**Écart.** L'app ne demande aucun consentement. Le « message de
+**Écart.** Fermé par le chantier 11 (2026-12-07). Jusque-là, l'app ne
+demandait aucun consentement. Le « message de
 remplacement » que Google propose aux apps sans SDK UMP (réglage
 « Autoriser Google à maximiser la couverture des messages », coché, et
 interrupteur « Solution de remplacement (consentement) » par app, laissé
@@ -597,8 +611,8 @@ interstitielle ou d'ouverture d'app, et l'app n'a que des bannières
 (`support.google.com/admob/answer/14237900`, lu le 2026-11-26). Décidé par Charles le 2026-11-26 : un chantier « consentement
 publicitaire » (chantier 11) entre dans la release unique (le formulaire
 de Google, déjà dans le paquet `google_mobile_ads`, affiché avant la
-première bannière là où il est requis). Ce chantier complétera cette fiche
-et la politique de confidentialité.
+première bannière là où il est requis). Fait : la fiche ci-dessus et la
+section 8 de la politique de confidentialité (quatre langues).
 
 **Réglages AdMob** (« Confidentialité et messagerie » → « Réglementations
 européennes », 2026-11-26) : les 199 partenaires publicitaires courants
