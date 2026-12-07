@@ -295,6 +295,15 @@ setInterval(() => { void runRetentionPurge(db, new Date()); }, RETENTION_PURGE_E
 setTimeout(() => { void runInvisibleErasures(new Date()); }, 60 * 1000).unref();
 setInterval(() => { void runInvisibleErasures(new Date()); }, 24 * 60 * 60 * 1000).unref();
 
+// The trackers made before their settings existed are recognised once, when
+// their legend is a template's (chantier 5): a few seconds after boot, so the
+// server answers first. A run that fails is logged; the next boot goes on.
+setTimeout(() => {
+  recognizeExisting()
+    .then((r) => { if (r) console.log(`Trackers recognised from their templates: ${r.recognized}`); })
+    .catch((err) => console.error('Recognising trackers failed:', err));
+}, 5 * 1000).unref();
+
 // Readiness — actually proves the DB is reachable. /api/health returning 200
 // says nothing about Postgres, so a green healthcheck can hide a dead DB
 // (seen during the pgBackRest rollout). Use this one for monitoring.
@@ -310,6 +319,7 @@ app.get('/api/ready', async (_req, res) => {
 
 // Contact form
 import { sendEmail } from './lib/email.js';
+import { recognizeExisting } from './lib/recognize.js';
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }

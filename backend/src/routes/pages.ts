@@ -9,6 +9,7 @@ import { broadcast, notifySync } from '../lib/ws.js';
 import { eq, and, asc, count, inArray } from 'drizzle-orm';
 import { isUnlimited, maxFreeTrackers } from '../lib/premium.js';
 import { nextRev, trace } from '../lib/revs.js';
+import { applyRecognition } from '../lib/recognize.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -116,11 +117,18 @@ router.post('/', validate(createPageSchema), async (req, res) => {
           rev, editRev: rev, contentRev: rev,
         })
         .returning();
-      const created = legendInputs.length === 0
+      let created = legendInputs.length === 0
         ? []
         : await tx.insert(legends)
             .values(legendInputs.map((l, i) => ({ pageId: page.id, color: l.color, label: l.label, position: i, rev, editRev: rev })))
             .returning();
+      // An app 1.4.0's first tracker, made from one of its templates: recognised
+      // now, so that its answer and the other phones carry its settings (chantier 5).
+      if (created.length > 0 && await applyRecognition(tx, userId, page.id)) {
+        const [again] = await tx.select().from(pages).where(eq(pages.id, page.id));
+        created = await tx.select().from(legends).where(eq(legends.pageId, page.id)).orderBy(asc(legends.position));
+        return { status: 201 as const, page: again, legends: created, replaced };
+      }
       return { status: 201 as const, page, legends: created, replaced };
     });
 

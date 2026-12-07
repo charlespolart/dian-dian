@@ -4663,6 +4663,52 @@ async function main() {
     const bootLegend = Object.values(boot.legends as Record<string, Json[]>).flat().find((l: Json) => l.id === legendId)
       ?? (boot.legends as Json[]).find?.((l: Json) => l.id === legendId);
     assert.deepEqual([bootLegend?.inScale, bootLegend?.nothing, bootLegend?.templateSlot], [true, false, null], `the bootstrap too: ${JSON.stringify(bootLegend)}`);
+    // An app 1.4.0's first tracker, from its Sport template (old labels, in French): recognised at creation.
+    const made = await ownerCall('POST', '/api/pages', {
+      title: 'Mon sport', clientId: randomUUID(),
+      legends: ['Fait', 'Presque', 'Un peu', 'Repos', 'Malade'].map((label, i) => ({ color: ['#51CF66', '#8CE99A', '#FFD8A8', '#74C0FC', '#FFA8A8'][i], label })),
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    assert.deepEqual([made.json.cadence, made.json.scale, made.json.reminder, made.json.template, made.json.templateForm], ['daily', true, 'evening', 'exercise', 'old']);
+    assert.deepEqual(made.json.legends.map((l: Json) => [l.label, l.inScale, l.nothing, l.templateSlot]), [
+      ['Fait', true, false, 0], ['Presque', true, false, 1], ['Un peu', true, false, 2], ['Repos', false, true, 3], ['Malade', false, false, 4],
+    ]);
+    // Its « + »: a title only, legends later — never asked (CONFIRMATION 19).
+    const plus = await ownerCall('POST', '/api/pages', { title: 'Lecture' });
+    assert.deepEqual([plus.status, plus.json.cadence, plus.json.template], [201, null, null]);
+
+    if (sql) {
+      // The trackers made before: recognised once, by a job that a restart resumes and a second run leaves alone.
+      const { recognizeExisting } = await import('../src/lib/recognize.js');
+      const job = `recognize_smoke_${Date.now()}`;
+      const [old] = await sql`insert into pages (user_id, title) values (${owner.id}, 'Sleep') returning id`;
+      for (const [i, label] of ['8 h+', '7–8 h', '6–7 h', '5–6 h', '< 5 h'].entries()) {
+        await sql`insert into legends (page_id, color, label, position) values (${old.id}, '#1864AB', ${label}, ${i})`;
+      }
+      const [stranger] = await sql`insert into pages (user_id, title) values (${owner.id}, 'Pilule') returning id`;
+      await sql`insert into legends (page_id, color, label, position) values (${stranger.id}, '#AAAAAA', 'Prise', 0), (${stranger.id}, '#BBBBBB', 'Oubliée', 1)`;
+      await sql`insert into server_jobs (name, started_at) values (${job}, now() + interval '1 second')`; // a job begun, not finished
+      const revBefore = Number((await sql`select rev from users where id = ${owner.id}`)[0].rev);
+      const first = await recognizeExisting(job);
+      assert.ok(first && first.recognized >= 1, JSON.stringify(first));
+      const [sleep] = await sql`select cadence, scale, reminder, template, template_form, rev, edit_rev from pages where id = ${old.id}`;
+      assert.deepEqual([sleep.cadence, sleep.scale, sleep.reminder, sleep.template, sleep.template_form], ['daily', true, 'morning', 'sleep', 'old'], 'a Sleep reminds in the morning');
+      assert.ok(Number(sleep.rev) > revBefore, 'its rev moved: every phone reads it');
+      assert.equal((await sql`select cadence from pages where id = ${stranger.id}`)[0].cadence, null, 'not a template: never asked');
+      await sql`update pages set cadence = null, template = null where id = ${old.id}`;
+      assert.equal(await recognizeExisting(job), null, 'done: nothing again');
+      assert.equal((await sql`select cadence from pages where id = ${old.id}`)[0].cadence, null);
+      await sql`delete from server_jobs where name = ${job}`;
+      // A tracker the person already answered keeps their answer, even with a template's labels.
+      const { applyRecognition } = await import('../src/lib/recognize.js');
+      const { db: serverDb } = await import('../src/db/index.js');
+      const [asked] = await sql`insert into pages (user_id, title, cadence) values (${owner.id}, 'Humeur', 'occasional') returning id`;
+      for (const [i, label] of ['Génial', 'Super', 'Bien', 'Bof', 'Mou'].entries()) {
+        await sql`insert into legends (page_id, color, label, position) values (${asked.id}, '#FFEC99', ${label}, ${i})`;
+      }
+      assert.equal(await serverDb.transaction((tx) => applyRecognition(tx, owner.id, asked.id)), false);
+      assert.deepEqual({ ...(await sql`select cadence, template from pages where id = ${asked.id}`)[0] }, { cadence: 'occasional', template: null });
+    }
     if (sql) await sql`delete from users where id = ${owner.id}`;
   }
 
