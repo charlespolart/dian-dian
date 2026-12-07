@@ -4663,6 +4663,59 @@ async function main() {
     const bootLegend = Object.values(boot.legends as Record<string, Json[]>).flat().find((l: Json) => l.id === legendId)
       ?? (boot.legends as Json[]).find?.((l: Json) => l.id === legendId);
     assert.deepEqual([bootLegend?.inScale, bootLegend?.nothing, bootLegend?.templateSlot], [true, false, null], `the bootstrap too: ${JSON.stringify(bootLegend)}`);
+    // The new app creates a tracker from a template with its settings, then changes them (chantier 5).
+    const send = async (kind: string, data: Json) => {
+      const r = await ownerCall('POST', '/api/sync/mutations', { mutations: [{ id: randomUUID(), kind, waited: false, base: null, data }] });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      return r.json.results[0];
+    };
+    const countOf = async (kind: string) => sql ? Number((await sql`select coalesce(sum(count), 0)::int as n from sync_stats where kind = ${kind}`)[0].n) : 0;
+    const cyclesBefore = await countOf('tracker.created.template.cycle');
+    const cycleId = randomUUID();
+    const heavy = randomUUID();
+    const light = randomUUID();
+    assert.equal((await send('page.create', {
+      id: cycleId, title: 'Cycle', cadence: 'occasional', scale: true, reminder: 'none', template: 'cycle', templateForm: 'new', estimate: true,
+      legends: [
+        { id: heavy, color: '#A61E4D', label: 'Abondantes', inScale: true, nothing: false, templateSlot: 0 },
+        { id: light, color: '#FAA2C1', label: 'Légères', templateSlot: 2 },
+      ],
+    })).status, 'applied');
+    let back = (await ownerCall('GET', '/api/sync?since=0')).json;
+    const cycle = back.pages.find((p: Json) => p.id === cycleId);
+    assert.deepEqual([cycle.cadence, cycle.scale, cycle.reminder, cycle.template, cycle.templateForm, cycle.estimate], ['occasional', true, 'none', 'cycle', 'new', true]);
+    assert.deepEqual(back.legends.filter((l: Json) => l.pageId === cycleId).map((l: Json) => [l.label, l.inScale, l.nothing, l.templateSlot]),
+      [['Abondantes', true, false, 0], ['Légères', true, false, 2]]);
+    if (sql) assert.equal(await countOf('tracker.created.template.cycle'), cyclesBefore + 1, 'counted, without the account');
+    if (sql) assert.equal((await sql`select count(*)::int as n from events where user_id = ${owner.id} and name like '%cycle%'`)[0].n, 0, 'never an event of the account naming it');
+
+    const before = sql ? (await sql`select edit_rev, content_rev from pages where id = ${cycleId}`)[0] : null;
+    assert.equal((await send('page.settings', { id: cycleId, reminder: 'evening', fillConfirmed: true })).status, 'applied');
+    if (sql) {
+      const [after] = await sql`select reminder, edit_rev, content_rev, fill_confirmed_at from pages where id = ${cycleId}`;
+      assert.equal(after.reminder, 'evening');
+      assert.ok(Number(after.edit_rev) > Number(before!.edit_rev), 'its editRev moved');
+      assert.equal(Number(after.content_rev), Number(before!.content_rev), 'not its content');
+      assert.ok(after.fill_confirmed_at !== null, 'its cadence confirmed');
+    }
+    assert.equal((await send('legend.settings', { id: light, inScale: false })).status, 'applied');
+    back = (await ownerCall('GET', '/api/sync?since=0')).json;
+    assert.equal(back.legends.find((l: Json) => l.id === light).inScale, false, 'a colour put apart');
+
+    // Two identical colours (made before the editor forbade them): recolouring one leaves the days alone.
+    if (sql) {
+      const twinsPage = randomUUID();
+      const first = randomUUID();
+      const second = randomUUID();
+      await send('page.create', { id: twinsPage, title: 'Sport', legends: [{ id: first, color: '#AAAAAA', label: 'Course' }, { id: second, color: '#AAAAAA', label: 'Muscu' }] });
+      await send('cell.set', { pageId: twinsPage, year: 2026, month: 3, day: 1, color: '#AAAAAA', comment: null });
+      await send('legend.update', { id: second, color: '#BBBBBB' });
+      assert.equal((await sql`select color from cells where page_id = ${twinsPage}`)[0].color, '#AAAAAA', 'the day stays the first legend\'s');
+      await send('legend.update', { id: first, color: '#CCCCCC' });
+      assert.equal((await sql`select color from cells where page_id = ${twinsPage}`)[0].color, '#CCCCCC', 'no longer shared: recoloured as always');
+      await sql`delete from pages where id in (${twinsPage}, ${cycleId})`; // a free account: room for the next trackers
+    }
+
     // An app 1.4.0's first tracker, from its Sport template (old labels, in French): recognised at creation.
     const made = await ownerCall('POST', '/api/pages', {
       title: 'Mon sport', clientId: randomUUID(),

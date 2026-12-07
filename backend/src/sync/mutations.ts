@@ -13,11 +13,21 @@
 import { z } from 'zod';
 import { text } from '../lib/textLength.js';
 import { maxFreeTrackers } from '../lib/premium.js';
+import { templateOf } from '../lib/recognize.js';
 
 export const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 export const id = z.guid();
 export const date = { year: z.number().int().min(2000).max(2100), month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) };
 export const palette = z.array(z.array(hex).length(6)).min(1).max(7);
+
+/** A tracker's settings (chantier 5): once asked, never back to « never asked » (null). */
+const cadence = z.enum(['daily', 'occasional']);
+const reminder = z.enum(['none', 'morning', 'evening']);
+
+/** A tracker made from a template names it with its form; both are the catalogue's. */
+const knownTemplate = (d: { template?: string; templateForm?: string }) =>
+  (d.template === undefined && d.templateForm === undefined)
+  || (d.template !== undefined && d.templateForm !== undefined && templateOf(d.template)?.forms[d.templateForm] !== undefined);
 
 /** The data of each kind of change. */
 export const mutationData = {
@@ -27,14 +37,32 @@ export const mutationData = {
     id,
     title: text({ min: 1, max: 35 }),
     palette: palette.nullable().optional(),
-    legends: z.array(z.object({ id, color: hex, label: text({ min: 1, max: 30 }) }).strict()).max(12).optional(),
-  }).strict(),
+    // Its settings (chantier 5), all optional: an app of before sends none.
+    cadence: cadence.optional(),
+    scale: z.boolean().optional(),
+    reminder: reminder.optional(),
+    template: z.string().max(30).optional(),
+    templateForm: z.enum(['new', 'old']).optional(),
+    estimate: z.boolean().optional(),
+    legends: z.array(z.object({
+      id, color: hex, label: text({ min: 1, max: 30 }),
+      inScale: z.boolean().optional(), nothing: z.boolean().optional(), templateSlot: z.number().int().min(0).max(11).optional(),
+    }).strict()).max(12).optional(),
+  }).strict().refine(knownTemplate),
   'page.update': z.object({ id, title: text({ min: 1, max: 35 }).optional(), palette: palette.nullable().optional() }).strict(),
+  // A later change of a tracker's settings (chantier 5): never its template;
+  // `fillConfirmed` when its cadence was answered (the safety net of lot 2).
+  'page.settings': z.object({
+    id, cadence: cadence.optional(), scale: z.boolean().optional(), reminder: reminder.optional(), estimate: z.boolean().optional(),
+    fillConfirmed: z.literal(true).optional(),
+  }).strict(),
   'page.delete': z.object({ id }).strict(),
   'pages.reorder': z.object({ ids: z.array(id).max(500) }).strict(),
   'pages.keep': z.object({ ids: z.array(id).max(maxFreeTrackers) }).strict(),
   'legend.create': z.object({ id, pageId: id, color: hex, label: text({ min: 1, max: 30 }) }).strict(),
   'legend.update': z.object({ id, label: text({ min: 1, max: 30 }).optional(), color: hex.optional() }).strict(),
+  // A colour put apart from the scale, or back in it (chantier 5).
+  'legend.settings': z.object({ id, inScale: z.boolean().optional() }).strict(),
   'legend.delete': z.object({ id }).strict(),
   'legends.reorder': z.object({ pageId: id, ids: z.array(id).max(12) }).strict(),
   'setting.set': z.discriminatedUnion('key', [

@@ -79,3 +79,35 @@ test('a day the phone saw with number 0 (written before the numbers), cleared el
   assert.equal(judge(m({ base: 0 }), empty(dayNumber(0, null, 5), true)), 'changed');
   assert.equal(judge(m({ base: 0 }), empty(dayNumber(0, null, null))), 'apply', 'empty then, empty now');
 });
+
+// --- chantier 5, lot 1: the settings of a tracker and of its colours ----------
+const ID2 = '1b7f6c1e-1111-4222-8333-944455556666';
+const raw = (kind: string, data: Record<string, unknown>) => ({ id: '0b7f6c1e-1111-4222-8333-944455556666', kind, waited: false, base: null, data });
+
+test('a creation carries its settings, and its colours theirs', () => {
+  const m = parseMutation(raw('page.create', {
+    id: ID2, title: 'Cycle', cadence: 'occasional', scale: true, reminder: 'none', template: 'cycle', templateForm: 'new', estimate: true,
+    legends: [{ id: '2b7f6c1e-1111-4222-8333-944455556666', color: '#A61E4D', label: 'Abondantes', inScale: true, nothing: false, templateSlot: 0 }],
+  }));
+  assert.notEqual(m, null);
+  assert.notEqual(parseMutation(raw('page.create', { id: ID2, title: 'Pilule' })), null, 'without settings, as before');
+});
+
+test('a creation\'s settings are what the app knows: values, an existing template and its form', () => {
+  assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'X', cadence: 'weekly' })), null);
+  assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'X', reminder: 'noon' })), null);
+  assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'X', template: 'astrology', templateForm: 'new' })), null, 'no such template');
+  assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'X', template: 'cycle', templateForm: 'old' })), null, 'Cycle has no old form');
+  assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'X', template: 'cycle' })), null, 'a template comes with its form');
+});
+
+test('a later change of settings: what it may change, never the template, never back to « never asked »', () => {
+  assert.notEqual(parseMutation(raw('page.settings', { id: ID2, cadence: 'daily', reminder: 'morning', fillConfirmed: true })), null);
+  assert.notEqual(parseMutation(raw('page.settings', { id: ID2, scale: false, estimate: true })), null);
+  assert.equal(parseMutation(raw('page.settings', { id: ID2, cadence: null })), null, 'once asked, an answer stays an answer');
+  assert.equal(parseMutation(raw('page.settings', { id: ID2, scale: null })), null);
+  assert.equal(parseMutation(raw('page.settings', { id: ID2, template: 'mood' })), null, 'the template is set at creation only');
+  assert.equal(parseMutation(raw('page.settings', { id: ID2, fillConfirmed: false })), null);
+  assert.notEqual(parseMutation(raw('legend.settings', { id: ID2, inScale: false })), null);
+  assert.equal(parseMutation(raw('legend.settings', { id: ID2, templateSlot: 2 })), null, 'a colour\'s place is set at creation only');
+});

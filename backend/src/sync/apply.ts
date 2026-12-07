@@ -10,11 +10,12 @@
  * Charles: losing entries would cost more than the rule earns); one made
  * online keeps today's checks.
  */
-import { and, asc, count, eq, inArray, max } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, max, ne, sql } from 'drizzle-orm';
 import { cells, deletions, legends, pages, users } from '../db/schema.js';
 import { daysInMonth } from '../lib/dates.js';
 import { isUnlimited, lockedPageIds, maxFreeTrackers } from '../lib/premium.js';
 import { cellKey, nextRev, touchPageContent, trace, type Tx } from '../lib/revs.js';
+import { countAccount } from '../lib/accountCounts.js';
 import { dayNumber, judge, mergeOrder, type ElementState, type Mutation, type MutationResult } from './mutations.js';
 
 /** An event for the account's other devices: [name, data]. */
@@ -106,11 +107,23 @@ export async function applyMutation(tx: Tx, userId: string, m: Mutation): Promis
         id: d.id, userId, title: d.title, position: (last ?? -1) + 1,
         palette: d.palette ? JSON.stringify(d.palette) : null,
         rev, editRev: rev, contentRev: rev,
+        // Its settings (chantier 5), when the app sent them.
+        ...(d.cadence !== undefined ? { cadence: d.cadence } : {}),
+        ...(d.scale !== undefined ? { scale: d.scale } : {}),
+        ...(d.reminder !== undefined ? { reminder: d.reminder } : {}),
+        ...(d.template !== undefined ? { template: d.template, templateForm: d.templateForm } : {}),
+        ...(d.estimate !== undefined ? { estimate: d.estimate } : {}),
       }).returning();
-      const inputs = (d.legends ?? []) as { id: string; color: string; label: string }[];
+      const inputs = (d.legends ?? []) as { id: string; color: string; label: string; inScale?: boolean; nothing?: boolean; templateSlot?: number }[];
       const created = inputs.length === 0 ? [] : await tx.insert(legends)
-        .values(inputs.map((l, i) => ({ id: l.id, pageId: page.id, color: l.color, label: l.label, position: i, rev, editRev: rev })))
+        .values(inputs.map((l, i) => ({
+          id: l.id, pageId: page.id, color: l.color, label: l.label, position: i, rev, editRev: rev,
+          inScale: l.inScale ?? true, nothing: l.nothing ?? false, templateSlot: l.templateSlot ?? null,
+        })))
         .returning();
+      // Which templates are used, counted without the account: a template's
+      // name may say something of a person's health (Cycle).
+      if (d.template !== undefined) await countAccount(tx, `tracker.created.template.${d.template}`);
       return applied({ element: rev, content: rev, account: rev }, [
         ['page:created', { ...pageBody(page), legends: created }],
         ...created.map((l): Outgoing => ['legend:created', l]),
@@ -138,6 +151,35 @@ export async function applyMutation(tx: Tx, userId: string, m: Mutation): Promis
       if (d.palette !== undefined) set.palette = d.palette === null ? null : JSON.stringify(d.palette);
       const [row] = await tx.update(pages).set(set).where(eq(pages.id, d.id)).returning();
       return applied({ element: rev, content: rev, account: rev }, [['page:updated', pageBody(row)]]);
+    }
+
+    case 'page.settings': {
+      const page = await ownPage(tx, userId, d.id);
+      const tomb = page ? null : await traced(tx, userId, 'page', d.id);
+      const verdict = judge(m, { exists: !!page, editRev: page?.editRev ?? 0, tombstoned: tomb !== null, parentGone: false });
+      if (verdict !== 'apply') return setAside(verdict, page ? { title: page.title } : null);
+      const rev = await nextRev(tx, userId);
+      // Its settings, not its content: editRev moves, never contentRev (a
+      // deletion that waited is not set aside for a reminder changed elsewhere).
+      const set: Record<string, unknown> = { rev, editRev: rev };
+      for (const key of ['cadence', 'scale', 'reminder', 'estimate'] as const) if (d[key] !== undefined) set[key] = d[key];
+      if (d.fillConfirmed === true && page!.fillConfirmedAt === null) set.fillConfirmedAt = new Date();
+      const [row] = await tx.update(pages).set(set).where(eq(pages.id, d.id)).returning();
+      return applied({ element: rev, account: rev }, [['page:updated', pageBody(row)]]);
+    }
+
+    case 'legend.settings': {
+      const [legend] = await tx.select().from(legends).where(eq(legends.id, d.id)).limit(1);
+      const page = legend ? await ownPage(tx, userId, legend.pageId) : null;
+      if (legend && !page) return rejected('not_found'); // another account's legend
+      const tomb = legend ? null : await traced(tx, userId, 'legend', d.id);
+      const verdict = judge(m, { exists: !!legend, editRev: legend?.editRev ?? 0, tombstoned: tomb !== null, parentGone: false });
+      if (verdict !== 'apply') return setAside(verdict, legend ? { label: legend.label, color: legend.color } : null);
+      const rev = await nextRev(tx, userId);
+      const set: Record<string, unknown> = { rev, editRev: rev };
+      if (d.inScale !== undefined) set.inScale = d.inScale;
+      const [row] = await tx.update(legends).set(set).where(eq(legends.id, d.id)).returning();
+      return applied({ element: rev, account: rev }, [['legend:updated', row]]);
     }
 
     case 'pages.reorder':
@@ -199,7 +241,14 @@ export async function applyMutation(tx: Tx, userId: string, m: Mutation): Promis
         return applied({ element: rev, content: rev, account: rev }, [['legend:deleted', { id: d.id, pageId: legend!.pageId }]]);
       }
       const events: Outgoing[] = [];
-      const recolour = d.color !== undefined && d.color !== legend!.color;
+      // A colour another legend of the tracker shares (two identical colours,
+      // made before the editor forbade them): its days are that legend's too —
+      // they stay as they are (chantier 5; CONFIRMATION 21).
+      const [shared] = d.color !== undefined && d.color !== legend!.color
+        ? await tx.select({ id: legends.id }).from(legends)
+          .where(and(eq(legends.pageId, legend!.pageId), ne(legends.id, legend!.id), sql`lower(${legends.color}) = lower(${legend!.color})`)).limit(1)
+        : [];
+      const recolour = d.color !== undefined && d.color !== legend!.color && !shared;
       if (recolour) {
         // The legend's days take the new colour without being edited: their
         // changes made offline elsewhere are kept (H29). Their `rev` moves,
