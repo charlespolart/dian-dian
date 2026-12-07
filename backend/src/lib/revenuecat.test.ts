@@ -42,8 +42,18 @@ function fakeFetch(routes: Record<string, Reply>) {
     const reply = routes[`${method} ${url}`] ?? { status: 404, body: error('resource_missing') };
     if (reply === 'network') throw new TypeError('fetch failed');
     if (reply === 'timeout') {
+      // A request that never answers. A real one keeps the process alive by
+      // its socket; this one does by a timer of its own, until it is cut
+      // short. The client's timeout is `AbortSignal.timeout`, whose timer
+      // keeps nothing alive: without this, Node 22 — the version the server
+      // and the release checks run on — ends the test file with the promise
+      // still pending, and every test after it is cancelled.
       return new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+        const alive = setInterval(() => {}, 1000);
+        init?.signal?.addEventListener('abort', () => {
+          clearInterval(alive);
+          reject(init.signal!.reason);
+        });
       });
     }
     return new Response(reply.body === undefined ? '' : JSON.stringify(reply.body), { status: reply.status });
