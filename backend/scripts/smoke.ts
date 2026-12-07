@@ -1821,8 +1821,8 @@ async function main() {
 
     // The privacy policy says what the site counts and where to object, in its four languages.
     for (const [lang, title, tag, updated] of [
-      ['en', 'Website Audience Measurement', 'campaign tag', 'December 5, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '5 décembre 2026'],
-      ['zh-CN', '网站访问统计', '推广标记', '2026年12月5日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月5日'],
+      ['en', 'Website Audience Measurement', 'campaign tag', 'December 7, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '7 décembre 2026'],
+      ['zh-CN', '网站访问统计', '推广标记', '2026年12月7日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月7日'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       assert.ok(policy.includes(title), `the ${lang} policy has its audience section`);
@@ -1856,6 +1856,18 @@ async function main() {
       ['en', 'in iCloud Keychain', 'Connected devices', 'the key of another of your accounts without an address', 'makes an account without an address of it again', 'never comes back this way', 'never the key or the session'],
       ['zh-CN', 'iCloud 钥匙串', '已连接的设备', '您另一个无邮箱账户的密钥', '重新建立一个无邮箱的账户', '绝不会以这种方式恢复', '绝不包含密钥和会话'],
       ['zh-TW', 'iCloud 鑰匙圈', '已連線的裝置', '您另一個無電子郵件帳戶的金鑰', '重新建立一個無電子郵件的帳戶', '絕不會以這種方式復原', '絕不包含金鑰和工作階段'],
+    ]) {
+      const policy = await (await site(`/privacy?lang=${lang}`)).text();
+      for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
+    }
+    // Chantier 9, lot 6 (case 89): the restore key Google Play services make on an Android and carry
+    // to the person's next phone — what it is, what it carries (nothing of the person), what we keep
+    // of it and for how long, and that it is not in the app's own backup — in the four languages.
+    for (const [lang, ...phrases] of [
+      ['fr', 'Clé de restauration (Android)', 'les services Google Play créent', 'ne porte ni adresse ni identifiant de compte', 'tant que la session de ce téléphone est ouverte', 'les services Google Play la portent à part', "la clé de restauration qu'Android crée pour l'app"],
+      ['en', 'Restore key (Android)', 'Google Play services make', 'carries neither an address nor an account identifier', "for as long as that phone's session is open", 'Google Play services carry it apart', 'the restore key Android makes for the app'],
+      ['zh-CN', '恢复密钥（Android）', 'Google Play 服务会为应用创建', '不包含任何邮箱地址或账户标识符', '仅在该手机的会话保持打开期间保存', '它由 Google Play 服务另行携带', 'Android 为应用创建的恢复密钥'],
+      ['zh-TW', '還原金鑰（Android）', 'Google Play 服務會為 App 建立', '不含任何電子郵件地址或帳戶識別碼', '僅在該手機的工作階段保持開啟期間儲存', '它由 Google Play 服務另行攜帶', 'Android 為 App 建立的還原金鑰'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);

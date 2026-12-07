@@ -302,6 +302,40 @@ La liste à faire à la fin :
   <id>` (ce que fait vraiment le paquet du trousseau) et
   `integration_test/lot5_app_test.dart` (une clé dans le trousseau sans
   copie, une copie sans clé).
+- Chantier 9, lot 6 (la clé de restauration Android, cas 89). **Rien de ce
+  lot n'a tourné sur un vrai Android** : le code natif est compilé, sa
+  seule décision est essayée sur la JVM, et tout le reste l'est contre un
+  téléphone logiciel. C'est donc ici que le lot se vérifie, avec un build
+  de **release** (R8 n'a jamais vu ce chemin) et le serveur de la release.
+  Un seul Android suffit — il faut Android 9 ou plus, les services Google
+  Play à jour, un compte Google, la sauvegarde activée et un verrouillage
+  d'écran (PIN, schéma ou mot de passe) :
+  - se connecter dans l'app (un compte avec une adresse) ; dans
+    `prod-accounts.sql`, `cles_creees` monte de 1 ;
+  - `adb shell bmgr backupnow app.mydiandian`, désinstaller, réinstaller
+    **sans ouvrir l'app**, `adb shell bmgr list sets` puis `adb shell bmgr
+    restore <jeton> app.mydiandian` (ou, dans Android Studio, « Backup App
+    Data » puis « Restore App data ») ; ouvrir l'app : elle doit être déjà
+    dans le compte, sans écran d'accueil, et `rouverts_avec_compte` monte ;
+  - avec deux téléphones : le transfert par câble pendant la configuration
+    du nouveau, puis la restauration depuis la sauvegarde Google ;
+  - refaire l'essai après s'être **déconnecté** sur l'ancien (ou après
+    « Déconnecter mes autres appareils » depuis un autre) : écran d'accueil,
+    `refus_oublie` monte ;
+  - sans verrouillage d'écran : la clé est créée quand même (pour un
+    transfert direct seulement) ; avec un téléphone sans services Google
+    Play : rien ne se passe, et l'app marche comme avant ;
+  - réinstaller sur le même téléphone, **sans** restauration : Google dit
+    qu'Android efface la clé avec l'app (écran d'accueil attendu), mais sa
+    propre méthode d'essai la fait revenir d'une sauvegarde ; noter ce qui
+    arrive, rien n'en dépend ;
+  - si `refus_invalide` monte, ou si le journal du serveur dit « Restore
+    key: … origin … », lire cette ligne : elle donne la raison et l'origine
+    reçue (l'empreinte du certificat qui a signé l'app).
+  Si `RestoreKey.forInvisible` est allumé (voir plus bas) : les mêmes
+  essais sans compte, avec la sauvegarde qui porte la copie — l'app doit
+  continuer dans le même compte, sans le message « Ces trackers viennent
+  d'une sauvegarde… », et `rouverts_sans_compte` monte.
 
 ## Le repli du trousseau synchronisé (chantier 9, lot 5)
 
@@ -332,7 +366,76 @@ Ce que le lot 5 laisse, à savoir avant de sortir :
   (`AuthProvider.keyWait`) ; au plus 10 copies par heure et par adresse IP
   (`COPIES_PER_HOUR`) ; c'est le téléphone, pas le serveur, qui choisit
   les identifiants d'un compte né d'une copie.
-- La clé de restauration Android (cas 89) est le lot 6.
+- La clé de restauration Android (cas 89) est le lot 6 : section suivante.
+
+## La clé de restauration Android (chantier 9, lot 6)
+
+Google Play l'exige à partir d'avril 2027 de toute app qui propose une
+connexion, facultative ou non ([la règle](https://support.google.com/googleplay/android-developer/answer/17492799)).
+Plan : `docs/superpowers/plans/2026-12-07-account-later-lot6.md` (ce que la
+documentation de Google établit, les treize choix et leur relecture).
+
+**Les replis, chacun en une ligne :**
+- `RestoreKey.enabled` (`flutter_app/lib/services/restore_key.dart`) à
+  `false` : l'app ne crée ni ne lit aucune clé. La décision 15 de la spec
+  (« peut sortir de la release sans emporter le reste ») tient là.
+- `RESTORE_KEYS=off` sur le serveur (`./set-prod-env.sh RESTORE_KEYS=off`) :
+  les quatre routes répondent 404 et le serveur ne dit plus aux Android de
+  créer une clé — sans nouvelle version de l'app.
+- `RestoreKey.forInvisible`, **éteint** : à `true`, un compte sans identité
+  reçoit une clé de restauration lui aussi, et changer d'Android sans
+  compte continue dans le même compte (cas 84) au lieu de faire un compte
+  provisoire de la copie (cas 85 : le message « Ces trackers viennent
+  d'une sauvegarde… », et l'original laissé à l'effacement automatique).
+  Tout est construit et essayé dans les deux valeurs. **C'est à Charles de
+  décider** : quand l'ancien Android sert encore, deux Android partagent
+  alors un compte sans identité, ce que la spec range dans ses
+  non-objectifs (« Entre deux Android… il faut un compte attaché ») ; le
+  cas 89 demandait seulement de vérifier si c'était possible, et ça l'est.
+  Recommandé : oui. « Mes données » ne promet rien de plus dans un cas
+  comme dans l'autre.
+
+**Ce qui est fixé pour de bon :** le nom sous lequel les clés sont créées,
+`diandian.overridedev.com` (`RESTORE_KEY_RP_ID` côté serveur,
+`RestoreKey.rpId` côté app, comparés par la suite de bout en bout). Ce
+n'est qu'un nom — Google n'y vérifie rien, aucun fichier n'est à héberger —
+mais une clé créée sous un nom est refusée sous un autre : si le site
+change un jour de domaine, ce réglage ne change pas.
+
+**Ce que le lot laisse, à savoir avant de sortir :**
+- **Pas de `BackupAgent`.** La clé est lue à la première ouverture sans
+  session, ce que la règle admet en toutes lettres (« upon first launch on
+  the new device »). Google recommande pourtant de rétablir la session en
+  arrière-plan, pendant la restauration, quand la sauvegarde de l'app est
+  permise (c'est notre cas), annonce des précisions « in the coming
+  months », et pourrait mesurer la part des téléphones restaurés où la clé
+  a été lue : quelqu'un qui n'ouvre pas l'app ne compte pas. **Relire la
+  règle avant avril 2027.**
+- **Se déconnecter sur l'ancien téléphone avant d'ouvrir le nouveau** : la
+  clé n'ouvre plus rien, il faut se reconnecter. Google conseille de la
+  garder valable quelque temps ; la spec, relue pour un téléphone volé ou
+  prêté, la tue tout de suite, et c'est elle qui est suivie.
+- **Premier lancement sans réseau, puis « Continuer sans compte »** : le
+  compte neuf crée sa clé, qui remplace celle que Google avait portée. Il
+  faudra se connecter à la main.
+- **Une déconnexion faite hors ligne** est maintenant dite au serveur au
+  retour du réseau (au plus cinq en attente) : avant ce lot, sa session
+  restait ouverte côté serveur jusqu'à l'expiration de ses jetons.
+- **Une session dont le jeton s'est périmé sans que le serveur l'ait
+  fermée** (« Reconnectez-vous ») garde sa clé de restauration : au
+  lancement suivant, si la session vit encore côté serveur, l'app y
+  retourne sans rien demander.
+- Une phrase du lot 5 était fausse : la clé de restauration n'est **pas**
+  le remède d'une réinstallation sur le même téléphone (Android l'efface
+  avec l'app, d'après Google). Réinstaller sur le même Android sans compte
+  donne toujours un compte provisoire et un original laissé à
+  l'effacement automatique.
+- Des choix de Fable que Charles peut reprendre : 5 secondes d'attente au
+  plus avant l'écran d'accueil ; un défi vaut 5 minutes ; un téléphone qui
+  ne peut pas créer de clé n'est plus sollicité pendant 30 jours ; une clé
+  créée sans sauvegarde (pas de verrouillage d'écran ce jour-là) est
+  recréée 7 jours plus tard ; trois échecs de lecture de suite valent
+  « pas de clé ».
 
 ## Vérifier
 
@@ -368,6 +471,20 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
    `/api/sync` et des numéros. Retirer l'app ne demande rien au serveur.
 
 ## Au déploiement de la release (chantier 9)
+
+- Chantier 9, lot 6 : **rien n'est obligatoire.** Au démarrage le serveur
+  dit « Restore keys: on, every Android origin accepted (no
+  ANDROID_CERT_SHA256) » : c'est le réglage par défaut, et il est sûr
+  (seuls les services Google Play signent avec une clé, et seulement pour
+  l'app qui l'a créée). Pour restreindre quand même aux certificats de
+  l'app : `./set-prod-env.sh ANDROID_CERT_SHA256=AB:CD:…` avec l'empreinte
+  SHA-256 lue dans la Play Console (Tester et publier › Intégrité de
+  l'app › Signature d'application), plus celle de la clé d'importation,
+  séparée par une virgule, si un build de release est installé hors du
+  Play Store. Une empreinte mal écrite empêche le serveur de démarrer
+  (il le dit) ; une empreinte fausse fait monter `refus_invalide` dans
+  `prod-accounts.sql`. Ne jamais poser `RESTORE_KEY_RP_ID`. La migration
+  0043 crée deux tables et une colonne, sans rien réécrire.
 
 - Chantier 9, lot 4 : la clé RevenueCat (`REVENUECAT_API_KEY`, « Customer
   information : Read & write ») est déjà dans `/srv/dian-dian/.env` ; ne

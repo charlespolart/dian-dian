@@ -51,7 +51,7 @@ propres traitements).
 | Resend (Resend, Inc., États-Unis) | sous-traitant : envoi des e-mails | l'adresse du destinataire, l'objet et le corps de chaque e-mail (fiches 5 et 6), gardés 30 jours | États-Unis | DPA en vigueur pour tout compte ; clauses contractuelles types, et inscription au Data Privacy Framework | `resend.com/legal/dpa`, `resend.com/security/gdpr` |
 | RevenueCat (RevenueCat, Inc., États-Unis) | sous-traitant : état des achats | l'identifiant du compte (un UUID), les reçus d'achat des stores, des informations techniques sur l'appareil ; jamais l'adresse e-mail (fiche 4). Depuis le chantier 9, lot 4, le serveur l'interroge aussi (clé secrète d'API v2, « Customer information » en lecture et écriture et « Project configuration » en lecture seule, gardée sur le serveur seul) : ce que porte un compte, qui porte un achat, le nom des produits et les apps du projet, déplacer un achat, effacer un client | États-Unis | DPA inclus dans ses conditions (version en vigueur depuis août 2026) ; clauses contractuelles types ; le Data Privacy Framework n'y est pas mentionné. Une demande d'effacement est à notre charge : le DPA ne décrit aucun moyen ; le serveur la fait par l'API à chaque suppression ou effacement d'un compte | `revenuecat.com/dpa`, `revenuecat.com/gdpr` |
 | Apple | responsable de ses propres traitements : « Se connecter avec Apple », App Store (vente et encaissement) | de nous : rien. Apple sait que la personne se connecte à Dian Dian ou y achète. Par le système de l'iPhone, quand la personne les a activés : la clé d'un compte invisible dans le trousseau iCloud (chiffré de bout en bout, chantier 9, lot 5) et la copie du téléphone dans sa sauvegarde iCloud (fiche 3) | — | ses propres conditions | `apple.com/legal/privacy` |
-| Google | responsable de ses propres traitements : connexion Google, Google Play (vente et encaissement), AdMob (publicité, fiche 9) | de notre serveur : rien. Par son SDK publicitaire dans l'app : des identifiants de l'appareil et des données d'usage, selon ses règles. Par le système d'Android, quand la personne a activé la sauvegarde : la copie du téléphone et les préférences de l'app (fiche 3), jamais la clé ni la session (chantier 9, lot 5) | — | pour AdMob, « Google Ads Controller-Controller Data Protection Terms » | `support.google.com/admob/answer/9035987`, `business.safety.google/adscontrollerterms` |
+| Google | responsable de ses propres traitements : connexion Google, Google Play (vente et encaissement), AdMob (publicité, fiche 9) | de notre serveur : rien. Par son SDK publicitaire dans l'app : des identifiants de l'appareil et des données d'usage, selon ses règles. Par le système d'Android, quand la personne a activé la sauvegarde : la copie du téléphone et les préférences de l'app (fiche 3), jamais la clé du compte ni la session (chantier 9, lot 5). Par les services Google Play, sur Android 9 et plus (chantier 9, lot 6) : la clé de restauration de l'app, qu'ils créent, gardent et portent vers le téléphone suivant (transfert direct, ou sauvegarde Android chiffrée de bout en bout) ; elle ne contient ni adresse ni identifiant de compte (fiche 2) | — | pour AdMob, « Google Ads Controller-Controller Data Protection Terms » | `support.google.com/admob/answer/9035987`, `business.safety.google/adscontrollerterms` |
 | Microsoft (boîte Outlook de l'éditeur) | fournisseur de la boîte où arrivent les messages de contact | les messages de contact et leurs réponses | à relever par Charles | à relever par Charles | aucune : su par l'éditeur, pas par le code |
 
 DB-IP et les opérateurs de robots (fiche 1) ne reçoivent rien : le serveur
@@ -318,6 +318,28 @@ UUID tiré au hasard par le téléphone, que seul connaît un appareil qui a eu
 le compte ou sa copie. Les demandes par clé et par identifiant sont limitées
 par adresse IP (`backend/src/index.ts`) ; une copie envoyée, à 10 par heure,
 comptées avant que son corps soit lu.
+
+**La clé de restauration Android (lot 6, cas 89).** Elle est créée et
+gardée par les services Google Play sur le téléphone, liée à l'app (son
+nom de paquet et le certificat qui la signe), et portée par Google vers le
+téléphone suivant de la personne : par transfert direct, ou dans la
+sauvegarde Android chiffrée de bout en bout quand elle est activée avec un
+verrouillage d'écran. Google agit là pour son propre compte (voir
+« Sous-traitants et destinataires »). La clé ne porte rien de la personne :
+son « utilisateur » est tiré au hasard à chaque création, son nom est
+celui de l'app. Le serveur ne garde que sa moitié publique (`restore_keys`),
+pour la session du téléphone qui l'a créée : tout ce qui ferme cette
+session — et une déconnexion faite hors ligne est dite au serveur dès le
+retour du réseau — fait que la clé n'ouvre plus rien, même déjà portée
+ailleurs. Qui présente une clé n'apprend rien d'un compte avant que sa
+signature soit vérifiée ; ensuite, seulement que la session a été fermée,
+ou qu'un compte sans identité n'est pas tenu par ce téléphone. Un compte
+sans identité rouvert ainsi reçoit une clé de compte de plus, tirée par le
+téléphone : chaque téléphone restauré depuis une même clé de restauration
+en ajoute une, comme le fait déjà chaque appareil d'un trousseau ; toutes
+tombent quand le compte reçoit une identité. Au journal du serveur :
+l'origine d'une clé refusée ou acceptée (l'empreinte d'un certificat
+public), une fois par valeur, et rien d'autre de la clé.
 
 ## Fiche 3 — Contenu des trackers
 
