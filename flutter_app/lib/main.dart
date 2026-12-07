@@ -436,6 +436,39 @@ class _AppShellState extends State<AppShell> {
     _navigate(AppScreen.tracker, pageId: target);
   }
 
+  /// The notebook's « Montrer » (chantier 8): the tip's place — the last
+  /// tracker opened (or the first free one) on this year, today's window on
+  /// it, or the list — then the tip, without rhythm.
+  Future<void> _showTipFromNotebook(TipId id) async {
+    final place = placeOf(id);
+    if (place == TipPlace.list) {
+      _navigate(AppScreen.pageList);
+      _tips.showFromNotebook(id);
+      return;
+    }
+    final userId = _sessionUserId;
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final pages = [...context.read<PagesProvider>().pages]..sort((a, b) => a.position.compareTo(b.position));
+    final locked = context.read<PremiumProvider>().lockedTrackerIds(pages);
+    final pageId = notebookTracker(last: userId == null ? null : prefs.getString(tipKeys(userId)[3]), pageIds: [for (final p in pages) p.id], locked: locked);
+    // No tracker to show it on, or one without a legend (its days ask for one first): the list.
+    if (pageId == null || context.read<LegendsProvider>().legendsFor(pageId).isEmpty) {
+      _navigate(AppScreen.pageList);
+      return;
+    }
+    final year = DateTime.now().year;
+    context.read<CellsProvider>().setContext(pageId: pageId, year: year);
+    context.read<LegendsProvider>().setPageId(pageId);
+    _selectedYear = year;
+    if (place == TipPlace.todayWindow) {
+      _openTodayFor = pageId; // today's window, as a tapped reminder opens it
+      _openTodayTap++;
+    }
+    _navigate(AppScreen.tracker, pageId: pageId);
+    _tips.showFromNotebook(id);
+  }
+
   late final AppLifecycleListener _lifecycle;
   SyncEngine? _engine;
   bool _outcomesOpen = false;
@@ -1213,7 +1246,7 @@ class _AppShellState extends State<AppShell> {
             _tips.note(Usage.backEdge); // back by the edge (chantier 8)
             _navigate(AppScreen.pageList);
           },
-          child: SettingsScreen(onBack: () => _navigate(AppScreen.pageList)),
+          child: SettingsScreen(onBack: () => _navigate(AppScreen.pageList), onShowTip: _showTipFromNotebook),
         );
       case AppScreen.tracker:
         return BackSwipe(

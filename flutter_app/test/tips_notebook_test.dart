@@ -1,0 +1,113 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:dian_dian/data/tips.dart';
+import 'package:dian_dian/providers/cells_provider.dart';
+import 'package:dian_dian/providers/language_provider.dart';
+import 'package:dian_dian/providers/pages_provider.dart';
+import 'package:dian_dian/screens/tips_notebook_screen.dart';
+import 'package:dian_dian/services/audio_service.dart';
+import 'package:dian_dian/services/tip_journal.dart';
+
+import 'helpers.dart';
+
+// Chantier 8, lot 1, task 6: the notebook (Réglages › Astuces).
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  Future<(TipJournal, List<TipId>)> open(WidgetTester tester) async {
+    tabletPortrait(tester);
+    final journal = TipJournal(
+      cells: CellsProvider(audio: AudioService.silent()),
+      pages: PagesProvider(audio: AudioService.silent())..applyBootstrap([pageJson('p0')]),
+      fullCopy: () => true,
+      track: (_) async => true,
+    );
+    await tester.runAsync(() => journal.sessionStarted('u1'));
+    journal.note(Usage.fillGrid);
+    journal.note(Usage.commentAdd);
+    final shown = <TipId>[];
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        ChangeNotifierProvider.value(value: journal),
+      ],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TipsNotebookScreen(onShow: shown.add))),
+            child: const Text('settings'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('settings'));
+    await tester.pumpAndSettle();
+    return (journal, shown);
+  }
+
+  testWidgets('the path in its order, ✓ for what is known, « SHOW » otherwise, the count and the bar; the four gestures', (tester) async {
+    await open(tester);
+    final names = ['Another day', "Today's button", 'The brush', 'A word about the day', 'The tracker settings', 'A second tracker'];
+    var previous = -1.0;
+    for (final n in names) {
+      final y = tester.getTopLeft(find.text(n)).dy;
+      expect(y, greaterThan(previous), reason: '$n in order');
+      previous = y;
+    }
+    expect(find.text('2 of 6 discovered'), findsOneWidget);
+    expect(find.byKey(const Key('tips.known.other_day')), findsOneWidget);
+    expect(find.byKey(const Key('tips.known.comment')), findsOneWidget);
+    expect(find.byKey(const Key('tips.show.brush')), findsOneWidget);
+    expect(find.byKey(const Key('tips.show.other_day')), findsNothing);
+    expect(find.text('SHOW'), findsNWidgets(4 + 4));
+    for (final g in ["Swipe on a day's date", 'Arrange your trackers', 'Rename a tracker', 'Back from the edge']) {
+      expect(find.text(g), findsOneWidget, reason: g);
+    }
+    expect(tester.widget<FractionallySizedBox>(find.byKey(const Key('tips.bar'))).widthFactor, closeTo(2 / 6, 0.001));
+  });
+
+  testWidgets('« SHOW » closes the notebook and hands the tip over', (tester) async {
+    final (_, shown) = await open(tester);
+    await tester.tap(find.byKey(const Key('tips.show.brush')));
+    await tester.pumpAndSettle();
+    expect(shown, [TipId.brush]);
+    expect(find.text('settings'), findsOneWidget, reason: 'back under it');
+  });
+
+  testWidgets('its success ticks the line', (tester) async {
+    final (journal, _) = await open(tester);
+    journal.note(Usage.fillBrush);
+    await tester.pump();
+    expect(find.byKey(const Key('tips.known.brush')), findsOneWidget);
+    expect(find.text('3 of 6 discovered'), findsOneWidget);
+  });
+
+  testWidgets('Réglages: « Tips » with the count, opening the notebook', (tester) async {
+    tabletPortrait(tester);
+    final journal = TipJournal(
+      cells: CellsProvider(audio: AudioService.silent()),
+      pages: PagesProvider(audio: AudioService.silent())..applyBootstrap([pageJson('p0')]),
+      fullCopy: () => true,
+      track: (_) async => true,
+    );
+    await tester.runAsync(() => journal.sessionStarted('u1'));
+    journal.note(Usage.trackerCreate);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        ChangeNotifierProvider.value(value: journal),
+      ],
+      child: MaterialApp(home: Scaffold(body: TipsSettingsLine(onShow: (_) {}))),
+    ));
+    expect(find.text('Tips'), findsOneWidget);
+    expect(find.text('1 of 6'), findsOneWidget);
+    await tester.tap(find.text('Tips'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 6 discovered'), findsOneWidget);
+  });
+}
+

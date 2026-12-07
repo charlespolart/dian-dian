@@ -272,3 +272,20 @@ bool _holds(TipId id, TipFacts f, TipRecord r) => switch (id) {
       TipId.secondTracker => f.screen == TipScreen.list && r.usageDays >= 3 && f.cellsTotal >= 5 && f.trackers == 1,
       _ => false,
     };
+
+/// Where the notebook's « Montrer » plays a tip (spec, « Le carnet »).
+enum TipPlace { tracker, list, todayWindow }
+
+TipPlace placeOf(TipId id) => switch (id) {
+      TipId.comment || TipId.dateSwipe => TipPlace.todayWindow,
+      TipId.secondTracker || TipId.reorder => TipPlace.list,
+      _ => TipPlace.tracker,
+    };
+
+/// The tracker « Montrer » opens: the last one opened if it is still there
+/// and free (a locked one leads to the paywall), else the first free one.
+String? notebookTracker({required String? last, required List<String> pageIds, required Set<String> locked}) {
+  if (last != null && pageIds.contains(last) && !locked.contains(last)) return last;
+  return pageIds.where((id) => !locked.contains(id)).firstOrNull;
+}
+

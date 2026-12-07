@@ -4,7 +4,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:purchases_ui_flutter/purchases_ui_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'tips_notebook_screen.dart';
 
+import '../data/tips.dart';
 import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../providers/premium_provider.dart';
@@ -30,7 +32,10 @@ import '../widgets/reminders_settings.dart';
 class SettingsScreen extends StatelessWidget {
   final VoidCallback onBack;
 
-  const SettingsScreen({super.key, required this.onBack});
+  /// The notebook's « Montrer » (chantier 8): plays a tip at its place.
+  final void Function(TipId id)? onShowTip;
+
+  const SettingsScreen({super.key, required this.onBack, this.onShowTip});
 
   static final Future<String> _versionFuture = PackageInfo.fromPlatform().then(
     (info) => info.version,
@@ -136,6 +141,14 @@ class SettingsScreen extends StatelessWidget {
                         const RemindersSettings(),
 
                         const SizedBox(height: 24),
+
+                        // The tips' notebook (chantier 8).
+                        if (onShowTip != null) ...[
+                          _buildSectionTitle(lang.t('settings.tips')),
+                          const SizedBox(height: 8),
+                          TipsSettingsLine(onShow: onShowTip!),
+                          const SizedBox(height: 24),
+                        ],
 
                         // Links section
                         _buildSectionTitle(lang.t('settings.links')),

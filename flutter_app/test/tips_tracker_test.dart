@@ -154,4 +154,14 @@ void main() {
     expect(h.journal!.showing, isNull);
     expect(h.tipEvents, isEmpty);
   });
+
+  testWidgets('the notebook\'s tip 1 on a full week: the latest empty day before it (« past days »)', (tester) async {
+    final h = await open(tester, days: [for (var d = 2; d <= 9; d++) cell(12, d)], before: (h) => h.journal!.note(Usage.fillGrid));
+    await tester.pump(const Duration(milliseconds: 100));
+    h.journal!.showFromNotebook(TipId.otherDay);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Past days count too: tap a day to color it.'), findsOneWidget);
+    expect(h.tipEvents, ['tip.shown.other_day.notebook']);
+  });
 }
+

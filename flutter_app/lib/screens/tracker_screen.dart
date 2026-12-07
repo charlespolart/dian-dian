@@ -359,8 +359,17 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
     final yesterday = DateTime(now.year, now.month, now.day - 1);
     switch (id) {
       case TipId.otherDay:
-        if (facts.recentEmpty.isEmpty) return null;
-        final day = facts.recentEmpty.first;
+        // From the notebook, a full week: the latest empty day before it, else today.
+        var day = facts.recentEmpty.firstOrNull;
+        if (day == null) {
+          final years = context.read<CellsProvider>().yearsOf(_page.id);
+          for (var i = 1; i <= 366 && day == null; i++) {
+            final d = DateTime(now.year, now.month, now.day - i);
+            if (d.year != _year) break;
+            if (years[d.year]?.get(d.month, d.day) == null) day = d;
+          }
+          day ??= DateTime(now.year, now.month, now.day);
+        }
         final r = _dotRect(day);
         if (r == null) return null;
         return TipTarget(rects: [r], radius: r.width / 2, side: _besideOf(r), sentence: lang.t(day == yesterday ? 'tip.otherDay.yesterday' : 'tip.otherDay.past'));

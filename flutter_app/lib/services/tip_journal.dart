@@ -204,9 +204,9 @@ class TipJournal extends ChangeNotifier {
       _record = _record.ended(s.id, TipEnd.done);
       _showing = TipShowing(s.id, notebook: s.notebook, success: true, owner: s.owner);
       unawaited(_track('tip.done.${s.id.wire}${s.notebook ? '.notebook' : ''}'));
-      notifyListeners();
     }
     _save();
+    notifyListeners(); // a line of the notebook may tick
   }
 
   /// « Compris »: put away for good (from the notebook too).

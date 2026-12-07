@@ -229,5 +229,22 @@ void main() {
       expect(LanguageProvider.keysOf(l).where((k) => k.startsWith('tip.')).toSet(), keys, reason: l.name);
     }
   });
+
+  group('the notebook\'s « Montrer »', () {
+    test('where each tip plays', () {
+      expect({for (final t in TipId.values) t.wire: placeOf(t).name}, {
+        'other_day': 'tracker', 'today_button': 'tracker', 'brush': 'tracker', 'comment': 'todayWindow', 'tracker_settings': 'tracker',
+        'second_tracker': 'list', 'date_swipe': 'todayWindow', 'reorder': 'list', 'rename': 'tracker', 'back_edge': 'tracker',
+      });
+    });
+
+    test('the tracker it opens: the last one opened if still there and free, else the first free one, else none', () {
+      const ids = ['a', 'b', 'c'];
+      expect(notebookTracker(last: 'b', pageIds: ids, locked: const {}), 'b');
+      expect(notebookTracker(last: 'gone', pageIds: ids, locked: const {}), 'a');
+      expect(notebookTracker(last: 'b', pageIds: ids, locked: const {'a', 'b'}), 'c', reason: 'a locked tracker leads to the paywall');
+      expect(notebookTracker(last: null, pageIds: const [], locked: const {}), isNull);
+    });
+  });
 }
 
