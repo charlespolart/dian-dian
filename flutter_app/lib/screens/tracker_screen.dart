@@ -88,7 +88,12 @@ class TrackerScreen extends StatefulWidget {
     this.entrance = TrackerEntrance.none,
     this.now = DateTime.now,
     this.openToday = 0,
+    this.startOnMonth = false,
   });
+
+  /// Opened on this month's Month view, not the year (the notebook's
+  /// « Montrer » of tips 6 and 7). Read once, when the screen mounts.
+  final bool startOnMonth;
 
   /// Opened from a tapped reminder (chantier 4): today's day editor opens at
   /// once — the reminder asked for one colour. A count of the taps, 0 for
@@ -237,7 +242,8 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   @override
   void initState() {
     super.initState();
-    _zoom = ZoomController(ZoomPeriod.year(widget.initialYear), pageId: widget.pageId, now: widget.now)
+    final now = widget.now();
+    _zoom = ZoomController(widget.startOnMonth ? ZoomPeriod.month(now.year, now.month) : ZoomPeriod.year(widget.initialYear), pageId: widget.pageId, now: widget.now)
       ..onChanged = _onZoom
       ..onHalf = _onHalf;
     _fold = AnimationController(vsync: this, value: 1)

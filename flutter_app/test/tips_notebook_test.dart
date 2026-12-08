@@ -79,6 +79,21 @@ void main() {
     expect(find.text('settings'), findsOneWidget, reason: 'back under it');
   });
 
+  testWidgets("the notebook lists the zoom's three, « SHOW » hands them on", (tester) async {
+    final (_, shown) = await open(tester);
+    for (final id in [TipId.openMonth, TipId.pageSwipe, TipId.sidebarSwipe]) {
+      final show = find.byKey(Key('tips.show.${id.wire}'));
+      await tester.ensureVisible(show);
+      await tester.pumpAndSettle();
+      await tester.tap(show);
+      await tester.pumpAndSettle();
+      expect(shown.last, id);
+      await tester.tap(find.text('settings'));
+      await tester.pumpAndSettle();
+    }
+    expect(shown, [TipId.openMonth, TipId.pageSwipe, TipId.sidebarSwipe]);
+  });
+
   testWidgets('its success ticks the line', (tester) async {
     final (journal, _) = await open(tester);
     journal.note(Usage.fillBrush);

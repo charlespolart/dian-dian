@@ -322,6 +322,10 @@ class _AppShellState extends State<AppShell> {
   /// tap — a second tap on the tracker still open opens it again (final
   /// review, M3).
   String? _openTodayFor;
+
+  /// The tracker the notebook opens on this month's Month view (tips 6 and
+  /// 7), once: cleared as [_openTodayFor] is.
+  String? _monthFor;
   int _openTodayTap = 0;
 
   /// The last coloured day seen, for the reminders' prompt.
@@ -546,6 +550,7 @@ class _AppShellState extends State<AppShell> {
       _openTodayFor = pageId; // today's window, as a tapped reminder opens it
       _openTodayTap++;
     }
+    if (place == TipPlace.month) _monthFor = pageId;
     _navigate(AppScreen.tracker, pageId: pageId);
     _tips.showFromNotebook(id);
   }
@@ -1166,6 +1171,7 @@ class _AppShellState extends State<AppShell> {
       if (pageId != null) _activePageId = pageId;
       // Today's editor opens only on the tracker a reminder opened, once.
       if (screen != AppScreen.tracker || pageId != _openTodayFor) _openTodayFor = null;
+      if (screen != AppScreen.tracker || pageId != _monthFor) _monthFor = null;
     });
     if (screen == AppScreen.tracker && pageId != null) {
       _saveLastTracker(pageId, _selectedYear);
@@ -1358,6 +1364,7 @@ class _AppShellState extends State<AppShell> {
             pageId: _activePageId!,
             initialYear: _selectedYear,
             openToday: _openTodayFor != null && _openTodayFor == _activePageId ? _openTodayTap : 0,
+            startOnMonth: _monthFor != null && _monthFor == _activePageId,
             onBack: () => _navigate(AppScreen.pageList),
             onOpenSettings: () => _navigate(AppScreen.settings),
             onYearChanged: (year) {

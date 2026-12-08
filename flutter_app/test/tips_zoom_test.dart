@@ -307,6 +307,34 @@ void main() {
     });
   });
 
+  group("the notebook's « Montrer »", () {
+    for (final (id, text) in [(TipId.pageSwipe, monthSwipe), (TipId.sidebarSwipe, barText)]) {
+      testWidgets("from the notebook, ${id.wire} plays on this month's Month view at once", (tester) async {
+        tabletPortrait(tester);
+        final h = TrackerHarness(tips: true, now: () => clock, days: {2026: december()}, startOnMonth: true);
+        await tester.runAsync(() => h.journal!.sessionStarted('u1'));
+        await tester.pumpWidget(h.widget);
+        expect(zoom(tester).period, ZoomPeriod.month(2026, 12), reason: 'opened on the month, no path');
+        h.journal!.showFromNotebook(id);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text(text), findsOneWidget);
+        expect(h.tipEvents, ['tip.shown.${id.wire}.notebook']);
+      });
+    }
+
+    testWidgets('read aloud: still played from the notebook', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      tabletPortrait(tester);
+      final h = TrackerHarness(tips: true, now: () => clock, days: {2026: december()}, startOnMonth: true);
+      await tester.runAsync(() => h.journal!.sessionStarted('u1'));
+      await tester.pumpWidget(h.widget);
+      h.journal!.showFromNotebook(TipId.pageSwipe);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(monthSwipe), findsOneWidget);
+    });
+  });
+
   group('tips 1 and 3 in every view', () {
     testWidgets("tip 1 in the Month view: yesterday's row dot, any row is the zone", (tester) async {
       final h = await open(tester, days: [cell(12, 9)]);

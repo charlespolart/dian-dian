@@ -70,6 +70,7 @@ class TrackerHarness {
     bool usages = false,
     ValueChanged<int>? onYearChanged,
     int moreLegends = 0,
+    bool startOnMonth = false,
   }) {
     final client = MockClient((req) async => http.Response('{"error":"x"}', 404));
     final api = ApiService.custom(client: client, tokens: FakeTokens());
@@ -129,7 +130,8 @@ class TrackerHarness {
         home: ValueListenableBuilder<int>(
           valueListenable: openToday ?? ValueNotifier(0),
           builder: (_, tap, _) => TrackerScreen(
-              anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now, openToday: tap, onYearChanged: onYearChanged),
+              anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now, openToday: tap, onYearChanged: onYearChanged,
+              startOnMonth: startOnMonth),
         ),
       ),
     );
