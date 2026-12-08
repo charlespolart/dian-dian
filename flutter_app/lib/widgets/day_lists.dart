@@ -296,6 +296,20 @@ class MonthList extends StatelessWidget {
     });
   }
 
+  /// The target week's light on row [d]: accentSoft inside, and one accent
+  /// outline around the lit rows together (spec « Au doigt »).
+  Widget _target(int d, int n, double light) {
+    bool lit(int day) => day >= 1 && day <= n && rowMotion!(day).highlight > 0;
+    final side = BorderSide(color: _fade(AppColors.accent, light), width: 1.5);
+    return DecoratedBox(
+      key: Key('month.target.$d'),
+      decoration: BoxDecoration(
+        color: _fade(AppColors.accentSoft, light),
+        border: Border(top: lit(d - 1) ? BorderSide.none : side, bottom: lit(d + 1) ? BorderSide.none : side, left: side, right: side),
+      ),
+    );
+  }
+
   Widget _row(BuildContext context, Language lang, MonthListLayout l, TextScaler scaler, int d, int n) {
     final day = dayOf(year, month, d);
     final info = read(day);
@@ -315,7 +329,7 @@ class MonthList extends StatelessWidget {
       children: [
         if (weekday >= 6) Positioned.fill(child: ColoredBox(key: Key('month.weekend.$d'), color: _fade(AppColors.weekend, band))),
         if (isToday) Positioned.fill(child: ColoredBox(key: const Key('month.today'), color: _fade(AppColors.accentSoft, band))),
-        if (motion.highlight > 0) Positioned.fill(child: ColoredBox(key: Key('month.target.$d'), color: _fade(AppColors.accentSoft, motion.highlight))),
+        if (motion.highlight > 0) Positioned.fill(child: _target(d, n, motion.highlight)),
         if (weekday == 7 && d < n)
           Positioned.fill(child: CustomPaint(key: Key('month.sunday.$d'), painter: _DashedLine(_fade(AppColors.screenBorder, band)))),
         at(l.numberX - 0.95 * fs, 1.9 * fs, Center(

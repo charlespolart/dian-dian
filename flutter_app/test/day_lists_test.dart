@@ -115,6 +115,17 @@ void main() {
       expect(t.transform.getMaxScaleOnAxis(), 2);
     });
 
+    testWidgets('the target week lights as one block: accentSoft inside, an accent outline around the rows together', (tester) async {
+      await host(tester, november(rowMotion: (day) => RowMotion(translate: Offset.zero, scale: 1, text: 1, dot: 1, highlight: day >= 2 && day <= 4 ? 0.5 : 0)));
+      Border border(int day) => (tester.widget<DecoratedBox>(find.byKey(Key('month.target.$day'))).decoration as BoxDecoration).border! as Border;
+      final side = BorderSide(color: AppColors.accent.withValues(alpha: AppColors.accent.a * 0.5), width: 1.5);
+      expect([border(2).top, border(2).bottom, border(2).left, border(2).right], [side, BorderSide.none, side, side]);
+      expect([border(3).top, border(3).bottom], [BorderSide.none, BorderSide.none]);
+      expect([border(4).top, border(4).bottom], [BorderSide.none, side]);
+      expect((tester.widget<DecoratedBox>(find.byKey(const Key('month.target.3'))).decoration as BoxDecoration).color,
+          AppColors.accentSoft.withValues(alpha: AppColors.accentSoft.a * 0.5));
+    });
+
     testWidgets('a faded day mixes toward the backdrop, as in the grid; the pop over its dot', (tester) async {
       await host(tester, MonthList(year: 2026, month: 11, read: read, today: today, onDay: onDay, dayLook: (day) => day.day == 12 ? DayLook.faded : DayLook.plain));
       expect(dotColor(tester, 'month.dot.12'), Color.lerp(const Color(0xFFFFD43B), AppColors.backdrop, TrackerGrid.fade));
