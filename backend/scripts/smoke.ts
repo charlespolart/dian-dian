@@ -1863,8 +1863,8 @@ async function main() {
 
     // The privacy policy says what the site counts and where to object, in its four languages.
     for (const [lang, title, tag, updated] of [
-      ['en', 'Website Audience Measurement', 'campaign tag', 'December 7, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '7 décembre 2026'],
-      ['zh-CN', '网站访问统计', '推广标记', '2026年12月7日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月7日'],
+      ['en', 'Website Audience Measurement', 'campaign tag', 'December 8, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '8 décembre 2026'],
+      ['zh-CN', '网站访问统计', '推广标记', '2026年12月8日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月8日'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       assert.ok(policy.includes(title), `the ${lang} policy has its audience section`);
@@ -1873,6 +1873,17 @@ async function main() {
       assert.ok(policy.includes(`href="/privacy/audience?lang=${lang}"`), `the ${lang} policy links to the opt-out page`);
       assert.ok(policy.includes('dd_noaudience'), `the ${lang} policy names the opt-out cookie`);
       assert.ok(policy.includes('IP Geolocation by DB-IP'), `the ${lang} policy credits the country database`);
+    }
+    // The Stats page (chantier 5, lot 2): its events and the rhythm's colour, in the four languages.
+    for (const [lang, events, rhythm] of [
+      ['en', 'the Stats page opened (free or Premium)', "the color its Stats page's rhythm card follows"],
+      ['fr', 'la page Stats ouverte (gratuite ou Premium)', 'la couleur que suit la carte du rythme de sa page Stats'],
+      ['zh-CN', '打开统计页面（免费版或高级版）', '统计页面的节奏卡片跟随的颜色'],
+      ['zh-TW', '開啟統計頁面（免費版或進階版）', '統計頁面的節奏卡片跟隨的顏色'],
+    ]) {
+      const policy = await (await site(`/privacy?lang=${lang}`)).text();
+      assert.ok(policy.includes(events), `the ${lang} policy names the Stats page among the events`);
+      assert.ok(policy.includes(rhythm), `the ${lang} policy names the rhythm's colour among a tracker's settings`);
     }
     // Chantier 9, lot 4: the server asks RevenueCat; the memory of the accounts
     // that carried a purchase, and taking trackers back; the erasures at 12
