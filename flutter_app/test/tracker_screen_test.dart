@@ -1067,6 +1067,26 @@ void main() {
       expect([shell(tester).left, shell(tester).right], [closeTo(atYear.left, 0.01), closeTo(896, 0.01)], reason: 'folded in the month: the same shell');
     });
 
+    testWidgets('landscape: folding the bar at the year moves neither the panel nor the banner\'s width — the ad is never reloaded by a fold', (tester) async {
+      landscape(tester);
+      ignoreOverflowUnderTestFont(tester);
+      // The banner's width is the room left of the shell, read from its anchor.
+      await tester.pumpWidget(TrackerHarness(anchors: MorphAnchors(), now: () => now).widget);
+      await tester.pumpAndSettle();
+      double? banner() => tester.widget<AdBannerWidget>(find.byType(AdBannerWidget)).width;
+      final before = (shell(tester).left, banner());
+      expect(before.$2, isNotNull);
+      final seen = <double?>{};
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        seen.add(banner());
+      }
+      expect(tester.getSize(find.byKey(const Key('tracker.bar'))).width, 32);
+      expect(seen, {before.$2}, reason: 'one width all along the fold');
+      expect(shell(tester).left, before.$1);
+    });
+
     testWidgets('folded, the selector is Y · M · W and still works; the period on its side, without arrows', (tester) async {
       tabletPortrait(tester);
       await tester.pumpWidget(TrackerHarness(now: () => now).widget);
