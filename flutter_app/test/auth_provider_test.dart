@@ -1595,6 +1595,51 @@ void main() {
       });
     });
   });
+
+  test('the Premium pop-up (chantier 6): the block from the profile; the claim and the answer keep the block they bring back; offline, false', () async {
+    final storage = FakeStorage();
+    final sent = <(String, Object?)>[];
+    Map<String, Object?> block({List<String> shown = const [], bool on = true}) => {
+          'on': on, 'from': '2026-12-01T00:00:00.000Z', 'shown': shown, 'triggers': ['trackers', 'stats_ready', 'link_found', 'year_end'],
+          'trackers': {'days': 5, 'window': 14}, 'yearEnd': {'days': 30, 'from': 2027},
+        };
+    var network = true;
+    var refuse = false;
+    final auth = build((req) async {
+      if (!network) throw http.ClientException('no network');
+      if (req.url.path == '/api/auth/invisible') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode({'accessToken': 'a1', 'refreshToken': 'r1', 'userId': body['id'], 'email': null, 'kind': 'invisible', 'methods': [],
+            'upsell': block()}), 201);
+      }
+      if (req.url.path == '/api/auth/upsell') {
+        sent.add(('claim', jsonDecode(req.body)));
+        return http.Response(jsonEncode({'claimed': true, 'upsell': block(shown: ['trackers'])}), 200);
+      }
+      if (req.url.path == '/api/auth/upsell/answer') {
+        sent.add(('answer', jsonDecode(req.body)));
+        if (refuse) return http.Response('{"error":"Unknown trigger"}', 400);
+        return http.Response(jsonEncode({'upsell': block(shown: ['trackers'], on: false)}), 200);
+      }
+      return http.Response('{}', 401);
+    }, storage);
+    await settle();
+    expect(auth.upsell, isNull, reason: 'nothing known before a profile');
+    await auth.continueWithoutAccount();
+    await settle();
+    expect([auth.upsell?.on, auth.upsell?.shown], [true, <String>{}]);
+    expect(await auth.claimUpsell('trackers'), isTrue);
+    expect(auth.upsell!.shown, {'trackers'});
+    expect(await auth.answerUpsell('trackers', false), isTrue);
+    expect(auth.upsell!.on, isFalse);
+    expect([for (final (what, body) in sent) [what, body]], [['claim', {'trigger': 'trackers'}], ['answer', {'trigger': 'trackers', 'tapped': false}]]);
+    refuse = true;
+    expect(await auth.answerUpsell('other', true), isTrue, reason: 'the server answered: nothing to keep for later');
+    network = false;
+    expect(await auth.claimUpsell('link_found'), isFalse);
+    expect(await auth.answerUpsell('trackers', true), isFalse, reason: 'no network: the proposer keeps it');
+    expect(auth.upsell!.shown, {'trackers'});
+  });
 }
 
 /// A secure storage that fails the second time the account id is written.

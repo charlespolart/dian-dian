@@ -12,6 +12,7 @@ import '../data/found_keys.dart';
 import '../data/launch_plan.dart';
 import '../data/local_store.dart';
 import '../data/tips.dart';
+import '../data/upsell.dart';
 import '../services/api_service.dart';
 import '../services/keychain_keys.dart';
 import '../services/storage_service.dart';
@@ -238,6 +239,11 @@ class AuthProvider extends ChangeNotifier {
   int get invitationsShown => _invitationsShown;
   int _invitationsShown = 0;
 
+  /// The Premium pop-up's block (chantier 6): from the last profile, claim
+  /// or answer; null before one, or from a server that sends none.
+  UpsellState? get upsell => _upsell;
+  UpsellState? _upsell;
+
   /// When the account was made (chantier 4: the reminders never come that
   /// day): the earlier of the moment this phone made it and the server's
   /// date — an account born offline exists for the server only at its first
@@ -275,6 +281,34 @@ class AuthProvider extends ChangeNotifier {
       final kept = DateTime.tryParse(prefs.getString(_createdKey(userId)) ?? '');
       if (kept == null || at.isBefore(kept)) await prefs.setString(_createdKey(userId), at.toUtc().toIso8601String());
     } catch (_) {}
+  }
+
+  /// Claims the Premium pop-up [trigger] (chantier 6): true when it is this
+  /// phone's to show; false when the server says no, or offline.
+  Future<bool> claimUpsell(String trigger) async {
+    try {
+      final answer = await _api.claimUpsell(trigger);
+      _upsell = UpsellState.fromJson(answer['upsell']) ?? _upsell;
+      return answer['claimed'] == true;
+    } catch (e) {
+      debugPrint('AuthProvider: pop-up not claimed now: ${e.runtimeType}');
+      return false;
+    }
+  }
+
+  /// Tells the server what the person did with the pop-up [trigger]: true
+  /// once it answered (whatever it said); false without network — the
+  /// proposer keeps the answer for the next session.
+  Future<bool> answerUpsell(String trigger, bool tapped) async {
+    try {
+      _upsell = UpsellState.fromJson((await _api.answerUpsell(trigger, tapped))['upsell']) ?? _upsell;
+      return true;
+    } on ApiException {
+      return true;
+    } catch (e) {
+      debugPrint('AuthProvider: pop-up answer kept for later: ${e.runtimeType}');
+      return false;
+    }
   }
 
   /// Claims the invitation of [threshold] (case 11): true when it is this
@@ -578,6 +612,7 @@ class AuthProvider extends ChangeNotifier {
     _email = null;
     _kind = null;
     _methods = const [];
+    _upsell = null;
     _isVip = false;
     _serverSettings = null;
     _sessionEnded = null;
@@ -609,6 +644,7 @@ class AuthProvider extends ChangeNotifier {
       _hasKey = false;
       _kind = null;
       _methods = const [];
+      _upsell = null;
       _isVip = false;
       _isOffline = false;
       _serverSettings = null;
@@ -1411,6 +1447,7 @@ class AuthProvider extends ChangeNotifier {
           _email = null;
           _kind = null;
           _methods = const [];
+          _upsell = null;
           await _storage.deleteEmail();
           _sessionEnded = result.end ?? result.outcome.end;
           if (_sessionEnded != null) await _rememberEnd(storedUserId, _sessionEnded!);
@@ -1462,6 +1499,7 @@ class AuthProvider extends ChangeNotifier {
     }
     if (data.containsKey('addressProof')) _addressProof = data['addressProof'] as String?;
     if (data['invitationsShown'] is num) _invitationsShown = (data['invitationsShown'] as num).toInt();
+    if (data.containsKey('upsell')) _upsell = UpsellState.fromJson(data['upsell']);
     // When the account was made (chantier 4: never a reminder that day),
     // kept per account for a launch without network.
     final createdAt = data['createdAt'] is String ? DateTime.tryParse(data['createdAt'] as String) : null;
@@ -1551,6 +1589,7 @@ class AuthProvider extends ChangeNotifier {
     _email = null;
     _kind = null;
     _methods = const [];
+    _upsell = null;
     _isAuthenticated = true;
     _isOffline = true;
     _sessionEnded = null;
@@ -1574,6 +1613,7 @@ class AuthProvider extends ChangeNotifier {
     _email = null;
     _kind = null;
     _methods = const [];
+    _upsell = null;
     unawaited(_storage.deleteEmail());
     _serverSettings = null;
     _isOffline = false;

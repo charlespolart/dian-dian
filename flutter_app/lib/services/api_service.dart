@@ -1542,6 +1542,14 @@ class ApiService {
   /// this call claimed it — it shows then, and never again anywhere.
   Future<bool> claimInvitation(int threshold) async => (await _signedPost('/api/auth/invitation', {'threshold': threshold}))['claimed'] == true;
 
+  /// Claims the Premium pop-up [trigger] (chantier 6): `claimed`, and the
+  /// account's `upsell` block as it is now.
+  Future<Map<String, dynamic>> claimUpsell(String trigger) => _signedPost('/api/auth/upsell', {'trigger': trigger});
+
+  /// What the person did with the pop-up [trigger]: the button ([tapped]) or
+  /// not. Returns the account's `upsell` block.
+  Future<Map<String, dynamic>> answerUpsell(String trigger, bool tapped) => _signedPost('/api/auth/upsell/answer', {'trigger': trigger, 'tapped': tapped});
+
   // --- An identity for an invisible account (chantier 9, lot 3) --------------
 
   /// Proves an identity from this invisible account (cases 14 to 17, 24): a
