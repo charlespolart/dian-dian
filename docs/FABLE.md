@@ -77,7 +77,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 | 5 | Stats plus utiles, en trois lots : réglages et création, avec le chargement de l'année précédente (lot 1), page Stats (lot 2), estimation et liens (lot 3) | `2026-11-24-stats-design.md` | lot 1 : rien ; lots 2 et 3 : le lot 1 | lot 1 construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-stats-lot1.md`) ; l'année précédente n'a pas eu besoin d'un chargement à part (la copie du téléphone tient toutes les années, chantier 10) ; lot 2 (page Stats) construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-08-stats-lot2.md`, sa section « Après la relecture des choix » prévaut) ; lot 3 (estimation, liens entre trackers, phrase du jour de la semaine, bande des 60 jours, fenêtre dans la grille) construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-08-stats-lot3.md`, sa section « Après la relecture des choix » prévaut) ; « stats prêtes » note son jour (`WindowDays.note('stats_ready')`) : pas d'astuce ce jour-là (chantier 8) |
 | 6 | Pop-up premium occasionnelle | `2026-11-23-premium-popup-design.md` | 4 (passe après l'écran des rappels), 5 lot 2 (`stats_ready` dévoile une stat Premium prête) et lot 3 (`link_found`) | construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-08-premium-popup.md`, sa section « Après la relecture des choix » prévaut) ; la mémoire est sur le compte (cinq colonnes de `users`, réunies avec le compte), donnée par une réclamation au serveur ; les réglages sont les variables `UPSELL*` du serveur (`backend/.env.example`), pas un fichier ; un mur par raison (`upsell_trackers`, `upsell_stats_ready`, `upsell_link_found`, `upsell_year_end`) ; un tracker Cycle n'y entre jamais ; la pop-up note son jour (`WindowDays.note('premium_popup')`, et `stats_ready` pour sa raison) : pas d'astuce ce jour-là (chantier 8) |
 | 7 | Voir un tracker par mois et par semaine (zoom), et plier la barre d'un glissement | `2026-11-25-tracker-zoom-design.md` ; page d'essai https://claude.ai/artifact/TonXNPhgKSxYvDwVet948j (version 2) | la fusion de `feat/comment-badge` (même fichier, `tracker_grid.dart`) ; après la pop-up (6), *mon choix* du 2026-11-25 | construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-08-tracker-zoom.md`, sa section « Après la relecture des choix » prévaut ; la note « Construit » de la spec dit ce qui a changé) ; à vérifier sur appareil à la fin de la release : le ressenti du pincement sur l'Android le plus lent, le dépliage de la barre pliée sous la navigation par gestes d'Android (le retour du système part du même bord), les lettres des mois (cibles de 20 à 25 px) sur le plus petit téléphone, un pouce posé sur la grille d'une tablette (il compte comme un premier doigt : un toucher devient un pincement et ne colorie rien, spec point 3), le pincement au trackpad d'un iPad avec clavier |
-| 8 | Astuces : les fonctions cachées montrées une à une, carnet d'astuces, événements | `2026-11-25-feature-tips-design.md` ; maquettes https://claude.ai/artifact/3HsujtgXLrre5FbtaViGmE | lot 1 : construit le 2026-12-07 sans champ du serveur (le téléphone a la copie complète depuis le chantier 10 ; plan `docs/superpowers/plans/2026-12-07-feature-tips-lot1.md`) ; 5 lot 1 si déjà là (la roue des réglages pour l'astuce 8) ; lot 2 (astuces du zoom) : 7 ; les événements avec le registre RGPD ; le lot 1 juste après les rappels (4), *mon choix* du 2026-11-25 | à estimer |
+| 8 | Astuces : les fonctions cachées montrées une à une, carnet d'astuces, événements | `2026-11-25-feature-tips-design.md` ; maquettes https://claude.ai/artifact/3HsujtgXLrre5FbtaViGmE | lot 1 : construit le 2026-12-07 sans champ du serveur (le téléphone a la copie complète depuis le chantier 10 ; plan `docs/superpowers/plans/2026-12-07-feature-tips-lot1.md`) ; 5 lot 1 si déjà là (la roue des réglages pour l'astuce 8) ; lot 2 (astuces du zoom) : construit le 2026-12-08 après le zoom (7), plan `docs/superpowers/plans/2026-12-08-zoom-tips.md` ; les événements avec le registre RGPD ; le lot 1 juste après les rappels (4), *mon choix* du 2026-11-25 | à estimer |
 | 9 | Entrer sans mur : compte sans identité créé en coulisse, écran d'accueil à quatre boutons, e-mail par code, créer son compte ou rejoindre le sien, Premium sans compte (achat, restauration, reprise des trackers par l'achat), annonces entre deux téléphones, clé dans le trousseau iCloud, écran « Mes données », clé de restauration Android en dernier lot | `2026-11-25-account-later-design.md` ; cas illustrés `2026-11-26-sans-compte-hors-ligne-stories.html` | 10 (il s'appuie sur la copie du téléphone) ; passe avant 2 (le paywall doit connaître le compte invisible) | à estimer, gros ; le plan commence par les vérifications RevenueCat en bac à sable et sur appareils |
 | 10 | Utiliser l'app sans réseau, avec ou sans compte : copie complète sur le téléphone, file des modifications, « le serveur gagne » en cas de conflit, sessions qui durent | `2026-11-26-offline-sync-design.md` ; mêmes cas illustrés | 3 | fait le 2026-11-27 (plan `docs/superpowers/plans/2026-11-27-offline-sync.md`), relu, fusionné ; essais sur deux téléphones à la fin de la release |
 | 11 | Consentement publicitaire : le formulaire de Google affiché avant la première bannière AdMob d'un compte gratuit là où il est requis (Espace économique européen, Royaume-Uni, Suisse), « Choix publicitaires » dans les réglages, rien pour un compte Premium ; pas d'écran de suivi d'Apple (le formulaire ne le demande pas : aucun message « IDFA » publié dans AdMob — décidé le 2026-12-07). Ajouté le 2026-11-26 : l'app affichait la publicité sans rien demander | `2026-12-07-ad-consent-design.md` ; le constat et ses sources : `docs/REGISTRE.md`, fiche 9 | 9 (son écran d'accueil décide du moment où la première bannière peut apparaître) ; le message de consentement publié dans AdMob (fait le 2026-11-26) | construit le 2026-12-07 (spec `docs/superpowers/specs/2026-12-07-ad-consent-design.md`, plan `docs/superpowers/plans/2026-12-07-ad-consent.md`) ; essais sur appareil à la fin de la release |
@@ -479,11 +479,34 @@ La liste à faire à la fin :
   - un compte ancien (plus de 30 cases, un commentaire, deux trackers) :
     aucune de ces astuces ; le jour de la mise à jour, l'enchaînement
     nouveautés, rappels, astuces reste espacé ;
-  - Réglages › Astuces : « x sur 6 », « Montrer » pour chaque astuce et
+  - Réglages › Astuces : « x sur 9 », « Montrer » pour chaque astuce et
     chaque geste (le bord de retour, la date de la fenêtre, la poignée, le
     titre), sa réussite coche la ligne ; un retour par le bord ou le retour
     d'Android note le geste ;
   - Réduire les animations : le cadre fixe, pas de grossissement.
+- chantier 8, lot 2 (astuces du zoom), sur un iPhone, un petit Android et
+  une tablette, en français et en anglais :
+  - l'astuce 5 sur l'année en cours (sept jours ce mois-ci, ou un
+    commentaire) : la colonne du mois éclairée, dans les sept thèmes ; les
+    deux doigts fantômes s'écartent sur elle sans sortir de l'écran, même
+    pour décembre au bord d'un petit téléphone ; la bulle ne couvre ni la
+    lettre du mois ni les doigts ; un pincement l'ouvre et dit « C'EST
+    ÇA ! » ; la lettre l'ouvre aussi, l'astuce part sans réussite ;
+  - l'astuce 6 dès l'entrée dans la vue Mois (après deux pages tournées
+    aux flèches), le doigt fantôme au milieu de la page ; un glissement la
+    réussit ; un pincement vers la semaine la garde (« … de semaine ») ;
+  - l'astuce 7 sur un mois avec un commentaire coupé : la bulle au-dessus
+    de la vue Mois, le doigt sur la barre ; un glissement de la barre la
+    réussit, le chevron la fait partir ;
+  - aucune bulle pendant un chemin, un pincement, un glissement ou un
+    pliage, ni au trackpad d'un iPad ;
+  - VoiceOver et TalkBack : ni 5, ni 6, ni 7 d'elles-mêmes ; « Montrer »
+    les joue ;
+  - Réglages › Astuces › « Montrer » de 6 et de 7 : le tracker s'ouvre sur
+    la vue Mois de ce mois, l'astuce aussitôt ; « Montrer » de 5 : sur
+    l'année ;
+  - les astuces 1 et 3 dans les vues Mois et Semaine : le point de la
+    ligne du jour encadré, toucher une autre ligne compte.
 - chantier 4 (rappels), sur un iPhone et sur un Android 13 ou plus (et un
   Android plus ancien si possible), en français et en chinois :
   - un nouveau compte : aucun rappel le jour de sa création ; le

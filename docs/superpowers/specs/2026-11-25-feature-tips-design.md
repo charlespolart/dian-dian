@@ -453,3 +453,38 @@ diffèrent. À retenir :
 - Le carnet compte « x sur 6 » jusqu'au lot 2, qui ajoute les trois astuces
   du zoom.
 
+## Lot 2 construit le 2026-12-08
+
+Plan `docs/superpowers/plans/2026-12-08-zoom-tips.md` et sa section
+« Après la relecture des choix », qui prévaut sur ce qui précède quand ils
+diffèrent. À retenir :
+
+- **Astuce 5** : « un commentaire ce mois-ci » se lit comme un commentaire
+  de ce tracker, dans le mois du jour. La lettre du mois n'est pas une
+  réussite : elle ouvre le mois et l'astuce part (comptée une fois, ni
+  réussie ni rangée). Sans cadre : la colonne du mois s'éclaire sous ses
+  points, comme une cible de pincement, et deux doigts fantômes
+  s'écartent en diagonale sur le point du jour ; près du bord de l'écran
+  (décembre sur un téléphone), leur écart se réduit sur cet axe pour
+  rester visibles. La bulle se place à côté d'une zone de 124 pt autour
+  des doigts et évite la lettre du mois.
+- **Astuces 6 et 7** viennent aussitôt à l'entrée dans une vue Mois ou
+  Semaine (un « prompt » de l'écran), mais jamais avant une astuce plus
+  tôt dans le chemin qui tient, et toujours une seule par ouverture ; à
+  défaut, l'attente de 1,5 s comme les autres. Leurs zones : toute la page
+  (6), la barre (7). Leurs réussites : la bulle seule, sans cadre.
+- **Le calme** : aucune astuce ne vient, et celle qui est là n'est pas
+  dessinée, pendant un chemin, un pincement (au trackpad aussi), un
+  glissement ou un pliage de la barre.
+- **Partir seulement si la cible a disparu** : quand la vue change sous
+  une astuce, elle reste si sa cible est encore là (l'astuce 1 sur la
+  ligne du jour d'un mois, l'astuce 6 du mois à la semaine, qui dit alors
+  « semaine ») et part sinon (la lettre pour 5, le chevron pour 7).
+- **Les astuces 1 et 3 dans toutes les vues** : le point de la ligne du
+  jour dans le mois ou la semaine, n'importe quel jour de la vue comme
+  geste ; un autre mois que celui du jour montre son dernier jour vide.
+- **Lecteurs d'écran** : avec VoiceOver ou TalkBack, 5, 6 et 7 ne viennent
+  pas d'elles-mêmes (les doigts sont au lecteur ; leurs équivalents, la
+  lettre, les flèches, le chevron, sont des boutons) ; le carnet les joue.
+- **Le carnet** compte neuf astuces ; « Montrer » de 6 et 7 ouvre le
+  tracker sur la vue Mois du mois en cours.
