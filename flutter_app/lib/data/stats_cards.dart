@@ -66,13 +66,11 @@ StatsExtras extrasOf(TrackerDays t, {required int year, List<TrackerDays> others
     estimate: e,
     band: t.occasional && current ? band(t, estimate: e) : const [],
     links: others.isEmpty ? const PageLinks() : linksOf(t, others, year: year, locked: locked),
-    weekday: weekdayNote(t, year: year),
+    // Only where the page has a weekday card (« seulement quand · sortes » has none).
+    weekday: t.occasional && !t.scale ? null : weekdayNote(t, year: year),
     favourites: !kinds
         ? const {}
-        : {
-            for (final l in t.legends)
-              if (!l.nothing && l.inScale && identical(legendOfColor(t.legends, l.color), l)) l.id: ?weekdayNote(t, year: year, colour: l),
-          },
+        : favouriteDays(t, year: year, colours: [for (final l in t.legends) if (!l.nothing && l.inScale && identical(legendOfColor(t.legends, l.color), l)) l]),
   );
 }
 

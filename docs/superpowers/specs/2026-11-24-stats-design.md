@@ -738,6 +738,11 @@ trackers, des phrases sans verbe ; la carte d'estimation en tête seulement
 quand elle est activée ; la bande plafonnée à 30 jours après aujourd'hui ;
 la fenêtre dans la grille pour Premium seulement ; la carte du jour de la
 semaine juste après Tendance pour « tous les jours · du plus au moins »).
+Après la relecture finale : le « jour préféré » de chaque couleur est
+corrigé sur les sept jours de toutes les couleurs à la fois (une
+affirmation par couleur) ; une couleur d'un lien se nomme avec son tracker
+(« Alcool Oui », « Alcool Non » pour l'autre de deux) ; un tracker lié
+au-delà du troisième lien n'est jamais « Pas de lien net ».
 
 **Reste au lot 2, à construire avec lui** (ce que le lot 1 a laissé) :
 

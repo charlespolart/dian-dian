@@ -53,6 +53,10 @@ class StatsScreen extends StatefulWidget {
   static Future<void> Function(String name) track = defaultTrack;
   static Future<void> defaultTrack(String name) => EventsService().track(name);
 
+  /// How many times a page computed its results (tests: the memo holds).
+  @visibleForTesting
+  static int computations = 0;
+
   /// Opens the page; it closes with the days a card hands to the grid
   /// (« Voir ces jours dans la grille › »), or with nothing.
   static Future<GridHighlight?> open(BuildContext context, {required String pageId, required int year, DateTime Function() now = DateTime.now}) =>
@@ -67,7 +71,8 @@ typedef _Other = ({PageModel page, List<LegendModel> legends, Map<int, YearCells
 
 /// What the page computed, kept while its inputs stay the same objects —
 /// the other trackers' too (lot 3's links): each page, its legends, its
-/// years' cells, and the locked set.
+/// years' cells. The locked set follows from the pages and Premium, both
+/// compared (`lockedTrackerIdsFor`).
 class _Computed {
   final List<Object?> inputs;
   final DateTime today;
@@ -99,13 +104,12 @@ class _Computed {
 }
 
 /// The objects the page's results depend on, in a fixed order: compared one
-/// by one, by identity (the locked set by its content: [lockedKey]).
-List<Object?> _inputsOf(PageModel page, List<LegendModel> legends, Map<int, YearCells> byYear, List<_Other> others, String lockedKey) => [
+/// by one, by identity.
+List<Object?> _inputsOf(PageModel page, List<LegendModel> legends, Map<int, YearCells> byYear, List<_Other> others) => [
       page,
       legends,
       for (final y in (byYear.keys.toList()..sort())) byYear[y],
       for (final o in others) ...[o.page, o.legends, for (final y in (o.years.keys.toList()..sort())) o.years[y]],
-      lockedKey,
     ];
 
 class _StatsScreenState extends State<StatsScreen> {
@@ -133,10 +137,10 @@ class _StatsScreenState extends State<StatsScreen> {
   _Computed _compute(PageModel page, List<LegendModel> legends, Map<int, YearCells> byYear, bool premium, List<_Other> others, Set<String> locked) {
     final now = widget.now();
     final today = DateTime.utc(now.year, now.month, now.day);
-    final lockedKey = (locked.toList()..sort()).join('|');
-    final inputs = _inputsOf(page, legends, byYear, others, lockedKey);
+    final inputs = _inputsOf(page, legends, byYear, others);
     final c = _computed;
     if (c != null && c.same(inputs, today, widget.year, premium, _counted)) return c;
+    StatsScreen.computations++;
     final days = TrackerDays.of(page: page, legends: legends, cellsByYear: byYear, today: now);
     // Every other tracker enters the links' family, a locked one too (never named).
     final otherDays = [for (final o in others) TrackerDays.of(page: o.page, legends: o.legends, cellsByYear: o.years, today: now)];

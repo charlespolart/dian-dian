@@ -39,9 +39,14 @@ List<LinkSide> sidesOf(TrackerDays t, {required ({DateTime from, DateTime to}) w
       };
   if (t.occasional || t.nothing != null) return [?side(SideKind.colour)];
   if (t.scale) return [?side(SideKind.scale)];
-  final colours = [for (final l in t.legends) if (l.inScale && !l.nothing && identical(legendOfColor(t.legends, l.color), l)) l];
+  final colours = sideColours(t);
   return [for (final c in colours.length == 2 ? colours.take(1) : colours) ?side(SideKind.colour, colour: c)];
 }
+
+/// The colours of a « tous les jours » tracker without scale nor « rien »
+/// that may each be a side (one legend per colour, none apart).
+List<LegendModel> sideColours(TrackerDays t) =>
+    [for (final l in t.legends) if (l.inScale && !l.nothing && identical(legendOfColor(t.legends, l.color), l)) l];
 
 /// A link, oriented: on [condition]'s days « on », [outcome] is on [onSaid]
 /// times out of [onAll]; on its days « off », [offSaid] out of [offAll].
@@ -123,11 +128,13 @@ List<_Pair> _onePerTrackers(Iterable<_Pair> pairs) {
 
 /// Every link of the account over the 12 months of [year] (the pop-up of
 /// chantier 6 counts by account), oriented for [pageId] when it is one of
-/// the two, smallest p first.
-List<TrackerLink> accountLinks(List<TrackerDays> trackers, {required int year, String? pageId}) {
+/// the two, smallest p first. [locked] trackers count in the family but are
+/// never in a link returned (never named).
+List<TrackerLink> accountLinks(List<TrackerDays> trackers, {required int year, String? pageId, Set<String> locked = const {}}) {
   if (trackers.isEmpty) return const [];
   final page = trackers.where((t) => t.page.id == pageId).firstOrNull ?? trackers.first;
-  return [for (final p in _onePerTrackers(_linked(_pairs(trackers, windowOf(page, year: year))))) p.link(pageId)];
+  bool shown(_Pair p) => !locked.contains(p.a.t.page.id) && !locked.contains(p.b.t.page.id);
+  return [for (final p in _onePerTrackers(_linked(_pairs(trackers, windowOf(page, year: year))).where(shown))) p.link(pageId)];
 }
 
 /// Where the closest pair stands under the thresholds: the days in common
@@ -159,8 +166,10 @@ PageLinks linksOf(TrackerDays page, List<TrackerDays> others, {required int year
   final pairs = _pairs([page, ...others], windowOf(page, year: year));
   final linked = _linked(pairs);
   bool shown(_Pair p) => p.involves(id) && !locked.contains(p.other(id).page.id);
-  final links = [for (final p in _onePerTrackers(linked.where(shown))) p.link(id)].take(3).toList();
-  final withLink = {for (final l in links) l.condition.t.page.id == id ? l.outcome.t.page.id : l.condition.t.page.id};
+  final all = _onePerTrackers(linked.where(shown));
+  final links = [for (final p in all.take(3)) p.link(id)];
+  // Every tracker linked, the fourth on too: never « Pas de lien net », never a progress.
+  final withLink = {for (final p in all) p.other(id).page.id};
   final testedWith = <String, int>{};
   for (final p in pairs) {
     if (!shown(p) || !p.tested || withLink.contains(p.other(id).page.id)) continue;

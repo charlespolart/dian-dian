@@ -616,6 +616,8 @@ La liste à faire à la fin :
   - la phrase du jour de la semaine au-dessus de son graphique ; le « jour
     préféré » d'Émotions dans « Chaque couleur » ; le paywall montre
     d'abord l'exemple d'un lien.
+  - VoiceOver et TalkBack : l'interrupteur de l'estimation se lit avec son
+    libellé, la bande des 60 jours en une phrase (ses jours, la fenêtre).
 
 ## Le repli du trousseau synchronisé (chantier 9, lot 5)
 

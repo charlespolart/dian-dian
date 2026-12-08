@@ -256,5 +256,40 @@ void main() {
       expect(k.favourites.keys, ['l0']);
       expect(k.favourites['l0']!.weekday, DateTime.sunday);
     });
+
+    test('each colour\'s « jour préféré » is corrected over every colour\'s seven days, not each colour alone', () {
+      // L1 on 7 of the 12 Sundays and 11 other days, the four others drawn at random (fixed seed): L1's Sunday has
+      // p ≈ 0.0028 — under 0.05 / 7, kept alone; over 0.05 / 35, not among the five colours.
+      var seed = 1;
+      final cells = <(DateTime, String)>[];
+      var placed = 0;
+      for (var i = 0; i < 84; i++) {
+        final day = DateTime.utc(2026, 1, 5 + i);
+        final String c;
+        if (day.weekday == DateTime.sunday) {
+          c = i ~/ 7 < 7 ? '#A1' : ['#A2', '#A3', '#A4', '#A5'][(i ~/ 7) % 4];
+        } else if (placed < 11 && (i * 7) % 11 < 4) {
+          c = '#A1';
+          placed++;
+        } else {
+          seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+          c = ['#A2', '#A3', '#A4', '#A5'][(seed >> 16) % 4];
+        }
+        cells.add((day, c));
+      }
+      final t = of(tracker(scale: false), five, cells, d(2026, 3, 29));
+      expect(weekdayNote(t, year: 2026, colour: t.legends.first)?.weekday, DateTime.sunday, reason: 'alone, it passes');
+      expect(extrasOf(t, year: 2026).favourites, isEmpty);
+    });
+
+    test('a tracker « seulement quand » of several kinds has no weekday card: no weekday note computed', () {
+      final weeks = [for (var i = 0; i < 84; i++) if (DateTime.utc(2026, 1, 5 + i) case final day when day.weekday == DateTime.sunday || i % 5 == 0) (day, '#A1')];
+      final kinds = of(tracker(cadence: Cadence.occasional, scale: false, createdAt: '2025-12-01T09:00:00Z'), five.take(2).toList(), weeks, d(2026, 3, 29));
+      final scale = of(tracker(cadence: Cadence.occasional, createdAt: '2025-12-01T09:00:00Z'), five.take(2).toList(), weeks, d(2026, 3, 29));
+      expect(premiumCards(scale, year: 2026), contains(CardId.weekday));
+      expect(extrasOf(scale, year: 2026).weekday, isNotNull, reason: 'the same days make a note where the card is');
+      expect(premiumCards(kinds, year: 2026), isNot(contains(CardId.weekday)));
+      expect(extrasOf(kinds, year: 2026).weekday, isNull);
+    });
   });
 }

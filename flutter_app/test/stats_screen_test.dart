@@ -651,10 +651,27 @@ void main() {
               child: statsCard(t: t, year: 2026, id: CardId.estimate, words: StatsWords(Language.fr), example: example, extras: const StatsExtras(estimate: Estimate(on: true)), onEstimate: (_) {})!,
             ),
           );
+      final semantics = tester.ensureSemantics();
       await tester.pumpWidget(card(example: false));
       expect(find.byKey(const Key('stats.estimate.switch')), findsOneWidget);
+      expect(tester.getSemantics(find.byKey(const Key('stats.estimate.switch'))), isSemantics(label: 'Estimer la prochaine fois', hasToggledState: true),
+          reason: 'a screen reader says what the switch turns on');
       await tester.pumpWidget(card(example: true));
       expect(find.byKey(const Key('stats.estimate.switch')), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('a free account two trackers over its limit: a rebuild does not compute the page again', (tester) async {
+      await open(tester, linked(page: {'keepFree': true}, more: [
+        for (var i = 2; i <= 3; i++) pageJson('p$i', position: i, keepFree: true, createdAt: '2025-0$i-01T09:00:00Z'),
+        pageJson('p4', position: 4, createdAt: '2025-04-01T09:00:00Z'),
+      ]));
+      final before = StatsScreen.computations;
+      for (var i = 0; i < 2; i++) {
+        tester.element(find.byType(StatsScreen)).markNeedsBuild();
+        await tester.pump();
+      }
+      expect(StatsScreen.computations, before);
     });
 
     testWidgets('a Cycle: « Prochaines règles, probablement », its window, the band with the window dotted and its key, the mention', (tester) async {
@@ -671,6 +688,11 @@ void main() {
         ),
         premium: true,
       );
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      expect(find.bySemanticsLabel(RegExp(r'^Les 60 derniers jours et la suite : .+, \d+ jours\. Fenêtre probable : du 21 mars au 23 mars\.$')), findsOneWidget,
+          reason: 'the band in words for a screen reader');
+      semantics.dispose();
       final card = find.byKey(const Key('stats.card.estimate'));
       expect(find.descendant(of: card, matching: find.text('PROCHAINES RÈGLES, PROBABLEMENT')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.text('Entre le 21 mars et le 23 mars')), findsOneWidget);

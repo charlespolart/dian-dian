@@ -169,11 +169,14 @@ Widget? statsCard({
         say(s);
       }
       if (!example && !compact && onEstimate != null) {
-        lines.add(Row(
-          children: [
-            Expanded(child: Text(words.estimateSwitch(t), style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
-            Switch(key: const Key('stats.estimate.switch'), value: e.on, activeTrackColor: AppColors.accent, onChanged: onEstimate),
-          ],
+        // One node for a screen reader: the switch with what it turns on.
+        lines.add(MergeSemantics(
+          child: Row(
+            children: [
+              Expanded(child: Text(words.estimateSwitch(t), style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
+              Switch(key: const Key('stats.estimate.switch'), value: e.on, activeTrackColor: AppColors.accent, onChanged: onEstimate),
+            ],
+          ),
         ));
       }
       aside(words.mention);
@@ -294,12 +297,19 @@ class _Band extends StatelessWidget {
     final window = days.any((d) => d.window);
     final tint = Color.lerp(color, AppColors.shell, 0.7)!;
     final ticks = [0, todayAt ~/ 2, todayAt];
-    return Padding(
+    final title = words.bandTitle(days.last.day.isAfter(t.today));
+    final windowDays = [for (final d in days) if (d.window) d.day];
+    // A screen reader hears the band in words: its subject's days, the window.
+    final label = [
+      words.bandLabel(title, subject.label, days.where((d) => d.legend != null).length),
+      if (windowDays.isNotEmpty) words.bandWindowLabel(windowDays.first, windowDays.last),
+    ].join(' ');
+    final content = Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(words.bandTitle(days.last.day.isAfter(t.today)).toUpperCase(), style: AppFonts.pixel(fontSize: 9, color: AppColors.textMuted)),
+          Text(title.toUpperCase(), style: AppFonts.pixel(fontSize: 9, color: AppColors.textMuted)),
           const SizedBox(height: 6),
           Container(
             height: 18,
@@ -359,6 +369,7 @@ class _Band extends StatelessWidget {
         ],
       ),
     );
+    return Semantics(container: true, label: label, child: ExcludeSemantics(child: content));
   }
 }
 

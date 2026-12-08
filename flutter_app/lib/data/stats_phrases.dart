@@ -145,6 +145,12 @@ class StatsWords {
         _ => [freeItem(d, id, year: year, counted: counted)],
       };
 
+  /// The band for a screen reader: « Les 60 derniers jours et la suite :
+  /// Abondantes, 8 jours. » and its window, « Fenêtre probable : du 21 mars
+  /// au 23 mars. »
+  String bandLabel(String title, String subject, int n) => _fill('statsPage.band.label', {'title': title, 'subject': subject, 'n': count(n, 'day')});
+  String bandWindowLabel(DateTime from, DateTime to) => _fill('statsPage.band.labelWindow', {'from': date(from), 'to': date(to)});
+
   /// A link's days for the grid: its condition's days « on », named by it.
   GridHighlight linkHighlight(TrackerLink l) => GridHighlight(days: l.days, title: linkSide(l.condition));
 
@@ -345,15 +351,22 @@ class StatsWords {
       : '${items.sublist(0, items.length - 1).join(t('statsPage.comma'))}${t('statsPage.or')}${items.last}';
 
   /// A side of a link in words, never with a verb (a tracker's name agrees
-  /// with nothing): « Sommeil 9 h et + ou 8 h », « Migraine », « Course »;
-  /// its days « off »: « Sommeil 7 h, 6 h ou 5 h et − », « Sans Migraine ».
+  /// with nothing): « Sommeil 9 h et + ou 8 h », « Migraine », « Alcool
+  /// Oui » (a colour, with its tracker); its days « off »: « Sommeil 7 h, 6 h
+  /// ou 5 h et − », « Sans Migraine », « Alcool Non » (two colours: the
+  /// other), « Sans Émotions Joie ».
   String linkSide(LinkSide s, {bool on = true}) {
     if (s.kind == SideKind.scale) {
       final labels = [for (final l in s.t.levels) if (s.t.top.contains(l) == on) l.label];
       return '${s.t.page.title} ${_orList(labels)}';
     }
-    final name = s.colour?.label ?? s.t.page.title;
-    return on ? name : _fill('statsPage.link.sans', {'name': name});
+    final colour = s.colour;
+    if (colour == null) return on ? s.t.page.title : _fill('statsPage.link.sans', {'name': s.t.page.title});
+    if (on) return '${s.t.page.title} ${colour.label}';
+    final rest = [for (final c in sideColours(s.t)) if (!identical(c, colour)) c];
+    return rest.length == 1 && s.t.legends.length == 2
+        ? '${s.t.page.title} ${rest.single.label}'
+        : _fill('statsPage.link.sans', {'name': '${s.t.page.title} ${colour.label}'});
   }
 
   /// A link's two lines, both counts, then « Ce n'est pas une preuve de cause ».

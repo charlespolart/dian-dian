@@ -962,8 +962,12 @@ class Estimate {
 
   /// The window ended before today: nothing is said of it (never « late »).
   final bool passed;
+
+  /// The rhythm's subject the gaps are of (the grid's window in its colour).
+  final List<LegendModel> subject;
   const Estimate({
     required this.on,
+    this.subject = const [],
     this.progress,
     this.lastStart,
     this.from,
@@ -982,11 +986,11 @@ Estimate? estimate(TrackerDays t, {Set<DateTime> counted = const {}}) {
   if (!t.occasional) return null;
   final r = rhythmCard(t, year: t.today.year, legendId: t.page.rhythmLegendId, counted: counted)!;
   final on = t.page.estimate;
-  if (r.kept.length < 3 || r.lastStart == null) return Estimate(on: on, progress: Progress(r.kept.length, 3), lastStart: r.lastStart);
+  if (r.kept.length < 3 || r.lastStart == null) return Estimate(on: on, subject: r.subject, progress: Progress(r.kept.length, 3), lastStart: r.lastStart);
   final shortest = r.kept.reduce(math.min), longest = r.kept.reduce(math.max);
-  if (longest - shortest > _median(r.kept) / 3) return Estimate(on: on, lastStart: r.lastStart, shortest: shortest, longest: longest, irregular: true);
+  if (longest - shortest > _median(r.kept) / 3) return Estimate(on: on, subject: r.subject, lastStart: r.lastStart, shortest: shortest, longest: longest, irregular: true);
   final from = _plus(r.lastStart!, shortest), to = _plus(r.lastStart!, longest);
-  return Estimate(on: on, lastStart: r.lastStart, from: from, to: to, shortest: shortest, longest: longest, passed: to.isBefore(t.today));
+  return Estimate(on: on, subject: r.subject, lastStart: r.lastStart, from: from, to: to, shortest: shortest, longest: longest, passed: to.isBefore(t.today));
 }
 
 /// The window's days still to come, from today (or its first day) to its
@@ -1090,12 +1094,18 @@ class WeekdayNote {
   const WeekdayNote({required this.weekday, required this.said, required this.all, this.lowDay, this.lowSaid = 0, this.lowAll = 0, required this.days});
 }
 
-/// The weekday sentence over the 12 months (spec « Les liens »: the same
-/// thresholds — 30 days noted, 10 of the subject and 10 without, 10 of the
-/// weekday tested — one day against the others, Fisher's test corrected over
-/// the 7 days, only a day above the others, |φ| ≥ 0.2); [colour]: one
-/// colour's « jour préféré ». Null when nothing passes.
-WeekdayNote? weekdayNote(TrackerDays t, {required int year, LegendModel? colour}) {
+/// A subject's days by weekday: [said] its days, [all] the days noted, and
+/// each weekday's Fisher p against the other days (1 under 10 days noted).
+class _WeekdayTable {
+  final SubjectDays s;
+  final int on, off;
+  final List<int> said, all;
+  final List<double> p;
+  _WeekdayTable(this.s, this.on, this.off, this.said, this.all, this.p);
+}
+
+/// Null under the thresholds: 30 days noted, 10 of the subject and 10 without.
+_WeekdayTable? _weekdayTable(TrackerDays t, int year, LegendModel? colour) {
   final s = subjectDays(t, _window(t, year), colour: colour);
   if (s == null || s.noted.length < 30) return null;
   final on = s.on.length, off = s.noted.length - on;
@@ -1105,7 +1115,13 @@ WeekdayNote? weekdayNote(TrackerDays t, {required int year, LegendModel? colour}
   final p = [
     for (var i = 0; i < 7; i++) all[i] < 10 ? 1.0 : fisherTwoSided(said[i], all[i] - said[i], on - said[i], off - (all[i] - said[i])),
   ];
-  final kept = benjaminiHochberg(p);
+  return _WeekdayTable(s, on, off, said, all, p);
+}
+
+/// The note of [x] among its weekdays [kept] by the correction: only a day
+/// above the others (|φ| ≥ 0.2), the smallest p, then the highest share.
+WeekdayNote? _weekdayNoteOf(_WeekdayTable x, Iterable<int> kept) {
+  final said = x.said, all = x.all, p = x.p, on = x.on, off = x.off;
   int? found;
   for (final i in kept) {
     if (phi(said[i], all[i] - said[i], on - said[i], off - (all[i] - said[i])) < 0.2) continue;
@@ -1125,6 +1141,30 @@ WeekdayNote? weekdayNote(TrackerDays t, {required int year, LegendModel? colour}
     lowDay: low == null ? null : low + 1,
     lowSaid: low == null ? 0 : said[low],
     lowAll: low == null ? 0 : all[low],
-    days: {for (final d in s.on) if (d.weekday == day) d},
+    days: {for (final d in x.s.on) if (d.weekday == day) d},
   );
+}
+
+/// The weekday sentence over the 12 months (spec « Les liens »: the same
+/// thresholds — 30 days noted, 10 of the subject and 10 without, 10 of the
+/// weekday tested — one day against the others, Fisher's test corrected over
+/// the 7 days, only a day above the others, |φ| ≥ 0.2); [colour]: one
+/// colour's alone. Null when nothing passes.
+WeekdayNote? weekdayNote(TrackerDays t, {required int year, LegendModel? colour}) {
+  final x = _weekdayTable(t, year, colour);
+  return x == null ? null : _weekdayNoteOf(x, benjaminiHochberg(x.p));
+}
+
+/// Each colour's « jour préféré » (kinds), by legend id: the weekday test of
+/// each colour, corrected at once over every colour's seven days — one claim
+/// per colour, so the family is all of them.
+Map<String, WeekdayNote> favouriteDays(TrackerDays t, {required int year, required List<LegendModel> colours}) {
+  final tables = [
+    for (final c in colours)
+      if (_weekdayTable(t, year, c) case final x?) (c, x),
+  ];
+  final kept = benjaminiHochberg([for (final (_, x) in tables) ...x.p]);
+  return {
+    for (var k = 0; k < tables.length; k++) tables[k].$1.id: ?_weekdayNoteOf(tables[k].$2, [for (final i in kept) if (i ~/ 7 == k) i % 7]),
+  };
 }

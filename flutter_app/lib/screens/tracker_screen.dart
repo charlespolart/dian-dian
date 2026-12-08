@@ -228,7 +228,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
     final t = TrackerDays.of(page: page, legends: legends, cellsByYear: byYear, today: now);
     final e = estimate(t, counted: _counted);
     final days = e == null ? const <DateTime>{} : windowDays(e, today);
-    final subject = rhythmCard(t, year: today.year, legendId: page.rhythmLegendId)?.subject ?? const [];
+    final subject = e?.subject ?? const [];
     final color = subject.isEmpty ? null : _parseHex(subject.first.color);
     _window = (inputs: inputs, days: days, color: color);
     return (days: days, color: color);

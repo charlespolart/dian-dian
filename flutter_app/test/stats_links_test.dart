@@ -12,6 +12,7 @@ import 'package:dian_dian/models/year_cells.dart';
 // « Après la relecture des choix » prevailing.
 
 final today = DateTime(2026, 6, 30);
+final _today = today;
 DateTime day(int i) => DateTime(2026, 1, 1 + i);
 
 PageModel page(String id, {Cadence cadence = Cadence.daily, bool? scale = true, int position = 0}) => PageModel(
@@ -24,12 +25,12 @@ List<LegendModel> legends(String id, int n, {bool nothing = false}) => [
         LegendModel(id: '$id$i', pageId: id, color: '#$id$i', label: '$id$i', position: i, createdAt: '', nothing: nothing && i == n - 1),
     ];
 
-TrackerDays tracker(PageModel p, List<LegendModel> ls, Map<int, int> levelOn) {
+TrackerDays tracker(PageModel p, List<LegendModel> ls, Map<int, int> levelOn, {DateTime? today}) {
   final cells = [
     for (final e in levelOn.entries)
       CellModel(pageId: p.id, year: day(e.key).year, month: day(e.key).month, day: day(e.key).day, color: ls[e.value].color, updatedAt: ''),
   ];
-  return TrackerDays.of(page: p, legends: ls, cellsByYear: {2026: YearCells.fromList(p.id, 2026, cells)}, today: today);
+  return TrackerDays.of(page: p, legends: ls, cellsByYear: {2026: YearCells.fromList(p.id, 2026, cells)}, today: today ?? _today);
 }
 
 /// A daily scale of 5 levels: on (level 0) for the days of [on] among [noted], level 3 otherwise.
@@ -146,6 +147,10 @@ void main() {
     ];
     final r = linksOf(a, others, year: 2026);
     expect([for (final l in r.links) l.outcome.t.page.id], ['B2', 'B3', 'B4']);
+    expect([for (final l in accountLinks([a, ...others], year: 2026, pageId: 'A')) if (l.condition.t.page.id == 'A') l.outcome.t.page.id]..sort(), ['B1', 'B2', 'B3', 'B4'],
+        reason: 'B1 is a link too, the fourth');
+    expect([for (final w in r.without) w.other.page.id], isEmpty, reason: 'a fourth link is never « Pas de lien net »');
+    expect(r.nearest, isNull);
   });
 
   test('a locked tracker: never named, but counted in the family — the other links are the same locked or not', () {
@@ -185,8 +190,9 @@ void main() {
 
     final trackers = [
       for (var k = 0; k < 10; k++)
-        tracker(page('R$k', position: k), legends('R$k', 5), {for (final i in range(0, 181)) if (next(10) < 8) i: next(5)}),
+        tracker(page('R$k', position: k), legends('R$k', 5), {for (final i in range(0, 365)) if (next(10) < 8) i: next(5)}, today: DateTime(2026, 12, 31)),
     ];
+    expect(trackers.first.days.length, greaterThan(250), reason: 'the whole year');
     for (final t in trackers) {
       expect(linksOf(t, [for (final o in trackers) if (!identical(o, t)) o], year: 2026).links, isEmpty, reason: t.page.id);
     }
@@ -197,6 +203,18 @@ void main() {
     final h = scale('H', range(0, 70), (i) => i < 29 || (i >= 37 && i < 46), position: 1);
     expect(accountLinks([s, h], year: 2026).length, 1);
     expect(accountLinks([s, h], year: 2026, pageId: 'H').single.condition.t.page.id, 'H');
+  });
+
+  test('accountLinks with locked trackers: counted in the family, never returned', () {
+    final a = scale('A', range(0, 60), (i) => i < 30);
+    final b = scale('B', range(0, 60), (i) => i < 21 || (i >= 30 && i < 39), position: 1);
+    final c = scale('C', range(0, 60), (i) => i < 29 || (i >= 30 && i < 31), position: 2);
+    final open = accountLinks([a, b, c], year: 2026);
+    final locked = accountLinks([a, b, c], year: 2026, locked: {'C'});
+    expect(open.length, greaterThan(locked.length));
+    expect([for (final l in locked) ...[l.condition.t.page.id, l.outcome.t.page.id]], isNot(contains('C')));
+    final ab = open.firstWhere((l) => {l.condition.t.page.id, l.outcome.t.page.id}.containsAll({'A', 'B'}));
+    expect(locked.single.p, ab.p, reason: 'the same family');
   });
 
   test('Sport\'s Repos — its « rien », outside the scale — counts « off »; Malade, apart, neither', () {

@@ -546,6 +546,12 @@ void main() {
       expect(windowDays(r, d(2026, 10, 10)), isEmpty, reason: 'nothing outlined while off');
     });
 
+    test('the estimate carries its rhythm\'s subject (the grid draws the window in its colour)', () {
+      final t = of(occ(subject: 'l1'), cycle, [...regular, ...starts(d(2026, 6, 10), [28, 28], color: '#C2')], d(2026, 10, 10));
+      expect([for (final l in estimate(t)!.subject) l.id], [for (final l in rhythmCard(t, year: 2026, legendId: 'l1')!.subject) l.id]);
+      expect([for (final l in estimate(of(occ(), cycle, regular, d(2026, 10, 10)))!.subject) l.id], isNotEmpty);
+    });
+
     test('a tracker « tous les jours » has no estimate', () {
       expect(estimate(of(tracker(), five, const [], d(2026, 3, 1))), isNull);
     });

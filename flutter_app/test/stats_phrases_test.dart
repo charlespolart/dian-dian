@@ -384,8 +384,17 @@ void main() {
       ]);
       final m = TrackerLink(side(migraine), side(sommeil), 5, 12, 40, 60, 0.001, -0.3, const {});
       expect(StatsWords(Language.fr).link(m)[0], 'Les jours avec Migraine : Sommeil 9 h et + ou 8 h, 5 fois sur 12.');
-      final course = TrackerLink(LinkSide(humeur, SideKind.colour, lab('K', 0, 'Course'), const {}, const {}), side(sommeil), 7, 10, 3, 30, 0.01, 0.4, const {});
-      expect(StatsWords(Language.fr).link(course)[0], startsWith('Les jours avec Course : '), reason: 'a colour: its own label');
+      // A colour of a « tous les jours » tracker without scale: named with its tracker.
+      final alcool = TrackerDays.of(page: p('A', 'Alcool'), legends: [lab('A', 0, 'Oui'), lab('A', 1, 'Non')], cellsByYear: const {}, today: today);
+      final oui = LinkSide(alcool, SideKind.colour, alcool.legends.first, const {}, const {});
+      final drinks = TrackerLink(oui, side(humeur), 8, 40, 30, 40, 0.01, -0.4, const {});
+      expect(StatsWords(Language.fr).link(drinks)[0], 'Les jours avec Alcool Oui : Humeur Génial ou Super, 8 fois sur 40.');
+      expect(StatsWords(Language.fr).linkHighlight(drinks).title, 'Alcool Oui');
+      expect(StatsWords(Language.fr).linkSide(oui, on: false), 'Alcool Non', reason: 'two colours: the other one');
+      final emotions = TrackerDays.of(page: p('E', 'Émotions'), legends: [for (final (i, l) in ['Joie', 'Calme', 'Colère'].indexed) lab('E', i, l)], cellsByYear: const {}, today: today);
+      final joie = LinkSide(emotions, SideKind.colour, emotions.legends.first, const {}, const {});
+      expect(StatsWords(Language.fr).linkSide(joie), 'Émotions Joie');
+      expect(StatsWords(Language.fr).linkSide(joie, on: false), 'Sans Émotions Joie');
     });
 
     test('a link under its thresholds, a pair without a link, the free announcement', () {
@@ -439,12 +448,25 @@ void main() {
     test('the app\'s own new words never say late, ovulation or fertile, in any language (the mention aside)', () {
       final forbidden = RegExp(r'retard|late\b|overdue|ovulation|fertile|推迟|推遲|迟到|遲到|排卵|易孕', caseSensitive: false);
       for (final l in Language.values) {
-        for (final k in LanguageProvider.keysOf(l).where((k) => RegExp(r'^statsPage\.(estimate|band|link|weekday)').hasMatch(k))) {
+        for (final k in LanguageProvider.keysOf(l).where((k) => RegExp(r'^statsPage\.(estimate|band|link|weekday|title\.(estimate|links|linkNews))').hasMatch(k))) {
           if (k == 'statsPage.estimate.mention') continue;
           expect(forbidden.hasMatch(LanguageProvider.textOf(l, k)!), isFalse, reason: '${l.name} $k');
         }
       }
       expect(LanguageProvider.keysOf(Language.fr).where((k) => k.startsWith('statsPage.estimate')).length, greaterThan(8));
+    });
+
+    test('lot 3\'s words: traditional characters in zh-TW, 追踪器 / 追蹤器 for a tracker, « between two times » never said', () {
+      final lot3 = RegExp(r'^statsPage\.(estimate|band|link|weekday|title\.(estimate|links|linkNews))');
+      final simplified = RegExp('[内与关计这个时们发现后开间预经规节没过还]');
+      for (final k in LanguageProvider.keysOf(Language.zhTW).where(lot3.hasMatch)) {
+        expect(simplified.hasMatch(LanguageProvider.textOf(Language.zhTW, k)!), isFalse, reason: k);
+      }
+      expect(LanguageProvider.textOf(Language.zhCN, 'statsPage.title.links'), contains('追踪器'));
+      expect(LanguageProvider.textOf(Language.zhTW, 'statsPage.title.links'), contains('追蹤器'));
+      for (final k in ['statsPage.estimate.irregular', 'statsPage.estimate.offIrregular']) {
+        expect(LanguageProvider.textOf(Language.en, k), isNot(contains('between two times')), reason: k);
+      }
     });
   });
 }
