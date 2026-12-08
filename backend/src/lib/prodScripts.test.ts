@@ -102,3 +102,16 @@ test('every statement that reads the trackers or their days leaves Cycle out', (
   }
   assert.ok(seen >= 5, `the statements that read trackers were found (${seen})`);
 });
+
+// Chantier 6: the Premium pop-up read by trigger — shown, tapped, put off, the
+// purchases on its own walls — and whether the accounts that saw it coloured a
+// day in the 7 days after, against the 7 days before (Cycle left out, above).
+test('prod-events.sql follows the Premium pop-up by trigger, and the colouring around it', () => {
+  const read = statements(readFileSync(new URL('prod-events.sql', dir), 'utf8'));
+  const journey = read.filter((s) => s.includes("'^upsell\\.") && s.includes("'^purchase\\.upsell_"));
+  assert.equal(journey.length, 1, 'one statement: the pop-up and its walls');
+  const around = read.filter((s) => s.includes("'^upsell\\.") && /\bFROM\s+cells\b/i.test(s));
+  assert.equal(around.length, 1, 'one statement: the days coloured around it');
+  assert.match(around[0], /interval '7 days'/);
+  for (const s of [...journey, ...around]) assert.doesNotMatch(s, /\bvip\b/i, 'the test accounts are left out by their address alone');
+});

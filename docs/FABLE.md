@@ -75,7 +75,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 | 3 | Outillage Android : AGP 9.1.1, Gradle 9.3.1, Kotlin 2.4.0, `compileSdk = 37` écrit à la main, R8 déjà actif (Dart ≥ 3.12 est acquis : Flutter 3.47.5, Dart 3.13.4) ; fait tôt et testé sur appareil avant d'empiler le reste (plus de release dédiée, voir « Une seule release ») | `ANDROID_RELEASE_PLAN.md` §8 | rien | fait le 2026-11-26 (plan `docs/superpowers/plans/2026-11-26-android-tooling.md`) ; R8 était déjà actif ; fusionné le 2026-11-27 ; essai sur appareil à la fin de la release |
 | 4 | Rappels (notifications locales, matin et soir, section Rappels, écran de demande) | `2026-11-23-reminders-design.md` | 3 (le plugin le plus récent exige AGP 9) ; 5, lot 1 (le remplissage et le moment du rappel se règlent à la création et dans les réglages du tracker) ; la date de création du compte dans le bootstrap (backend, avant l'app) | construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-reminders.md`) ; essais sur appareil à la fin de la release |
 | 5 | Stats plus utiles, en trois lots : réglages et création, avec le chargement de l'année précédente (lot 1), page Stats (lot 2), estimation et liens (lot 3) | `2026-11-24-stats-design.md` | lot 1 : rien ; lots 2 et 3 : le lot 1 | lot 1 construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-stats-lot1.md`) ; l'année précédente n'a pas eu besoin d'un chargement à part (la copie du téléphone tient toutes les années, chantier 10) ; lot 2 (page Stats) construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-08-stats-lot2.md`, sa section « Après la relecture des choix » prévaut) ; lot 3 (estimation, liens entre trackers, phrase du jour de la semaine, bande des 60 jours, fenêtre dans la grille) construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-08-stats-lot3.md`, sa section « Après la relecture des choix » prévaut) ; « stats prêtes » note son jour (`WindowDays.note('stats_ready')`) : pas d'astuce ce jour-là (chantier 8) |
-| 6 | Pop-up premium occasionnelle | `2026-11-23-premium-popup-design.md` | 4 (passe après l'écran des rappels), 5 lot 2 (`stats_ready` dévoile une stat Premium prête) et lot 3 (`link_found`) | à estimer ; la pop-up note son jour (`WindowDays.note('premium_popup')`) : pas d'astuce ce jour-là (chantier 8) |
+| 6 | Pop-up premium occasionnelle | `2026-11-23-premium-popup-design.md` | 4 (passe après l'écran des rappels), 5 lot 2 (`stats_ready` dévoile une stat Premium prête) et lot 3 (`link_found`) | construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-08-premium-popup.md`, sa section « Après la relecture des choix » prévaut) ; la mémoire est sur le compte (cinq colonnes de `users`, réunies avec le compte), donnée par une réclamation au serveur ; les réglages sont les variables `UPSELL*` du serveur (`backend/.env.example`), pas un fichier ; un mur par raison (`upsell_trackers`, `upsell_stats_ready`, `upsell_link_found`, `upsell_year_end`) ; un tracker Cycle n'y entre jamais ; la pop-up note son jour (`WindowDays.note('premium_popup')`, et `stats_ready` pour sa raison) : pas d'astuce ce jour-là (chantier 8) |
 | 7 | Voir un tracker par mois et par semaine (zoom), et plier la barre d'un glissement | `2026-11-25-tracker-zoom-design.md` ; page d'essai https://claude.ai/artifact/TonXNPhgKSxYvDwVet948j (version 2) | la fusion de `feat/comment-badge` (même fichier, `tracker_grid.dart`) ; après la pop-up (6), *mon choix* du 2026-11-25 | à estimer |
 | 8 | Astuces : les fonctions cachées montrées une à une, carnet d'astuces, événements | `2026-11-25-feature-tips-design.md` ; maquettes https://claude.ai/artifact/3HsujtgXLrre5FbtaViGmE | lot 1 : construit le 2026-12-07 sans champ du serveur (le téléphone a la copie complète depuis le chantier 10 ; plan `docs/superpowers/plans/2026-12-07-feature-tips-lot1.md`) ; 5 lot 1 si déjà là (la roue des réglages pour l'astuce 8) ; lot 2 (astuces du zoom) : 7 ; les événements avec le registre RGPD ; le lot 1 juste après les rappels (4), *mon choix* du 2026-11-25 | à estimer |
 | 9 | Entrer sans mur : compte sans identité créé en coulisse, écran d'accueil à quatre boutons, e-mail par code, créer son compte ou rejoindre le sien, Premium sans compte (achat, restauration, reprise des trackers par l'achat), annonces entre deux téléphones, clé dans le trousseau iCloud, écran « Mes données », clé de restauration Android en dernier lot | `2026-11-25-account-later-design.md` ; cas illustrés `2026-11-26-sans-compte-hors-ligne-stories.html` | 10 (il s'appuie sur la copie du téléphone) ; passe avant 2 (le paywall doit connaître le compte invisible) | à estimer, gros ; le plan commence par les vérifications RevenueCat en bac à sable et sur appareils |
@@ -618,6 +618,43 @@ La liste à faire à la fin :
     d'abord l'exemple d'un lien.
   - VoiceOver et TalkBack : l'interrupteur de l'estimation se lit avec son
     libellé, la bande des 60 jours en une phrase (ses jours, la fenêtre).
+- chantier 6 (pop-up Premium occasionnelle), sur un iPhone et un Android,
+  en français et en chinois, avec un compte gratuit de plus de 3 jours (ou
+  un serveur de test où `UPSELL_AFTER_DAYS=0` et `UPSELL_EVERY_DAYS=0`) :
+  - la limite : 3 trackers (hors Cycle), 5 jours coloriés sur les 14
+    derniers ; colorier le jour d'aujourd'hui, ne plus toucher l'écran :
+    1,5 s plus tard « Trackers illimités », « Vous avez vos 3 trackers… »,
+    « Essayer 7 jours gratuits » pour un testeur neuf (bac à sable),
+    « Découvrir » pour un testeur qui a déjà eu l'essai ; le bouton ouvre
+    le paywall, la phrase de la pop-up au-dessus des avantages ; « Plus
+    tard », le fond ou le retour la ferment, et rien d'autre ne vient ce
+    jour-là ; un compte au-delà de sa limite lit « dont 1 verrouillé » ;
+  - jamais au milieu d'un rattrapage : un pinceau choisi, plusieurs jours
+    coloriés de suite, rien tant que le pinceau reste choisi ; l'éditeur
+    du jour ouvert, rien ; un jour colorié d'un autre jour qu'aujourd'hui,
+    rien ;
+  - jamais le jour de la proposition des rappels, des nouveautés, de
+    l'invitation, ni d'un écran Premium vu (ouvrir le mur de l'export puis
+    colorier : rien ce jour-là) ; une seule fois par raison, et 14 jours
+    entre deux ;
+  - « stats prêtes » : un tracker dont une carte Premium est prête
+    (« Nouveau pour Sommeil », la carte sur ses propres jours, sans « Voir
+    ces jours ») ; « lien » : Sommeil et Humeur depuis quelques semaines
+    (« Un lien apparaît », les deux trackers, jamais le sens) ; « fin
+    d'année » : la date du téléphone au 26 décembre 2027, 30 jours
+    coloriés en 2027 (« Votre année 2027 ») ;
+  - un tracker Cycle ne compte jamais (ni troisième tracker, ni sujet, ni
+    lien) ;
+  - deux téléphones du même compte : une pop-up montrée sur l'un ne
+    revient jamais sur l'autre ; en mode avion, rien ; un compte Premium,
+    jamais ; un compte sans adresse dans sa première semaine :
+    l'invitation d'abord ;
+  - un petit téléphone et le paysage : les deux boutons visibles ;
+    VoiceOver et TalkBack : le titre lu comme un en-tête, les deux actions
+    comme des boutons ;
+  - `backend/scripts/prod-events.sql` lit ensuite les pop-ups par raison
+    (montrée, touchée, plus tard, achats sur leur mur) et le coloriage 7
+    jours après contre 7 jours avant.
 
 ## Le repli du trousseau synchronisé (chantier 9, lot 5)
 
@@ -883,6 +920,20 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   - **À chaque nouvelle donnée, SDK ou finalité** : mettre à jour les deux
     déclarations en même temps que la politique (la liste est au
     registre).
+  - **La pop-up Premium occasionnelle (chantier 6) est allumée par défaut**
+    à la sortie, avec ces réglages (variables du serveur, décrites dans
+    `backend/.env.example`, lues au démarrage ; une valeur fausse empêche
+    le serveur de démarrer et la nomme) : `UPSELL=on` (`off` l'éteint
+    partout), `UPSELL_TRIGGERS=trackers,stats_ready,link_found,year_end`,
+    `UPSELL_AFTER_DAYS=3` (pas avant le 3e jour du compte),
+    `UPSELL_EVERY_DAYS=14` (au moins 14 jours entre deux),
+    `UPSELL_REFUSALS=2` (deux « Plus tard » de suite l'arrêtent),
+    `UPSELL_TRACKERS_DAYS=5` et `UPSELL_TRACKERS_WINDOW=14`,
+    `UPSELL_YEAR_END_DAYS=30`. `UPSELL_REFUSALS_SINCE=<date>` remet les
+    refus à zéro pour ceux d'avant cette date (pas l'opposition d'une
+    personne). Rien à faire si ces valeurs conviennent.
+  - Si quelqu'un s'oppose à la pop-up Premium : transmettre sa demande à
+    Fable, qui lance la requête de la fiche 2 du registre.
   - **Play Console, l'offre d'essai de l'abonnement annuel** : l'éligibilité
     « Acquisition de nouveaux clients » est vérifiée (capture du
     2026-12-08) et ses tags ne contiennent pas `rc-ignore-offer` (vérifié

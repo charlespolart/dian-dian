@@ -1929,6 +1929,17 @@ async function main() {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
     }
+    // Chantier 6: the occasional Premium offer — what the account keeps of it, the phone's reading of
+    // the trackers (never a Cycle tracker), its basis, how to stop it, its events — in the four languages.
+    for (const [lang, ...phrases] of [
+      ['fr', 'Proposition Premium :', 'sur le téléphone seulement, jamais avec un tracker Cycle', 'Pour proposer Premium de temps en temps', 'et nous ne vous en montrons plus', 'les propositions Premium occasionnelles (montrées, touchées, remises à plus tard)'],
+      ['en', 'Premium offer:', 'on your phone only, never a Cycle tracker', 'To offer Premium now and then', 'and we show you none any more', 'the occasional Premium offers (shown, tapped, put off)'],
+      ['zh-CN', '高级版推荐：', '仅在您的手机上，绝不读取「生理期」追踪器', '不时向您推荐高级版', '我们就不再向您显示', '偶尔的高级版推荐（显示、点按、以后再说）'],
+      ['zh-TW', '進階版推薦：', '僅在您的手機上，絕不讀取「生理期」追蹤器', '不時向您推薦進階版', '我們就不再向您顯示', '偶爾的進階版推薦（顯示、點按、以後再說）'],
+    ]) {
+      const policy = await (await site(`/privacy?lang=${lang}`)).text();
+      for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
+    }
     // Chantier 9, lot 6 (case 89): the restore key Google Play services make on an Android and carry
     // to the person's next phone — what it is, what it carries (nothing of the person), what we keep
     // of it and for how long, and that it is not in the app's own backup — in the four languages.

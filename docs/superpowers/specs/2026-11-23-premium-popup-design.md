@@ -283,3 +283,47 @@ Comparée à `master` (app 1.4.0, backend 1.2.1). Détail :
    prêtes ». Les règles déjà écrites suffisent (l'écran des rappels
    d'abord, jamais deux fenêtres dans la même session, une pop-up toutes
    les deux semaines) ; à tester ensemble sur un compte ancien.
+
+## Construit le 2026-12-08
+
+Plan `docs/superpowers/plans/2026-12-08-premium-popup.md` et sa section
+« Après la relecture des choix », qui prévaut sur ce qui précède quand ils
+diffèrent. Ce qui a changé en construisant :
+
+- **La mémoire est sur le compte**, pas calculée depuis `events` : cinq
+  colonnes de `users` (les raisons montrées, la date de la dernière, les
+  refus de suite et la date du dernier, l'opposition de la personne),
+  qu'une réunion de comptes réunit. Le serveur **donne** chaque pop-up par
+  une réclamation (`POST /api/auth/upsell`, une seule mise à jour
+  conditionnelle : deux téléphones ne l'ont jamais tous les deux) et note
+  la réponse (`/upsell/answer`, idempotente). Un compte qui s'oppose à
+  l'événementiel (`events_opt_out`) garde ainsi sa mémoire.
+- **Les réglages sont des variables du serveur** (`UPSELL`,
+  `UPSELL_TRIGGERS`, `UPSELL_AFTER_DAYS`, `UPSELL_EVERY_DAYS`,
+  `UPSELL_REFUSALS`, `UPSELL_REFUSALS_SINCE`, `UPSELL_TRACKERS_DAYS`,
+  `UPSELL_TRACKERS_WINDOW`, `UPSELL_YEAR_END_DAYS`), lues au démarrage,
+  pas un bloc du bootstrap ; le profil porte le bloc `upsell` qui en
+  découle pour ce compte. Une valeur fausse empêche le serveur de démarrer.
+- **Un mur par raison** (`upsell_trackers`, `upsell_stats_ready`,
+  `upsell_link_found`, `upsell_year_end`) : les étapes d'achat du chantier
+  2 (`purchase.<mur>.<formule>.<issue>`) relient un achat à sa pop-up. Les
+  murs de la pop-up ne notent pas le jour d'un mur vu.
+- **Un tracker Cycle n'y entre jamais** : ni sujet, ni dans un lien, ni
+  compté (sa fenêtre de consentement exclut la publicité).
+- **Le moment** : un jour colorié **aujourd'hui**, puis 1,5 s sans toucher
+  ni changer de jour, sans pinceau choisi, l'éditeur fermé ; l'attente
+  s'arrête à 60 s, à la mise en arrière-plan, à minuit ou à la fin de la
+  session, sans rien avoir consommé. « Une par session » devient « une
+  fenêtre par jour » : jamais le jour d'une autre fenêtre (nouveautés,
+  rappels, invitation) ni d'un mur Premium vu.
+- **« Fin d'année »** : du 26 décembre au 7 janvier, à partir de 2027,
+  avec 30 jours coloriés dans l'année ; le serveur accepte `year_end_<année>`
+  du 25 décembre au 9 janvier (UTC).
+- **Les textes** sont dans l'app, quatre langues ; « Votre année {y} » en
+  titre et « {n} jours notés en {y}. Gardez vos grilles en image avec
+  Premium. » dessous ; « Essayer {jours} jours gratuits » à partir de 2
+  jours d'essai offerts pour la formule présélectionnée, « Découvrir »
+  sinon.
+- **La politique et le registre** (fiches 2, 3 et 7, « Demandes des
+  personnes ») le disent ; `backend/scripts/prod-events.sql` lit les
+  pop-ups par raison et le coloriage 7 jours après contre 7 jours avant.

@@ -18,7 +18,9 @@
 -- chantier 4 app.open — once a day per device — and reminder.*, since chantier 8
 -- tip.shown / done / dismissed.<tip>[.notebook], since chantier 5 lot 2
 -- stats.opened.<free|premium>, stats.form_answered and
--- stats.safety_net.<daily|occasional>) are listed in docs/REGISTRE.md, fiche 7.
+-- stats.safety_net.<daily|occasional>, since chantier 6 the Premium pop-up's
+-- upsell.<trigger>.shown | tapped | dismissed and its walls upsell_<reason>)
+-- are listed in docs/REGISTRE.md, fiche 7.
 
 \pset format aligned
 SET default_transaction_read_only = on;
@@ -79,3 +81,59 @@ SELECT mur, platform,
 FROM steps WHERE step IS NOT NULL
 GROUP BY mur, platform ORDER BY affiche DESC;
 
+\echo === Pop-up Premium par raison et plateforme, 90 derniers jours (chantier 6) : montrée → touchée / plus tard → achat sur son mur ===
+-- A trigger (trackers, stats_ready, link_found, year_end_<year>) opens the
+-- paywall of its own wall (upsell_trackers, upsell_stats_ready,
+-- upsell_link_found, upsell_year_end): the purchases read there are the
+-- pop-up's. A trial is not told apart from a paid start (subscription_events).
+WITH pop AS (
+  SELECT split_part(e.name, '.', 2) AS raison, e.platform,
+         count(*) FILTER (WHERE split_part(e.name, '.', 3) = 'shown')                    AS montree,
+         count(DISTINCT e.user_id) FILTER (WHERE split_part(e.name, '.', 3) = 'shown')   AS comptes,
+         count(*) FILTER (WHERE split_part(e.name, '.', 3) = 'tapped')                   AS touchee,
+         count(*) FILTER (WHERE split_part(e.name, '.', 3) = 'dismissed')                AS plus_tard
+  FROM events e JOIN users u ON u.id = e.user_id
+  WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+    AND e.created_at >= now() - interval '90 days'
+    AND e.name ~ '^upsell\.[a-z0-9_]+\.(shown|tapped|dismissed)$'
+  GROUP BY 1, 2),
+walls AS (
+  SELECT split_part(e.name, '.', 2) AS mur, e.platform,
+         count(*) FILTER (WHERE split_part(e.name, '.', 4) = 'start')                    AS achat_lance,
+         count(*) FILTER (WHERE split_part(e.name, '.', 4) = 'done')                     AS achete,
+         count(DISTINCT e.user_id) FILTER (WHERE split_part(e.name, '.', 4) = 'done')    AS comptes_achete
+  FROM events e JOIN users u ON u.id = e.user_id
+  WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+    AND e.created_at >= now() - interval '90 days'
+    AND e.name ~ '^purchase\.upsell_[a-z_]+\.[a-z]+\.[a-z]+$'
+  GROUP BY 1, 2)
+SELECT pop.raison, pop.platform, pop.montree, pop.comptes, pop.touchee, pop.plus_tard,
+       coalesce(walls.achat_lance, 0) AS achat_lance, coalesce(walls.achete, 0) AS achete, coalesce(walls.comptes_achete, 0) AS comptes_achete
+FROM pop LEFT JOIN walls
+  ON walls.mur = 'upsell_' || regexp_replace(pop.raison, '_[0-9]+$', '') AND walls.platform IS NOT DISTINCT FROM pop.platform
+ORDER BY pop.montree DESC;
+
+\echo === Pop-up Premium : part des comptes qui colorient un jour dans les 7 jours après sa première apparition, contre les 7 jours avant (Cycle exclu) ===
+-- Each account counted once per trigger, from its first shown; only the pop-ups
+-- shown more than 7 days ago. A day coloured then cleared is not seen
+-- (its cell is gone): both shares are a floor.
+WITH shown AS (
+  SELECT e.user_id, split_part(e.name, '.', 2) AS raison, min(e.created_at) AS at
+  FROM events e JOIN users u ON u.id = e.user_id
+  WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+    AND e.name ~ '^upsell\.[a-z0-9_]+\.shown$'
+  GROUP BY 1, 2),
+around AS (
+  SELECT s.raison,
+         EXISTS (SELECT 1 FROM cells c JOIN pages p ON p.id = c.page_id
+                 WHERE p.user_id = s.user_id AND p.template IS DISTINCT FROM 'cycle'
+                   AND c.updated_at >= s.at - interval '7 days' AND c.updated_at < s.at) AS avant,
+         EXISTS (SELECT 1 FROM cells c JOIN pages p ON p.id = c.page_id
+                 WHERE p.user_id = s.user_id AND p.template IS DISTINCT FROM 'cycle'
+                   AND c.updated_at >= s.at AND c.updated_at < s.at + interval '7 days') AS apres
+  FROM shown s
+  WHERE s.at < now() - interval '7 days')
+SELECT raison, count(*) AS comptes,
+       round(100.0 * count(*) FILTER (WHERE avant) / count(*), 1) AS pct_7j_avant,
+       round(100.0 * count(*) FILTER (WHERE apres) / count(*), 1) AS pct_7j_apres
+FROM around GROUP BY raison ORDER BY comptes DESC;
