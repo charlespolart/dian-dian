@@ -502,7 +502,7 @@ void main() {
         await dragBy(tester, g, const Offset(-150, 0), ms: 1500);
         expect(month(11), findsOneWidget);
         expect(month(12), findsOneWidget, reason: 'the next page beside, under the finger');
-        expect(tester.getTopLeft(month(12)).dx, closeTo(360 - 150, 0.5));
+        expect(tester.getTopLeft(month(12)).dx, closeTo(360 - 135, 0.5), reason: 'the finger\'s way past its first 15 px, where it was recognised');
         expect(c.busy, isTrue);
         c.shift(1);
         c.zoomTo(ZoomLevel.week);
@@ -510,9 +510,9 @@ void main() {
         await g.up(timeStamp: clock);
         expect([c.period, changes.single.cause], [ZoomPeriod.month(2026, 12), ZoomCause.swipe]);
         await tester.pump();
-        await tester.pump(AppMotion.pageSettle(1 - 150 / 360) ~/ 2);
+        await tester.pump(AppMotion.pageSettle(1 - 135 / 360) ~/ 2);
         expect(c.busy, isTrue, reason: 'and while it settles');
-        await tester.pump(AppMotion.pageSettle(1 - 150 / 360));
+        await tester.pump(AppMotion.pageSettle(1 - 135 / 360));
         await tester.pump();
         expect(c.busy, isFalse);
         expect(month(12), findsOneWidget);
@@ -602,10 +602,30 @@ void main() {
         semantics.dispose();
       });
 
+      testWidgets('the page starts where the swipe is recognised: no jump of the 9 px; the turn still counts the finger\'s way', (tester) async {
+        final c = await start(tester, ZoomPeriod.month(2026, 11));
+        var g = await touch(tester, centre);
+        await moveBy(tester, g, const Offset(-12, 0));
+        expect(tester.getTopLeft(month(11)).dx, 0);
+        await moveBy(tester, g, const Offset(-10, 0));
+        expect(tester.getTopLeft(month(11)).dx, -10);
+        await g.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect(c.period, ZoomPeriod.month(2026, 11));
+        // 112 px of a 360 px page by the finger, 100 shown: past 30 %, it turns.
+        g = await touch(tester, centre);
+        await moveBy(tester, g, const Offset(-12, 0));
+        await moveBy(tester, g, const Offset(-100, 0), ms: 2000);
+        await g.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect(c.period, ZoomPeriod.month(2026, 12));
+      });
+
       testWidgets('under the finger the two pages are built once, not at every frame', (tester) async {
         final c = await start(tester, ZoomPeriod.year(2026));
         final g = await touch(tester, centre);
         await moveBy(tester, g, const Offset(-20, 0));
+        await moveBy(tester, g, const Offset(-10, 0));
         expect(find.byKey(const Key('year.grid')), findsNWidgets(2), reason: 'the year and the next one beside it');
         yearBuilds = 0;
         for (var i = 0; i < 10; i++) {

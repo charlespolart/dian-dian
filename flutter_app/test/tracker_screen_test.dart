@@ -1132,12 +1132,14 @@ void main() {
       final rec = await recordingAudio();
       await tester.pumpWidget(TrackerHarness(audio: rec.service, now: () => now).widget);
       final g = await tester.startGesture(tester.getCenter(find.text('Sport').first));
+      await g.moveBy(const Offset(-12, 0));
+      await tester.pump();
+      expect(bar(tester), 140, reason: 'recognised past 9 px, it starts from there: no jump of the slop');
       await g.moveBy(const Offset(-10, 0));
       await tester.pump();
-      expect(bar(tester), lessThan(140), reason: 'past 9 px, the bar already follows');
+      expect(bar(tester), closeTo(130, 0.01), reason: 'then it follows the finger');
       await g.moveBy(const Offset(-10, 0));
       await tester.pump();
-      expect(bar(tester), allOf(greaterThan(32), lessThan(140)));
       expect(opacityOver(tester, find.text('Sport')), allOf(greaterThan(0.2), lessThan(0.9)), reason: 'what goes fades');
       expect(opacityOver(tester, find.text('YEAR')), 1, reason: 'the selector swaps at the half, unfaded');
       await g.up();

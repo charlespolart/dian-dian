@@ -1101,14 +1101,21 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   // the period row, whose own swipe turns the page).
   bool _barDragging = false;
   double _barFrom = 1;
+  Offset _barDownAt = Offset.zero;
+  // The way the finger had gone when the swipe was recognised, and the
+  // bar's whole way: the decision counts the finger's way from its landing.
+  double _barSlip = 0;
+  double _barTravel = 1;
 
-  void _barDragStart(DragStartDetails d) {
+  void _barDragStart(DragStartDetails d, double travel) {
     final row = _periodBoxKey.currentContext;
     final r = row == null ? null : _rectOfContext(row);
-    _barDragging = !(r?.contains(d.globalPosition) ?? false);
+    _barDragging = !(r?.contains(_barDownAt) ?? false);
     if (!_barDragging) return;
     _fold.stop();
     _barFrom = _fold.value >= 0.5 ? 1 : 0;
+    _barSlip = d.globalPosition.dx - _barDownAt.dx;
+    _barTravel = travel;
   }
 
   void _barDragUpdate(DragUpdateDetails d, double travel) {
@@ -1120,10 +1127,12 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     if (!_barDragging) return;
     _barDragging = false;
     final folding = _barFrom == 1;
-    final moved = folding ? 1 - _fold.value : _fold.value;
+    final shown = folding ? 1 - _fold.value : _fold.value;
+    final finger = (_fold.value - _barFrom) + _barSlip / _barTravel;
+    final moved = (folding ? -finger : finger).clamp(0.0, 1.0);
     final velocity = d.velocity.pixelsPerSecond.dx / 1000 * (folding ? -1 : 1);
     if (foldCommits(moved: moved, velocity: velocity)) {
-      _fold.animateTo(folding ? 0 : 1, duration: AppMotion.of(context, AppMotion.pageSettle(1 - moved)), curve: Curves.easeOutCubic);
+      _fold.animateTo(folding ? 0 : 1, duration: AppMotion.of(context, AppMotion.pageSettle(1 - shown)), curve: Curves.easeOutCubic);
       _note(Usage.sidebarSwipe);
       context.read<AudioService?>()?.play(folding ? SoundCue.panelClose : SoundCue.panelOpen);
     } else {
@@ -1438,8 +1447,10 @@ FadeTransition(opacity: _revealActions, child:                         Row(
         // A touch shortcut: the chevron is the bar's way for a screen reader.
         excludeFromSemantics: true,
         behavior: HitTestBehavior.opaque,
-        dragStartBehavior: DragStartBehavior.down,
-        onHorizontalDragStart: _barDragStart,
+        // The bar starts where the swipe is recognised (no jump of the 9 px);
+        // where the finger landed says whether it is the period row's.
+        onHorizontalDragDown: (d) => _barDownAt = d.globalPosition,
+        onHorizontalDragStart: (d) => _barDragStart(d, expandedW - collapsedW),
         onHorizontalDragUpdate: (d) => _barDragUpdate(d, expandedW - collapsedW),
         onHorizontalDragEnd: _barDragEnd,
         onHorizontalDragCancel: _barDragCancel,

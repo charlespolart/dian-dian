@@ -266,6 +266,9 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
   // The page under the finger: its offset, the page it moves (null: at
   // rest), the side the next one comes from once released, the stage's width.
   late final AnimationController _slide = AnimationController.unbounded(vsync: this);
+  // The way the finger had gone when its swipe was recognised: the page
+  // starts from there (no jump of the 9 px), the turn counts it.
+  double _slip = 0;
   ZoomPeriod? _from;
   int? _side;
   double _width = 0;
@@ -436,14 +439,15 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
           _touch = _Touch.swipe;
           _from = c.period;
           _side = null;
+          _slip = d.dx;
           c._hold(true);
-          _slide.value = d.dx;
+          _slide.value = 0;
         } else {
           _touch = _Touch.dead;
         }
       case _Touch.swipe:
         _tracker?.addPosition(e.timeStamp, e.position);
-        _slide.value = (e.localPosition - _downAt).dx;
+        _slide.value = (e.localPosition - _downAt).dx - _slip;
       case _Touch.pinch when e.pointer == _pa || e.pointer == _pb:
         _pinchTo((_fingers[_pa]! - _fingers[_pb]!).distance / _d0);
       default:
@@ -669,12 +673,14 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
   void _releaseSwipe({required bool cancelled}) {
     final c = widget.controller;
     final x = _slide.value;
-    final side = x < 0 ? 1 : -1;
+    // The finger's whole way decides (the spec's 30 % and 30 px).
+    final travel = x + _slip;
+    final side = travel < 0 ? 1 : -1;
     _side = side;
     _touch = _Touch.dead;
     final velocity = cancelled ? 0.0 : (_tracker?.getVelocity().pixelsPerSecond.dx ?? 0) / 1000;
     final TickerFuture done;
-    if (!cancelled && _width > 0 && pageTurns(offset: x, width: _width, velocity: velocity)) {
+    if (!cancelled && _width > 0 && pageTurns(offset: travel, width: _width, velocity: velocity)) {
       c._arrowDirection = side;
       c._acquire(_from!.shifted(side), ZoomCause.swipe);
       final remaining = 1 - (x.abs() / _width).clamp(0.0, 1.0);
