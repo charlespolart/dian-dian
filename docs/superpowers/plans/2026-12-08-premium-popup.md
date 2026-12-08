@@ -229,3 +229,80 @@
 - the spec (« Construit le 2026-12-08 », the decisions that changed it: memory on the account, switches, walls);
 - `flutter_app/CHANGELOG.md`, `backend/CHANGELOG.md` (Unreleased).
 - [ ] Smoke phrases RED → GREEN; `prodScripts.test.ts` green; backend unit tests, smoke, the app suite and `flutter analyze` green; commit with the ledger line.
+
+## Après la relecture des choix (2026-12-08)
+
+Opus reviewed the plan against the spec and the code. What follows **prevails** over what precedes.
+
+**The Cycle tracker is invisible to the pop-up** (Fable's call: its consent says « ne les utilisons jamais pour la publicité », and fiche 3's impact analysis says « ni statistique, ni publicité »). A tracker of template `cycle`:
+- is never a `stats_ready` subject;
+- is never in the pop-up's link family: `dueUpsell` computes `accountLinks` over the other trackers only, its own family, because Cycle's p-values could otherwise create or veto a link;
+- does not count, nor do its days, toward `trackers` (3 trackers other than Cycle, their coloured dates) or `year_end`.
+
+The rare cost: a link the pop-up names may not be a link on the Stats page, whose family keeps Cycle.
+
+**Server**
+- **A join or a merge merges the memory** (`backend/src/lib/joinAccounts.ts`, added to Task 1):
+  - the union of `upsell_shown`;
+  - the greatest `upsell_last_at`;
+  - the greatest refusals, with their date;
+  - `upsell_off` if either has it.
+
+  Smoke-tested.
+- **A fifth column, `upsell_off boolean`**: a person's objection (« Demandes des personnes » gives the one-line SQL), never reset by `UPSELL_REFUSALS_SINCE`.
+- **`ProfileUser`** gets the five fields as required fields, so TypeScript finds every `profileOf` caller. `/refresh` and the login carry the block too (smoke).
+- **`from` is a UTC instant.** The block carries `yearEnd: {days, from: 2027}`, so the server is the floor's only source.
+- **The server accepts `year_end_<y>`** from 25 December y to 9 January y+1, UTC, with y ≥ the floor. The phone keeps 26 December to 7 January, local.
+- **The answer route always returns 200 `{upsell}`**, and it is idempotent:
+  - a refusal counts only for the last trigger shown, and only when `upsell_refused_at` is null or older than `upsell_last_at`;
+  - `refusals = (upsell_refused_at < SINCE ? 0 : refusals) + 1`;
+  - `tapped` sets it to 0.
+- **A malformed switch, or an unknown trigger name in `UPSELL_TRIGGERS`, stops the server at start**, naming it.
+
+**The phone**
+- **The gate**, beyond the reminders' gate:
+  - no other window's day (`WindowDays`: `whats_new`, `reminders`, `invitation`, `premium_popup`) is today: one window a day, across a relaunch;
+  - the full copy is here (`SyncService.activated != null`, as the tips wait);
+  - for an invisible account, no invitation threshold due and unclaimed (the invitation goes first), and the invitation's gate reads `!upsell.busy`;
+  - no Premium wall seen today, kept in `SharedPreferences` under `paywall_seen_day` (outside `window_day_`);
+  - not offline, not Premium, not the web build.
+- **The moment.** A coloured day of today, then a settle time:
+  - the day editor closed;
+  - no brush selected in the tracker (or the tracker left);
+  - 1.5 s with no cell change and no touch.
+- **The waiting ends** when the app is hidden, the session ends, the calendar day changes, or 60 s pass. Nothing is claimed by then, so nothing is used up.
+- **The order**: eligibility (`trial: Future<int?> Function()`, the trial's days of the preselected package, 8 s at most) → `busy` → claim → re-check the gate → show. If the gate is closed after a successful claim, the pop-up shows as soon as the screen is free, in this opening.
+- **Answers.**
+  - The barrier, back and « Plus tard » all return false.
+  - The proposer remembers the account that claimed. After a session end or a join, it sends no answer, and the shell removes the pop-up's route.
+  - `cancel()` is called at every session end and account change in the shell.
+  - A failed answer is kept on the phone (`upsell_pending_answer`, with its account) and sent at the next session of that account.
+- **`dueUpsell`** passes the coloured tracker as `pageId` to orient the link, and prefers a link that involves it.
+- **`stats_ready`**:
+  - `firstPremiumReady` and the card use the same subject (`page.rhythmLegendId`);
+  - the card is drawn with `compact: true`;
+  - a card that would draw a progress line is never proposed.
+
+**Walls, texts, words**
+- **Four walls, one per trigger:** `upsell_trackers` (with `aboutTrackers`), `upsell_stats_ready`, `upsell_link_found`, `upsell_year_end`.
+- **Texts:**
+
+  | Trigger | Text |
+  |---|---|
+  | `trackers`, none locked | « Vous avez vos 3 trackers. Avec Premium, ajoutez-en autant que vous voulez — pour toujours avec l'achat unique. » |
+  | `trackers`, some locked | « Vous avez {n} trackers, dont {m} verrouillés. Avec Premium, ils rouvrent tous, et ajoutez-en autant que vous voulez — pour toujours avec l'achat unique. » |
+  | `stats_ready` | ends with « Premium la tient à jour, avec toutes les autres stats de {tracker}. » |
+  | `link_found` | title « Un lien apparaît »; body « Entre {a} et {b}, sur {n} jours notés dans les deux. Premium vous montre lequel, avec ses comptes. » |
+  | `year_end` | « Votre année {y} : {n} jours notés. Gardez vos grilles en image avec Premium. » |
+
+  The button reads « Essayer {days} jours gratuits » (`trialDays`), else « Découvrir ».
+- **Accessibility and sizes:**
+  - title as a header, the two actions as buttons;
+  - rendered at 320×568 and 844×390, light and Midnight, text at 1.3×, both buttons visible.
+- **Register, policy, script:**
+  - **Fiche 2** gives the memory's purpose and basis: legitimate interest, choosing when to offer Premium.
+  - **Fiche 3 and the policy** add the phone's reading of the trackers « pour choisir quand proposer Premium, sur le téléphone, jamais avec un tracker Cycle ».
+  - **Fiche 7** names the walls.
+  - **`prod-events.sql`** adds, by trigger, the share of accounts that coloured a day in the 7 days after `.shown`, against the 7 days before (Cycle excluded, read-only).
+- **Task 5** extracts the shell's gate as a pure function in `lib/data` (a table test), wires it, and tests the wiring through `UpsellProposer`. No test pumps `AppShell`.
+- **Kept as the spec decided:** a coloured day of **today** only, without a switch for any day.
