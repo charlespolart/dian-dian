@@ -17,6 +17,7 @@ import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../widgets/cell_editor_dialog.dart';
+import 'stats_screen.dart';
 import '../widgets/export_image_builder.dart';
 import '../widgets/marquee_text.dart';
 import '../widgets/dashed_border.dart';
@@ -25,7 +26,6 @@ import '../widgets/paywall_dialog.dart';
 import '../widgets/message_dialog.dart';
 import '../widgets/slide_switcher.dart';
 import '../widgets/morph_anchors.dart';
-import '../widgets/stats_detail_dialog.dart';
 import '../widgets/ad_banner.dart';
 import '../widgets/swipe_nav.dart';
 import '../widgets/tracker_grid.dart';
@@ -467,21 +467,9 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
     return box.localToGlobal(Offset.zero) & box.size;
   }
 
-  void _showDetailedStats() {
-    final premium = context.read<PremiumProvider>();
-    if (!premium.isPremium) {
-      PaywallDialog.show(context, wall: Wall.stats);
-      return;
-    }
-    final cellsProv = context.read<CellsProvider>();
-    final legends = context.read<LegendsProvider>().legends;
-    StatsDetailDialog.show(
-      context,
-      cells: cellsProv.cells,
-      legends: legends,
-      year: _year,
-    );
-  }
+  /// The Stats page, for everyone (chantier 5, lot 2): the free cards and
+  /// what Premium adds, or every card.
+  void _showDetailedStats() => unawaited(StatsScreen.open(context, pageId: widget.pageId, year: _year, now: widget.now));
 
   Future<void> _exportImage(BuildContext buttonContext) async {
     // iPad requires sharePositionOrigin to anchor the share popover —

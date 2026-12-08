@@ -12,7 +12,9 @@ import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/legends_provider.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/providers/premium_provider.dart';
+import 'package:dian_dian/screens/stats_screen.dart';
 import 'package:dian_dian/screens/tracker_screen.dart';
+import 'package:dian_dian/widgets/paywall_dialog.dart';
 import 'package:dian_dian/widgets/ad_banner.dart';
 import 'package:dian_dian/widgets/cell_editor_dialog.dart';
 import 'package:dian_dian/widgets/dashed_border.dart';
@@ -590,5 +592,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CellEditorDialog), findsNothing);
   });
-}
 
+  testWidgets('the stats icon opens the Stats page for everyone — a free account too, no wall at once (chantier 5, lot 2)', (tester) async {
+    final events = <String>[];
+    StatsScreen.track = (e) async => events.add(e);
+    addTearDown(() => StatsScreen.track = StatsScreen.defaultTrack);
+    tabletPortrait(tester); // the test font is wider than the app's: a phone's sidebar overflows
+    final h = TrackerHarness();
+    await tester.pumpWidget(h.widget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byIcon(Icons.bar_chart).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(StatsScreen), findsOneWidget);
+    expect(find.byType(PaywallDialog), findsNothing);
+    expect(events, ['stats.opened.free']);
+  });
+}

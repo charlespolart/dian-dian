@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dian_dian/data/stats.dart';
+import 'package:dian_dian/data/stats_cards.dart';
 import 'package:dian_dian/data/stats_phrases.dart';
 import 'package:dian_dian/models/legend_model.dart';
 import 'package:dian_dian/models/tracker_settings.dart';
@@ -172,6 +173,32 @@ void main() {
     expect(StatsWords(Language.fr).rhythm(t, rhythmCard(t, year: 2026)!), 'En général tous les 7 jours (4 écarts)');
     final few = of(tracker(cadence: Cadence.occasional, createdAt: '2025-01-01T00:00:00Z'), five, [(d(2026, 1, 1), '#A1'), (d(2026, 1, 8), '#A1')], d(2026, 2, 20));
     expect(StatsWords(Language.fr).rhythm(few, rhythmCard(few, year: 2026)!), '1 / 3 écarts');
+  });
+
+  test('each card\'s title in the tracker\'s words; a progress in the card\'s unit', () {
+    final fr = StatsWords(Language.fr);
+    final s = of(tracker(template: 'sleep'), sleep, const [], d(2026, 3, 20));
+    expect(fr.cardTitle(s, CardId.special), 'Les nuits courtes');
+    expect(fr.progressLine(s, CardId.monthLevel, const Progress(4, 7)), '4 / 7 nuits');
+    expect(fr.progressLine(s, CardId.special, const Progress(1, 7)), '1 / 7 nuits');
+    final own = of(tracker(), five, const [], d(2026, 3, 20));
+    expect(fr.progressLine(own, CardId.monthLevel, const Progress(4, 7)), '4 / 7 jours');
+    expect(fr.progressLine(own, CardId.trend, const Progress(1, 2)), '1 / 2 mois');
+    expect(StatsWords(Language.en).progressLine(own, CardId.trend, const Progress(1, 2)), '1 / 2 months');
+    expect(fr.progressLine(own, CardId.rhythm, const Progress(1, 3)), '1 / 3 écarts');
+    expect(fr.cardTitle(own, CardId.howMany), 'Combien de fois, et à quel niveau');
+    final kinds = of(tracker(scale: false, cadence: Cadence.occasional), five, const [], d(2026, 3, 20));
+    expect(fr.cardTitle(kinds, CardId.howMany), 'Combien de fois');
+    expect(fr.cardTitle(kinds, CardId.rhythm), 'Rythme');
+    final chosen = of(tracker(scale: false, cadence: Cadence.occasional).withRhythmSubject('l1'), five, const [], d(2026, 3, 20));
+    expect(fr.cardTitle(chosen, CardId.rhythm), 'Rythme de L2');
+    expect(fr.cardTitle(own, CardId.counts), 'Combien de fois chaque couleur');
+    final sport = of(tracker(template: 'exercise'), [
+      for (final (i, label) in [(0, 'Séance'), (1, 'Un peu'), (2, 'Repos'), (3, 'Malade')])
+        LegendModel(id: 'e$i', pageId: 'p', color: '#E$i', label: label, position: i, createdAt: '', inScale: i < 2, nothing: i == 2, templateSlot: i),
+    ], const [], d(2026, 3, 20));
+    expect(fr.cardTitle(sport, CardId.special), 'La plus longue suite');
+    expect(fr.progressLine(sport, CardId.special, const Progress(3, 14)), '3 / 14 jours');
   });
 
   test('every « statsPage. » text exists in the four languages', () {

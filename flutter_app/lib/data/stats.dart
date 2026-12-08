@@ -698,6 +698,16 @@ Special? special(TrackerDays t, {required int year}) {
   }
 }
 
+/// « Combien de fois chaque couleur » (kinds): each legend (the first of a
+/// colour) with its days over the 12 months, in the legend's order.
+List<(LegendModel, int)> colourCounts(TrackerDays t, {required int year}) {
+  final w = _window(t, year);
+  return [
+    for (final l in t.legends)
+      if (identical(legendOfColor(t.legends, l.color), l)) (l, t.days.where((d) => _inWindow(d, w) && identical(t.legendOn(d), l)).length),
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // The rhythm card (task 4)
 // ---------------------------------------------------------------------------

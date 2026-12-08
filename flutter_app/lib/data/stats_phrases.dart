@@ -2,6 +2,7 @@ import '../models/legend_model.dart';
 import '../providers/language_provider.dart';
 import 'rhythm.dart';
 import 'stats.dart';
+import 'stats_cards.dart';
 import 'tracker_catalogue.dart';
 import 'tracker_shape.dart';
 
@@ -83,6 +84,31 @@ class StatsWords {
   }
 
   String title(String card) => t('statsPage.title.$card');
+
+  /// [id]'s title in [d]'s words: a template's own card by its template,
+  /// « Combien de fois » for kinds, « Rythme de … » for a chosen subject.
+  String cardTitle(TrackerDays d, CardId id) => switch (id) {
+        CardId.special => title(switch (d.page.template) {
+            'sleep' => 'shortNights',
+            'spending' => 'noSpendDays',
+            _ => 'longestWithoutRest',
+          }),
+        CardId.howMany => title(d.scale ? 'howMany' : 'howManyKinds'),
+        CardId.rhythm => switch (d.legends.where((l) => l.id == d.page.rhythmLegendId && !l.nothing).firstOrNull) {
+            final l? when d.occasional => _fill('statsPage.rhythm.of', {'label': l.label}),
+            _ => title('rhythm'),
+          },
+        _ => title(id.name),
+      };
+
+  /// Where [id] stands under its threshold, in its unit: « 4 / 7 nuits ».
+  String progressLine(TrackerDays d, CardId id, Progress p) => progress(p, switch (id) {
+        CardId.trend => 'month',
+        CardId.rhythm => 'gap',
+        CardId.howMany => 'day',
+        CardId.special => d.page.template == 'sleep' ? 'night' : 'day',
+        _ => _unitOf(d),
+      });
 
   String figures(TrackerDays d, Figures f) {
     if (d.occasional) {
