@@ -49,15 +49,15 @@ void main() {
     expect(find.text('1 May 2026'), findsOneWidget);
   });
 
-  testWidgets('31 December stays put: no 1 January of the same year after it', (tester) async {
+  testWidgets('31 December is followed by 1 January of the next year (chantier 7)', (tester) async {
     await open(tester, month: 12, day: 31);
     await next(tester);
-    expect(find.text('31 Dec 2026'), findsOneWidget);
+    expect(find.text('1 Jan 2027'), findsOneWidget);
   });
 
-  testWidgets('1 January stays put: no 31 December of the same year before it', (tester) async {
+  testWidgets('1 January is preceded by 31 December of the year before (chantier 7)', (tester) async {
     await open(tester, month: 1, day: 1);
     await previous(tester);
-    expect(find.text('1 Jan 2026'), findsOneWidget);
+    expect(find.text('31 Dec 2025'), findsOneWidget);
   });
 }
