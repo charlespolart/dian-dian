@@ -489,6 +489,25 @@ void main() {
     expect(rec.players.played, [SoundCue.dialogOpen, SoundCue.stepNext, SoundCue.stepPrev]);
   });
 
+  testWidgets('the editor\'s arrow crosses into the next year and colours that year\'s day (chantier 7)', (tester) async {
+    tabletPortrait(tester);
+    final h = TrackerHarness(days: {2026: [], 2027: []});
+    await tester.pumpWidget(h.widget);
+    CellEditorDialog.show(tester.element(find.byType(TrackerGrid)), month: 12, day: 31, year: 2026);
+    await tester.pumpAndSettle();
+    expect(find.text('31 Dec 2026'), findsOneWidget);
+    tester.widget<SwipeNav>(find.byType(SwipeNav).last).onNext();
+    await tester.pump();
+    expect(find.text('1 Jan 2027'), findsOneWidget);
+    await tester.tap(find.text('Sport').last);
+    await tester.pump();
+    await tester.tap(find.widgetWithText(PressScale, 'OK'));
+    await tester.pumpAndSettle();
+    expect(h.cells.cellsFor('p0', 2027)!.get(1, 1)?.color, '#FFEC99');
+    expect(h.cells.cellsFor('p0', 2026)!.get(12, 31), isNull);
+    expect(h.cells.currentYear, 2026, reason: 'the grid behind stays on its year');
+  });
+
   testWidgets('saving a cell from the editor plays the fill, not the close that follows the server', (tester) async {
     tabletPortrait(tester);
     final rec = await recordingAudio();

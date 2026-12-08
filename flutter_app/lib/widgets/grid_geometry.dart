@@ -13,13 +13,11 @@ int daysInMonth(int month, int year) {
 }
 
 /// The real day [delta] (±1) from [month]/[day] of [year]: never a day that
-/// does not exist (31 February), and null out of the year — the day editor
-/// stops at 1 January and 31 December (CONFIRMATION, point 27; crossing the
-/// year comes with the zoom, chantier 7).
-({int month, int day})? stepDay(int year, int month, int day, int delta) {
+/// does not exist (31 February), and across the year — 31 December steps to
+/// 1 January of the next (CONFIRMATION, point 27; chantier 7).
+({int year, int month, int day}) stepDay(int year, int month, int day, int delta) {
   final next = DateTime.utc(year, month, day + delta);
-  if (next.year != year) return null;
-  return (month: next.month, day: next.day);
+  return (year: next.year, month: next.month, day: next.day);
 }
 
 /// The card preview: 12 columns × 31 rows of dots inside a 3 px pad,

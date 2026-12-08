@@ -132,6 +132,37 @@ void main() {
     expect(sink.log, [['cell.set', {'pageId': 'a', 'year': 2026, 'month': 3, 'day': 3, 'color': '#CCCCCC', 'comment': 'note'}]]);
   });
 
+  test('a day of another year is read and written there, the current year stays (chantier 7)', () async {
+    final sink = RecordingSink();
+    final p = CellsProvider(audio: AudioService.silent(), sink: sink);
+    p.applyCopy({'a': years('a', {2026: [[1, 1, '#AAAAAA']], 2027: []})});
+    p.setContext(pageId: 'a', year: 2026);
+    await p.setCell(1, 1, '#A1', year: 2027);
+    expect(p.cellsFor('a', 2027)!.get(1, 1)!.color, '#A1');
+    expect(p.cellsFor('a', 2026)!.get(1, 1)!.color, '#AAAAAA', reason: '2026 untouched');
+    expect(p.currentYear, 2026);
+    expect(p.lastChange!.year, 2027);
+    expect(p.getCell(1, 1, year: 2027)!.color, '#A1');
+    expect(p.getCellColor(1, 1, year: 2027), '#A1');
+    expect(p.getCell(1, 1)!.color, '#AAAAAA');
+    await p.deleteCell(1, 1, year: 2027);
+    expect(p.getCell(1, 1, year: 2027), isNull);
+    expect(p.lastChange!.year, 2027);
+    expect(p.getCell(1, 1)!.color, '#AAAAAA');
+    expect(sink.log, [
+      ['cell.set', {'pageId': 'a', 'year': 2027, 'month': 1, 'day': 1, 'color': '#A1', 'comment': null}],
+      ['cell.clear', {'pageId': 'a', 'year': 2027, 'month': 1, 'day': 1}],
+    ]);
+  });
+
+  test('a year the phone never held gets its day too (a week across two years)', () async {
+    final p = CellsProvider(audio: AudioService.silent(), sink: RecordingSink());
+    p.applyCopy({'a': years('a', {2026: []})});
+    p.setContext(pageId: 'a', year: 2026);
+    await p.setCell(1, 1, '#A1', year: 2027);
+    expect(p.cellsFor('a', 2027)!.get(1, 1)!.color, '#A1');
+  });
+
   test('deleteCell writes one cell.clear; an empty day writes nothing', () async {
     final sink = RecordingSink();
     final p = loaded(sink: sink);

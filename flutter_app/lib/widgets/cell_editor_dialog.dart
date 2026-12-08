@@ -104,6 +104,8 @@ class CellEditorDialog extends StatefulWidget {
 class _CellEditorDialogState extends State<CellEditorDialog> {
   late int _month;
   late int _day;
+  /// The day's own year: the arrows cross 31 December (chantier 7).
+  late int _year;
   final _commentController = TextEditingController();
   String? _selectedColor;
   String? _selectedLegendId;
@@ -205,12 +207,13 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
     super.initState();
     _month = widget.month;
     _day = widget.day;
+    _year = widget.year;
     _loadCellData();
   }
 
   void _loadCellData() {
     final cells = context.read<CellsProvider>();
-    final cell = cells.getCell(_month, _day);
+    final cell = cells.getCell(_month, _day, year: _year);
     if (cell != null) {
       _selectedColor = cell.color;
       _selectedLegendId = null;
@@ -226,13 +229,13 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
     }
   }
 
-  /// The next or previous real day of the year; nothing at 1 January and
-  /// 31 December (no 31 February, no wrap to the same year's other end).
+  /// The next or previous real day: no 31 February, and past 31 December
+  /// into the next year (chantier 7).
   void _navigateDay(int delta) {
-    final next = stepDay(widget.year, _month, _day, delta);
-    if (next == null) return;
+    final next = stepDay(_year, _month, _day, delta);
     context.read<AudioService?>()?.play(delta > 0 ? SoundCue.stepNext : SoundCue.stepPrev);
     setState(() {
+      _year = next.year;
       _month = next.month;
       _day = next.day;
       _loadCellData();
@@ -299,7 +302,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
       onPrev: () => _navigateDay(-1),
       onNext: () => _navigateDay(1),
       center: Text(
-        '$_day ${_monthNames[_month - 1]} ${widget.year}',
+        '$_day ${_monthNames[_month - 1]} $_year',
         style: AppFonts.pixel(fontSize: 14, color: AppColors.title),
       ),
     );
@@ -422,7 +425,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
             onTap: () {
               // Reload original comment
               final cells = context.read<CellsProvider>();
-              final cell = cells.getCell(_month, _day);
+              final cell = cells.getCell(_month, _day, year: _year);
               _commentController.text = cell?.comment ?? '';
               setState(() => _editingComment = false);
             },
@@ -440,11 +443,12 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
             onTap: () async {
               final cells = context.read<CellsProvider>();
               final tips = Provider.of<TipJournal?>(context, listen: false);
-              final before = cells.getCell(_month, _day)?.comment ?? '';
+              final before = cells.getCell(_month, _day, year: _year)?.comment ?? '';
               final newComment = _commentController.text.trim();
               await cells.setCell(
                 _month, _day, _selectedColor!,
                 comment: newComment.isNotEmpty ? newComment : null,
+                year: _year,
               );
               // A comment written (not the colour again: no fill.grid here).
               if (newComment.isNotEmpty && newComment != before) tips?.note(Usage.commentAdd);
@@ -486,7 +490,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
           onTap: () async {
             final cells = context.read<CellsProvider>();
             final navigator = Navigator.of(context);
-            await cells.deleteCell(_month, _day);
+            await cells.deleteCell(_month, _day, year: _year);
             navigator.pop();
           },
           child: Container(
@@ -545,6 +549,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
                     _day,
                     _selectedColor!,
                     comment: comment.isNotEmpty ? comment : null,
+                    year: _year,
                   );
                   if (widget.fromDay) tips?.note(Usage.fillGrid);
                   if (comment.isNotEmpty) tips?.note(Usage.commentAdd);

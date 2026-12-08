@@ -92,8 +92,15 @@ class CellsProvider extends ChangeNotifier {
             for (final c in yc.values) DateTime(c.year, c.month, c.day),
       ];
 
-  CellModel? getCell(int month, int day) => current?.get(month, day);
-  String? getCellColor(int month, int day) => getCell(month, day)?.color;
+  /// A day of the current page: of the current year, or of [year] (a week
+  /// across two years, the editor past 31 December — chantier 7).
+  CellModel? getCell(int month, int day, {int? year}) {
+    if (year == null || year == _currentYear) return current?.get(month, day);
+    final pageId = _currentPageId;
+    return pageId == null ? null : _store[_key(pageId, year)]?.get(month, day);
+  }
+
+  String? getCellColor(int month, int day, {int? year}) => getCell(month, day, year: year)?.color;
 
   // ---------------------------------------------------------------------------
   // Active page + year (synchronous — no fetch)
@@ -229,12 +236,13 @@ class CellsProvider extends ChangeNotifier {
   }
 
   /// Colours a day, on the phone at once (offline too, H1); the server
-  /// receives it with the queue.
-  Future<void> setCell(int month, int day, String color, {String? comment}) async {
+  /// receives it with the queue. Of the current year, or of [year]: the
+  /// current year never moves.
+  Future<void> setCell(int month, int day, String color, {String? comment, int? year}) async {
     final pageId = _currentPageId;
     if (pageId == null || _refused()) return;
 
-    final year = _currentYear;
+    year ??= _currentYear;
     // Server semantics: an absent comment clears it.
     final cell = CellModel(
       pageId: pageId,
@@ -252,12 +260,12 @@ class CellsProvider extends ChangeNotifier {
     await _record('cell.set', {'pageId': pageId, 'year': year, 'month': month, 'day': day, 'color': color, 'comment': comment});
   }
 
-  Future<void> deleteCell(int month, int day) async {
+  Future<void> deleteCell(int month, int day, {int? year}) async {
     final pageId = _currentPageId;
     if (pageId == null) return;
 
-    final year = _currentYear;
-    final previous = getCell(month, day);
+    year ??= _currentYear;
+    final previous = getCell(month, day, year: year);
     if (previous == null || _refused()) return;
 
     _put(_entry(pageId, year).remove(month, day));
