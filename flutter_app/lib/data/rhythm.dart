@@ -59,13 +59,16 @@ class Rhythm {
     DateTime? until,
     String? subjectLegendId,
   }) {
-    final subject = _subjectOf(page, legends, subjectLegendId ?? page.rhythmLegendId);
+    // The chosen subject only when asked (the rhythm card of a « seulement
+    // quand »): the STATS block and the other cards keep the whole tracker.
+    final subject = _subjectOf(page, legends, subjectLegendId);
+    final now = _day(today);
+    // A day coloured after today counts nowhere (stats lot 2, review).
     final days = <DateTime>[
       for (final year in cellsByYear.values)
         for (final c in year.values)
           if (subject.contains(c.color.toUpperCase())) DateTime.utc(c.year, c.month, c.day),
-    ]..sort();
-    final now = _day(today);
+    ].where((d) => !d.isAfter(now)).toList()..sort();
     final end = _day(until ?? today);
     DateTime? last;
     for (final d in days) {

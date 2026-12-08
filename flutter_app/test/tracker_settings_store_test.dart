@@ -305,4 +305,15 @@ void main() {
       ..['deletions'] = [{'kind': 'legend', 'key': l2, 'rev': 20, 'pageId': p1}]));
     expect((await other.load()).pages.single.rhythmLegendId, isNull, reason: 'its legend deleted elsewhere');
   });
+
+  test('lot 2, after the review: a subject queued is never sent before the legend it names (it moves to the end of the queue)', () async {
+    final s = await memory();
+    await s.applyServer(SyncDelta.fromJson(cycleJson()));
+    await s.record('page.settings', {'id': p1, 'reminder': 'morning'}, offline: true);
+    await s.record('legend.create', {'id': 'l-new', 'pageId': p1, 'color': '#123456', 'label': 'Traces'}, offline: true);
+    await s.record('page.settings', {'id': p1, 'rhythmLegendId': 'l-new'}, offline: true);
+    final queued = await s.pending();
+    expect(queued.map((m) => m.kind), ['legend.create', 'page.settings']);
+    expect(queued.last.data, {'id': p1, 'reminder': 'morning', 'rhythmLegendId': 'l-new'});
+  });
 }

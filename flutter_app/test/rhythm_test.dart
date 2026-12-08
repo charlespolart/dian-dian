@@ -175,4 +175,17 @@ void main() {
     final gone = Rhythm.of(page: tracker(scale: true), legends: legends, cellsByYear: cells, today: d(2026, 3, 20), subjectLegendId: 'deleted');
     expect(gone.subjectColors, {'#AA0000', '#FFAAAA'});
   });
+
+  test('lot 2, after the review: the chosen subject is the rhythm card\'s only — by default the tracker\'s subject stays whole', () {
+    final legends = [colour('#AA0000', 0), colour('#FFAAAA', 1)];
+    final page = PageModel.fromJson({...tracker(scale: true).toJson(), 'rhythmLegendId': 'l1'});
+    final r = Rhythm.of(page: page, legends: legends, cellsByYear: days([(d(2026, 3, 1), '#AA0000')]), today: d(2026, 3, 20));
+    expect(r.subjectColors, {'#AA0000', '#FFAAAA'});
+  });
+
+  test('lot 2, after the review: a day coloured after today counts nowhere', () {
+    final legends = [colour('#AA0000', 0)];
+    final r = Rhythm.of(page: tracker(), legends: legends, cellsByYear: days([(d(2026, 3, 1), '#AA0000'), (d(2026, 3, 25), '#AA0000')]), today: d(2026, 3, 20));
+    expect(r.countIn(2026), 1);
+  });
 }

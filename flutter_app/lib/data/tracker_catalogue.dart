@@ -36,8 +36,10 @@ class TrackerTemplate {
   /// A line of use under the legend (Sommeil: « Arrondi à l'heure… »), or none.
   String? usage(Language lang) => (_data['usage'] as Map?)?[LanguageProvider.tagOf(lang)] as String?;
 
-  /// The « Ses stats : … » line of its sheet (lot 2).
-  String statsLine(Language lang) => (_data['stats'] as Map)[LanguageProvider.tagOf(lang)] as String;
+  /// The « Ses stats : … » line of its sheet (lot 2); without [estimate]
+  /// (the sheet's switch off, or every day), no word of an estimate.
+  String statsLine(Language lang, {bool estimate = true}) =>
+      ((estimate ? null : _data['statsWithoutEstimate']) ?? _data['stats'] as Map)[LanguageProvider.tagOf(lang)] as String;
 
   Map<String, dynamic> get _forms => _data['forms'] as Map<String, dynamic>;
 

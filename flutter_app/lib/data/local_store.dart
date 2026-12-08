@@ -366,7 +366,11 @@ class LocalStore {
       await to._db.transaction((txn) async {
         final batch = txn.batch();
         for (final r in pages) {
-          batch.insert('pages', {...r, 'id': page(r['id']), 'rev': 0, 'edit_rev': 0, 'content_rev': 0, 'legends_order_rev': 0});
+          batch.insert('pages', {
+            ...r, 'id': page(r['id']), 'rev': 0, 'edit_rev': 0, 'content_rev': 0, 'legends_order_rev': 0,
+            // The rhythm's subject names a legend: its new id (stats lot 2).
+            if (r['rhythm_legend_id'] != null) 'rhythm_legend_id': legend(r['rhythm_legend_id']),
+          });
         }
         for (final r in legends) {
           batch.insert('legends', {...r, 'id': legend(r['id']), 'page_id': page(r['page_id']), 'rev': 0, 'edit_rev': 0});
@@ -586,7 +590,9 @@ class LocalStore {
         final previous = (jsonDecode(row['data'] as String) as Map).cast<String, dynamic>();
         final merged = kind.endsWith('.update') || kind.endsWith('.settings') ? {...previous, ...data} : data;
         final waited = offline || row['waited'] == 1;
-        if (const {'pages.reorder', 'pages.keep', 'legends.reorder'}.contains(kind)) {
+        // …and so does a settings change naming the rhythm's subject: never
+        // before the legend it names (stats lot 2, review).
+        if (const {'pages.reorder', 'pages.keep', 'legends.reorder'}.contains(kind) || (kind == 'page.settings' && merged.containsKey('rhythmLegendId'))) {
           // An order or a choice names trackers or legends that may have been
           // created since the first one: it moves to the end of the queue,
           // after them, keeping the first one's base (I5).

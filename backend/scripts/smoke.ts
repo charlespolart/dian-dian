@@ -4675,6 +4675,9 @@ async function main() {
     await send('page.settings', { id: pageId, rhythmLegendId: strong });
     assert.equal((await send('page.update', { id: pageId, title: 'Migraine' })).status, 'applied');
     assert.equal(await subjectOf(pageId), strong, 'a 1.4.0-shaped update keeps it');
+    // A 1.4.0 app deletes its legends by REST: the subject goes too (review of the plan).
+    assert.equal((await ownerCall('DELETE', `/api/legends/${strong}`)).status, 200);
+    assert.equal(await subjectOf(pageId), null, 'deleted by REST: emptied');
     console.log('smoke: chantier 5 lot 2, the rhythm\'s subject: OK');
   }
 

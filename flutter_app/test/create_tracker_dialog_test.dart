@@ -192,5 +192,18 @@ void main() {
     await tapText(tester, 'Sleep');
     expect(find.textContaining('Its stats: '), findsOneWidget);
   });
+
+  testWidgets('lot 2, after the review: Cycle\'s stats line speaks of an estimate only while its switch is on', (tester) async {
+    await open(tester);
+    await tapText(tester, 'Cycle');
+    expect(find.textContaining('an estimate of the next one'), findsOneWidget);
+    await tester.ensureVisible(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(find.textContaining('Its stats: '), findsOneWidget);
+    expect(find.textContaining('an estimate of the next one'), findsNothing);
+  });
 }
 

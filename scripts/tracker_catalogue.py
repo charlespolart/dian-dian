@@ -105,8 +105,16 @@ STATS = {
                  'Ses stats : combien de fois chaque émotion revient, son jour habituel, son rythme.',
                  '它的统计：每种情绪出现几次、通常在哪一天、它的节奏。', '它的統計：每種情緒出現幾次、通常在哪一天、它的節奏。'),
 }
+# Cycle without its estimate (the sheet's switch off): no word of it.
+STATS_WITHOUT_ESTIMATE = {
+ 'cycle': lab('Its stats: your periods each month, how long they last, the usual gap between them.',
+              "Ses stats : vos règles chaque mois, leur durée, l'écart habituel entre elles.",
+              '它的统计：每个月的经期、持续几天、通常的间隔。', '它的統計：每個月的經期、持續幾天、通常的間隔。'),
+}
 for t in templates:
     t['stats'] = STATS[t['id']]
+    if t['id'] in STATS_WITHOUT_ESTIMATE:
+        t['statsWithoutEstimate'] = STATS_WITHOUT_ESTIMATE[t['id']]
 
 catalogue = {'version': 1, 'templates': templates, 'other': other}
 

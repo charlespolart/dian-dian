@@ -659,6 +659,12 @@
         "fr": "Ses stats : vos règles chaque mois, leur durée, l'écart habituel entre elles et une estimation des prochaines.",
         "zh-CN": "它的统计：每个月的经期、持续几天、通常的间隔，以及下一次的估计。",
         "zh-TW": "它的統計：每個月的經期、持續幾天、通常的間隔，以及下一次的估計。"
+      },
+      "statsWithoutEstimate": {
+        "en": "Its stats: your periods each month, how long they last, the usual gap between them.",
+        "fr": "Ses stats : vos règles chaque mois, leur durée, l'écart habituel entre elles.",
+        "zh-CN": "它的统计：每个月的经期、持续几天、通常的间隔。",
+        "zh-TW": "它的統計：每個月的經期、持續幾天、通常的間隔。"
       }
     },
     {

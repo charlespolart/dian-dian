@@ -183,6 +183,23 @@ void main() {
     await again.close();
   });
 
+  test('stats lot 2, after the review: a copy that becomes another account keeps the rhythm\'s subject on the new legend', () async {
+    final dir = Directory.systemTemp.createTempSync('dian_clone_subject_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final f = databaseFactoryFfiNoIsolate;
+    final origin = await LocalStore.open('origin', factory: f, dir: dir.path);
+    await origin.applyServer(seed());
+    await origin.record('page.settings', {'id': p1, 'rhythmLegendId': l1}, offline: false);
+    final sent = await origin.exportCopy();
+    await origin.close();
+    var n = 0;
+    final ids = CopyIds.empty()..cover(sent.body, () => 'new-${++n}');
+    await LocalStore.cloneAs(source: 'origin', newUserId: 'provisional', ids: ids, upTo: sent.upTo, keepOrigin: true, factory: f, dir: dir.path);
+    final clone = await LocalStore.open('provisional', factory: f, dir: dir.path);
+    expect((await clone.load()).pages.single.rhythmLegendId, ids.legends[l1]);
+    await clone.close();
+  });
+
   test('a copy becomes another account\'s on the phone: the same trackers under new ids, what each copies remembered, gestures made meanwhile kept (lot 5)', () async {
     final dir = Directory.systemTemp.createTempSync('dian_clone_');
     addTearDown(() => dir.deleteSync(recursive: true));

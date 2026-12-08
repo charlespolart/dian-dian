@@ -352,7 +352,7 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
             color: Color.lerp(AppColors.accent, AppColors.shell, 0.9),
             borderRadius: BorderRadius.circular(6),
           ),
-          child: Text(t.statsLine(lang.lang), style: AppFonts.dot(fontSize: 11, color: AppColors.text)),
+          child: Text(t.statsLine(lang.lang, estimate: _sheetCadence == Cadence.occasional && _sheetEstimate), style: AppFonts.dot(fontSize: 11, color: AppColors.text)),
         ),
         const SizedBox(height: 12),
         SettingTitle(lang.t('sheet.colorIt')),

@@ -201,6 +201,8 @@ router.delete('/:id', async (req, res) => {
     await db.transaction(async (tx) => {
       const rev = await nextRev(tx, req.userId!);
       await tx.delete(legends).where(eq(legends.id, String(req.params.id)));
+      // The rhythm's subject it was (stats lot 2): back to the default, as by sync.
+      await tx.update(pages).set({ rhythmLegendId: null }).where(and(eq(pages.id, legend.pageId), eq(pages.rhythmLegendId, String(req.params.id))));
       await trace(tx, [{ userId: req.userId!, kind: 'legend', key: String(req.params.id), pageId: legend.pageId, rev }]);
       await touchPageContent(tx, legend.pageId, rev);
     });
