@@ -816,6 +816,55 @@ avec sa propre durée.
 
 ---
 
+## Déclarations aux stores (2026-12-08)
+
+Remplies par Charles le 2026-12-08, sur les conseils de Fable (sources : les
+pages de Google sur le SDK Google Mobile Ads pour Play et pour Apple, et
+celles de RevenueCat, lues le même jour). Elles doivent dire la même chose
+que la politique : à revoir à chaque nouvelle donnée, nouveau SDK ou nouvelle
+finalité.
+
+**Google Play — Applis de santé.** Suivi des règles, Gestion du sommeil,
+Activité et remise en forme. Rien sous « Médecine », ni Nutrition, ni
+Gestion du stress.
+
+**Google Play — Sécurité des données.** Données chiffrées en transit ;
+suppression du compte et de données à part : `/delete-account`.
+
+| Type | Collectées / partagées | Requise | Finalités | D'où |
+|---|---|---|---|---|
+| Adresse e-mail, ID utilisateur | déjà déclarés avant (inchangés) | | | le compte |
+| Infos sur la santé, Infos sur l'activité physique | collectées | facultatives | fonctionnement de l'appli, analyse | trackers (fiches 3, 8) |
+| Autre contenu généré par l'utilisateur | déjà déclaré (inchangé) | | | trackers |
+| Historique des achats | collecté (RevenueCat est notre prestataire) | requise | fonctionnement de l'appli, analyse | fiche 4 |
+| Position approximative | collectée et partagée | requise | publicité, analyse, prévention des fraudes | AdMob (adresse IP), fiche 9 |
+| Interactions avec l'appli | collectées et partagées | requise | analyse, publicité, prévention des fraudes | fiche 7 ; AdMob |
+| Journaux de plantage, Diagnostics | collectés et partagés | requise | analyse, publicité, prévention des fraudes | AdMob |
+| Identifiants de l'appareil ou autres | collectés et partagés | requise | publicité, analyse, prévention des fraudes | AdMob (identifiant publicitaire, app set ID) |
+
+Aucune donnée n'est déclarée « traitée de manière éphémère ». Méthodes de
+création de compte : « Nom d'utilisateur et mot de passe » et « OAuth » ; à
+la publication de la release, « Nom d'utilisateur, mot de passe et autres
+méthodes d'authentification » (le code par e-mail), et OAuth (FABLE).
+
+**App Store — Confidentialité de l'app.** Aucune donnée « utilisée pour le
+suivi » (l'app n'affiche pas l'écran ATT).
+
+| Type | Liée à l'utilisateur | Finalités |
+|---|---|---|
+| Adresse e-mail, Identifiant de l'utilisateur, Identifiant de l'appareil, Autres données | déjà déclarés avant (inchangés) | |
+| Santé, Activité physique | oui | fonctionnalité de l'app, analyses |
+| Achats | oui | fonctionnalité de l'app, analyses |
+| Interaction avec le produit | oui | analyses, publicités tierces |
+| Données publicitaires, Emplacement approximatif, Données de performance, Autres données de diagnostic | oui | publicités tierces, analyses |
+| Données sur les pannes | non (Google : « non-user related crash logs ») | publicités tierces, analyses |
+
+**App Store — Classification d'âge.** 9+ : « Sujets de santé ou de
+bien-être » Oui (Apple cite le suivi des calories), « Informations médicales
+ou de traitement » Aucun, publicité Oui, contenu des utilisateurs,
+réseaux sociaux, messagerie, rencontres : Non. Catégories Productivité et
+Style de vie : aucune déclaration de dispositif médical demandée.
+
 ## Relevés du serveur (2026-11-26, 16:42 UTC)
 
 Lus sur le serveur de production, sans rien y changer.

@@ -842,23 +842,18 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
     clauses or the Data Privacy Framework). Thank you. » Puis donner à
     Fable la date et ce qui a été signé, pour `docs/REGISTRE.md`
     (« Sous-traitants et destinataires »).
-  - **Play Console → Policy and programs → App content → Health apps**
-    (console en français : Surveiller et améliorer → Règles et programmes
-    → Contenu de l'application → Applis de santé) : décocher « Mon appli ne
-    propose aucune fonctionnalité de santé », cocher, sous « Health and
-    fitness », « Period Tracking », « Sleep Management » et « Activity and
-    Fitness » (Suivi des règles, Gestion du sommeil, Activité et remise en
-    forme ; rien sous « Medical », ni Nutrition, ni Gestion du stress)
-    ([l'aide](https://support.google.com/googleplay/android-developer/answer/14738291)).
-  - **Play Console → Data safety** : ajouter, catégorie « Health and
-    fitness », « Health info » et « Fitness info » (Infos sur la santé,
-    Infos sur l'activité physique) : collectées, pas partagées (Vultr
-    héberge pour nous : une exception), facultatives, pour « App
-    functionality » et « Analytics » (les scripts prod comptent Humeur,
-    Sommeil, Sport et leurs jours, jamais Cycle — section 7 de la
-    politique), chiffrées en
-    transit, effaçables sur demande, pas traitées de manière éphémère
-    ([l'aide](https://support.google.com/googleplay/android-developer/answer/10787469)).
+  - **FAIT par Charles le 2026-12-08** (détail dans `docs/REGISTRE.md`,
+    « Déclarations aux stores ») : Play « Applis de santé » (Suivi des
+    règles, Gestion du sommeil, Activité et remise en forme) et « Sécurité
+    des données » (santé et activité physique ajoutées, plus ce qui
+    manquait déjà : position approximative, interactions avec l'appli,
+    identifiants de l'appareil, historique des achats) ; App Store « App
+    Privacy » (Santé, Activité physique, Achats, Interaction avec le
+    produit, Données publicitaires, Emplacement approximatif, les trois
+    Diagnostic) et classification d'âge (9+ : « Sujets de santé ou de
+    bien-être » Oui, « Informations médicales » Aucun). Catégorie App
+    Store Productivité / Style de vie : pas de déclaration de dispositif
+    médical.
   - **Play Console → Data safety, à la publication de la release (pas
     avant)** : « Collecte des données et sécurité », méthodes de création
     de compte : cocher « Nom d'utilisateur, mot de passe et autres méthodes
@@ -866,18 +861,9 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
     passe » (le code par e-mail ouvre ou crée un compte sans mot de passe,
     chantier 9) ; garder « OAuth ». Les URL de suppression ne changent pas
     (`/delete-account`, corrigée le 2026-12-08 pour un compte sans adresse).
-  - **App Store Connect → App Privacy** : ajouter « Health » et
-    « Fitness », liées à l'utilisateur, pour « App Functionality » et
-    « Analytics » (même raison que pour Play), pas utilisées pour le suivi
-    (tracking).
-  - **App Store Connect → Age Rating** : répondre à nouveau à la question
-    « Health or Wellness Topics » (le suivi des règles, du sommeil et de
-    l'humeur en relève ; rien de médical ni de traitement)
-    ([l'aide](https://developer.apple.com/help/app-store-connect/reference/age-ratings)).
-  - Si la catégorie de l'app dans l'App Store est « Health & Fitness » :
-    déclarer « regulated medical device : No » (demandé pour l'UE, le
-    Royaume-Uni et les États-Unis)
-    ([l'aide](https://developer.apple.com/help/app-store-connect/manage-app-information/declare-regulated-medical-device-status)).
+  - **À chaque nouvelle donnée, SDK ou finalité** : mettre à jour les deux
+    déclarations en même temps que la politique (la liste est au
+    registre).
   - **Play Console, l'offre d'essai de l'abonnement annuel** : l'éligibilité
     « Acquisition de nouveaux clients » est vérifiée (capture du
     2026-12-08) ; reste à vérifier que ses tags ne contiennent pas

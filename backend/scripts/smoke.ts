@@ -1983,6 +1983,15 @@ async function main() {
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
+      // What AdMob collects, as the stores' declarations say it (2026-12-08, register « Déclarations
+      // aux stores »): the IP address and the approximate location drawn from it, diagnostics.
+      const admob = {
+        fr: ['votre adresse IP (dont se déduit une position approximative)', 'des données de diagnostic'],
+        en: ['your IP address (from which an approximate location is derived)', 'diagnostic data'],
+        'zh-CN': ['您的 IP 地址（可据此推断大致位置）', '诊断数据'],
+        'zh-TW': ['您的 IP 位址（可據此推斷大致位置）', '診斷資料'],
+      }[lang]!;
+      for (const phrase of admob) assert.ok(policy.includes(phrase), `the ${lang} policy says what AdMob collects: ${phrase}`);
     }
     // After the review of lot 5 (M24 to M28): a copy of an account that got an identity becomes an
     // account only at the person's request; what an Android backup holds is said as it is (the app's
