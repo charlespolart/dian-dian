@@ -55,6 +55,12 @@ export const env = {
   // none, opens nothing by one, and no longer tells an Android to make one
   // — the lot leaves without a new version of the app.
   RESTORE_KEYS: envFlag(process.env.RESTORE_KEYS, true),
+  // An account without an identity gets a restore key too (open points,
+  // 2026-12-08: RestoreKey.forInvisible on in the app). `off`: such an
+  // account is told nothing, keeps no key and is not opened by one — a
+  // change of Android then makes a provisional account of the copy (case
+  // 85), without a new version of the app.
+  RESTORE_KEYS_INVISIBLE: envFlag(process.env.RESTORE_KEYS_INVISIBLE, true),
   // The name the keys are made under. Fixed for good: a key made under one
   // name is refused under another, whatever the site's domain becomes.
   RESTORE_KEY_RP_ID: process.env.RESTORE_KEY_RP_ID || 'diandian.overridedev.com',

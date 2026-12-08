@@ -830,7 +830,7 @@ void main() {
     var keepStatus = 200;
 
     /// A phone in the session `a1` of the account `u1`.
-    Future<ApiService> signedIn({bool invisible = false}) async {
+    Future<ApiService> signedIn({bool? invisible = false}) async {
       final api = ApiService.custom(
         client: MockClient((req) async {
           sent.add(req);
@@ -900,6 +900,16 @@ void main() {
       expect([paths(), phone.calls], [isEmpty, isEmpty]);
       api = await signedIn(invisible: true);
       await api.keepRestoreKey(invisible);
+      expect([paths().length, phone.held], [2, 'key-1']);
+    });
+
+    // Open points, 2026-12-08: on in this release; the server's switch (RESTORE_KEYS_INVISIBLE=off) says nothing, and none is made.
+    test('the release\'s own setting: an account without an identity gets one — none when the server says nothing of it', () async {
+      const invisible = {'accessToken': 'a1', 'refreshToken': 'r1', 'userId': 'u1', 'kind': 'invisible', 'methods': <String>[]};
+      final api = await signedIn(invisible: null);
+      await api.keepRestoreKey(invisible);
+      expect([paths(), phone.calls], [isEmpty, isEmpty], reason: 'the switch off: no field');
+      await api.keepRestoreKey({...invisible, 'restoreKey': false});
       expect([paths().length, phone.held], [2, 'key-1']);
     });
 

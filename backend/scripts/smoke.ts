@@ -15,6 +15,10 @@
  * process too:
  *      REVENUECAT_WEBHOOK_SECRET=local-smoke npm run dev
  *      REVENUECAT_WEBHOOK_SECRET=local-smoke npx tsx scripts/smoke.ts
+ *
+ * Two switches are checked against a second server, on the same database:
+ * SMOKE_RESTORE_OFF_BASE (started with RESTORE_KEYS=off) and
+ * SMOKE_RESTORE_INVISIBLE_OFF_BASE (started with RESTORE_KEYS_INVISIBLE=off).
  */
 import 'dotenv/config';
 import assert from 'node:assert/strict';
@@ -4959,6 +4963,53 @@ async function main() {
     ], [404, 404, 404, 404], 'the four routes answer as if they were not there');
     await fetch(`${off}/api/auth/account`, { method: 'DELETE', headers: bearer });
     console.log('smoke: the restore key switched off — OK');
+  }
+
+  // --- open points, 2026-12-08: a server started with RESTORE_KEYS_INVISIBLE=off ---
+  // (not the server under test: give its address in SMOKE_RESTORE_INVISIBLE_OFF_BASE;
+  // the same database.) An account without an identity is told nothing, keeps no key
+  // and is not opened by one — answered « not here », counted apart; an attached
+  // account goes on as before.
+  if (process.env.SMOKE_RESTORE_INVISIBLE_OFF_BASE && sql) {
+    const off = process.env.SMOKE_RESTORE_INVISIBLE_OFF_BASE;
+    const post = async (path: string, body: unknown, headers: Record<string, string> = {}) => {
+      const res = await fetch(`${off}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': someNet(), 'X-Device': 'android', ...headers }, body: JSON.stringify(body) });
+      return { status: res.status, json: await res.json().catch(() => null) as Json };
+    };
+    const drop = (base: string, accessToken: string) => fetch(`${base}/api/auth/account`, { method: 'DELETE', headers: { Authorization: `Bearer ${accessToken}` } });
+    const count = async (kind: string) => Number((await sql`select coalesce(sum(count), 0)::int as n from sync_stats where kind = ${kind}`)[0].n);
+
+    const born = await post('/api/auth/invisible', { id: randomUUID(), key: randomBytes(32).toString('base64url') });
+    assert.equal(born.status, 201, JSON.stringify(born.json));
+    assert.equal('restoreKey' in born.json, false, 'an account without an identity is told nothing, and makes no key');
+    const renewed = await post('/api/auth/refresh', { refreshToken: born.json.refreshToken });
+    assert.equal('restoreKey' in renewed.json, false, 'nor at a renewal');
+    const bearer = { Authorization: `Bearer ${renewed.json.accessToken}` };
+    assert.deepEqual([
+      (await post('/api/auth/restore-key/options', {}, bearer)).status,
+      (await post('/api/auth/restore-key', { response: {}, refreshToken: renewed.json.refreshToken }, bearer)).status,
+    ], [404, 404], 'and keeps none, whatever its phone sends');
+
+    const address = `invisible-off-${randomUUID().slice(0, 8)}@example.com`;
+    await knownCode(address, '123456');
+    const attached = await post('/api/auth/email/verify', { email: address, code: '123456', requestId: randomUUID() });
+    assert.equal(attached.json.restoreKey, false, `an attached account is still told: ${JSON.stringify(attached.json)}`);
+    assert.equal((await post('/api/auth/restore-key/options', {}, { Authorization: `Bearer ${attached.json.accessToken}` })).status, 200, '…and still makes its key');
+
+    // A key an account without an identity made while it was on opens nothing now…
+    const earlier = await newInvisible();
+    const phone = await restoreKeyOf(earlier.json);
+    const asked = await post('/api/auth/restore/options', {});
+    const before = [await count('account.restore.refused.invisible_off'), await count('account.restore.refused.not_here')];
+    const refused = await post('/api/auth/restore', { response: JSON.parse(phone.get(JSON.stringify(asked.json.options))!), requestId: randomUUID(), holds: [earlier.id], key: randomBytes(32).toString('base64url') });
+    assert.deepEqual([refused.status, refused.json.code], [409, 'not_here'], 'the copy\'s path, as on a phone that does not hold it');
+    assert.deepEqual([await count('account.restore.refused.invisible_off'), await count('account.restore.refused.not_here')], [before[0] + 1, before[1]], 'counted apart');
+    // …and opens it again once the switch is back on (the server under test).
+    const opened = await restoreBy(phone, { holds: [earlier.id], key: randomBytes(32).toString('base64url') });
+    assert.equal(opened.status, 200, JSON.stringify(opened.json));
+
+    await Promise.all([drop(off, renewed.json.accessToken), drop(off, attached.json.accessToken), drop(BASE, opened.json.accessToken)]);
+    console.log('smoke: the restore key switched off for accounts without an identity — OK');
   }
 
   // --- cleanup --------------------------------------------------------------

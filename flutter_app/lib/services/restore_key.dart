@@ -16,10 +16,12 @@ abstract final class RestoreKey {
 
   /// Whether an account WITHOUT an identity gets a restore key too: a
   /// change of Android then goes on in the same account (case 84) instead
-  /// of making a provisional one of the phone's copy (case 85). Off: two
-  /// Androids on one account without an identity, while the old one is
-  /// still used, is a written non-objective of the spec — Charles decides.
-  static const forInvisible = false;
+  /// of making a provisional one of the phone's copy (case 85). On since
+  /// 2026-12-08 (Charles: « fais selon tes recommandations, et pas de on
+  /// fera plus tard »); the server decides per account all the same — with
+  /// `RESTORE_KEYS_INVISIBLE=off` it says nothing to such an account, which
+  /// then makes no key, and refuses to open one by a key.
+  static const forInvisible = true;
 
   /// The name the keys are made under — the server's (`RESTORE_KEY_RP_ID`).
   /// Only used here to ask the phone, without the network, whether it holds

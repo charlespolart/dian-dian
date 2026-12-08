@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { certFingerprints } from './certFingerprints.js';
-import { acceptedOrigins, challengeOf, checkAssertion, checkRegistration, creationOptions, loggableOrigin, originOf, requestOptions, tellsRestoreKey } from './restoreKeys.js';
+import { acceptedOrigins, challengeOf, checkAssertion, checkRegistration, creationOptions, invisibleRefusal, loggableOrigin, originOf, requestOptions, tellsRestoreKey } from './restoreKeys.js';
 import { softwareRestoreKey, TEST_ORIGIN } from './softwareRestoreKey.js';
 
 const RP = 'diandian.overridedev.com';
@@ -181,6 +181,24 @@ test('whatever is sent in place of a response is refused, never thrown', async (
 test('only an Android is told whether its session has a key, and nobody once the lot is switched off', () => {
   assert.deepEqual((['android', 'iphone', 'ipad', 'web', 'other', null] as const).map((device) => tellsRestoreKey(device, true)), [true, false, false, false, false, false]);
   assert.equal(tellsRestoreKey('android', false), false);
+});
+
+// Open points, 2026-12-08: an account without an identity gets a key too (RestoreKey.forInvisible on);
+// RESTORE_KEYS_INVISIBLE=off takes it back without a new version of the app.
+test('an account without an identity is told too, unless its switch is off', () => {
+  assert.deepEqual([
+    tellsRestoreKey('android', true, 'invisible', true), tellsRestoreKey('android', true, 'invisible', false),
+    tellsRestoreKey('android', true, 'attached', false), tellsRestoreKey('iphone', true, 'invisible', true), tellsRestoreKey('android', false, 'invisible', true),
+  ], [true, false, true, false, false]);
+});
+
+test('a restore into an account without an identity: refused while its switch is off, then only on the phone that holds its copy, with a key of its own', () => {
+  assert.equal(invisibleRefusal('attached', 'u1', [], undefined, false), null, 'an attached account: none of this');
+  assert.equal(invisibleRefusal('invisible', 'u1', ['u1'], 'k', false), 'invisible_off');
+  assert.equal(invisibleRefusal('invisible', 'u1', [], 'k', true), 'not_here');
+  assert.equal(invisibleRefusal('invisible', 'u1', ['u2'], 'k', true), 'not_here');
+  assert.equal(invisibleRefusal('invisible', 'u1', ['u1'], undefined, true), 'key_needed');
+  assert.equal(invisibleRefusal('invisible', 'u1', ['u1'], 'k', true), null);
 });
 
 // Final review, I3: an « origin » is whatever a client writes in its answer. What reaches the log

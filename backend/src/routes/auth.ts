@@ -5,7 +5,7 @@ import * as argon2 from 'argon2';
 import { db } from '../db/index.js';
 import { users, refreshTokens, subscriptions, oauthAccounts, endedSessions, sessions, accountKeys, deletedAccounts, emailChanges, identityProofs, accountNotices, cells, pages, syncMutations, restoreKeys } from '../db/schema.js';
 import { keysFollow, opensWith, peekState, resolveKey, sameKey } from '../lib/accountKeys.js';
-import { acceptedOrigins, challengeOf, checkAssertion, checkRegistration, creationOptions, loggableOrigin, newChallenge, requestOptions, takeChallenge, tellsRestoreKey } from '../lib/restoreKeys.js';
+import { acceptedOrigins, challengeOf, checkAssertion, checkRegistration, creationOptions, invisibleRefusal, loggableOrigin, newChallenge, requestOptions, takeChallenge, tellsRestoreKey } from '../lib/restoreKeys.js';
 import { copyFate, parseCopy, receiveCopy, type CopyFate } from '../lib/copies.js';
 import type { OAuthClaims } from '../lib/oauth.js';
 import { isNull } from 'drizzle-orm';
@@ -168,11 +168,17 @@ const tryAgain = (res: Response) => { res.status(503).json({ error: 'The account
  * makes one when it has none. Nothing is said to anyone else, nor when the
  * lot is switched off. [sessionId] null: a session just opened has none.
  */
-async function restoreKeyField(req: { headers: Record<string, unknown> }, sessionId: string | null): Promise<{ restoreKey?: boolean }> {
-  if (!tellsRestoreKey(deviceOf(req), env.RESTORE_KEYS)) return {};
+async function restoreKeyField(req: { headers: Record<string, unknown> }, sessionId: string | null, kind: 'invisible' | 'attached'): Promise<{ restoreKey?: boolean }> {
+  if (!tellsRestoreKey(deviceOf(req), env.RESTORE_KEYS, kind, env.RESTORE_KEYS_INVISIBLE)) return {};
   if (sessionId === null) return { restoreKey: false };
   const [held] = await db.select({ sessionId: restoreKeys.sessionId }).from(restoreKeys).where(eq(restoreKeys.sessionId, sessionId)).limit(1);
   return { restoreKey: held !== undefined };
+}
+
+/** The profile of [user], and whether its session has a restore key — said only where one is kept (its kind). */
+async function withRestoreKey(req: { headers: Record<string, unknown> }, sessionId: string | null, user: ProfileUser) {
+  const profile = await profileOf(user);
+  return { ...profile, ...(await restoreKeyField(req, sessionId, profile.kind)) };
 }
 
 /** Opens a session: access + refresh tokens, the cookie, and the response body. */
@@ -183,7 +189,8 @@ async function issueSession(res: Response, user: ProfileUser, provedBy?: ProofKi
 /** The answer that gives a phone the session [opened]: its tokens (and the cookie), the profile. */
 async function sessionAnswer(res: Response, user: ProfileUser, { accessToken, refreshToken }: { accessToken: string; refreshToken: string }) {
   setRefreshCookie(res, refreshToken);
-  return { accessToken, refreshToken, ...(await profileOf(user)), ...(await restoreKeyField(res.req, null)) };
+  const profile = await profileOf(user);
+  return { accessToken, refreshToken, ...profile, ...(await restoreKeyField(res.req, null, profile.kind)) };
 }
 
 /**
@@ -546,8 +553,7 @@ router.post('/email/verify', validate(emailSchema.extend({
     res.status(outcome.created ? 201 : 200).json({
       accessToken: outcome.opened.accessToken,
       refreshToken: outcome.opened.refreshToken,
-      ...(await profileOf(outcome.user)),
-      ...(await restoreKeyField(req, null)),
+      ...(await withRestoreKey(req, null, outcome.user)),
       created: outcome.created,
       passwordNotice: outcome.passwordNotice,
     });
@@ -1448,7 +1454,7 @@ router.post('/join', optionalAuth, validate(z.object({
     const said = 'said' in outcome ? outcome.said : await afterJoin(outcome.proofId, outcome.from, outcome.into, outcome.carried);
     const [user] = await db.select().from(users).where(eq(users.id, outcome.into)).limit(1);
     setRefreshCookie(res, outcome.opened.refreshToken);
-    res.json({ accessToken: outcome.opened.accessToken, refreshToken: outcome.opened.refreshToken, ...(await profileOf(user)), ...(await restoreKeyField(req, null)), added: outcome.added, ...said });
+    res.json({ accessToken: outcome.opened.accessToken, refreshToken: outcome.opened.refreshToken, ...(await withRestoreKey(req, null, user)), added: outcome.added, ...said });
   } catch (err) {
     console.error('Join error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -1491,7 +1497,7 @@ router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, 
     const answer = async (opened: { accessToken: string; refreshToken: string }, said: { added: number; purchaseFollowed: boolean; double: Double | null }) => {
       const [user] = await db.select().from(users).where(eq(users.id, target.userId)).limit(1);
       setRefreshCookie(res, opened.refreshToken);
-      res.json({ accessToken: opened.accessToken, refreshToken: opened.refreshToken, ...(await profileOf(user)), ...(await restoreKeyField(req, null)), ...said });
+      res.json({ accessToken: opened.accessToken, refreshToken: opened.refreshToken, ...(await withRestoreKey(req, null, user)), ...said });
     };
     const answered = and(eq(syncMutations.userId, target.userId), eq(syncMutations.id, requestId));
 
@@ -1826,7 +1832,7 @@ router.post('/refresh', async (req, res) => {
 
     const accessToken = await signAccessToken(stored.userId, stored.sessionId);
     setRefreshCookie(res, next.token);
-    res.json({ accessToken, refreshToken: next.token, ...(await profileOf(user)), ...(await restoreKeyField(req, stored.sessionId)) });
+    res.json({ accessToken, refreshToken: next.token, ...(await withRestoreKey(req, stored.sessionId, user)) });
   } catch (err) {
     console.error('Refresh error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -1944,6 +1950,7 @@ router.post('/restore-key/options', requireAuth, async (req, res) => {
   try {
     if (!env.RESTORE_KEYS) { restoreOff(res); return; }
     if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
+    if (!env.RESTORE_KEYS_INVISIBLE && await isInvisible(db, req.userId!)) { restoreOff(res); return; }
     res.json({ options: creationOptions(await newChallenge(db, req.sessionId), env.RESTORE_KEY_RP_ID) });
   } catch (err) {
     console.error('Restore key options error:', err);
@@ -1962,6 +1969,7 @@ router.post('/restore-key', requireAuth, validate(z.object({ response: z.record(
   try {
     if (!env.RESTORE_KEYS) { restoreOff(res); return; }
     if (!req.sessionId) { res.status(401).json({ error: 'Renew the session first' }); return; }
+    if (!env.RESTORE_KEYS_INVISIBLE && await isInvisible(db, req.userId!)) { restoreOff(res); return; }
     const sessionId = req.sessionId;
     const userId = req.userId!;
     const refused = (why: string, origin: string | null) => {
@@ -2042,7 +2050,7 @@ router.post('/restore', validate(z.object({
     if (!env.RESTORE_KEYS) { restoreOff(res); return; }
     const { response, requestId, holds = [], key } = req.body as { response: Record<string, unknown>; requestId: string; holds?: string[]; key?: string };
     const credId = typeof response.id === 'string' ? response.id : null;
-    type Refusal = { refused: 'forgotten' | 'invalid' | 'not_here' | 'key_needed'; why?: string; origin?: string | null };
+    type Refusal = { refused: 'forgotten' | 'invalid' | 'not_here' | 'key_needed' | 'invisible_off'; why?: string; origin?: string | null };
     type Opened = { user: typeof users.$inferSelect; opened: Awaited<ReturnType<typeof openSession>>; origin: string };
     const outcome = await db.transaction(async (tx): Promise<Refusal | Opened> => {
       // The server's own challenge first, taken before anything is looked at:
@@ -2075,10 +2083,8 @@ router.post('/restore', validate(z.object({
       if (still.length === 0) return { refused: 'forgotten' };
       const providers = (await tx.select({ provider: oauthAccounts.provider }).from(oauthAccounts).where(eq(oauthAccounts.userId, userId))).map((row) => row.provider);
       const kind = accountKind(user, providers).kind;
-      if (kind === 'invisible') {
-        if (!holds.includes(userId)) return { refused: 'not_here' };
-        if (!key) return { refused: 'key_needed' };
-      }
+      const kept = invisibleRefusal(kind, userId, holds, key, env.RESTORE_KEYS_INVISIBLE);
+      if (kept !== null) return { refused: kept };
       const lost = await tx.delete(sessions).where(and(eq(sessions.userId, userId), eq(sessions.restoreRequest, requestId))).returning({ id: sessions.id });
       const opened = await openSession(tx, userId, undefined, deviceOf(req));
       await tx.update(sessions).set({ restoreRequest: requestId }).where(eq(sessions.id, opened.sessionId));
@@ -2090,8 +2096,9 @@ router.post('/restore', validate(z.object({
       const refusal = outcome;
       if (refusal.refused === 'invalid') sayRestore(`opened nothing (${(refusal.why ?? '').slice(0, 40)})`, refusal.origin ?? null);
       if (refusal.refused !== 'key_needed') await countAccount(db, `account.restore.refused.${refusal.refused}`);
-      const conflict = refusal.refused === 'not_here' || refusal.refused === 'key_needed';
-      res.status(conflict ? 409 : 401).json({ error: 'This restore key opens nothing', code: refusal.refused });
+      // The switch off answers as « not here » (the copy's path, case 85), counted apart.
+      const conflict = refusal.refused === 'not_here' || refusal.refused === 'key_needed' || refusal.refused === 'invisible_off';
+      res.status(conflict ? 409 : 401).json({ error: 'This restore key opens nothing', code: refusal.refused === 'invisible_off' ? 'not_here' : refusal.refused });
       return;
     }
     sayOrigin(outcome.origin);
@@ -2101,8 +2108,7 @@ router.post('/restore', validate(z.object({
     res.json({
       accessToken: outcome.opened.accessToken,
       refreshToken: outcome.opened.refreshToken,
-      ...(await profileOf(outcome.user)),
-      ...(await restoreKeyField(req, null)),
+      ...(await withRestoreKey(req, null, outcome.user)),
     });
   } catch (err) {
     console.error('Restore error:', err);

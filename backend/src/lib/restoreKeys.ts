@@ -47,8 +47,24 @@ export function originOf(fingerprint: string): string {
  * a restore key: only to an Android (the app then makes one), and to nobody
  * once the lot is switched off.
  */
-export function tellsRestoreKey(device: Device | null, enabled: boolean): boolean {
-  return enabled && device === 'android';
+export function tellsRestoreKey(device: Device | null, enabled: boolean, kind?: 'invisible' | 'attached', invisible = true): boolean {
+  return enabled && device === 'android' && (kind !== 'invisible' || invisible);
+}
+
+/**
+ * What still keeps a restore key out of an account without an identity
+ * (case 89; open points, 2026-12-08): the switch `RESTORE_KEYS_INVISIBLE`
+ * off; a phone that holds neither its copy nor its mark (principle 7:
+ * `not_here`); no account key drawn by the phone (principle 4). Null: it
+ * opens. An attached account: none of this.
+ */
+export function invisibleRefusal(kind: 'invisible' | 'attached', userId: string, holds: string[], key: string | undefined, invisible: boolean):
+    'invisible_off' | 'not_here' | 'key_needed' | null {
+  if (kind !== 'invisible') return null;
+  if (!invisible) return 'invisible_off';
+  if (!holds.includes(userId)) return 'not_here';
+  if (!key) return 'key_needed';
+  return null;
 }
 
 /**

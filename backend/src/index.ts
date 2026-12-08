@@ -387,5 +387,6 @@ server.listen(env.PORT, () => {
   // setting is never a silent one. (A fingerprint badly written never gets
   // here: lib/env.ts refuses it when the settings are read, by name.)
   const origins = acceptedOrigins(env.ANDROID_CERT_SHA256);
-  console.log(`Restore keys: ${!env.RESTORE_KEYS ? 'off (RESTORE_KEYS)' : origins === 'any' ? 'on, every Android origin accepted (no ANDROID_CERT_SHA256)' : `on, ${origins.length} signing certificate(s) accepted`}`);
+  console.log(`Restore keys: ${!env.RESTORE_KEYS ? 'off (RESTORE_KEYS)' : origins === 'any' ? 'on, every Android origin accepted (no ANDROID_CERT_SHA256)' : `on, ${origins.length} signing certificate(s) accepted`}`
+    + (env.RESTORE_KEYS && !env.RESTORE_KEYS_INVISIBLE ? '; none for an account without an identity (RESTORE_KEYS_INVISIBLE)' : ''));
 });

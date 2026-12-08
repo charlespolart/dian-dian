@@ -258,7 +258,7 @@ void main() {
     final made = await one.pages.createFirstTracker(
       title: 'Cycle',
       legends: [for (final l in cycle.form(TemplateForm.fresh)) (color: l.color, label: l.label(Language.en))],
-      settings: NewTrackerSettings.template(cycle),
+      settings: NewTrackerSettings.template(cycle, healthConsent: true), // never without it (open points)
     );
     await one.settle();
     expect(one.sync.engine.value!.pendingCount, 0);
@@ -267,6 +267,11 @@ void main() {
     final cycleThere = two.pages.pages.firstWhere((p) => p.id == made!.page.id);
     expect([cycleThere.template, cycleThere.templateForm, cycleThere.cadence, cycleThere.estimate], ['cycle', TemplateForm.fresh, Cadence.occasional, true]);
     expect(two.legends.legendsFor(cycleThere.id).map((l) => l.templateSlot), [0, 1, 2]);
+    // The consent's date is the server's, the same on both phones (open points).
+    final consentAt = DateTime.parse(cycleThere.healthConsentAt!);
+    expect(DateTime.now().difference(consentAt).inMinutes.abs(), lessThan(5));
+    await one.settle();
+    expect(one.pages.pages.firstWhere((p) => p.id == made!.page.id).healthConsentAt, cycleThere.healthConsentAt);
     final secondThere = two.pages.pages.firstWhere((p) => p.id == second.id);
     expect([secondThere.cadence, secondThere.reminder], [Cadence.occasional, Reminder.none], reason: 'one\'s own, made with its cadence');
 
