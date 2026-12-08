@@ -280,6 +280,8 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
   // an end with no path, and how far along it is.
   int? _pa;
   int? _pb;
+  // A trackpad's pinch (an iPad's keyboard): its pointer, while it lasts.
+  int? _pad;
   double _d0 = 1;
   int _targetMonth = 1;
   DateTime _targetMonday = DateTime.utc(2000);
@@ -469,6 +471,31 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
         if (_fingers.isEmpty) c._tapsBlocked = false;
       });
     }
+  }
+
+  /// A trackpad's pinch: its scale is the fingers' spread over the start's,
+  /// as on the screen. Nothing while fingers are down or the zoom is busy.
+  void _padStart(PointerPanZoomStartEvent e) {
+    final c = widget.controller;
+    if (_fingers.isNotEmpty || _pad != null || c.busy) return;
+    _pad = e.pointer;
+    _touch = _Touch.pinch;
+    _pick(e.localPosition);
+    _pinchWay = null;
+    _pinchEnd = false;
+    _q = 0;
+    c._hold(true);
+  }
+
+  void _padUpdate(PointerPanZoomUpdateEvent e) {
+    if (e.pointer == _pad) _pinchTo(e.scale);
+  }
+
+  void _padEnd(PointerPanZoomEndEvent e) {
+    if (e.pointer != _pad) return;
+    _pad = null;
+    _releasePinch(cancelled: false);
+    if (_fingers.isEmpty) _touch = _Touch.none;
   }
 
   /// A second finger: the page under the first goes back at once, and a
@@ -715,6 +742,9 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
       onPointerMove: _move,
       onPointerUp: _up,
       onPointerCancel: _up,
+      onPointerPanZoomStart: _padStart,
+      onPointerPanZoomUpdate: _padUpdate,
+      onPointerPanZoomEnd: _padEnd,
       child: ClipRect(
         child: Stack(
           fit: StackFit.expand,

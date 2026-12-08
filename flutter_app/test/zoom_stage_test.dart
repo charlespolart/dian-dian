@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -855,6 +856,32 @@ void main() {
         await a.up(timeStamp: clock);
         await tester.pumpAndSettle();
         expect([c.period, changes.map((x) => x.cause)], [ZoomPeriod.year(2026), [ZoomCause.selector, ZoomCause.selector]]);
+      });
+
+      testWidgets('a trackpad\'s pinch (an iPad\'s keyboard) opens and closes a month as two fingers do', (tester) async {
+        final c = await start(tester, ZoomPeriod.year(2026));
+        final pad = TestPointer(9, PointerDeviceKind.trackpad);
+        Future<void> pinch(double scale) async {
+          await tester.sendEventToBinding(pad.panZoomStart(novemberColumn()));
+          for (final s in [1 + (scale - 1) / 2, scale]) {
+            await tester.sendEventToBinding(pad.panZoomUpdate(novemberColumn(), scale: s));
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          expect(c.busy, isTrue);
+          // A finger on the screen meanwhile: ignored whole (begun while busy).
+          await tester.tapAt(novemberColumn());
+          expect(days, isEmpty);
+          await tester.sendEventToBinding(pad.panZoomEnd());
+          await tester.pumpAndSettle();
+        }
+
+        await pinch(1.6);
+        expect(state(tester).debugPath, isNull);
+        expect([c.period, changes.map((x) => x.cause)], [ZoomPeriod.month(2026, 11), [ZoomCause.pinch]]);
+        await pinch(1.03);
+        expect(changes, hasLength(1), reason: 'inside the dead zone: nothing');
+        await pinch(0.6);
+        expect([c.period, changes.length, c.busy], [ZoomPeriod.year(2026), 2, false]);
       });
 
       testWidgets('a cancelled pointer acquires nothing', (tester) async {
