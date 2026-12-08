@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/data/zoom.dart';
+import 'package:dian_dian/models/cell_change.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/theme/app_theme.dart';
 import 'package:dian_dian/theme/motion.dart';
@@ -25,6 +26,7 @@ var yearBuilds = 0;
 
 void main() {
   setUp(ZoomController.debugForget);
+  setUp(DotPop.debugForget);
 
   group('the controller, alone (7a)', () {
     ZoomController make(ZoomPeriod initial, List<ZoomChange> changes, {String page = 'p'}) =>
@@ -123,7 +125,7 @@ void main() {
     late List<ZoomChange> changes;
     final days = <DateTime>[];
 
-    Widget stage(ZoomController c, {DayReader? read, bool reduced = false}) => ChangeNotifierProvider.value(
+    Widget stage(ZoomController c, {DayReader? read, bool reduced = false, CellChange? pop}) => ChangeNotifierProvider.value(
           value: lang,
           child: MaterialApp(
             home: Builder(
@@ -139,6 +141,7 @@ void main() {
                         controller: c,
                         read: read ?? plain,
                         onDay: (day, _) => days.add(day),
+                        pop: pop,
                         labelStyle: (size) => AppFonts.pixel(fontSize: size, color: AppColors.textMuted),
                         yearView: (context, year, live) => (++yearBuilds, TrackerGrid(
                           key: const Key('year.grid'),
@@ -156,7 +159,7 @@ void main() {
           ),
         );
 
-    Future<ZoomController> start(WidgetTester tester, ZoomPeriod initial, {bool reduced = false}) async {
+    Future<ZoomController> start(WidgetTester tester, ZoomPeriod initial, {bool reduced = false, CellChange? pop}) async {
       lang = LanguageProvider();
       await tester.runAsync(() => lang.setLang(Language.fr));
       changes = [];
@@ -164,7 +167,7 @@ void main() {
       clock = Duration.zero;
       final c = ZoomController(initial, pageId: 'p', now: () => today)..onChanged = changes.add;
       addTearDown(c.dispose);
-      await tester.pumpWidget(stage(c, reduced: reduced));
+      await tester.pumpWidget(stage(c, reduced: reduced, pop: pop));
       return c;
     }
 
@@ -257,6 +260,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.period, ZoomPeriod.month(2025, 3));
       expect(find.byType(MonthList), findsOneWidget);
+    });
+
+    testWidgets('the last change pops once: not again when its view comes back after a path or a page', (tester) async {
+      final pop = CellChange(pageId: 'p', year: 2026, month: 11, day: 15, color: '#8CE99A', erased: false, seq: 7);
+      double scale() {
+        final t = find.descendant(of: find.byType(DotPop), matching: find.byType(Transform));
+        return t.evaluate().isEmpty ? 1 : tester.widget<Transform>(t.first).transform.storage[0];
+      }
+
+      final c = await start(tester, ZoomPeriod.month(2026, 11), pop: pop);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byType(DotPop), findsOneWidget);
+      expect(scale(), lessThan(1), reason: 'it bounces the first time');
+      await tester.pumpAndSettle();
+      c.zoomTo(ZoomLevel.week);
+      await tester.pumpAndSettle();
+      Future<List<double>> sample() async {
+        final seen = <double>[];
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (find.byType(DotPop).evaluate().isNotEmpty) seen.add(scale());
+        }
+        return seen;
+      }
+
+      c.zoomTo(ZoomLevel.month);
+      await tester.pump();
+      for (var i = 0; i < 60 && state(tester).debugPath != null; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(state(tester).debugPath, isNull);
+      var seen = await sample();
+      expect(seen, isNotEmpty);
+      expect(seen, everyElement(1.0), reason: 'after the path: already shown, never again');
+      // Away by the arrows and back: the month's page mounted again.
+      c.shift(1);
+      await tester.pumpAndSettle();
+      c.shift(-1);
+      await tester.pump();
+      seen = await sample();
+      expect(seen, isNotEmpty);
+      expect(seen, everyElement(1.0), reason: 'after a page: never again');
     });
 
     testWidgets('data changing mid-path: no exception, the new colour at the end', (tester) async {

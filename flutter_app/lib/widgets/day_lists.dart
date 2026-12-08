@@ -199,7 +199,7 @@ Widget? _pop(CellChange? pop, DateTime day, String? color, double size) {
   final shown = pop.erased ? pop.color : color;
   if (!pop.erased && shown == null) return null;
   return IgnorePointer(
-    child: DotPop(key: ValueKey(pop.seq), color: shown == null ? AppColors.dotEmpty : _hex(shown), erased: pop.erased, size: size),
+    child: DotPop(key: ValueKey(pop.seq), color: shown == null ? AppColors.dotEmpty : _hex(shown), erased: pop.erased, size: size, change: pop),
   );
 }
 

@@ -319,6 +319,7 @@ class TrackerGrid extends StatelessWidget {
                       erased: pop.erased,
                       size: dotSize,
                       commentBackdrop: popColor != null && hasComment(pop.month, pop.day) ? backdrop : null,
+                      change: pop,
                     ),
                   ),
                 ),
@@ -453,7 +454,7 @@ class _GridChrome extends StatelessWidget {
 /// new colour, 0.6 → 1.15 → 1 over [AppMotion.pop]; an erase shrinks the old
 /// colour to nothing over [AppMotion.quick]. Keyed on the change's seq, so a
 /// new change restarts it.
-class DotPop extends StatelessWidget {
+class DotPop extends StatefulWidget {
   final Color color;
   final bool erased;
   final double size;
@@ -463,15 +464,42 @@ class DotPop extends StatelessWidget {
   /// the same badge.
   final Color? commentBackdrop;
 
-  const DotPop({super.key, required this.color, required this.erased, required this.size, this.commentBackdrop});
+  /// The change it shows: it bounces the first time a pop of it is built,
+  /// never again when its view is built anew (a path, a page turned and
+  /// back, the tracker opened again). Null: it always bounces.
+  final Object? change;
+
+  const DotPop({super.key, required this.color, required this.erased, required this.size, this.commentBackdrop, this.change});
 
   static final Animatable<double> fillScale = TweenSequence<double>([
     TweenSequenceItem(tween: Tween(begin: 0.6, end: 1.15).chain(CurveTween(curve: AppMotion.enter)), weight: 60),
     TweenSequenceItem(tween: Tween(begin: 1.15, end: 1.0).chain(CurveTween(curve: AppMotion.exit)), weight: 40),
   ]);
 
+  // The last change that has bounced (only the last change ever pops).
+  static Object? _bounced;
+
+  @visibleForTesting
+  static void debugForget() => _bounced = null;
+
+  @override
+  State<DotPop> createState() => _DotPopState();
+}
+
+class _DotPopState extends State<DotPop> {
+  late final bool _bounce;
+
+  @override
+  void initState() {
+    super.initState();
+    final change = widget.change;
+    _bounce = change == null || !identical(change, DotPop._bounced);
+    if (change != null) DotPop._bounced = change;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final DotPop(:color, :erased, :size, :commentBackdrop) = widget;
     final backdrop = commentBackdrop;
     final dot = Container(
       width: size,
@@ -479,15 +507,15 @@ class DotPop extends StatelessWidget {
       decoration: BoxDecoration(shape: BoxShape.circle, color: color),
       child: backdrop != null && !erased ? _commentBadge(size, color, backdrop) : null,
     );
-    // Reduced motion: the final state at once (a TweenAnimationBuilder would
-    // still paint its first frame at 0.6).
-    if (AppMotion.reduced(context)) return erased ? const SizedBox.shrink() : dot;
+    // Reduced motion, or already shown: the final state at once (a
+    // TweenAnimationBuilder would still paint its first frame at 0.6).
+    if (AppMotion.reduced(context) || !_bounce) return erased ? const SizedBox.shrink() : dot;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: AppMotion.of(context, erased ? AppMotion.quick : AppMotion.pop),
       child: dot,
       builder: (context, t, child) {
-        final scale = erased ? 1 - AppMotion.exit.transform(t) : fillScale.transform(t);
+        final scale = erased ? 1 - AppMotion.exit.transform(t) : DotPop.fillScale.transform(t);
         return Opacity(
           opacity: erased ? 1 - t : 1,
           child: Transform.scale(scale: scale, child: child),

@@ -9,6 +9,8 @@ import 'package:dian_dian/widgets/grid_geometry.dart';
 import 'package:dian_dian/widgets/tracker_grid.dart';
 
 void main() {
+  setUp(DotPop.debugForget);
+
   Widget host({required void Function(int month, int day, Offset at) onPress}) => MaterialApp(
         home: Center(
           child: SizedBox(
@@ -142,6 +144,20 @@ void main() {
           ),
         ),
       );
+
+  testWidgets('a change pops once: the grid built anew (a year away and back, the tracker reopened) does not pop it again', (tester) async {
+    final pop = CellChange(pageId: 'a', year: 2026, month: 2, day: 5, color: '#FF0000', erased: false, seq: 3);
+    double scale() => tester.widget<Transform>(find.descendant(of: find.byType(DotPop), matching: find.byType(Transform)).first).transform.storage[0];
+    await tester.pumpWidget(popHost(pop));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(scale(), lessThan(1));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(popHost(pop));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byType(DotPop), findsOneWidget);
+    expect(find.descendant(of: find.byType(DotPop), matching: find.byType(Transform)), findsNothing, reason: 'at rest at once');
+  });
 
   testWidgets('exactly one DotPop for the changed cell, none without a change', (tester) async {
     await tester.pumpWidget(popHost(null));

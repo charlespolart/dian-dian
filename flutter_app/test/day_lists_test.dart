@@ -17,6 +17,7 @@ DateTime d(int y, int m, int day) => DateTime.utc(y, m, day);
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(DotPop.debugForget);
 
   final today = d(2026, 11, 24);
   final long = 'Journée chargée : réunion à 8 h, puis trois heures sur le même bug. ' * 3;
