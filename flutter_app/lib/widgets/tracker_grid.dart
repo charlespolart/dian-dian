@@ -56,6 +56,11 @@ class TrackerGrid extends StatelessWidget {
   final void Function(int month)? onMonthTap;
   final String Function(int month)? monthTapLabel;
 
+  /// A day in words for a screen reader (its date, legend and comment):
+  /// each day is then a button that does what its touch does. Null: the
+  /// cells say nothing.
+  final String Function(int month, int day)? dayLabel;
+
   /// Today, for its ring (null: the clock's). The zoom passes its own, so
   /// that its path and this grid agree to the pixel.
   final DateTime? today;
@@ -75,6 +80,7 @@ class TrackerGrid extends StatelessWidget {
     this.outlineColor,
     this.onMonthTap,
     this.monthTapLabel,
+    this.dayLabel,
     this.today,
   });
 
@@ -227,7 +233,8 @@ class TrackerGrid extends StatelessWidget {
                               Color look(Color c) => faded ? Color.lerp(c, backdrop, fade)! : c;
                               final ringed = valid && (outlined?.call(month, day) ?? false);
                               final badge = color != null && hasComment(month, day) ? _commentBadge(dotSize, look(color), backdrop) : null;
-                              return SizedBox(
+                              final cell = SizedBox(
+                                key: Key('grid.day.$month-$day'),
                                 width: cellSize,
                                 child: Center(
                                   child: GestureDetector(
@@ -259,6 +266,23 @@ class TrackerGrid extends StatelessWidget {
                                           )
                                         : SizedBox(width: dotSize, height: dotSize),
                                   ),
+                                ),
+                              );
+                              final label = valid ? dayLabel?.call(month, day) : null;
+                              if (label == null) return cell;
+                              // For a screen reader: the day in words, and the
+                              // touch's own effect, from the cell's centre.
+                              return Builder(
+                                builder: (context) => Semantics(
+                                  container: true,
+                                  button: true,
+                                  excludeSemantics: true,
+                                  label: label,
+                                  onTap: () {
+                                    final box = context.findRenderObject() as RenderBox?;
+                                    onCellPress(month, day, box == null || !box.hasSize ? Offset.zero : box.localToGlobal(box.size.center(Offset.zero)));
+                                  },
+                                  child: cell,
                                 ),
                               );
                             }),

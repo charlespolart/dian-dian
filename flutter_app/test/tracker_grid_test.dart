@@ -353,6 +353,24 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('each day is a button for a screen reader, in its words; its tap is the cell\'s, from its centre', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final pressed = <(int, int, Offset)>[];
+      await tester.pumpWidget(sized(TrackerGrid(
+        year: 2026,
+        getCellColor: (_, _) => null,
+        onCellPress: (m, d, at) => pressed.add((m, d, at)),
+        dayLabel: (m, d) => 'day $m-$d',
+      )));
+      expect(tester.getSemantics(find.byKey(const Key('grid.day.2-5'))), isSemantics(isButton: true, hasTapAction: true, label: 'day 2-5'));
+      tester.semantics.tap(find.semantics.byLabel('day 2-5'));
+      expect(pressed.single.$1, 2);
+      expect(pressed.single.$2, 5);
+      expect(pressed.single.$3, tester.getCenter(find.byKey(const Key('grid.day.2-5'))));
+      expect(find.semantics.byLabel('day 2-30'), findsNothing, reason: 'no 30 February');
+      semantics.dispose();
+    });
+
     testWidgets('without onMonthTap the letters take no tap', (tester) async {
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(sized(TrackerGrid(year: 2026, getCellColor: (_, _) => null, onCellPress: (_, _, _) {})));

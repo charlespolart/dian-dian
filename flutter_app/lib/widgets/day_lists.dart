@@ -219,7 +219,8 @@ Widget? _pop(CellChange? pop, DateTime day, String? color, double size) {
   );
 }
 
-String _speak(Language lang, DateTime day, DayInfo info) =>
+/// A day in words for a screen reader: its date, its legend, its comment.
+String spokenDay(Language lang, DateTime day, DayInfo info) =>
     [LanguageProvider.formatLongDate(lang, day), ?info.label, ?info.comment].where((s) => s.isNotEmpty).join(', ');
 
 /// A row for a screen reader: a button with its day in words, and its
@@ -401,7 +402,7 @@ class MonthList extends StatelessWidget {
       ],
     );
     content = _spoken(
-      label: _speak(lang, day, info),
+      label: spokenDay(lang, day, info),
       tap: (at) => onDay(day, at),
       child: GestureDetector(
         key: Key('month.row.$d'),
@@ -594,7 +595,7 @@ class WeekList extends StatelessWidget {
       width: width,
       height: l.rowHeight,
       child: _spoken(
-        label: _speak(lang, day, info),
+        label: spokenDay(lang, day, info),
         tap: (at) => onDay(day, at),
         child: GestureDetector(
           key: Key('week.row.$i'),

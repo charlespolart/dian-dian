@@ -859,13 +859,18 @@ void main() {
       expect(find.text('24 Nov 2026'), findsOneWidget, reason: 'the same day, touched still, opens its editor');
     });
 
-    testWidgets('after a swipe turned the year, a screen reader\'s tap on a letter still opens its month', (tester) async {
+    testWidgets('after a swipe turned the year, a screen reader\'s tap on a day opens it, on a letter opens its month', (tester) async {
       tabletPortrait(tester);
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(TrackerHarness(now: () => now, days: {2026: [], 2027: []}).widget);
       await tester.timedDrag(find.byType(ZoomStage), const Offset(-300, 0), const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
       expect(zoom(tester).period, ZoomPeriod.year(2027));
+      tester.semantics.tap(find.semantics.byLabel(LanguageProvider.formatLongDate(Language.en, DateTime.utc(2027, 3, 5))));
+      await tester.pumpAndSettle();
+      expect(find.text('5 Mar 2027'), findsOneWidget, reason: 'a day of the grid, read and touched: its editor');
+      Navigator.of(tester.element(find.byType(CellEditorDialog))).pop();
+      await tester.pumpAndSettle();
       tester.semantics.tap(find.semantics.byLabel('Open March'));
       await tester.pumpAndSettle();
       expect(zoom(tester).period, ZoomPeriod.month(2027, 3));

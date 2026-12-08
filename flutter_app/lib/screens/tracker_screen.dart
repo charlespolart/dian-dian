@@ -981,6 +981,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
                   }
                 : null,
             monthTapLabel: (month) => lang.t('zoom.openMonth').replaceAll('{month}', monthName(lang.lang, month)),
+            dayLabel: (month, day) => spokenDay(lang.lang, DateTime.utc(year, month, day), read(DateTime.utc(year, month, day))),
           );
         },
       ),
