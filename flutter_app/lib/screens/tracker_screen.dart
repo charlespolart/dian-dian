@@ -327,7 +327,15 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   /// goes to today's at its level first. When the phone has no full copy
   /// yet, the first sync is awaited first so the editor shows today's real
   /// cell, not an empty one.
-  Future<void> _openToday() async {
+  /// Aujourd'hui: today's period at the level shown, then today's editor.
+  /// Touched while a path or a gesture holds the zoom, nothing (as the
+  /// selector and the arrows); from a reminder, once the zoom is free.
+  Future<void> _openToday({bool wait = false}) async {
+    if (_zoom.busy) {
+      if (!wait) return;
+      await _whenFree();
+      if (!mounted) return;
+    }
     final today = widget.now();
     final target = todayPeriod(_zoom.period.level, today);
     if (target != _zoom.period) {
@@ -346,7 +354,21 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   }
 
   void _openTodayFromReminder() {
-    if (mounted) unawaited(_openToday());
+    if (mounted) unawaited(_openToday(wait: true));
+  }
+
+  /// Completes once no path nor gesture holds the zoom.
+  Future<void> _whenFree() {
+    final free = Completer<void>();
+    void check() {
+      if (_zoom.busy || free.isCompleted) return;
+      _zoom.removeListener(check);
+      free.complete();
+    }
+
+    _zoom.addListener(check);
+    check();
+    return free.future;
   }
 
   @override

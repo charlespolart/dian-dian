@@ -947,6 +947,29 @@ void main() {
       expect(h.cells.currentYear, 2026);
     });
 
+    testWidgets('Aujourd\'hui touched while a path plays does nothing; a reminder then waits for the path, and goes to today', (tester) async {
+      tabletPortrait(tester);
+      final tap = ValueNotifier(0);
+      final h = TrackerHarness(now: () => now, year: 2025, days: {2025: [], 2026: []}, openToday: tap);
+      await tester.pumpWidget(h.widget);
+      await tester.tap(find.byKey(const Key('grid.month.3')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('zoom.level.week')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(zoom(tester).busy, isTrue);
+      await tester.tap(find.text('Today').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(CellEditorDialog), findsNothing, reason: 'the tap, like the selector\'s, does nothing meanwhile');
+      expect([zoom(tester).period.level, zoom(tester).period.year], [ZoomLevel.week, 2025]);
+      await tester.tap(find.byKey(const Key('zoom.level.month')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(zoom(tester).busy, isTrue);
+      tap.value = 1;
+      await tester.pumpAndSettle();
+      expect(find.text('24 Nov 2026'), findsOneWidget, reason: 'the reminder is not lost');
+      expect(zoom(tester).period, ZoomPeriod.month(2026, 11), reason: 'and the view went to today');
+    });
+
     testWidgets('today is the screen\'s clock: the grid\'s ring and Aujourd\'hui\'s dot (amendment 5)', (tester) async {
       tabletPortrait(tester);
       await tester.pumpWidget(TrackerHarness(now: () => now, days: {2026: [cell(2026, 11, 24)]}).widget);
