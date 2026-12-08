@@ -1350,6 +1350,8 @@ class _AppShellState extends State<AppShell> {
             _tips.note(Usage.backEdge);
             _navigate(AppScreen.pageList);
           },
+          // The folded bar unfolds from the edge instead (chantier 7).
+          excludes: (p) => TrackerScreen.foldedBarHit?.call(p) ?? false,
           child: TrackerScreen(
             anchors: _anchors,
             entrance: _trackerEntrance,

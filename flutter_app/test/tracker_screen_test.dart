@@ -34,6 +34,7 @@ import 'package:dian_dian/data/zoom.dart';
 import 'package:dian_dian/widgets/day_lists.dart';
 import 'package:dian_dian/widgets/tip_host.dart';
 import 'package:dian_dian/widgets/zoom_stage.dart';
+import 'package:dian_dian/widgets/back_swipe.dart';
 
 import 'helpers.dart';
 
@@ -68,6 +69,7 @@ class TrackerHarness {
     List<Map<String, dynamic>> morePages = const [],
     bool usages = false,
     ValueChanged<int>? onYearChanged,
+    int moreLegends = 0,
   }) {
     final client = MockClient((req) async => http.Response('{"error":"x"}', 404));
     final api = ApiService.custom(client: client, tokens: FakeTokens());
@@ -77,6 +79,7 @@ class TrackerHarness {
       ..applyBootstrap({
         'p0': [
           {'id': 'l1', 'pageId': 'p0', 'color': '#FFEC99', 'label': 'Sport', 'position': 0, 'createdAt': ''},
+          for (var i = 1; i <= moreLegends; i++) {'id': 'm$i', 'pageId': 'p0', 'color': '#A5D8FF', 'label': 'More $i', 'position': i, 'createdAt': ''},
         ],
       })
       ..setPageId('p0');
@@ -1065,6 +1068,139 @@ void main() {
       await tester.pumpAndSettle();
       expect(zoom(tester).period, ZoomPeriod.year(2026));
       expect(find.byType(MonthList), findsNothing);
+    });
+
+    double bar(WidgetTester tester) => tester.getSize(find.byKey(const Key('tracker.bar'))).width;
+
+    testWidgets('a swipe left on the bar folds it, right unfolds it, each with its sound and usage', (tester) async {
+      tabletPortrait(tester);
+      final rec = await recordingAudio();
+      final h = TrackerHarness(audio: rec.service, usages: true, now: () => now);
+      await tester.pumpWidget(h.widget);
+      await tester.timedDrag(find.text('Sport').first, const Offset(-60, 0), const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(bar(tester), 32);
+      expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('zoom.level.year')), matching: find.text('Y')), findsOneWidget);
+      expect(rec.players.played, [SoundCue.panelClose]);
+      expect(h.noted, contains(Usage.sidebarSwipe));
+      await tester.timedDrag(find.byKey(const Key('tracker.bar')), const Offset(60, 0), const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(bar(tester), 140);
+      expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+      expect(rec.players.played, [SoundCue.panelClose, SoundCue.panelOpen]);
+    });
+
+    testWidgets('the bar follows the finger, and a short slow drag goes back without a sound', (tester) async {
+      tabletPortrait(tester);
+      final rec = await recordingAudio();
+      await tester.pumpWidget(TrackerHarness(audio: rec.service, now: () => now).widget);
+      final g = await tester.startGesture(tester.getCenter(find.text('Sport').first));
+      await g.moveBy(const Offset(-10, 0));
+      await tester.pump();
+      expect(bar(tester), lessThan(140), reason: 'past 9 px, the bar already follows');
+      await g.moveBy(const Offset(-10, 0));
+      await tester.pump();
+      expect(bar(tester), allOf(greaterThan(32), lessThan(140)));
+      expect(opacityOver(tester, find.text('Sport')), allOf(greaterThan(0.2), lessThan(0.9)), reason: 'what goes fades');
+      expect(opacityOver(tester, find.text('YEAR')), 1, reason: 'the selector swaps at the half, unfaded');
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(bar(tester), 140);
+      expect(rec.players.played, isEmpty);
+    });
+
+    testWidgets('a drag on the period row changes the period, never folds', (tester) async {
+      tabletPortrait(tester);
+      await tester.pumpWidget(TrackerHarness(now: () => now, days: {2026: [], 2027: []}).widget);
+      await tester.timedDrag(find.byKey(const Key('zoom.period')), const Offset(-60, 0), const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(zoom(tester).period, ZoomPeriod.year(2027));
+      expect(bar(tester), 140);
+    });
+
+    testWidgets('a vertical drag on a long legend scrolls it; a tap on a legend still picks the brush', (tester) async {
+      tabletPortrait(tester);
+      await tester.pumpWidget(TrackerHarness(now: () => now, moreLegends: 20).widget);
+      final list = find.descendant(of: find.byKey(const Key('tracker.bar')), matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down));
+      await tester.drag(find.text('More 3'), const Offset(-4, -80));
+      await tester.pumpAndSettle();
+      expect(tester.state<ScrollableState>(list).position.pixels, greaterThan(0));
+      expect(bar(tester), 140);
+      await tester.tap(find.text('More 6'));
+      await tester.pump();
+      expect(TrackerScreen.brushing.value, isTrue);
+    });
+
+    testWidgets('read by a screen reader, the chevron says what it does; the drag is a touch shortcut', (tester) async {
+      tabletPortrait(tester);
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      expect(find.bySemanticsLabel('Fold the panel'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Unfold the panel'), findsOneWidget);
+      expect(find.bySemanticsLabel('2026'), findsOneWidget, reason: 'the period, a node of its own');
+      semantics.dispose();
+    });
+
+    testWidgets('the chevron notes its usage', (tester) async {
+      tabletPortrait(tester);
+      final h = TrackerHarness(usages: true, now: () => now);
+      await tester.pumpWidget(h.widget);
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      expect(h.noted, contains(Usage.sidebarChevron));
+    });
+
+    testWidgets('folded, the bar unfolds from its inner edge and the way back ignores it; the margin still goes back', (tester) async {
+      tabletPortrait(tester);
+      var backs = 0;
+      await tester.pumpWidget(BackSwipe(
+        onBack: () => backs++,
+        excludes: (p) => TrackerScreen.foldedBarHit?.call(p) ?? false,
+        child: TrackerHarness(now: () => now).widget,
+      ));
+      await tester.tap(find.byKey(const Key('zoom.level.month'))); // the shell from edge to edge
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      final left = tester.getTopLeft(find.byKey(const Key('tracker.bar')));
+      expect(left.dx + 6, lessThan(BackSwipe.edgeWidth));
+      await tester.timedDragFrom(left + const Offset(6, 200), const Offset(80, 0), const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(bar(tester), 140);
+      expect(backs, 0);
+      await tester.timedDragFrom(Offset(4, left.dy + 200), const Offset(80, 0), const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(backs, 1);
+      await tester.pumpWidget(const SizedBox());
+      expect(TrackerScreen.foldedBarHit, isNull, reason: 'the screen gone, its test goes with it');
+    });
+
+    testWidgets('the way back\'s tip waits for the bar unfolded (amendment 13)', (tester) async {
+      tabletPortrait(tester);
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      TipTarget? backEdge() => tester.widget<TipHost>(find.byType(TipHost)).target(TipId.backEdge);
+      expect(backEdge(), isNotNull);
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      expect(backEdge(), isNull);
+    });
+
+    testWidgets('under reduced motion the bar still follows the finger, and its end comes at once', (tester) async {
+      tabletPortrait(tester);
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      final g = await tester.startGesture(tester.getCenter(find.text('Sport').first));
+      await g.moveBy(const Offset(-30, 0));
+      await g.moveBy(const Offset(-40, 0));
+      await tester.pump();
+      expect(bar(tester), allOf(greaterThan(32), lessThan(140)), reason: 'under the finger');
+      await g.up();
+      await tester.pump();
+      expect(bar(tester), 32);
     });
 
     testWidgets('closing from the month: no grid anchored, so the close fades (amendment 16)', (tester) async {

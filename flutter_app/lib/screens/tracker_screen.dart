@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -61,6 +62,11 @@ class TrackerScreen extends StatefulWidget {
   /// Premium pop-up in the middle of a catch-up (chantier 6).
   static final brushing = ValueNotifier<bool>(false);
 
+  /// Whether a global point lands on the tracker's folded bar (chantier 7):
+  /// the edge's way back leaves it to the bar, which unfolds from there.
+  /// Set by the screen on screen, cleared by it alone.
+  static bool Function(Offset global)? foldedBarHit;
+
   final String pageId;
   final int initialYear;
   final VoidCallback onBack;
@@ -111,6 +117,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   static const _sidebarCollapsed = 32.0;
 
   bool _editingTitle = false;
+  /// The bar's content laid out unfolded: [_fold] past its half.
   bool _showLegendLabels = true;
   /// The legend selected as the brush (a tap fills a day without the editor).
   String? get _selectedLegendId => _brush;
@@ -209,7 +216,9 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     _zoom = ZoomController(ZoomPeriod.year(widget.initialYear), pageId: widget.pageId, now: widget.now)
       ..onChanged = _onZoom
       ..onHalf = _onHalf;
-    _fold = AnimationController(vsync: this, value: 1);
+    _fold = AnimationController(vsync: this, value: 1)..addListener(_onFold);
+    _barFade = _FoldFade(_fold);
+    TrackerScreen.foldedBarHit = _barHit;
     final pages = context.read<PagesProvider>().pages;
     final page = pages.firstWhere((p) => p.id == widget.pageId);
     _titleController = TextEditingController(text: page.title);
@@ -359,6 +368,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   void dispose() {
     TrackerScreen.brushing.value = false;
     _zoom.dispose();
+    if (identical(TrackerScreen.foldedBarHit, _barHit)) TrackerScreen.foldedBarHit = null;
     _fold.dispose();
     _reveal.dispose();
     _tipsArrived.dispose();
@@ -567,6 +577,9 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
         final r = _rectOf(_titleKey);
         return r == null ? null : TipTarget(rects: [r], radius: 6, side: AxisDirection.down, sentence: lang.t('tip.rename'));
       case TipId.backEdge:
+        // Not over a bar that is not unfolded: from the edge, a swipe on it
+        // unfolds it (amendment 13).
+        if (_fold.value < 1) return null;
         final size = MediaQuery.sizeOf(context);
         final edge = Rect.fromLTWH(0, size.height * 0.3, 20, size.height * 0.4);
         return TipTarget(
@@ -1032,6 +1045,76 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     return anchors == null ? shell : MorphAnchor(anchors: anchors, anchorKey: MorphAnchors.shell, child: shell);
   }
 
+  /// What fades as the bar folds or unfolds: what is going (legend, Éditer,
+  /// Aujourd'hui, stats), by its distance from its own end.
+  late final Animation<double> _barFade;
+
+  /// The content swaps its layout at the half.
+  void _onFold() {
+    final unfolded = _fold.value >= 0.5;
+    if (unfolded != _showLegendLabels) setState(() => _showLegendLabels = unfolded);
+  }
+
+  /// To the other end, from the chevron.
+  void _toggleBar() {
+    final unfold = !_showLegendLabels;
+    _fold.animateTo(unfold ? 1 : 0, duration: AppMotion.of(context, AppMotion.base));
+    _note(Usage.sidebarChevron);
+    context.read<AudioService?>()?.play(unfold ? SoundCue.panelOpen : SoundCue.panelClose);
+  }
+
+  final _barKey = GlobalKey();
+  final _periodBoxKey = GlobalKey();
+
+  /// [TrackerScreen.foldedBarHit]: on the bar, while it is not unfolded.
+  late final bool Function(Offset global) _barHit = _onFoldedBar;
+
+  bool _onFoldedBar(Offset global) {
+    final bar = _barKey.currentContext;
+    if (!mounted || bar == null || _fold.value >= 0.5) return false;
+    return _rectOfContext(bar)?.contains(global) ?? false;
+  }
+
+  // The bar under a finger: where it started, whether it follows (not from
+  // the period row, whose own swipe turns the page).
+  bool _barDragging = false;
+  double _barFrom = 1;
+
+  void _barDragStart(DragStartDetails d) {
+    final row = _periodBoxKey.currentContext;
+    final r = row == null ? null : _rectOfContext(row);
+    _barDragging = !(r?.contains(d.globalPosition) ?? false);
+    if (!_barDragging) return;
+    _fold.stop();
+    _barFrom = _fold.value >= 0.5 ? 1 : 0;
+  }
+
+  void _barDragUpdate(DragUpdateDetails d, double travel) {
+    if (!_barDragging) return;
+    _fold.value = (_fold.value + d.delta.dx / travel).clamp(0.0, 1.0);
+  }
+
+  void _barDragEnd(DragEndDetails d) {
+    if (!_barDragging) return;
+    _barDragging = false;
+    final folding = _barFrom == 1;
+    final moved = folding ? 1 - _fold.value : _fold.value;
+    final velocity = d.velocity.pixelsPerSecond.dx / 1000 * (folding ? -1 : 1);
+    if (foldCommits(moved: moved, velocity: velocity)) {
+      _fold.animateTo(folding ? 0 : 1, duration: AppMotion.of(context, AppMotion.pageSettle(1 - moved)), curve: Curves.easeOutCubic);
+      _note(Usage.sidebarSwipe);
+      context.read<AudioService?>()?.play(folding ? SoundCue.panelClose : SoundCue.panelOpen);
+    } else {
+      _fold.animateTo(_barFrom, duration: AppMotion.of(context, AppMotion.pageBack), curve: Curves.easeOutCubic);
+    }
+  }
+
+  void _barDragCancel() {
+    if (!_barDragging) return;
+    _barDragging = false;
+    _fold.animateTo(_barFrom, duration: AppMotion.of(context, AppMotion.pageBack), curve: Curves.easeOutCubic);
+  }
+
   /// The bar's width now: folded, unfolded, or on its way.
   double _barWidth(double expanded) => ui.lerpDouble(_sidebarCollapsed, expanded, _fold.value)!;
 
@@ -1314,23 +1397,41 @@ FadeTransition(opacity: _revealActions, child:                         Row(
     final isTabletSidebar = MediaQuery.of(context).size.shortestSide >= 600;
     final expandedW = isLandscape ? _sidebarExpandedLandscape : isTabletSidebar ? _sidebarExpandedTabletPortrait : _sidebarExpandedPortrait;
     final collapsedW = _sidebarCollapsed;
-    final currentW = showLabels ? expandedW : collapsedW;
     final isTablet = MediaQuery.of(context).size.shortestSide >= 600;
     final dotSize = isLandscape ? 16.0 : isTablet ? 18.0 : 14.0;
     final labelFs = isLandscape ? 13.0 : isTablet ? 14.0 : 9.0;
     final editFs = isLandscape ? 12.0 : isTablet ? 13.0 : 9.0;
     final sectionFs = isLandscape ? 11.0 : isTablet ? 12.0 : 8.0;
 
-    // The content is laid out at its own width at once; the bar's width
-    // follows [_fold] and clips it meanwhile.
-    return AnimatedBuilder(
-      animation: _fold,
-      builder: (context, child) => SizedBox(key: const Key('tracker.bar'), width: _barWidth(expandedW), child: child),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
-        child: SizedBox(
-          width: currentW,
+    // The bar's width follows [_fold]; its content is laid out unfolded at
+    // the unfolded width (cut by the bar meanwhile), folded at the bar's
+    // width (centred in it). A swipe across the bar folds or unfolds it
+    // under the finger; beyond 9 px the first axis there wins, so the
+    // legend's own scroll keeps the vertical starts.
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: media.copyWith(gestureSettings: const DeviceGestureSettings(touchSlop: 9)),
+      child: GestureDetector(
+        key: _barKey,
+        // A touch shortcut: the chevron is the bar's way for a screen reader.
+        excludeFromSemantics: true,
+        behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
+        onHorizontalDragStart: _barDragStart,
+        onHorizontalDragUpdate: (d) => _barDragUpdate(d, expandedW - collapsedW),
+        onHorizontalDragEnd: _barDragEnd,
+        onHorizontalDragCancel: _barDragCancel,
+        child: AnimatedBuilder(
+          animation: _fold,
+          builder: (context, child) {
+            final w = _barWidth(expandedW);
+            final laid = showLabels ? expandedW : w;
+            return SizedBox(
+              key: const Key('tracker.bar'),
+              width: w,
+              child: ClipRect(child: OverflowBox(alignment: Alignment.topLeft, minWidth: laid, maxWidth: laid, child: child)),
+            );
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
             child: Column(
@@ -1338,11 +1439,7 @@ FadeTransition(opacity: _revealActions, child:                         Row(
             // Toggle labels button
             PressScale(
               behavior: HitTestBehavior.opaque,
-              onTap: () {
-                setState(() => _showLegendLabels = !_showLegendLabels);
-                _fold.animateTo(_showLegendLabels ? 1 : 0, duration: AppMotion.of(context, AppMotion.base));
-                context.read<AudioService?>()?.play(_showLegendLabels ? SoundCue.panelOpen : SoundCue.panelClose);
-              },
+              onTap: _toggleBar,
               child: SizedBox(
                 width: double.infinity,
                 child: Padding(
@@ -1351,17 +1448,24 @@ FadeTransition(opacity: _revealActions, child:                         Row(
                     showLabels ? Icons.chevron_left : Icons.chevron_right,
                     size: 14,
                     color: AppColors.textMuted,
+                    semanticLabel: lang.t(showLabels ? 'tracker.foldPanel' : 'tracker.unfoldPanel'),
                   ),
                 ),
               ),
             ),
 
             // The period, and under it the selector (chantier 7).
-            _periodRow(lang, unfolded: showLabels),
+            KeyedSubtree(key: _periodBoxKey, child: _periodRow(lang, unfolded: showLabels)),
             const SizedBox(height: 6),
             _levels(lang, unfolded: showLabels, fontSize: editFs),
             const SizedBox(height: 8),
 
+            // What goes when the bar folds or unfolds fades meanwhile.
+            Expanded(
+              child: FadeTransition(
+                opacity: _barFade,
+                child: Column(
+                  children: [
             // Legend section title
             _buildSectionHeader(lang.t('tracker.legend'), showLabels, sectionFs),
 
@@ -1580,10 +1684,14 @@ FadeTransition(opacity: _revealActions, child:                         Row(
               const SizedBox(height: 2),
               _buildMiniStat(Icons.percent, '$yearPercent'),
             ],
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
-      ),
+        ),
       ),
     );
   }
@@ -1610,10 +1718,15 @@ FadeTransition(opacity: _revealActions, child:                         Row(
           child: SlideSwitcher(
             direction: direction,
             distance: 12,
-            child: FittedBox(
+            child: Semantics(
               key: ValueKey(p),
-              fit: BoxFit.scaleDown,
-              child: Text(words, maxLines: 1, softWrap: false, style: AppFonts.pixel(fontSize: 9, color: AppColors.subtitle)),
+              container: true,
+              label: words,
+              excludeSemantics: true,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(words, maxLines: 1, softWrap: false, style: AppFonts.pixel(fontSize: 9, color: AppColors.subtitle)),
+              ),
             ),
           ),
         ),
@@ -1634,6 +1747,7 @@ FadeTransition(opacity: _revealActions, child:                         Row(
           distance: 12,
           child: Semantics(
             key: ValueKey(p),
+            container: true,
             label: words,
             excludeSemantics: true,
             child: Column(
@@ -1954,4 +2068,19 @@ class _DashedLinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashedLinePainter old) => old.color != color;
+}
+
+/// The fade of what goes as the bar folds or unfolds: whole at its own end,
+/// gone at 45 % of the way from it (both sides of the half are empty).
+class _FoldFade extends Animation<double> with AnimationWithParentMixin<double> {
+  _FoldFade(this.parent);
+
+  @override
+  final Animation<double> parent;
+
+  @override
+  double get value {
+    final f = parent.value;
+    return 1 - smoothstep(0, 0.45, f >= 0.5 ? 1 - f : f);
+  }
 }

@@ -9,10 +9,14 @@ class BackSwipe extends StatefulWidget {
   final Widget child;
   final VoidCallback? onBack;
 
+  /// A pointer landing where this says true never goes back (the tracker's
+  /// folded bar, which unfolds from the edge).
+  final bool Function(Offset global)? excludes;
+
   static const double edgeWidth = 24;
   static const double minDistance = 60;
 
-  const BackSwipe({super.key, required this.child, required this.onBack});
+  const BackSwipe({super.key, required this.child, required this.onBack, this.excludes});
 
   @override
   State<BackSwipe> createState() => _BackSwipeState();
@@ -26,7 +30,7 @@ class _BackSwipeState extends State<BackSwipe> {
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (e) {
-        _start = e.localPosition.dx <= BackSwipe.edgeWidth ? e.localPosition : null;
+        _start = e.localPosition.dx <= BackSwipe.edgeWidth && !(widget.excludes?.call(e.position) ?? false) ? e.localPosition : null;
       },
       onPointerCancel: (_) => _start = null,
       onPointerUp: (e) {
