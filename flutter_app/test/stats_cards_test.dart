@@ -2,9 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dian_dian/data/stats.dart';
 import 'package:dian_dian/data/stats_cards.dart';
+import 'package:dian_dian/data/stats_links.dart';
 import 'package:dian_dian/models/legend_model.dart';
 import 'package:dian_dian/models/tracker_settings.dart';
 
+import 'stats_links_test.dart' as links;
 import 'stats_test.dart' show colour, d, five, of, run, tracker;
 
 // Chantier 5, lot 2, task 6a: the cards of the page, in the order of the
@@ -22,10 +24,10 @@ void main() {
   ];
   final today = d(2026, 3, 20);
 
-  test('every day · from most to least: Niveau du mois, Tendance, the template\'s card, Mois par mois, Jour de la semaine', () {
-    expect(premiumCards(of(tracker(), five, const [], today), year: 2026), [CardId.monthLevel, CardId.trend, CardId.monthByMonth, CardId.weekday]);
+  test('every day · from most to least: Niveau du mois, Tendance, Jour de la semaine (lot 3: its sentence and chart), the template\'s card, Mois par mois', () {
+    expect(premiumCards(of(tracker(), five, const [], today), year: 2026), [CardId.monthLevel, CardId.trend, CardId.weekday, CardId.monthByMonth]);
     expect(premiumCards(of(tracker(template: 'sleep'), sleep, const [], today), year: 2026),
-        [CardId.monthLevel, CardId.trend, CardId.special, CardId.monthByMonth, CardId.weekday]);
+        [CardId.monthLevel, CardId.trend, CardId.weekday, CardId.special, CardId.monthByMonth]);
   });
 
   test('every day with a « rien » colour: Combien de fois, the rhythm of the days « avec », the template\'s card, then the level if a scale', () {
@@ -56,7 +58,7 @@ void main() {
   test('the page: Premium — figures, the Premium cards, then the free ones left; free — figures and the free cards', () {
     final t = of(tracker(), five, const [], today);
     expect(pageCards(t, year: 2026, premium: true),
-        [CardId.figures, CardId.monthLevel, CardId.trend, CardId.monthByMonth, CardId.weekday, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear]);
+        [CardId.figures, CardId.monthLevel, CardId.trend, CardId.weekday, CardId.monthByMonth, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear]);
     expect(pageCards(t, year: 2026, premium: false), [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear]);
     final occ = of(tracker(cadence: Cadence.occasional), five, const [], today);
     expect(pageCards(occ, year: 2026, premium: true), isNot(contains(CardId.sinceLast)), reason: 'the rhythm\'s header says it');
@@ -173,6 +175,86 @@ void main() {
     test('M6: Chiffres\' days include a colour no legend has', () {
       final t = of(tracker(), five, [...run(d(2026, 3, 1), 2, '#A1'), (d(2026, 3, 3), '#ZZZZZZ')], d(2026, 3, 10));
       expect(daysOf(t, CardId.figures, year: 2026), {DateTime.utc(2026, 3, 1), DateTime.utc(2026, 3, 2), DateTime.utc(2026, 3, 3)});
+    });
+  });
+
+  group('lot 3: the estimate, the links, the weekday note in their places', () {
+    final occ = of(tracker(cadence: Cadence.occasional), five.take(3).toList(), const [], today);
+    final occOn = of(occ.page.copyWith(estimate: true), occ.legends, const [], today);
+    final occKinds = of(tracker(cadence: Cadence.occasional, scale: false), five.take(3).toList(), const [], today);
+    final pair = linksOf(links.scale('S', links.range(0, 70), (i) => i < 37), [links.scale('H', links.range(0, 70), (i) => i < 29 || (i >= 37 && i < 46), position: 1)], year: 2026);
+    final linked = StatsExtras(links: pair);
+
+    test('only when: the estimate first when on, right after the rhythm when off; the links right before Mois par mois', () {
+      expect(premiumCards(occOn, year: 2026, extras: extrasOf(occOn, year: 2026)), [CardId.estimate, CardId.rhythm, CardId.monthByMonth, CardId.weekday]);
+      expect(premiumCards(occ, year: 2026, extras: extrasOf(occ, year: 2026)), [CardId.rhythm, CardId.estimate, CardId.monthByMonth, CardId.weekday]);
+      expect(premiumCards(occ, year: 2026, extras: StatsExtras(estimate: extrasOf(occ, year: 2026).estimate, links: pair)),
+          [CardId.rhythm, CardId.estimate, CardId.links, CardId.monthByMonth, CardId.weekday]);
+      final kindsOn = of(occKinds.page.copyWith(estimate: true), occKinds.legends, const [], today);
+      expect(premiumCards(kindsOn, year: 2026, extras: StatsExtras(estimate: extrasOf(kindsOn, year: 2026).estimate, links: pair)),
+          [CardId.estimate, CardId.howMany, CardId.rhythm, CardId.links, CardId.monthByMonth, CardId.counts]);
+    });
+
+    test('every day: the links right before Mois par mois in each combination', () {
+      expect(premiumCards(of(tracker(template: 'sleep'), sleep, const [], today), year: 2026, extras: linked),
+          [CardId.monthLevel, CardId.trend, CardId.weekday, CardId.special, CardId.links, CardId.monthByMonth]);
+      expect(premiumCards(of(tracker(template: 'reading'), reading, const [], today), year: 2026, extras: linked),
+          [CardId.howMany, CardId.rhythm, CardId.monthLevel, CardId.trend, CardId.links, CardId.monthByMonth, CardId.weekday, CardId.colours]);
+      expect(premiumCards(of(tracker(scale: false), five, const [], today), year: 2026, extras: linked),
+          [CardId.counts, CardId.links, CardId.monthByMonth, CardId.weekday, CardId.colours]);
+    });
+
+    test('a past year shown: no estimate card, no band; the year shown\'s links', () {
+      final days = [for (final s in [d(2025, 9, 1), d(2025, 9, 29), d(2025, 10, 27), d(2025, 11, 24), d(2025, 12, 22), d(2026, 1, 19)]) ...run(s, 3, '#A1')];
+      final t = of(tracker(cadence: Cadence.occasional, createdAt: '2025-08-01T09:00:00Z').copyWith(estimate: true), five.take(3).toList(), days, d(2026, 1, 30));
+      final now = extrasOf(t, year: 2026);
+      expect(now.estimate, isNotNull);
+      expect(now.band, isNotEmpty);
+      final past = extrasOf(t, year: 2025);
+      expect([past.estimate, past.band], [null, isEmpty]);
+      expect(premiumCards(t, year: 2025, extras: past), isNot(contains(CardId.estimate)));
+    });
+
+    test('free: the announcement after « Ce mois-ci comparé au mois dernier », never among the free cards of the Premium view', () {
+      final s = pair.links.single.condition.t;
+      expect(pageCards(s, year: 2026, premium: false, extras: linked), [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.linkNews, CardId.lastYear]);
+      expect(pageCards(s, year: 2026, premium: false), [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear]);
+      expect(pageCards(s, year: 2026, premium: true, extras: linked), isNot(contains(CardId.linkNews)));
+      expect(pageCards(s, year: 2026, premium: true, extras: linked), contains(CardId.links));
+    });
+
+    test('no other tracker to pair with: no links card', () {
+      final alone = linksOf(links.occasional('A', links.range(0, 40)), [links.occasional('B', links.range(0, 40), position: 1)], year: 2026);
+      expect(alone.none, isTrue);
+      expect(premiumCards(occ, year: 2026, extras: StatsExtras(links: alone)), isNot(contains(CardId.links)));
+    });
+
+    test('where they stand: the estimate only when on; the links only under every threshold', () {
+      final young = of(occ.page.copyWith(estimate: true), occ.legends, [...run(d(2026, 1, 5), 2, '#A1'), ...run(d(2026, 2, 2), 2, '#A1')], today);
+      final e = extrasOf(young, year: 2026);
+      expect([readiness(young, CardId.estimate, year: 2026, extras: e)!.have, readiness(young, CardId.estimate, year: 2026, extras: e)!.need], [1, 3]);
+      final off = of(occ.page, occ.legends, young.days.map((x) => (x, '#A1')).toList(), today);
+      expect(readiness(off, CardId.estimate, year: 2026, extras: extrasOf(off, year: 2026)), isNull, reason: 'never an example under « Estimation désactivée »');
+      final near = linksOf(links.scale('A', links.range(0, 29), (i) => i < 15), [links.scale('B', links.range(0, 29), (i) => i < 15)], year: 2026);
+      expect(readiness(occ, CardId.links, year: 2026, extras: StatsExtras(links: near))!.need, 30);
+      expect(readiness(occ, CardId.links, year: 2026, extras: linked), isNull);
+    });
+
+    test('the weekday card\'s days: the day its sentence names; each colour\'s « jour préféré » (kinds)', () {
+      final weeks = [
+        for (var i = 0; i < 84; i++)
+          if (DateTime.utc(2026, 1, 5 + i) case final day) (day, (day.weekday == DateTime.sunday || i ~/ 7 < 3) ? '#A1' : '#A4'),
+      ];
+      final t = of(tracker(), five, weeks, d(2026, 3, 29));
+      final e = extrasOf(t, year: 2026);
+      expect(e.weekday!.weekday, DateTime.sunday);
+      expect(daysOf(t, CardId.weekday, year: 2026, extras: e), e.weekday!.days);
+      expect(daysOf(t, CardId.weekday, year: 2026), isNull, reason: 'no sentence, a chart');
+      final kinds = of(tracker(scale: false), five.take(2).toList(), [for (final (day, c) in weeks) (day, c == '#A1' ? '#A1' : '#A2')], d(2026, 3, 29));
+      final k = extrasOf(kinds, year: 2026);
+      expect(k.weekday, isNull);
+      expect(k.favourites.keys, ['l0']);
+      expect(k.favourites['l0']!.weekday, DateTime.sunday);
     });
   });
 }

@@ -237,7 +237,8 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      lang.t(page.template == 'cycle' ? 'sheet.estimateCycle' : 'trackerSettings.estimate'),
+                      // « Les prochaines règles » only while the Cycle keeps its shape, as on its Stats card.
+                      lang.t(page.template == 'cycle' && shapeOf(page, legends).badge == ShapeBadge.template ? 'sheet.estimateCycle' : 'trackerSettings.estimate'),
                       style: AppFonts.dot(fontSize: 13, color: AppColors.text),
                     ),
                   ),

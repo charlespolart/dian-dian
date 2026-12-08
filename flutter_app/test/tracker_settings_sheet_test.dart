@@ -159,16 +159,23 @@ void main() {
     expect(find.text('Its colors go…'), findsNothing);
   });
 
-  testWidgets('the estimate: only for a tracker « only when »; a Cycle says the periods', (tester) async {
+  testWidgets('the estimate: only for a tracker « only when »; a Cycle keeping its shape says the periods', (tester) async {
     final h = await open(tester, page: {'cadence': 'occasional'});
     expect(find.text('Estimate the next time'), findsOneWidget);
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(h.settings, {'id': 'p', 'estimate': true});
     await tester.pumpWidget(const SizedBox());
-    await open(tester, page: {'cadence': 'occasional', 'template': 'cycle', 'templateForm': 'new', 'estimate': true});
+    final cycle = [
+      for (final (i, (color, label)) in [('#A61E4D', 'Heavy'), ('#E64980', 'Medium'), ('#FAA2C1', 'Light')].indexed) {...legendJson('c$i', 'p', color, i, label: label), 'inScale': true, 'templateSlot': i},
+    ];
+    await open(tester, page: {'cadence': 'occasional', 'scale': true, 'template': 'cycle', 'templateForm': 'new', 'estimate': true}, legends: cycle);
     expect(find.text('Estimate the next periods'), findsOneWidget);
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    // A Cycle whose legend left its template says it as its Stats card does (chantier 5, lot 3).
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, page: {'cadence': 'occasional', 'scale': true, 'template': 'cycle', 'templateForm': 'new', 'estimate': true}, legends: [...cycle, legendJson('c9', 'p', '#123456', 3, label: 'Spotting')]);
+    expect(find.text('Estimate the next time'), findsOneWidget);
   });
 
   testWidgets('the name is changed from the panel too', (tester) async {

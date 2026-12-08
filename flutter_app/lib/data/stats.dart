@@ -1010,10 +1010,16 @@ class BandDay {
 }
 
 /// The 60 days to today, then the window's days to come ([estimate]'s
-/// [windowDays]); the subject's days only.
+/// [windowDays]) up to 30 days after today — beyond, nothing follows; the
+/// subject's days only.
 List<BandDay> band(TrackerDays t, {Estimate? estimate}) {
   final r = rhythmCard(t, year: t.today.year, legendId: t.occasional ? t.page.rhythmLegendId : null)!;
-  final window = estimate == null ? const <DateTime>{} : windowDays(estimate, t.today);
+  final last = _plus(t.today, 30);
+  final window = {
+    if (estimate != null)
+      for (final d in windowDays(estimate, t.today))
+        if (!d.isAfter(last)) d,
+  };
   final end = window.isEmpty ? t.today : window.reduce((a, b) => a.isAfter(b) ? a : b);
   return [
     for (var d = _plus(t.today, -59); !d.isAfter(end); d = _plus(d, 1))
@@ -1037,9 +1043,10 @@ class SubjectDays {
 /// subject of a tracker « seulement quand » (neither « rien » nor apart).
 /// Noted: every day since its start for « seulement quand » (an empty day,
 /// a « rien » or a colour apart is « off »), its days in a legend for « tous
-/// les jours » (in the scale, for the top and the days « avec »); a day in a
-/// colour no legend has is neither. Null: no subject of its own (« tous les
-/// jours », kinds without « rien »; a scale of one level).
+/// les jours » (in the scale, for the top; in the scale or « rien », for the
+/// days « avec »); a day in a colour no legend has is neither. Null: no
+/// subject of its own (« tous les jours », kinds without « rien »; a scale of
+/// one level).
 SubjectDays? subjectDays(TrackerDays t, ({DateTime from, DateTime to}) w, {LegendModel? colour}) {
   bool inW(DateTime d) => !d.isBefore(w.from) && !d.isAfter(w.to);
   final nothing = t.nothing;
@@ -1061,7 +1068,8 @@ SubjectDays? subjectDays(TrackerDays t, ({DateTime from, DateTime to}) w, {Legen
   final days = t.days.where(inW);
   if (colour != null) return SubjectDays(days.toSet(), {for (final d in days) if (identical(t.legendOn(d), colour)) d});
   if (nothing != null) {
-    final noted = {for (final d in days) if (t.legendOn(d)!.inScale) d};
+    // Its « rien » counts « off » even outside the scale (Sport's Repos).
+    final noted = {for (final d in days) if (t.legendOn(d)!.inScale || t.legendOn(d)!.nothing) d};
     return SubjectDays(noted, {for (final d in noted) if (!t.legendOn(d)!.nothing) d});
   }
   if (!t.scale || t.levels.length < 2) return null;

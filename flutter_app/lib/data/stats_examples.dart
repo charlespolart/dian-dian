@@ -3,8 +3,12 @@ import '../models/legend_model.dart';
 import '../models/page_model.dart';
 import '../models/tracker_settings.dart';
 import '../models/year_cells.dart';
+import '../providers/language_provider.dart';
 import 'legend_colors.dart';
 import 'stats.dart';
+import 'stats_cards.dart';
+import 'stats_links.dart';
+import 'tracker_catalogue.dart';
 
 /// The example cards (chantier 5, lot 2, task 6b; spec, histoire 9): fictive
 /// days built on the tracker's own shape — its levels, its colours apart, its
@@ -18,15 +22,59 @@ final _cache = <String, TrackerDays?>{};
 
 /// The example of a tracker of [page]'s shape with [legends] (their ids and
 /// words: the sentences name them); null without a colour. Kept per shape.
-TrackerDays? exampleOf(PageModel page, List<LegendModel> legends) {
-  final key = [
-    page.cadence?.name,
-    page.scale,
-    page.template,
-    page.templateForm?.wire,
-    for (final l in legends) '${l.id}|${l.color}|${l.label}|${l.position}|${l.inScale}|${l.nothing}|${l.templateSlot}',
-  ].join(';');
-  return _cache.putIfAbsent(key, () => _build(page, legends));
+TrackerDays? exampleOf(PageModel page, List<LegendModel> legends) => _cache.putIfAbsent(_keyOf(page, legends), () => _build(page, legends));
+
+/// The shape an example is built on — the estimate setting too: a tracker
+/// « seulement quand » that estimates gets a regular rhythm (lot 3).
+String _keyOf(PageModel page, List<LegendModel> legends) => [
+      page.cadence?.name,
+      page.scale,
+      page.template,
+      page.templateForm?.wire,
+      page.estimate,
+      for (final l in legends) '${l.id}|${l.color}|${l.label}|${l.position}|${l.inScale}|${l.nothing}|${l.templateSlot}',
+    ].join(';');
+
+final _extras = <String, StatsExtras>{};
+
+/// The example's lot 3 results (plan, decision 12): its estimate and band,
+/// its weekday note, and a link with a fictive second tracker — the Humeur
+/// template in [lang] (Sommeil for a mood tracker) — whose top follows the
+/// example's own subject. Kept per shape and language.
+StatsExtras exampleExtrasOf(PageModel page, List<LegendModel> legends, Language lang) {
+  final ex = exampleOf(page, legends);
+  if (ex == null) return StatsExtras.none;
+  return _extras.putIfAbsent('${_keyOf(page, legends)}#${lang.name}', () => extrasOf(ex, year: ex.today.year, others: [_partner(ex, lang)]));
+}
+
+/// Every day from the start to the fictive today: mostly its top on the
+/// example's subject days, mostly below on the others.
+TrackerDays _partner(TrackerDays ex, Language lang) {
+  final tpl = templateById(ex.page.template == 'mood' ? 'sleep' : 'mood')!;
+  const id = 'example.partner';
+  final legends = [
+    for (final (i, l) in tpl.form(TemplateForm.fresh).indexed)
+      LegendModel(id: '$id.$i', pageId: id, color: l.color, label: l.label(lang), position: i, createdAt: '', inScale: l.inScale, nothing: l.nothing, templateSlot: i),
+  ];
+  final page = PageModel(
+    id: id, userId: '', title: tpl.title(lang), year: exampleToday.year, position: 0, createdAt: '2024-03-01T09:00:00.000Z',
+    cadence: Cadence.daily, scale: true, template: tpl.id, templateForm: TemplateForm.fresh,
+  );
+  final on = sidesOf(ex, window: windowOf(ex, year: exampleToday.year)).firstOrNull?.on ?? const <DateTime>{};
+  final steps = _Steps();
+  final byYear = <int, List<CellModel>>{};
+  for (var d = _exampleStart; !d.isAfter(exampleToday); d = DateTime.utc(d.year, d.month, d.day + 1)) {
+    final r = steps.next(10);
+    final top = on.contains(d) ? r < 8 : r >= 7;
+    final l = legends[top ? r % 2 : 2 + r % 3];
+    (byYear[d.year] ??= []).add(CellModel(pageId: id, year: d.year, month: d.month, day: d.day, color: l.color, updatedAt: ''));
+  }
+  return TrackerDays.of(
+    page: page,
+    legends: legends,
+    cellsByYear: {for (final e in byYear.entries) e.key: YearCells.fromList(id, e.key, e.value)},
+    today: exampleToday,
+  );
 }
 
 /// A small deterministic generator: the same days on every phone.

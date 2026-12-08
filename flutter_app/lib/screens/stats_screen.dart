@@ -62,14 +62,19 @@ class StatsScreen extends StatefulWidget {
   State<StatsScreen> createState() => _StatsScreenState();
 }
 
-/// What the page computed, kept while its inputs stay the same objects.
+/// Another tracker of the account, as the providers hold it (lot 3's links).
+typedef _Other = ({PageModel page, List<LegendModel> legends, Map<int, YearCells> years});
+
+/// What the page computed, kept while its inputs stay the same objects —
+/// the other trackers' too (lot 3's links): each page, its legends, its
+/// years' cells, and the locked set.
 class _Computed {
-  final PageModel page;
-  final List<LegendModel> legends;
-  final List<YearCells> years;
+  final List<Object?> inputs;
   final DateTime today;
   final int year;
   final bool premium;
+  final PageModel page;
+  final List<LegendModel> legends;
   final TrackerDays days;
   final List<CardId> cards;
   final List<CardId> premiumList;
@@ -79,18 +84,29 @@ class _Computed {
 
   /// The gaps counted back (« Le compter »): the rhythm's readiness reads them.
   final Set<DateTime> counted;
-  _Computed(this.page, this.legends, this.years, this.today, this.year, this.premium, this.days, this.cards, this.premiumList, this.seeDays, this.counted);
 
-  bool same(PageModel p, List<LegendModel> l, List<YearCells> y, DateTime t, int yr, bool pr, Set<DateTime> c) =>
+  /// Lot 3: the estimate, the band, the links, the weekday notes.
+  final StatsExtras extras;
+  _Computed(this.inputs, this.today, this.year, this.premium, this.page, this.legends, this.days, this.cards, this.premiumList, this.seeDays, this.counted, this.extras);
+
+  bool same(List<Object?> i, DateTime t, int yr, bool pr, Set<DateTime> c) =>
       identical(c, counted) &&
-      identical(p, page) &&
-      identical(l, legends) &&
-      y.length == years.length &&
-      [for (var i = 0; i < y.length; i++) identical(y[i], years[i])].every((s) => s) &&
+      i.length == inputs.length &&
+      [for (var k = 0; k < i.length; k++) identical(i[k], inputs[k])].every((s) => s) &&
       t == today &&
       yr == year &&
       pr == premium;
 }
+
+/// The objects the page's results depend on, in a fixed order: compared one
+/// by one, by identity (the locked set by its content: [lockedKey]).
+List<Object?> _inputsOf(PageModel page, List<LegendModel> legends, Map<int, YearCells> byYear, List<_Other> others, String lockedKey) => [
+      page,
+      legends,
+      for (final y in (byYear.keys.toList()..sort())) byYear[y],
+      for (final o in others) ...[o.page, o.legends, for (final y in (o.years.keys.toList()..sort())) o.years[y]],
+      lockedKey,
+    ];
 
 class _StatsScreenState extends State<StatsScreen> {
   bool _closing = false;
@@ -114,18 +130,22 @@ class _StatsScreenState extends State<StatsScreen> {
     });
   }
 
-  _Computed _compute(PageModel page, List<LegendModel> legends, Map<int, YearCells> byYear, bool premium) {
+  _Computed _compute(PageModel page, List<LegendModel> legends, Map<int, YearCells> byYear, bool premium, List<_Other> others, Set<String> locked) {
     final now = widget.now();
     final today = DateTime.utc(now.year, now.month, now.day);
-    final years = [for (final y in (byYear.keys.toList()..sort())) byYear[y]!];
+    final lockedKey = (locked.toList()..sort()).join('|');
+    final inputs = _inputsOf(page, legends, byYear, others, lockedKey);
     final c = _computed;
-    if (c != null && c.same(page, legends, years, today, widget.year, premium, _counted)) return c;
+    if (c != null && c.same(inputs, today, widget.year, premium, _counted)) return c;
     final days = TrackerDays.of(page: page, legends: legends, cellsByYear: byYear, today: now);
-    final cards = pageCards(days, year: widget.year, premium: premium);
+    // Every other tracker enters the links' family, a locked one too (never named).
+    final otherDays = [for (final o in others) TrackerDays.of(page: o.page, legends: o.legends, cellsByYear: o.years, today: now)];
+    final extras = extrasOf(days, year: widget.year, others: otherDays, locked: locked, counted: _counted);
+    final cards = pageCards(days, year: widget.year, premium: premium, extras: extras);
     final subject = days.occasional ? page.rhythmLegendId : null;
-    return _computed = _Computed(page, legends, years, today, widget.year, premium, days, cards, premiumCards(days, year: widget.year), {
-      for (final id in cards) id: ?daysOf(days, id, year: widget.year, legendId: subject, counted: _counted),
-    }, _counted);
+    return _computed = _Computed(inputs, today, widget.year, premium, page, legends, days, cards, premiumCards(days, year: widget.year, extras: extras), {
+      for (final id in cards) id: ?daysOf(days, id, year: widget.year, legendId: subject, counted: _counted, extras: extras),
+    }, _counted, extras);
   }
 
   @override
@@ -137,11 +157,13 @@ class _StatsScreenState extends State<StatsScreen> {
     final premium = context.watch<PremiumProvider>();
     final auth = context.watch<AuthProvider?>();
     final page = pages.pages.where((p) => p.id == widget.pageId).firstOrNull;
-    if (page == null || (auth != null && !auth.isAuthenticated) || premium.lockedTrackerIds(pages.pages).contains(page.id)) {
+    final locked = premium.lockedTrackerIds(pages.pages);
+    if (page == null || (auth != null && !auth.isAuthenticated) || locked.contains(page.id)) {
       _close();
       return Scaffold(backgroundColor: AppColors.bg);
     }
-    final c = _compute(page, legends.legendsFor(page.id), cells.yearsOf(page.id), premium.isPremium);
+    final others = [for (final p in pages.pages) if (p.id != page.id) (page: p, legends: legends.legendsFor(p.id), years: cells.yearsOf(p.id))];
+    final c = _compute(page, legends.legendsFor(page.id), cells.yearsOf(page.id), premium.isPremium, others, locked);
     final words = StatsWords(lang.lang);
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -183,12 +205,15 @@ class _StatsScreenState extends State<StatsScreen> {
         final days? => () => Navigator.of(context).pop(words.highlightOf(c.days, id, days)),
         null => null,
       },
+      extras: c.extras,
+      onEstimate: (on) => unawaited(context.read<PagesProvider>().updateSettings(c.page.id, estimate: on)),
+      onSeeLink: (link) => Navigator.of(context).pop(words.linkHighlight(link)),
     );
     if (card == null || freeCards.contains(id)) return card;
     final legendId = c.days.occasional ? c.page.rhythmLegendId : null;
-    if (readiness(c.days, id, year: c.year, legendId: legendId, counted: _counted) == null) return card;
+    if (readiness(c.days, id, year: c.year, legendId: legendId, counted: _counted, extras: c.extras) == null) return card;
     final ex = exampleOf(c.page, c.legends);
-    final shown = ex == null ? null : statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true);
+    final shown = ex == null ? null : statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true, extras: exampleExtrasOf(c.page, c.legends, words.lang));
     return shown == null ? card : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [card, const SizedBox(height: 6), shown]);
   }
 
@@ -365,14 +390,17 @@ class _StatsScreenState extends State<StatsScreen> {
     unawaited(SharedPreferences.getInstance().then((p) => p.setStringList(_countedKey, [for (final d in _counted) d.toIso8601String().substring(0, 10)])));
   }
 
-  /// The stats wall's example cards: this tracker's first Premium cards
-  /// but the big charts, compact, on the example's fictive days.
+  /// The stats wall's example cards: a link first (lot 3), then this
+  /// tracker's first Premium cards but the big charts, compact, on the
+  /// example's fictive days.
   List<Widget> _paywallExamples(_Computed c, StatsWords words) {
     final ex = exampleOf(c.page, c.legends);
     if (ex == null) return const [];
+    final extras = exampleExtrasOf(c.page, c.legends, words.lang);
+    final ids = premiumCards(ex, year: ex.today.year, extras: extras);
     return [
-      for (final id in premiumCards(ex, year: ex.today.year))
-        ?statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true, compact: true),
+      for (final id in [if (ids.contains(CardId.links)) CardId.links, for (final id in ids) if (id != CardId.links) id])
+        ?statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true, compact: true, extras: extras),
     ].take(4).toList();
   }
 
@@ -395,10 +423,11 @@ class _StatsScreenState extends State<StatsScreen> {
           Text(words.t('statsPage.premiumList'), style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
           const SizedBox(height: 6),
           for (final id in c.premiumList)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Text('· ${words.freeItem(t, id, year: c.year)}', style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted)),
-            ),
+            for (final line in words.freeItems(t, id, year: c.year, extras: c.extras, counted: c.counted))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Text('· $line', style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted)),
+              ),
           const SizedBox(height: 10),
           PressScale(
             key: const Key('stats.seeAll'),

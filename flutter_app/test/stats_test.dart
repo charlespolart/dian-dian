@@ -610,6 +610,21 @@ void main() {
       expect(b.firstWhere((x) => x.day == DateTime.utc(2026, 10, 1)).legend, isNull, reason: '« rien » is an empty day');
       expect(band(t).last.day, DateTime.utc(2026, 10, 10), reason: 'without an estimate: the 60 days');
     });
+
+    test('what follows stops 30 days after today; a window starting later shows nothing after today', () {
+      final days = [...run(d(2026, 6, 1), 5, '#C1'), ...run(d(2026, 6, 29), 5, '#C2'), ...run(d(2026, 7, 27), 5, '#C1'), ...run(d(2026, 8, 22), 5, '#C1'), ...run(d(2026, 9, 22), 5, '#C1')];
+      final t = of(occ(), cycle, days, d(2026, 9, 24));
+      final e = estimate(t)!;
+      expect([e.from, e.to], [DateTime.utc(2026, 10, 18), DateTime.utc(2026, 10, 23)]);
+      final b = band(t, estimate: e);
+      expect(b.last.day, DateTime.utc(2026, 10, 23), reason: '29 days after today: whole');
+      final early = of(occ(), cycle, days, d(2026, 9, 22));
+      final cut = band(early, estimate: estimate(early));
+      expect(cut.last.day, DateTime.utc(2026, 10, 22), reason: '30 days after today, no further');
+      expect(cut.where((x) => x.window).map((x) => x.day.day), [18, 19, 20, 21, 22]);
+      final long = Estimate(on: true, lastStart: DateTime.utc(2026, 9, 22), from: DateTime.utc(2026, 11, 1), to: DateTime.utc(2026, 11, 5), shortest: 40, longest: 44);
+      expect(band(early, estimate: long).last.day, DateTime.utc(2026, 9, 22), reason: 'the window beyond 30 days: no suite');
+    });
   });
 
   group('the weekday note (lot 3)', () {

@@ -6,6 +6,7 @@ import '../data/legend_colors.dart';
 import '../data/rhythm.dart';
 import '../data/stats.dart';
 import '../data/stats_cards.dart';
+import '../data/stats_links.dart';
 import '../data/stats_phrases.dart';
 import '../models/legend_model.dart';
 import '../theme/app_theme.dart';
@@ -24,6 +25,11 @@ import 'tracker_setting_choices.dart';
 /// [counted]: the starts whose set-aside gap the person counted back (« Le
 /// compter », [onCount]); [onSubject]: the rhythm's subject chosen
 /// (« Rythme de … », only when), null for the whole tracker.
+///
+/// Lot 3: [extras], what the page computed once — the estimate (its switch,
+/// [onEstimate], never on an example), the band in the rhythm card, the
+/// links (each with its days, [onSeeLink]), the weekday note above its
+/// chart, each colour's « jour préféré ».
 Widget? statsCard({
   required TrackerDays t,
   required int year,
@@ -35,6 +41,9 @@ Widget? statsCard({
   ValueChanged<DateTime>? onCount,
   ValueChanged<String?>? onSubject,
   VoidCallback? onSeeDays,
+  StatsExtras extras = StatsExtras.none,
+  ValueChanged<bool>? onEstimate,
+  ValueChanged<TrackerLink>? onSeeLink,
 }) {
   final lines = <Widget>[];
   void say(String s) => lines.add(Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(s, style: AppFonts.dot(fontSize: 14, color: AppColors.text))));
@@ -104,7 +113,16 @@ Widget? statsCard({
     case CardId.weekday:
       final w = weekday(t, year: year);
       if (w.values.every((m) => m.isEmpty) || compact) return null;
-      lines.add(_Weekdays(key: const Key('stats.weekdays'), t: t, counts: w, names: words.t('statsPage.weekdays').split(',')));
+      // Its sentence above its chart, next to its proof (lot 3).
+      if (extras.weekday case final n?) {
+        for (final s in words.weekdayNote(t, n)) {
+          say(s);
+        }
+      }
+      lines.add(Padding(
+        padding: EdgeInsets.only(top: lines.isEmpty ? 0 : 8),
+        child: _Weekdays(key: const Key('stats.weekdays'), t: t, counts: w, names: words.t('statsPage.weekdays').split(',')),
+      ));
     case CardId.rhythm:
       final subject = t.occasional ? t.page.rhythmLegendId : null;
       final r = rhythmCard(t, year: year, legendId: subject, counted: counted);
@@ -124,6 +142,10 @@ Widget? statsCard({
       }
       if (r.duration != null && r.unit == RhythmUnit.times) aside(words.t('statsPage.rhythm.duration').replaceAll('{d}', words.count(r.duration!, 'day')));
       if (r.longestWithout != null) aside(words.t('statsPage.rhythm.without').replaceAll('{n}', words.count(r.longestWithout!, 'day')));
+      // « Les 60 derniers jours (et la suite) » (lot 3).
+      if (extras.band.isNotEmpty && !compact) {
+        lines.add(_Band(key: const Key('stats.band'), t: t, words: words, days: extras.band, subject: _subjectAsLegend(t, r), color: _subjectColor(t, r)));
+      }
       if (r.recent.isNotEmpty && !compact) lines.add(_Recent(t: t, words: words, recent: r.recent, onCount: example ? null : onCount));
     case CardId.colours:
       for (final l in t.legends) {
@@ -131,15 +153,68 @@ Widget? statsCard({
         if (l.nothing || !identical(legendOfColor(t.legends, l.color), l)) continue;
         final r = rhythmCard(t, year: year, legendId: l.id);
         if (r == null) continue;
-        lines.add(_Labelled(legend: l, text: r.progress != null ? words.progressLine(t, CardId.rhythm, r.progress!) : words.rhythm(t, r)));
+        final text = [
+          r.progress != null ? words.progressLine(t, CardId.rhythm, r.progress!) : words.rhythm(t, r),
+          if (extras.favourites[l.id] case final f?) words.favourite(f),
+        ].join(' · ');
+        lines.add(_Labelled(legend: l, text: text));
       }
       if (lines.isEmpty) return null;
-    case CardId.estimate || CardId.links || CardId.linkNews:
-      return null; // task 5
+    case CardId.estimate:
+      final e = extras.estimate;
+      // The paywall's strip only shows an estimate that says something.
+      if (e == null || (compact && !e.on)) return null;
+      if (e.on && e.progress != null) stands(e.progress!);
+      for (final s in words.estimate(t, e)) {
+        say(s);
+      }
+      if (!example && !compact && onEstimate != null) {
+        lines.add(Row(
+          children: [
+            Expanded(child: Text(words.estimateSwitch(t), style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
+            Switch(key: const Key('stats.estimate.switch'), value: e.on, activeTrackColor: AppColors.accent, onChanged: onEstimate),
+          ],
+        ));
+      }
+      aside(words.mention);
+    case CardId.links:
+      final l = extras.links;
+      if (l.none) return null;
+      for (final (i, link) in l.links.indexed) {
+        if (compact && i > 0) break;
+        if (i > 0) lines.add(const SizedBox(height: 8));
+        for (final s in words.link(link)) {
+          say(s);
+        }
+        if (!example && !compact && onSeeLink != null) lines.add(_seeDays(Key('stats.seeDays.links.$i'), words, () => onSeeLink(link)));
+      }
+      if (!compact) {
+        for (final w in l.without) {
+          aside(words.linkWithout(w.other, w.common));
+        }
+        if (l.nearest case final n?) {
+          if (lines.isNotEmpty) lines.add(const SizedBox(height: 6));
+          lines.add(_ProgressLine(key: const Key('stats.progress.links'), text: words.linkProgress(n, t), progress: n.progress, color: _firstColor(t)));
+        }
+      }
+      if (lines.isEmpty) return null;
+    case CardId.linkNews:
+      // Free: the trackers only — never which way, a count or its days.
+      final others = extras.linkedTo(t);
+      if (others.isEmpty) return null;
+      final news = words.linkNews(t, others);
+      say(news.first);
+      aside(news.last);
     case CardId.counts:
       final all = colourCounts(t, year: year);
       if (all.isEmpty) return null;
       lines.add(_Shares(key: const Key('stats.counts'), legends: [for (final (l, _) in all) l], counts: {for (final (l, n) in all) l.id: n}));
+      // Only when · kinds: each colour's « jour préféré » here (lot 3).
+      if (t.occasional && !compact) {
+        for (final (l, _) in all) {
+          if (extras.favourites[l.id] case final f?) lines.add(_Labelled(legend: l, text: words.favourite(f)));
+        }
+      }
   }
   return Container(
     key: Key(example ? 'stats.example.${id.name}' : 'stats.card.${id.name}'),
@@ -167,23 +242,24 @@ Widget? statsCard({
         const SizedBox(height: 8),
         ...lines,
         // « Voir ces jours dans la grille › » (never given to an example).
-        if (onSeeDays != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: PressScale(
-              key: Key('stats.seeDays.${id.name}'),
-              behavior: HitTestBehavior.opaque,
-              onTap: onSeeDays,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(words.t('statsPage.seeDays'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
-              ),
-            ),
-          ),
+        if (onSeeDays != null) _seeDays(Key('stats.seeDays.${id.name}'), words, onSeeDays),
       ],
     ),
   );
 }
+
+Widget _seeDays(Key key, StatsWords words, VoidCallback onTap) => Align(
+      alignment: Alignment.centerLeft,
+      child: PressScale(
+        key: key,
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(words.t('statsPage.seeDays'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+        ),
+      ),
+    );
 
 Color _colorOf(String hex) => LegendPreview.colorOf(hex);
 
@@ -196,6 +272,114 @@ List<LegendModel> _shown(TrackerDays t) => [for (final l in t.legends) if (ident
 LegendModel _subjectAsLegend(TrackerDays t, RhythmCard r) => r.subject.length == 1
     ? r.subject.single
     : LegendModel(id: '', pageId: t.page.id, color: '', label: t.page.title, position: 0, createdAt: '');
+
+/// The rhythm subject's colour: its first legend's, else the tracker's first.
+Color _subjectColor(TrackerDays t, RhythmCard r) => r.subject.isEmpty ? _firstColor(t) : _colorOf(r.subject.first.color);
+
+/// « Les 60 derniers jours (et la suite) » (lot 3): a strip of days, the
+/// subject's in their colour, the window to come dotted in the subject's,
+/// the others empty as the grid draws them; three dates under it (the first
+/// day, the middle, today) and its key.
+class _Band extends StatelessWidget {
+  final TrackerDays t;
+  final StatsWords words;
+  final List<BandDay> days;
+  final LegendModel subject;
+  final Color color;
+  const _Band({super.key, required this.t, required this.words, required this.days, required this.subject, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final todayAt = days.indexWhere((d) => d.day == t.today);
+    final window = days.any((d) => d.window);
+    final tint = Color.lerp(color, AppColors.shell, 0.7)!;
+    final ticks = [0, todayAt ~/ 2, todayAt];
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(words.bandTitle(days.last.day.isAfter(t.today)).toUpperCase(), style: AppFonts.pixel(fontSize: 9, color: AppColors.textMuted)),
+          const SizedBox(height: 6),
+          Container(
+            height: 18,
+            decoration: BoxDecoration(border: Border.all(color: AppColors.dotBorder), borderRadius: BorderRadius.circular(3)),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              // The empty days are the strip's own colour: no seam between them.
+              child: ColoredBox(
+                color: AppColors.dotEmpty,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final d in days)
+                      Expanded(
+                        child: d.legend != null
+                            ? ColoredBox(color: _colorOf(d.legend!.color))
+                            : d.window
+                                ? CustomPaint(key: Key('stats.band.window.${d.day.toIso8601String().substring(0, 10)}'), painter: _Dotted(color: color, background: tint))
+                                : const SizedBox.shrink(),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 3),
+          SizedBox(
+            height: 14,
+            child: Stack(
+              children: [
+                for (final i in ticks)
+                  Align(
+                    alignment: Alignment(days.length < 2 ? 0 : -1 + 2 * i / (days.length - 1), 0),
+                    child: Text(words.date(days[i].day), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                _Dot(color: color, size: 8),
+                const SizedBox(width: 4),
+                Text(subject.label, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+              ]),
+              if (window)
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  SizedBox(width: 8, height: 8, child: CustomPaint(painter: _Dotted(color: color, background: tint))),
+                  const SizedBox(width: 4),
+                  Text(words.t('statsPage.band.window'), style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+                ]),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A day of the window: small dots in [color] on a light [background].
+class _Dotted extends CustomPainter {
+  final Color color, background;
+  const _Dotted({required this.color, required this.background});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = background);
+    final dot = Paint()..color = color;
+    final r = math.min(1.0, size.width / 2);
+    for (var y = 2.0; y < size.height; y += 4) {
+      canvas.drawCircle(Offset(size.width / 2, y), r, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dotted old) => old.color != color || old.background != background;
+}
 
 /// « 4 / 7 nuits » and a bar in the tracker's first colour.
 class _ProgressLine extends StatelessWidget {

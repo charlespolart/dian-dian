@@ -198,4 +198,17 @@ void main() {
     expect(accountLinks([s, h], year: 2026).length, 1);
     expect(accountLinks([s, h], year: 2026, pageId: 'H').single.condition.t.page.id, 'H');
   });
+
+  test('Sport\'s Repos — its « rien », outside the scale — counts « off »; Malade, apart, neither', () {
+    final p = page('Sport');
+    final ls = [
+      LegendModel(id: 'e0', pageId: 'Sport', color: '#e0', label: 'Séance', position: 0, createdAt: ''),
+      LegendModel(id: 'e1', pageId: 'Sport', color: '#e1', label: 'Un peu', position: 1, createdAt: ''),
+      LegendModel(id: 'e2', pageId: 'Sport', color: '#e2', label: 'Repos', position: 2, createdAt: '', inScale: false, nothing: true),
+      LegendModel(id: 'e3', pageId: 'Sport', color: '#e3', label: 'Malade', position: 3, createdAt: '', inScale: false),
+    ];
+    final t = tracker(p, ls, {0: 0, 1: 1, 2: 2, 3: 2, 4: 3});
+    final side = sidesOf(t, window: (from: day(0), to: day(10))).single;
+    expect([side.noted.length, side.on.length], [4, 2]);
+  });
 }

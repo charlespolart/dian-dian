@@ -119,13 +119,34 @@ class StatsWords {
   /// [id]'s title (Sommeil's month by month as its nights in hours), then
   /// its progress under its threshold, or since when a card without
   /// threshold counts the days (« Mois par mois — depuis le 1er janvier »).
-  String freeItem(TrackerDays d, CardId id, {required int year}) {
+  String freeItem(TrackerDays d, CardId id, {required int year, Set<DateTime> counted = const {}}) {
     final title = id == CardId.monthByMonth && nightsInHours(d, monthByMonth(d, year: year)) ? t('statsPage.nightsAverage') : cardTitle(d, id);
-    if (readiness(d, id, year: year, legendId: d.occasional ? d.page.rhythmLegendId : null) case final p?) return '$title — ${progressLine(d, id, p)}';
+    if (readiness(d, id, year: year, legendId: d.occasional ? d.page.rhythmLegendId : null, counted: counted) case final p?) return '$title — ${progressLine(d, id, p)}';
     if (!const [CardId.monthByMonth, CardId.weekday, CardId.colours, CardId.counts].contains(id)) return title;
     final from = countedFrom(d, year: year, yearShown: id == CardId.monthByMonth);
     return from == null ? title : '$title — ${_fill('statsPage.since.from', {'date': dateIn(from, d.today)})}';
   }
+
+  /// The free list's lines for [id] (lot 3's [extras]): the estimate only
+  /// when on — its progress, or the card ready and regular; each link by its
+  /// other tracker, or where the closest pair stands; any other card, its
+  /// [freeItem] ([counted]: the gaps counted back, « Le compter »).
+  List<String> freeItems(TrackerDays d, CardId id, {required int year, StatsExtras extras = StatsExtras.none, Set<DateTime> counted = const {}}) => switch (id) {
+        CardId.estimate => switch (extras.estimate) {
+            Estimate(on: true, :final progress?) => ['${cardTitle(d, id)} — ${progressLine(d, id, progress)}'],
+            Estimate(on: true, irregular: false) => [cardTitle(d, id)],
+            _ => const [],
+          },
+        CardId.links when extras.links.links.isNotEmpty => [for (final o in extras.linkedTo(d)) freeLink(o)],
+        CardId.links => switch (extras.links.nearest) {
+            final n? when extras.links.without.isEmpty => ['${cardTitle(d, id)} — ${linkProgress(n, d)}'],
+            _ => [cardTitle(d, id)],
+          },
+        _ => [freeItem(d, id, year: year, counted: counted)],
+      };
+
+  /// A link's days for the grid: its condition's days « on », named by it.
+  GridHighlight linkHighlight(TrackerLink l) => GridHighlight(days: l.days, title: linkSide(l.condition));
 
   /// [id]'s [days] for the grid, with its title and noun.
   GridHighlight highlightOf(TrackerDays d, CardId id, Set<DateTime> days) => GridHighlight(days: days, title: cardTitle(d, id), nights: unitOf(d) == 'night');

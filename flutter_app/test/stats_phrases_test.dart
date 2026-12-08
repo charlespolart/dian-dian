@@ -400,6 +400,30 @@ void main() {
       expect(fr.freeLink(humeur), 'Le lien avec Humeur, en détail · avec ses comptes');
     });
 
+    test('the free list: the estimate only when on (its progress, or ready and regular); each link by its tracker, or where the pairs stand', () {
+      final fr = StatsWords(Language.fr);
+      List<String> est(Estimate e) => fr.freeItems(mine, CardId.estimate, year: 2026, extras: StatsExtras(estimate: e));
+      expect(est(const Estimate(on: false)), isEmpty);
+      expect(est(const Estimate(on: true, shortest: 9, longest: 22, irregular: true)), isEmpty);
+      expect(est(Estimate(on: true, progress: const Progress(2, 3))), ['Prochaine fois, probablement — 2 / 3 écarts']);
+      expect(est(window), ['Prochaine fois, probablement']);
+      final l = TrackerLink(side(sommeil), side(humeur), 29, 37, 9, 33, 0.001, 0.5, const {});
+      expect(fr.freeItems(sommeil, CardId.links, year: 2026, extras: StatsExtras(links: PageLinks(links: [l]))), ['Le lien avec Humeur, en détail · avec ses comptes']);
+      expect(fr.freeItems(humeur, CardId.links, year: 2026, extras: StatsExtras(links: PageLinks(links: [l]))), ['Le lien avec Sommeil, en détail · avec ses comptes']);
+      expect(fr.freeItems(sommeil, CardId.links, year: 2026, extras: StatsExtras(links: PageLinks(nearest: PairProgress(humeur, const Progress(3, 30))))),
+          ['Avec vos autres trackers — Humeur : 3 / 30 jours notés dans les deux']);
+      expect(fr.freeItems(sommeil, CardId.links, year: 2026, extras: StatsExtras(links: PageLinks(without: [(other: humeur, common: 70)]))), ['Avec vos autres trackers']);
+      expect(fr.linkHighlight(l).title, 'Sommeil 9 h et + ou 8 h');
+    });
+
+    test('the free list counts the gaps counted back (« Le compter »), as the page does', () {
+      final starts = [d(2026, 1, 1), d(2026, 1, 29), d(2026, 2, 26), d(2026, 5, 20)];
+      final t = of(PageModel.fromJson({...tracker(cadence: Cadence.occasional).toJson(), 'createdAt': '2025-12-01T09:00:00.000Z'}), five.take(3).toList(), [for (final s in starts) ...run(s, 3, '#A1')], d(2026, 6, 1));
+      final fr = StatsWords(Language.fr);
+      expect(fr.freeItems(t, CardId.rhythm, year: 2026).single, endsWith(' / 3 écarts'));
+      expect(fr.freeItems(t, CardId.rhythm, year: 2026, counted: {DateTime.utc(2026, 5, 20)}).single, isNot(contains('écarts')));
+    });
+
     test('the weekday note: the day found and the lowest, « 11 dimanches sur 12 »; a colour\'s « jour préféré »', () {
       final n = WeekdayNote(weekday: 7, said: 11, all: 12, lowDay: 5, lowSaid: 1, lowAll: 11, days: const {});
       final energie = of(tracker(), [colour('#E1', 0, label: 'Haute'), colour('#E2', 1, label: 'Bonne'), colour('#E3', 2, label: 'Moyenne'), colour('#E4', 3, label: 'Faible'), colour('#E5', 4, label: 'À plat')], const [], today);

@@ -1,5 +1,7 @@
 import '../models/legend_model.dart';
+import 'legend_colors.dart';
 import 'stats.dart';
+import 'stats_links.dart';
 
 /// The cards of the Stats page (chantier 5, lot 2, task 6a).
 enum CardId {
@@ -35,14 +37,63 @@ enum CardId {
 
 const freeCards = [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear];
 
+/// What the page computes once for lot 3 (plan, « Après la relecture des
+/// choix », Technique), handed to the cards: the estimate and the band of a
+/// tracker « seulement quand » (none for a past year shown), the page's links
+/// with the other trackers, its weekday note, each colour's « jour préféré »
+/// (kinds, by legend id).
+class StatsExtras {
+  final Estimate? estimate;
+  final List<BandDay> band;
+  final PageLinks links;
+  final WeekdayNote? weekday;
+  final Map<String, WeekdayNote> favourites;
+  const StatsExtras({this.estimate, this.band = const [], this.links = const PageLinks(), this.weekday, this.favourites = const {}});
+  static const none = StatsExtras();
+
+  /// The other tracker of each link, in its order.
+  List<TrackerDays> linkedTo(TrackerDays t) => [for (final l in links.links) l.condition.t.page.id == t.page.id ? l.outcome.t : l.condition.t];
+}
+
+/// [t]'s lot 3 results for [year] shown: [others], every other tracker of the
+/// account ([locked] ones counted, never shown); [counted]: the gaps counted
+/// back (« Le compter »).
+StatsExtras extrasOf(TrackerDays t, {required int year, List<TrackerDays> others = const [], Set<String> locked = const {}, Set<DateTime> counted = const {}}) {
+  final current = year >= t.today.year;
+  final e = current ? estimate(t, counted: counted) : null;
+  final kinds = !t.scale && (t.occasional || t.nothing == null);
+  return StatsExtras(
+    estimate: e,
+    band: t.occasional && current ? band(t, estimate: e) : const [],
+    links: others.isEmpty ? const PageLinks() : linksOf(t, others, year: year, locked: locked),
+    weekday: weekdayNote(t, year: year),
+    favourites: !kinds
+        ? const {}
+        : {
+            for (final l in t.legends)
+              if (!l.nothing && l.inScale && identical(legendOfColor(t.legends, l.color), l)) l.id: ?weekdayNote(t, year: year, colour: l),
+          },
+  );
+}
+
 /// The Premium cards of [t], in the order of the stories' « 3 mois plus
-/// tard » steps (plan, « Après la relecture des choix »). Lot 3 adds the
-/// estimation, the links and the weekday sentence in their places.
-List<CardId> premiumCards(TrackerDays t, {required int year}) {
+/// tard » steps (plan, « Après la relecture des choix »), with lot 3's
+/// [extras]: the estimate first when on, right after the rhythm when off;
+/// the links right before Mois par mois; every day · from most to least,
+/// Jour de la semaine (its sentence) right after Tendance.
+List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras = StatsExtras.none}) {
+  final e = extras.estimate;
+  final links = [if (!extras.links.none) CardId.links];
   if (t.occasional) {
-    return t.scale
-        ? const [CardId.rhythm, CardId.monthByMonth, CardId.weekday]
-        : const [CardId.howMany, CardId.rhythm, CardId.monthByMonth, CardId.counts];
+    return [
+      if (e != null && e.on) CardId.estimate,
+      if (!t.scale) CardId.howMany,
+      CardId.rhythm,
+      if (e != null && !e.on) CardId.estimate,
+      ...links,
+      CardId.monthByMonth,
+      t.scale ? CardId.weekday : CardId.counts,
+    ];
   }
   final own = special(t, year: year) != null;
   if (t.nothing != null) {
@@ -51,14 +102,15 @@ List<CardId> premiumCards(TrackerDays t, {required int year}) {
       CardId.rhythm,
       if (own) CardId.special,
       if (t.scale && _hasLevels(t)) ...[CardId.monthLevel, CardId.trend],
+      ...links,
       CardId.monthByMonth,
       CardId.weekday,
       CardId.colours,
     ];
   }
   return t.scale
-      ? [if (_hasLevels(t)) ...[CardId.monthLevel, CardId.trend], if (own) CardId.special, CardId.monthByMonth, CardId.weekday]
-      : const [CardId.counts, CardId.monthByMonth, CardId.weekday, CardId.colours];
+      ? [if (_hasLevels(t)) ...[CardId.monthLevel, CardId.trend], CardId.weekday, if (own) CardId.special, ...links, CardId.monthByMonth]
+      : [CardId.counts, ...links, CardId.monthByMonth, CardId.weekday, CardId.colours];
 }
 
 /// A level to average: a colour of the scale that is not « rien » (a scale
@@ -69,11 +121,14 @@ bool _hasLevels(TrackerDays t) => t.levels.any((l) => !l.nothing);
 /// cards left (an occasional tracker's rhythm already says « depuis la
 /// dernière fois »); free — the free cards (the named list and the button
 /// follow them on the page).
-List<CardId> pageCards(TrackerDays t, {required int year, required bool premium}) {
-  if (!premium) return freeCards;
+List<CardId> pageCards(TrackerDays t, {required int year, required bool premium, StatsExtras extras = StatsExtras.none}) {
+  if (!premium) {
+    // A link's announcement (lot 3) after « Ce mois-ci comparé au mois dernier ».
+    return [CardId.figures, CardId.sinceLast, CardId.monthVsLast, if (extras.links.links.isNotEmpty) CardId.linkNews, CardId.lastYear];
+  }
   return [
     CardId.figures,
-    ...premiumCards(t, year: year),
+    ...premiumCards(t, year: year, extras: extras),
     for (final c in freeCards.skip(1))
       if (!(c == CardId.sinceLast && t.occasional && t.scale)) c,
   ];
@@ -81,14 +136,18 @@ List<CardId> pageCards(TrackerDays t, {required int year, required bool premium}
 
 /// Where [id] stands under its threshold; null once ready, or for a card
 /// without threshold. [legendId]: the rhythm's chosen subject; [counted]:
-/// the gaps counted back (« Le compter »).
-Progress? readiness(TrackerDays t, CardId id, {required int year, String? legendId, Set<DateTime> counted = const {}}) => switch (id) {
+/// the gaps counted back (« Le compter »); [extras]: lot 3's — the estimate
+/// stands only when on (never an example under « Estimation désactivée »),
+/// the links only while no pair passed the thresholds.
+Progress? readiness(TrackerDays t, CardId id, {required int year, String? legendId, Set<DateTime> counted = const {}, StatsExtras extras = StatsExtras.none}) => switch (id) {
       CardId.monthVsLast => monthVsLast(t, year: year)?.progress,
       CardId.monthLevel => monthLevel(t, year: year)?.progress,
       CardId.trend => trend(t: t, year: year)?.progress,
       CardId.howMany => howMany(t, year: year)?.progress,
       CardId.special => special(t, year: year)?.progress,
       CardId.rhythm => rhythmCard(t, year: year, legendId: legendId, counted: counted)?.progress,
+      CardId.estimate => extras.estimate?.on == true ? extras.estimate!.progress : null,
+      CardId.links => extras.links.links.isEmpty && extras.links.without.isEmpty ? extras.links.nearest?.progress : null,
       _ => null,
     };
 
@@ -104,9 +163,11 @@ class GridHighlight {
 /// The days a ready card's sentence speaks of, put forward in the grid
 /// (« Voir ces jours dans la grille › », task 7); null: no link — a chart
 /// (Mois par mois, Jour de la semaine, the counts, each colour's lines), a
-/// card under its threshold, no day. [legendId]: the rhythm's subject.
-Set<DateTime>? daysOf(TrackerDays t, CardId id, {required int year, String? legendId, Set<DateTime> counted = const {}}) {
-  if (readiness(t, id, year: year, legendId: legendId, counted: counted) != null) return null;
+/// card under its threshold, no day. [legendId]: the rhythm's subject;
+/// [extras]: the weekday card's days are its sentence's (lot 3); each link
+/// has its own (the links card).
+Set<DateTime>? daysOf(TrackerDays t, CardId id, {required int year, String? legendId, Set<DateTime> counted = const {}, StatsExtras extras = StatsExtras.none}) {
+  if (readiness(t, id, year: year, legendId: legendId, counted: counted, extras: extras) != null) return null;
   final w = windowOf(t, year: year);
   bool inMonth(DateTime d, DateTime m) => d.year == m.year && d.month == m.month;
   bool inWindow(DateTime d) => !d.isBefore(w.from) && !d.isAfter(w.to);
@@ -153,6 +214,7 @@ Set<DateTime>? daysOf(TrackerDays t, CardId id, {required int year, String? lege
         final r? => where((d) => inWindow(d) && r.subject.contains(t.legendOn(d))),
         null => null,
       },
+    CardId.weekday => extras.weekday?.days,
     _ => null,
   };
   return days == null || days.isEmpty ? null : days;
