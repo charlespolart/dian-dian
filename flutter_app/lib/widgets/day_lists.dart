@@ -150,7 +150,22 @@ class _ListDot extends StatelessWidget {
   final double alpha;
   final Key? ringKey;
 
-  const _ListDot({required this.dotKey, required this.size, required this.color, required this.faded, required this.today, required this.alpha, this.ringKey});
+  /// The Cycle's estimated window over this day: a dotted ring in this
+  /// colour inside the dot, as the grid draws it (null: none).
+  final Color? window;
+  final Key? windowKey;
+
+  const _ListDot({
+    required this.dotKey,
+    required this.size,
+    required this.color,
+    required this.faded,
+    required this.today,
+    required this.alpha,
+    this.ringKey,
+    this.window,
+    this.windowKey,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -172,6 +187,7 @@ class _ListDot extends StatelessWidget {
               color: _fade(fill, alpha),
               border: color == null ? Border.all(color: _fade(look(AppColors.dotBorder), alpha), width: 0.5) : null,
             ),
+            child: window == null ? null : CustomPaint(key: windowKey, painter: DottedRing(_fade(look(window!), alpha))),
           ),
           if (today)
             Positioned(
@@ -266,6 +282,10 @@ class MonthList extends StatelessWidget {
   /// « Voir ces jours dans la grille » carried into the month (null: plain).
   final DayLook Function(DateTime day)? dayLook;
 
+  /// The Cycle's estimated window: its days, and its colour (else accent).
+  final bool Function(DateTime day)? outlined;
+  final Color? outlineColor;
+
   const MonthList({
     super.key,
     required this.year,
@@ -278,6 +298,8 @@ class MonthList extends StatelessWidget {
     this.dots = 1,
     this.rowMotion,
     this.dayLook,
+    this.outlined,
+    this.outlineColor,
   });
 
   @override
@@ -353,6 +375,8 @@ class MonthList extends StatelessWidget {
                 today: isToday,
                 alpha: dot,
                 ringKey: const Key('month.todayRing'),
+                window: (outlined?.call(day) ?? false) ? outlineColor ?? AppColors.accent : null,
+                windowKey: Key('month.window.$d'),
               ),
               ?_pop(pop, day, info.color, l.dotSize),
             ],
@@ -412,6 +436,10 @@ class WeekList extends StatelessWidget {
   final bool Function(DateTime day)? solo;
   final DayLook Function(DateTime day)? dayLook;
 
+  /// The Cycle's estimated window: its days, and its colour (else accent).
+  final bool Function(DateTime day)? outlined;
+  final Color? outlineColor;
+
   const WeekList({
     super.key,
     required this.monday,
@@ -423,6 +451,8 @@ class WeekList extends StatelessWidget {
     this.dots = 1,
     this.solo,
     this.dayLook,
+    this.outlined,
+    this.outlineColor,
   });
 
   @override
@@ -517,6 +547,8 @@ class WeekList extends StatelessWidget {
                             faded: dayLook?.call(day) == DayLook.faded,
                             today: isToday,
                             alpha: dot,
+                            window: (outlined?.call(day) ?? false) ? outlineColor ?? AppColors.accent : null,
+                            windowKey: Key('week.window.$i'),
                           ),
                           ?_pop(pop, day, info.color, l.dotSize),
                         ],

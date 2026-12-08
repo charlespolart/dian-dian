@@ -794,8 +794,27 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
     final pop = live ? widget.pop : null;
     return switch (p.level) {
       ZoomLevel.year => Center(child: widget.yearView(context, p.year, live)),
-      ZoomLevel.month => MonthList(year: p.year, month: p.month, read: widget.read, today: today, onDay: _onDay, pop: pop, dayLook: widget.dayLook),
-      ZoomLevel.week => WeekList(monday: p.monday, read: widget.read, today: today, onDay: _onDay, pop: pop, dayLook: widget.dayLook),
+      ZoomLevel.month => MonthList(
+          year: p.year,
+          month: p.month,
+          read: widget.read,
+          today: today,
+          onDay: _onDay,
+          pop: pop,
+          dayLook: widget.dayLook,
+          outlined: widget.outlined,
+          outlineColor: widget.outlineColor,
+        ),
+      ZoomLevel.week => WeekList(
+          monday: p.monday,
+          read: widget.read,
+          today: today,
+          onDay: _onDay,
+          pop: pop,
+          dayLook: widget.dayLook,
+          outlined: widget.outlined,
+          outlineColor: widget.outlineColor,
+        ),
     };
   }
 
@@ -847,6 +866,8 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
               parts: path.parts(_yearT.value),
               dots: path.dots(_yearT.value),
               dayLook: widget.dayLook,
+              outlined: widget.outlined,
+              outlineColor: widget.outlineColor,
             ),
           ),
         ),
@@ -873,6 +894,8 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
                 onDay: _onDay,
                 rowMotion: (d) => path.row(d, e, lit: lit),
                 dayLook: widget.dayLook,
+                outlined: widget.outlined,
+                outlineColor: widget.outlineColor,
               ),
             ),
             Positioned.fill(
@@ -885,6 +908,8 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
                 dots: path.dots(e),
                 solo: path.solo,
                 dayLook: widget.dayLook,
+                outlined: widget.outlined,
+                outlineColor: widget.outlineColor,
               ),
             ),
           ],

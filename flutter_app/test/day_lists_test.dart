@@ -139,6 +139,24 @@ void main() {
     });
   });
 
+  testWidgets('the Cycle\'s window: a dotted ring inside each of its dots, in its colour, in the month and the week', (tester) async {
+    bool window(DateTime d) => d.month == 11 && d.day >= 20 && d.day <= 22;
+    const blue = Color(0xFF0000FF);
+    Color ring(String key) => (tester.widget<CustomPaint>(find.byKey(Key(key))).painter as DottedRing).color;
+    await host(tester, MonthList(year: 2026, month: 11, read: read, today: today, onDay: onDay, outlined: window, outlineColor: blue));
+    for (final d in [20, 21, 22]) {
+      expect(find.byKey(Key('month.window.$d')), findsOneWidget, reason: '$d');
+    }
+    expect(find.byKey(const Key('month.window.19')), findsNothing);
+    expect(find.byKey(const Key('month.window.23')), findsNothing);
+    final dot = tester.getRect(find.byKey(const Key('month.dot.21')));
+    expect(dot.expandToInclude(tester.getRect(find.byKey(const Key('month.window.21')))), dot, reason: 'inside the dot');
+    expect(ring('month.window.20'), blue);
+    await host(tester, WeekList(monday: DateTime.utc(2026, 11, 16), read: read, today: today, onDay: onDay, outlined: window, outlineColor: blue));
+    expect([for (var i = 0; i < 7; i++) find.byKey(Key('week.window.$i')).evaluate().length], [0, 0, 0, 0, 1, 1, 1]);
+    expect(ring('week.window.4'), blue);
+  });
+
   group('the week view', () {
     WeekList week(DateTime monday, {double parts = 1, double dots = 1, bool Function(DateTime day)? solo}) =>
         WeekList(monday: monday, read: read, today: today, onDay: onDay, parts: parts, dots: dots, solo: solo);

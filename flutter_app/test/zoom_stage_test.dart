@@ -126,7 +126,7 @@ void main() {
     late List<ZoomChange> changes;
     final days = <DateTime>[];
 
-    Widget stage(ZoomController c, {DayReader? read, bool reduced = false, CellChange? pop}) => ChangeNotifierProvider.value(
+    Widget stage(ZoomController c, {DayReader? read, bool reduced = false, CellChange? pop, bool Function(DateTime day)? outlined}) => ChangeNotifierProvider.value(
           value: lang,
           child: MaterialApp(
             home: Builder(
@@ -143,6 +143,8 @@ void main() {
                         read: read ?? plain,
                         onDay: (day, _) => days.add(day),
                         pop: pop,
+                        outlined: outlined,
+                        outlineColor: outlined == null ? null : const Color(0xFF0000FF),
                         labelStyle: (size) => AppFonts.pixel(fontSize: size, color: AppColors.textMuted),
                         yearView: (context, year, live) => (++yearBuilds, TrackerGrid(
                           key: const Key('year.grid'),
@@ -160,7 +162,7 @@ void main() {
           ),
         );
 
-    Future<ZoomController> start(WidgetTester tester, ZoomPeriod initial, {bool reduced = false, CellChange? pop}) async {
+    Future<ZoomController> start(WidgetTester tester, ZoomPeriod initial, {bool reduced = false, CellChange? pop, bool Function(DateTime day)? outlined}) async {
       lang = LanguageProvider();
       await tester.runAsync(() => lang.setLang(Language.fr));
       changes = [];
@@ -168,7 +170,7 @@ void main() {
       clock = Duration.zero;
       final c = ZoomController(initial, pageId: 'p', now: () => today)..onChanged = changes.add;
       addTearDown(c.dispose);
-      await tester.pumpWidget(stage(c, reduced: reduced, pop: pop));
+      await tester.pumpWidget(stage(c, reduced: reduced, pop: pop, outlined: outlined));
       return c;
     }
 
@@ -261,6 +263,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.period, ZoomPeriod.month(2025, 3));
       expect(find.byType(MonthList), findsOneWidget);
+    });
+
+    testWidgets('the Cycle\'s window in the month and the week, and on the way from the year', (tester) async {
+      bool window(DateTime d) => d.month == 11 && d.day >= 20 && d.day <= 25;
+      final c = await start(tester, ZoomPeriod.year(2026), outlined: window);
+      c.zoomTo(ZoomLevel.month);
+      await tester.pump();
+      await tester.pump(AppMotion.zoomPath ~/ 2);
+      expect(state(tester).debugPath, isNotNull);
+      expect(find.byKey(const Key('month.window.21')), findsOneWidget, reason: 'the month\'s rows bring it along the path');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('month.window.21')), findsOneWidget);
+      c.zoomTo(ZoomLevel.week);
+      await tester.pumpAndSettle();
+      expect([for (var i = 0; i < 7; i++) find.byKey(Key('week.window.$i')).evaluate().length], [1, 1, 1, 0, 0, 0, 0], reason: 'the week of 23 November');
     });
 
     testWidgets('the last change pops once: not again when its view comes back after a path or a page', (tester) async {

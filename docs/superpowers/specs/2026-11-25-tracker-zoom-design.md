@@ -389,7 +389,7 @@ Rien sur le serveur. Sur l'appareil : les usages notés pour les astuces
 
 - En vue Semaine, les couleurs des autres trackers le même jour.
 - En vue Mois, la stat gratuite du mois (spec des stats, carte « ce mois-ci »).
-- La fenêtre du Cycle (spec des stats) sur la vue Mois.
+- ~~La fenêtre du Cycle (spec des stats) sur la vue Mois.~~ Construite le 2026-12-08 (voir « Construit »).
 - Chercher dans les commentaires.
 
 ## Écarts avec la page d'essai
@@ -548,6 +548,10 @@ diffèrent. Ce qui a changé en construisant :
 - **Les mots de l'app dans une ligne de semaine** (« pas encore noté »,
   « toucher pour colorier », « + commentaire ») sont réduits pour tenir,
   jamais coupés ; le nom d'une légende garde ses points de suspension.
+- **La fenêtre du Cycle** (estimation des prochaines règles, Premium) :
+  ses anneaux pointillés restent dans les points des vues Mois et Semaine,
+  et suivent le chemin depuis l'année (relecture finale : ils
+  disparaissaient en zoomant ; l'idée « pour plus tard » est faite).
 - **Réduire les animations** : les chemins durent zéro ; la page et la
   barre suivent toujours le doigt, leur fin et leur retour sont immédiats.
 
