@@ -143,6 +143,21 @@ void main() {
     }
   });
 
+  testWidgets('landscape, text at 1.3: every reason scrolls in its card, both actions stay in view', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final due in [UpsellStatsReady(sommeil, CardId.monthLevel), UpsellLink(link), const UpsellTrackers(count: 5, locked: 2), const UpsellYearEnd(year: 2027, days: 33)]) {
+      await open(tester, due, trialDays: 7, size: const Size(844, 390));
+      expect(tester.takeException(), isNull, reason: due.trigger);
+      for (final action in ['Essayer 7 jours gratuits', 'Plus tard']) {
+        final r = tester.getRect(find.text(action));
+        expect(r.top >= 0 && r.bottom <= 390, isTrue, reason: '${due.trigger}: $action in view: $r');
+      }
+      await tester.tap(find.text('Plus tard'));
+      await tester.pumpAndSettle();
+    }
+  });
+
   test('the walls the button opens: one per reason, named in the purchase events', () {
     expect(forUpsell(const UpsellTrackers(count: 3, locked: 0)), Wall.upsellTrackers);
     expect(forUpsell(UpsellStatsReady(sommeil, CardId.monthLevel)), Wall.upsellStatsReady);

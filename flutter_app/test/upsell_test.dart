@@ -85,6 +85,8 @@ void main() {
       expect(due(only, trackers: year(d(2028, 1, 8)), coloured: 'N', at: DateTime(2028, 1, 8, 1)), isNull);
       final y2026 = [of(page('A'), five, run(d(2026, 11, 1), 58, '#A2'), d(2026, 12, 28))];
       expect(due(only, trackers: y2026, coloured: 'A', at: DateTime(2026, 12, 28, 9)), isNull, reason: 'from the end of 2027 only');
+      final jan2027 = [of(page('A'), five, run(d(2026, 11, 1), 58, '#A2'), d(2027, 1, 3))];
+      expect(due(only, trackers: jan2027, coloured: 'A', at: DateTime(2027, 1, 3, 9)), isNull, reason: '3 January 2027 ends 2026: nothing');
       final few = [of(page('A'), five, run(d(2027, 12, 1), 28, '#A2'), d(2027, 12, 28)), of(page('B'), five, [...run(d(2027, 11, 1), 1, '#A2')], d(2027, 12, 28))];
       expect(due(only, trackers: few, coloured: 'A', at: DateTime(2027, 12, 28, 9)), isNull, reason: '29 dates');
       expect(due(state(triggers: {'year_end'}, shown: {'year_end_2027'}), trackers: year(d(2027, 12, 28)), coloured: 'A', at: DateTime(2027, 12, 28, 9)), isNull);
@@ -96,6 +98,20 @@ void main() {
         of(page('Z', template: 'cycle'), five, run(d(2027, 11, 1), 5, '#A2'), d(2027, 12, 28)),
       ];
       expect(due(only, trackers: withCycle, coloured: 'A', at: DateTime(2027, 12, 28, 9)), isNull);
+    });
+
+    test('a day coloured in a Cycle tracker starts nothing, whatever is due (its consent: never for advertising)', () {
+      TrackerDays on(String id, Iterable<DateTime> days, {String? template, int position = 0}) =>
+          of(page(id, template: template, position: position), five, [for (final x in days) (x, '#A2')], today);
+      final busy = on('A', [for (var i = 0; i < 10; i++) d(2026, 6, 30 - i)]);
+      final cycle = on('Z', [d(2026, 6, 30)], template: 'cycle', position: 3);
+      final all = [busy, on('B', const [], position: 1), on('C', const [], position: 2), cycle];
+      expect(due(state(triggers: {'trackers'}), trackers: all, coloured: 'A'), isA<UpsellTrackers>(), reason: 'the fixture: the limit is due');
+      expect(due(state(triggers: {'trackers'}), trackers: all, coloured: 'Z'), isNull);
+      expect(due(state(), trackers: all, coloured: 'Z'), isNull, reason: 'nor any other reason');
+      final end = [...year(d(2027, 12, 28)), of(page('Z', template: 'cycle', position: 9), five, run(d(2027, 12, 20), 9, '#A2'), d(2027, 12, 28))];
+      expect(due(state(), trackers: end, coloured: 'A', at: DateTime(2027, 12, 28, 9)), isA<UpsellYearEnd>(), reason: 'the fixture');
+      expect(due(state(), trackers: end, coloured: 'Z', at: DateTime(2027, 12, 28, 9)), isNull);
     });
   });
 

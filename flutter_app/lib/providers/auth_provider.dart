@@ -297,14 +297,15 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Tells the server what the person did with the pop-up [trigger]: true
-  /// once it answered (whatever it said); false without network — the
-  /// proposer keeps the answer for the next session.
+  /// once it answered (a refusal of the request too: sending it again would
+  /// change nothing); false without network or while the server fails (5xx,
+  /// a restart) — the proposer keeps the answer for the next session.
   Future<bool> answerUpsell(String trigger, bool tapped) async {
     try {
       _upsell = UpsellState.fromJson((await _api.answerUpsell(trigger, tapped))['upsell']) ?? _upsell;
       return true;
-    } on ApiException {
-      return true;
+    } on ApiException catch (e) {
+      return e.statusCode < 500;
     } catch (e) {
       debugPrint('AuthProvider: pop-up answer kept for later: ${e.runtimeType}');
       return false;

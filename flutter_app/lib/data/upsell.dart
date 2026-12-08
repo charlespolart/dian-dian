@@ -112,7 +112,8 @@ class UpsellYearEnd extends UpsellDue {
 }
 
 /// Which pop-up is due at [now], right after [colouredPageId] got today's
-/// point; null: none. The first that holds, each only when its reason is
+/// point; null: none, and always none when it is a Cycle tracker. The first
+/// that holds, each only when its reason is
 /// on and it was never shown:
 /// 1. the year that ends, 26 December to 7 January, from [UpsellState.yearEndFrom],
 ///    with [UpsellState.yearEndDays] coloured dates in it — its window is short;
@@ -131,6 +132,9 @@ UpsellDue? dueUpsell({
   required String colouredPageId,
 }) {
   if (!s.on || now.isBefore(s.from)) return null;
+  // A day coloured in a Cycle tracker starts nothing: never an offer right
+  // after a period day (its consent: never for advertising).
+  if (trackers.any((t) => t.page.id == colouredPageId && t.page.template == 'cycle')) return null;
   bool may(String trigger, String reason) => s.triggers.contains(reason) && !s.shown.contains(trigger);
   final today = DateTime.utc(now.year, now.month, now.day);
   final seen = [for (final t in trackers) if (t.page.template != 'cycle') t];

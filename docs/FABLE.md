@@ -644,7 +644,9 @@ La liste à faire à la fin :
     d'année » : la date du téléphone au 26 décembre 2027, 30 jours
     coloriés en 2027 (« Votre année 2027 ») ;
   - un tracker Cycle ne compte jamais (ni troisième tracker, ni sujet, ni
-    lien) ;
+    lien), et colorier son jour d'aujourd'hui ne la fait jamais venir ;
+  - le téléphone mis en veille juste après avoir colorié (pendant les
+    1,5 s, ou pendant la réclamation) : rien au retour ;
   - deux téléphones du même compte : une pop-up montrée sur l'un ne
     revient jamais sur l'autre ; en mode avion, rien ; un compte Premium,
     jamais ; un compte sans adresse dans sa première semaine :
@@ -933,7 +935,9 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
     refus à zéro pour ceux d'avant cette date (pas l'opposition d'une
     personne). Rien à faire si ces valeurs conviennent.
   - Si quelqu'un s'oppose à la pop-up Premium : transmettre sa demande à
-    Fable, qui lance la requête de la fiche 2 du registre.
+    Fable, qui lance la requête de la fiche 2 du registre (par l'adresse
+    du compte ; pour un compte sans adresse, par l'identifiant que porte un
+    message écrit depuis l'app).
   - **Play Console, l'offre d'essai de l'abonnement annuel** : l'éligibilité
     « Acquisition de nouveaux clients » est vérifiée (capture du
     2026-12-08) et ses tags ne contiennent pas `rc-ignore-offer` (vérifié
@@ -955,7 +959,8 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   (fiche 6 ; Charles, 2026-11-26 : « je vais me débrouiller pour
   Outlook »).
 - Si quelqu'un s'oppose aux événements produit : transmettre sa demande à
-  Fable, qui lance les deux requêtes de la fiche 7 du registre.
+  Fable, qui lance les deux requêtes de la fiche 7 du registre (par
+  l'adresse, ou par l'identifiant pour un compte sans adresse).
 - Chantier 11 : le message de consentement européen est **publié dans
   AdMob depuis le 2026-11-26** (« Dian Dian – GDPR consent », les deux
   apps, trois boutons ; détail dans `docs/REGISTRE.md`, fiche 9). Les deux

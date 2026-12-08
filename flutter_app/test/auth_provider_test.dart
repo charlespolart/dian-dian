@@ -1604,7 +1604,7 @@ void main() {
           'trackers': {'days': 5, 'window': 14}, 'yearEnd': {'days': 30, 'from': 2027},
         };
     var network = true;
-    var refuse = false;
+    var refuse = false, down = false;
     final auth = build((req) async {
       if (!network) throw http.ClientException('no network');
       if (req.url.path == '/api/auth/invisible') {
@@ -1619,6 +1619,7 @@ void main() {
       if (req.url.path == '/api/auth/upsell/answer') {
         sent.add(('answer', jsonDecode(req.body)));
         if (refuse) return http.Response('{"error":"Unknown trigger"}', 400);
+        if (down) return http.Response('Bad Gateway', 502);
         return http.Response(jsonEncode({'upsell': block(shown: ['trackers'], on: false)}), 200);
       }
       return http.Response('{}', 401);
@@ -1635,6 +1636,10 @@ void main() {
     expect([for (final (what, body) in sent) [what, body]], [['claim', {'trigger': 'trackers'}], ['answer', {'trigger': 'trackers', 'tapped': false}]]);
     refuse = true;
     expect(await auth.answerUpsell('other', true), isTrue, reason: 'the server answered: nothing to keep for later');
+    refuse = false;
+    down = true;
+    expect(await auth.answerUpsell('trackers', false), isFalse, reason: 'the server restarting (5xx): kept for later, a refusal never lost');
+    down = false;
     network = false;
     expect(await auth.claimUpsell('link_found'), isFalse);
     expect(await auth.answerUpsell('trackers', true), isFalse, reason: 'no network: the proposer keeps it');

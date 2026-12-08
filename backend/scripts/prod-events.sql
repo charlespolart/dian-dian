@@ -113,10 +113,13 @@ FROM pop LEFT JOIN walls
   ON walls.mur = 'upsell_' || regexp_replace(pop.raison, '_[0-9]+$', '') AND walls.platform IS NOT DISTINCT FROM pop.platform
 ORDER BY pop.montree DESC;
 
-\echo === Pop-up Premium : part des comptes qui colorient un jour dans les 7 jours après sa première apparition, contre les 7 jours avant (Cycle exclu) ===
--- Each account counted once per trigger, from its first shown; only the pop-ups
--- shown more than 7 days ago. A day coloured then cleared is not seen
--- (its cell is gone): both shares are a floor.
+\echo === Pop-up Premium : part des comptes qui colorient un jour dans les 7 jours qui suivent le jour de sa première apparition, contre les 7 jours qui le précèdent, et leurs jours d'activité moyens (Cycle exclu) ===
+-- Each account counted once per trigger, from its first shown. The day it
+-- showed is in neither window: the pop-up comes seconds after a cell of today
+-- was written, so it would fill « before » and « after » with that session.
+-- Only the pop-ups whose 7 days after are over (shown more than 8 days ago).
+-- A day coloured then cleared is not seen (its cell is gone): both are a floor.
+-- Days are the database's days (UTC on the server).
 WITH shown AS (
   SELECT e.user_id, split_part(e.name, '.', 2) AS raison, min(e.created_at) AS at
   FROM events e JOIN users u ON u.id = e.user_id
@@ -125,15 +128,17 @@ WITH shown AS (
   GROUP BY 1, 2),
 around AS (
   SELECT s.raison,
-         EXISTS (SELECT 1 FROM cells c JOIN pages p ON p.id = c.page_id
-                 WHERE p.user_id = s.user_id AND p.template IS DISTINCT FROM 'cycle'
-                   AND c.updated_at >= s.at - interval '7 days' AND c.updated_at < s.at) AS avant,
-         EXISTS (SELECT 1 FROM cells c JOIN pages p ON p.id = c.page_id
-                 WHERE p.user_id = s.user_id AND p.template IS DISTINCT FROM 'cycle'
-                   AND c.updated_at >= s.at AND c.updated_at < s.at + interval '7 days') AS apres
+         (SELECT count(DISTINCT date_trunc('day', c.updated_at)) FROM cells c JOIN pages p ON p.id = c.page_id
+           WHERE p.user_id = s.user_id AND p.template IS DISTINCT FROM 'cycle'
+             AND c.updated_at >= date_trunc('day', s.at) - interval '7 days' AND c.updated_at < date_trunc('day', s.at)) AS avant,
+         (SELECT count(DISTINCT date_trunc('day', c.updated_at)) FROM cells c JOIN pages p ON p.id = c.page_id
+           WHERE p.user_id = s.user_id AND p.template IS DISTINCT FROM 'cycle'
+             AND c.updated_at >= date_trunc('day', s.at) + interval '1 day' AND c.updated_at < date_trunc('day', s.at) + interval '8 days') AS apres
   FROM shown s
-  WHERE s.at < now() - interval '7 days')
+  WHERE s.at < now() - interval '8 days')
 SELECT raison, count(*) AS comptes,
-       round(100.0 * count(*) FILTER (WHERE avant) / count(*), 1) AS pct_7j_avant,
-       round(100.0 * count(*) FILTER (WHERE apres) / count(*), 1) AS pct_7j_apres
+       round(100.0 * count(*) FILTER (WHERE avant > 0) / count(*), 1) AS pct_7j_avant,
+       round(100.0 * count(*) FILTER (WHERE apres > 0) / count(*), 1) AS pct_7j_apres,
+       round(avg(avant), 2) AS jours_actifs_avant,
+       round(avg(apres), 2) AS jours_actifs_apres
 FROM around GROUP BY raison ORDER BY comptes DESC;

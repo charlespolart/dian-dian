@@ -309,13 +309,19 @@ diffèrent. Ce qui a changé en construisant :
   2 (`purchase.<mur>.<formule>.<issue>`) relient un achat à sa pop-up. Les
   murs de la pop-up ne notent pas le jour d'un mur vu.
 - **Un tracker Cycle n'y entre jamais** : ni sujet, ni dans un lien, ni
-  compté (sa fenêtre de consentement exclut la publicité).
+  compté, et un jour colorié dans un tracker Cycle ne la fait jamais venir
+  (sa fenêtre de consentement exclut la publicité).
 - **Le moment** : un jour colorié **aujourd'hui**, puis 1,5 s sans toucher
   ni changer de jour, sans pinceau choisi, l'éditeur fermé ; l'attente
   s'arrête à 60 s, à la mise en arrière-plan, à minuit ou à la fin de la
-  session, sans rien avoir consommé. « Une par session » devient « une
-  fenêtre par jour » : jamais le jour d'une autre fenêtre (nouveautés,
-  rappels, invitation) ni d'un mur Premium vu.
+  session, sans rien avoir consommé ; rien n'attend quand aucune raison
+  n'est due. « Une par session » devient « une fenêtre par jour » : jamais
+  le jour d'une autre fenêtre (nouveautés, rappels, invitation) ni d'un mur
+  Premium vu. Une pop-up réclamée mais pas encore montrée est abandonnée,
+  sans réponse, si l'app passe en arrière-plan, si le jour change, si un
+  mur Premium ou une autre fenêtre a été vu entre-temps, ou si une autre
+  proposition a pris l'ouverture : le serveur la compte montrée (une
+  pop-up perdue, jamais une au mauvais moment).
 - **« Fin d'année »** : du 26 décembre au 7 janvier, à partir de 2027,
   avec 30 jours coloriés dans l'année ; le serveur accepte `year_end_<année>`
   du 25 décembre au 9 janvier (UTC).

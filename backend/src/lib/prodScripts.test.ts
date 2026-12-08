@@ -112,6 +112,11 @@ test('prod-events.sql follows the Premium pop-up by trigger, and the colouring a
   assert.equal(journey.length, 1, 'one statement: the pop-up and its walls');
   const around = read.filter((s) => s.includes("'^upsell\\.") && /\bFROM\s+cells\b/i.test(s));
   assert.equal(around.length, 1, 'one statement: the days coloured around it');
-  assert.match(around[0], /interval '7 days'/);
+  // The pop-up comes seconds after a cell of today: the day it showed is in
+  // neither window, or « before » is all but 100% and « after » counts that session.
+  assert.match(around[0], /date_trunc\('day', s\.at\) - interval '7 days'/, 'before: the 7 days before the day shown');
+  assert.match(around[0], /date_trunc\('day', s\.at\) \+ interval '1 day'/, 'after: from the next day');
+  assert.match(around[0], /date_trunc\('day', s\.at\) \+ interval '8 days'/, 'after: 7 days long');
+  assert.match(around[0], /s\.at < now\(\) - interval '8 days'/, 'only pop-ups whose 7 days after are over');
   for (const s of [...journey, ...around]) assert.doesNotMatch(s, /\bvip\b/i, 'the test accounts are left out by their address alone');
 });

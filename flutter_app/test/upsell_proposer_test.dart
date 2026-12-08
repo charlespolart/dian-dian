@@ -27,6 +27,8 @@ class Rig {
   bool? answerOf = false;
   Completer<bool?>? showing;
   void Function()? duringClaim;
+  bool holdClaims = false;
+  final claimWaits = <Completer<bool>>[];
   DateTime now = DateTime(2026, 12, 8, 21);
   final dueFor = <String>[];
   final claims = <String>[];
@@ -50,6 +52,11 @@ class Rig {
     claim: (t) async {
       claims.add(t);
       duringClaim?.call();
+      if (holdClaims) {
+        final wait = Completer<bool>();
+        claimWaits.add(wait);
+        return wait.future;
+      }
       return claimOk;
     },
     show: (due, days) async {
@@ -77,6 +84,7 @@ void main() {
   test('nothing due: no claim, the opening stays free', () async {
     final rig = Rig()..dueNow = null;
     await rig.proposer.dayColoured('A');
+    expect(rig.proposer.busy, isFalse, reason: 'nothing could come: no wait, the invitation and the tips are not held');
     await pause();
     expect([rig.dueFor, rig.claims, rig.taken, rig.proposer.busy], [['A'], isEmpty, false, false]);
   });
@@ -117,7 +125,7 @@ void main() {
     await pause(12);
     expect(rig.claims, isEmpty, reason: 'never settled 20 ms');
     await pause();
-    expect(rig.dueFor, ['B']);
+    expect(rig.dueFor, ['A', 'B'], reason: 'A checked at its coloured day (something due: the wait starts), B asked after the settle time');
     expect(rig.claims, hasLength(1));
   });
 
@@ -292,5 +300,94 @@ void main() {
     await yesterday.proposer.dayColoured('A');
     await pause();
     expect(yesterday.claims, hasLength(1));
+  });
+
+  test('waiting is not holding: the invitation may come meanwhile; claiming, claimed or showing is', () async {
+    final rig = Rig()..free = false;
+    await rig.proposer.dayColoured('A');
+    await pause();
+    expect([rig.proposer.busy, rig.proposer.holding], [true, false], reason: 'waiting for the gate');
+    rig.duringClaim = () => rig.free = false;
+    rig.free = true;
+    await pause();
+    expect([rig.claims.length, rig.shown, rig.proposer.holding], [1, isEmpty, true], reason: 'claimed, a screen above');
+    rig.free = true;
+    await pause();
+    expect([rig.shown.length, rig.proposer.holding], [1, false]);
+  });
+
+  test('claimed, not shown yet: the app hidden, a new day, a Premium wall seen meanwhile — dropped, nothing answered', () async {
+    Future<Rig> claimedBehindAScreen() async {
+      SharedPreferences.setMockInitialValues({});
+      final rig = Rig();
+      rig.duringClaim = () => rig.free = false;
+      await rig.proposer.dayColoured('A');
+      await pause();
+      expect([rig.claims.length, rig.taken, rig.proposer.holding], [1, true, true], reason: 'the fixture');
+      return rig;
+    }
+
+    final hidden = await claimedBehindAScreen();
+    hidden.proposer.hidden();
+    hidden.free = true;
+    await pause();
+    expect([hidden.shown, hidden.answers, hidden.proposer.busy], [isEmpty, isEmpty, false], reason: 'hidden');
+
+    final tomorrow = await claimedBehindAScreen();
+    tomorrow
+      ..now = DateTime(2026, 12, 9, 0, 1)
+      ..free = true;
+    await pause();
+    expect([tomorrow.shown, tomorrow.proposer.busy], [isEmpty, false], reason: 'a new day');
+
+    final wall = await claimedBehindAScreen();
+    await PaywallSeen.note(at: wall.now);
+    wall.free = true;
+    await pause();
+    expect([wall.shown, wall.proposer.busy], [isEmpty, false], reason: 'a Premium wall seen between the claim and the show');
+  });
+
+  test('hidden during the claim: nothing shown on return; shown on screen when hidden: still answered', () async {
+    final rig = Rig();
+    rig.duringClaim = () => rig.proposer.hidden();
+    await rig.proposer.dayColoured('A');
+    await pause();
+    expect([rig.claims.length, rig.shown, rig.taken, rig.proposer.busy], [1, isEmpty, false, false]);
+
+    SharedPreferences.setMockInitialValues({});
+    final onScreen = Rig()..showing = Completer<bool?>();
+    await onScreen.proposer.dayColoured('A');
+    await pause();
+    onScreen.proposer.hidden();
+    onScreen.showing!.complete(true);
+    await pause();
+    expect(onScreen.answers, [('trackers', true)], reason: 'the person answers on return');
+  });
+
+  test('another proposal took the opening during the claim (the reminders\' prompt): this one is dropped', () async {
+    final rig = Rig();
+    rig.duringClaim = () => rig.taken = true;
+    await rig.proposer.dayColoured('A');
+    await pause();
+    expect([rig.claims.length, rig.shown, rig.proposer.busy], [1, isEmpty, false]);
+  });
+
+  test('cancelled during a claim, then a new one: the old claim\'s end never clears the new one', () async {
+    final rig = Rig()
+      ..holdClaims = true
+      ..free = true;
+    await rig.proposer.dayColoured('A');
+    await pause();
+    expect(rig.claimWaits, hasLength(1));
+    rig.proposer.cancel();
+    await rig.proposer.dayColoured('A');
+    await pause();
+    expect([rig.claimWaits.length, rig.proposer.holding], [2, true], reason: 'the second claim under way');
+    rig.claimWaits.first.complete(true);
+    await pause(10);
+    expect(rig.proposer.holding, isTrue, reason: 'still claiming');
+    rig.claimWaits.last.complete(true);
+    await pause();
+    expect(rig.shown, hasLength(1));
   });
 }

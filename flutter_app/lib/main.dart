@@ -349,6 +349,9 @@ class _AppShellState extends State<AppShell> {
         (_screen == AppScreen.pageList || _screen == AppScreen.tracker) &&
         !Navigator.of(context).canPop() &&
         !_invitation.busy &&
+        // Never during the Premium pop-up's claim or on it (chantier 6); its
+        // mere wait comes after this prompt's turn.
+        !_upsell.holding &&
         // Never over a tip nor its success (chantier 8).
         !_tips.busy &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
@@ -411,7 +414,8 @@ class _AppShellState extends State<AppShell> {
             premium: context.read<PremiumProvider>().isPremium,
             web: kIsWeb,
             invitationDue: auth.kind == 'invisible' &&
-                invitationThreshold(coloredDays: context.read<CellsProvider>().coloredDays, shown: auth.invitationsShown) != null,
+                invitationThreshold(coloredDays: context.read<CellsProvider>().coloredDays, shown: auth.invitationsShown) != null &&
+                !_invitation.done,
           );
     },
     openingTaken: () => _opening.taken,
@@ -426,9 +430,10 @@ class _AppShellState extends State<AppShell> {
     track: (e) => unawaited(EventsService().track(e)),
   );
 
-  /// Which pop-up is due after [pageId] got today's point, from the whole copy.
+  /// Which pop-up is due after [pageId] got today's point, from the whole
+  /// copy; none for Premium or the web build — then nothing even waits.
   UpsellDue? _dueUpsell(String pageId) {
-    if (!mounted) return null;
+    if (!mounted || kIsWeb || context.read<PremiumProvider>().isPremium) return null;
     final s = context.read<AuthProvider>().upsell;
     if (s == null) return null;
     final pages = context.read<PagesProvider>().pages;
@@ -888,7 +893,7 @@ class _AppShellState extends State<AppShell> {
   /// opened during the claim.
   late final InvitationProposer _invitation = InvitationProposer(
     mayShowNow: () {
-      if (!mounted || (_opening.taken && !_invitationShowing) || _upsell.busy) return false;
+      if (!mounted || (_opening.taken && !_invitationShowing) || _upsell.holding) return false;
       final auth = context.read<AuthProvider>();
       if (!auth.isAuthenticated || auth.kind != 'invisible' || context.read<SyncService>().activated == null) return false;
       return invitationMayShow(

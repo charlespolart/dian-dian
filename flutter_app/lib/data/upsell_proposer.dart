@@ -31,9 +31,14 @@ abstract final class PaywallSeen {
 /// - the gate (the list or a tracker, nothing above, no brush, no other
 ///   proposal under way…); it waits at most [giveUpAfter], the same day,
 ///   the app in front — nothing is claimed meanwhile, so nothing is used up;
+/// - nothing waits when no reason is due at the coloured day (the
+///   invitation and the tips are never held for nothing);
 /// - which reason is due, then offline or not, the trial's days, the claim:
 ///   refused, nothing more that day; given, it is this opening's proposal
-///   and shows as soon as the gate is open again;
+///   and shows as soon as the gate is open again, the same day, the app in
+///   front, no Premium wall nor other window seen meanwhile, no other
+///   proposal of this opening — otherwise it is dropped, unanswered (the
+///   server counts it shown: one pop-up lost, never one at the wrong time);
 /// - the answer goes to the account that claimed, never to another; one the
 ///   server never got is kept and sent at that account's next session.
 class UpsellProposer {
@@ -94,15 +99,19 @@ class UpsellProposer {
   String? _pageId;
   DateTime? _since;
   final _waited = Stopwatch();
-  DateTime? _triedOn;
+  DateTime? _triedOn, _claimedOn;
   UpsellDue? _due;
   int? _days;
   String? _claimer;
   int _gen = 0;
   Timer? _timer;
 
-  /// Waiting, claiming or on screen: the tips and the invitation wait.
+  /// Waiting, claiming or on screen: the tips wait.
   bool get busy => _waiting || _claiming || _claimed || _showing;
+
+  /// Claiming, claimed or on screen — never the mere wait: the invitation
+  /// and the reminders' prompt wait for this only (final review, I1).
+  bool get holding => _claiming || _claimed || _showing;
 
   static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -119,6 +128,9 @@ class UpsellProposer {
     final gen = _gen;
     if (await _windowToday(now)) return;
     if (gen != _gen || busy) return;
+    // Nothing due (the block, its first days, Premium, a Cycle tracker…):
+    // no wait at all.
+    if (due(pageId) == null) return;
     _waiting = true;
     _pageId = pageId;
     _since = now;
@@ -133,14 +145,18 @@ class UpsellProposer {
     if (_waiting) _restart();
   }
 
-  /// The app went to the background: a wait not claimed yet ends.
+  /// The app went to the background: what waits, is being claimed or is
+  /// claimed and not shown yet goes (never a pop-up the instant the person
+  /// comes back); one on screen stays, and is answered on return.
   void hidden() {
-    if (_waiting) _stopWaiting();
+    if (!_showing && (_waiting || _claiming || _claimed)) _drop();
   }
 
   /// A session ended or the account changed: what waits goes, and what is
   /// on screen answers nothing.
-  void cancel() {
+  void cancel() => _drop();
+
+  void _drop() {
     _gen++;
     _waiting = _claiming = _claimed = false;
     _timer?.cancel();
@@ -189,13 +205,18 @@ class UpsellProposer {
         _triedOn = _day(now); // shown elsewhere, refused: a later day
         return;
       }
+      // Another proposal took this opening during the claim (the reminders'
+      // prompt): never two in one opening.
+      if (openingTaken()) return;
       take();
       _due = d;
       _days = days;
       _claimer = account();
+      _claimedOn = _day(now);
       _claimed = true;
     } finally {
-      _claiming = false;
+      // A cancelled generation's end never clears a newer claim's flag.
+      if (gen == _gen) _claiming = false;
     }
     _showWhenFree(gen);
   }
@@ -203,6 +224,20 @@ class UpsellProposer {
   void _showWhenFree(int gen) {
     _timer?.cancel();
     if (gen != _gen || !_claimed) return;
+    if (_day(clock()) != _claimedOn) return _drop(); // a new day: not today's point any more
+    if (!mayShowNow()) {
+      _timer = Timer(retryEvery, () => _showWhenFree(gen));
+      return;
+    }
+    unawaited(_checkThenShow(gen));
+  }
+
+  /// Right before showing: a Premium wall or another window seen since the
+  /// claim drops it.
+  Future<void> _checkThenShow(int gen) async {
+    final seen = await _windowToday(clock());
+    if (gen != _gen || !_claimed) return;
+    if (seen) return _drop();
     if (!mayShowNow()) {
       _timer = Timer(retryEvery, () => _showWhenFree(gen));
       return;
@@ -222,6 +257,8 @@ class UpsellProposer {
       track('upsell.${d.trigger}.${tapped ? 'tapped' : 'dismissed'}');
       if (!await answer(d.trigger, tapped).catchError((Object _) => false)) await _keep(claimer, d.trigger, tapped);
     } finally {
+      // Not guarded by the generation: nothing new starts while it shows
+      // (dayColoured returns), so this end is always the current one.
       _showing = false;
     }
   }

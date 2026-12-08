@@ -93,6 +93,11 @@ class InvitationProposer {
   /// Claiming or showing: the reminders' prompt waits (chantier 4).
   bool get busy => _busy;
 
+  /// Over for this session: shown, or refused by the server (shown
+  /// elsewhere, or offline). The Premium pop-up stops waiting for it
+  /// (chantier 6, final review).
+  bool get done => _done;
+
   Future<void> maybePropose() async {
     if (_busy || _done || !mayShowNow()) return;
     _busy = true;
