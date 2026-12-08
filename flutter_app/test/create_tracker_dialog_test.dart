@@ -186,4 +186,11 @@ void main() {
     await tapText(tester, 'Cancel');
     expect([h.closed, h.result, h.sink.log], [true, null, isEmpty]);
   });
+
+  testWidgets('lot 2: a template\'s sheet says what its stats are', (tester) async {
+    await open(tester);
+    await tapText(tester, 'Sleep');
+    expect(find.textContaining('Its stats: '), findsOneWidget);
+  });
 }
+

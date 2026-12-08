@@ -15,6 +15,10 @@ class TemplateLegend {
 
   /// The colour that says « nothing » (Rien, Repos, 0 €).
   bool get nothing => _data['nothing'] as bool;
+
+  /// What it is worth in minutes (Sommeil 9 h et + = 540), for a form whose
+  /// labels say an amount; null otherwise (an old form, Dépenses).
+  int? get value => (_data['value'] as num?)?.toInt();
 }
 
 /// A tracker template (chantier 5, spec « Les modèles »).
@@ -31,6 +35,9 @@ class TrackerTemplate {
 
   /// A line of use under the legend (Sommeil: « Arrondi à l'heure… »), or none.
   String? usage(Language lang) => (_data['usage'] as Map?)?[LanguageProvider.tagOf(lang)] as String?;
+
+  /// The « Ses stats : … » line of its sheet (lot 2).
+  String statsLine(Language lang) => (_data['stats'] as Map)[LanguageProvider.tagOf(lang)] as String;
 
   Map<String, dynamic> get _forms => _data['forms'] as Map<String, dynamic>;
 

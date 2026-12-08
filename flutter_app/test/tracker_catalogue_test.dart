@@ -68,4 +68,23 @@ void main() {
     expect(templateById('cycle')!.usage(Language.fr), 'Ni avis médical, ni contraception.');
     expect(templateById('mood')!.usage(Language.fr), isNull);
   });
+
+  test('lot 2: the values of the colours that say an amount, in minutes, for the forms that have one', () {
+    List<int?> v(String id, TemplateForm f) => [for (final l in templateById(id)!.form(f)) l.value];
+    expect(v('sleep', TemplateForm.fresh), [540, 480, 420, 360, 300]);
+    expect(v('sleep', TemplateForm.old), [null, null, null, null, null], reason: 'the old Sommeil speaks in slices');
+    expect(v('reading', TemplateForm.fresh), [60, 30, 15, 0]);
+    expect(v('study', TemplateForm.fresh), [180, 120, 60, 30, 0]);
+    expect(v('spending', TemplateForm.fresh).every((x) => x == null), isTrue, reason: 'no average in euros');
+  });
+
+  test('lot 2: every template says what its stats are, in the four languages', () {
+    for (final t in trackerTemplates) {
+      for (final l in Language.values) {
+        expect(t.statsLine(l), isNotEmpty, reason: '${t.id} ${l.name}');
+      }
+    }
+    expect(templateById('sleep')!.statsLine(Language.fr), startsWith('Ses stats : '));
+  });
 }
+

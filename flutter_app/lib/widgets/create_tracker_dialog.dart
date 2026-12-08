@@ -342,6 +342,18 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
           const SizedBox(height: 6),
           Text(usage, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
         ],
+        // What its stats will say (lot 2).
+        const SizedBox(height: 8),
+        Container(
+          key: const Key('sheet.stats'),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: Color.lerp(AppColors.accent, AppColors.shell, 0.9),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(t.statsLine(lang.lang), style: AppFonts.dot(fontSize: 11, color: AppColors.text)),
+        ),
         const SizedBox(height: 12),
         SettingTitle(lang.t('sheet.colorIt')),
         CadenceChoices(
