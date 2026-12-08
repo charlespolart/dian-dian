@@ -503,3 +503,55 @@ recommandation de Fable (Charles : « fais selon tes recommandations »).
    toucher qui colorie seulement un jour vide quand le pinceau est pris.
 10. **Place dans l'ordre** : après la pop-up premium, avec le lot 2 des
     astuces (*mon choix*, `docs/FABLE.md`).
+
+## Construit le 2026-12-08
+
+Plan `docs/superpowers/plans/2026-12-08-tracker-zoom.md` et sa section
+« Après la relecture des choix », qui prévaut sur ce qui précède quand ils
+diffèrent. Ce qui a changé en construisant :
+
+- **Un contrôleur et une scène** : `ZoomController` tient la période
+  acquise (au toucher du sélecteur, d'une lettre, d'une flèche ou
+  d'Aujourd'hui, au lâcher d'un pincement ou d'un glissement qui va au
+  bout) ; `ZoomStage` dessine les vues et les chemins. Le peintre ne sert
+  qu'au chemin année ↔ mois ; le chemin mois ↔ semaine déplace les lignes.
+- **La semaine garde son mois d'origine** : ouverte par le sélecteur, le
+  pincement ou Aujourd'hui, elle porte le mois d'où elle vient (SEMAINE
+  puis MOIS revient à ce mois) ; tournée aux flèches ou au doigt, celui de
+  son jeudi. L'année qui suit est la sienne.
+- **Un jour dans son année** : la grille, les lignes du mois et de la
+  semaine passent par un seul toucher, qui colorie ou ouvre l'éditeur dans
+  l'année du jour (le 1ᵉʳ janvier dans la semaine du 28 décembre) ; le
+  pop suit le tracker, plus l'année affichée.
+- **Les touchers** : un doigt qui dépasse 9 px, dans n'importe quel sens,
+  un second doigt, ou une séquence commencée pendant un chemin, ne
+  colorient rien et n'ouvrent aucun mois ; les lettres passent par la même
+  garde. Le sélecteur et les flèches ne font rien pendant un geste.
+- **« Voir ces jours » reste** d'une vue à l'autre : seul son × le ferme ;
+  le mois et la semaine estompent les autres jours comme la grille.
+- **Rien ne saute à t = 0** : la grille et le chemin lisent la même date
+  (l'horloge de l'écran) ; la pastille d'Aujourd'hui aussi.
+- **La période dans la barre** : la période coupée à ses jointures, en
+  trois lignes au plus (début, fin, année ; l'année d'abord en chinois),
+  chacune réduite pour tenir, jamais coupée ; pliée, les mêmes mots à la
+  verticale, bornés en hauteur. Un lecteur d'écran la lit entière.
+- **La largeur en paysage** : le panneau de gauche reste où l'année le
+  met ; la coque grandit vers la droite seulement, jusqu'à 4 px du bord,
+  pour que la place de la bannière ne bouge pas.
+- **La barre au doigt** : elle suit le doigt au-delà de 9 px ; ce qui s'en
+  va (légende, Éditer, Aujourd'hui, stats) s'estompe, le chevron, la
+  période et le sélecteur changent à mi-course. Le retour par le bord
+  laisse la barre pliée à son propre geste ; l'astuce du retour par le
+  bord attend la barre dépliée. Le glissement est un raccourci tactile :
+  pour un lecteur d'écran, le chevron (« Replier / Déplier le panneau »),
+  et les flèches de la période (« Période précédente / suivante »).
+- **Les mots de l'app dans une ligne de semaine** (« pas encore noté »,
+  « toucher pour colorier », « + commentaire ») sont réduits pour tenir,
+  jamais coupés ; le nom d'une légende garde ses points de suspension.
+- **Réduire les animations** : les chemins durent zéro ; la page et la
+  barre suivent toujours le doigt, leur fin et leur retour sont immédiats.
+
+À vérifier sur appareil à la fin de la release (`docs/FABLE.md`, ligne 7) :
+le ressenti du pincement sur l'Android le plus lent, le dépliage de la
+barre sous la navigation par gestes d'Android, les lettres des mois sur le
+plus petit téléphone.
