@@ -244,4 +244,42 @@ void main() {
     await tester.tap(find.byType(GestureDetector).at(1)); // February 1st, faded
     expect(calls, [(2, 1)]);
   });
+
+  testWidgets('the estimate\'s window (chantier 5, lot 3): a dotted ring inside the day\'s dot, under its comment badge, faded with it; the other days none', (tester) async {
+    Widget grid({DayLook Function(int, int)? look}) => MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 260,
+              height: 640,
+              child: TrackerGrid(
+                year: 2026,
+                getCellColor: (m, d) => m == 3 && d == 21 ? '#FF0000' : null,
+                hasComment: (m, d) => m == 3 && d == 21,
+                onCellPress: (_, _, _) {},
+                outlined: (m, d) => m == 3 && d >= 20 && d <= 22,
+                outlineColor: const Color(0xFF0000FF),
+                dayLook: look,
+              ),
+            ),
+          ),
+        );
+    await tester.pumpWidget(grid());
+    for (final d in [20, 21, 22]) {
+      expect(find.byKey(Key('grid.window.3-$d')), findsOneWidget, reason: '$d');
+    }
+    expect(find.byKey(const Key('grid.window.3-19')), findsNothing);
+    expect(find.byKey(const Key('grid.window.3-23')), findsNothing);
+    final ring = find.byKey(const Key('grid.window.3-20'));
+    final dot = find.ancestor(of: ring, matching: find.byType(Container)).first;
+    expect(tester.getRect(dot).expandToInclude(tester.getRect(ring)), tester.getRect(dot), reason: 'inside the dot: today\'s ring stays around it');
+    final stack = tester.widget<Stack>(find.ancestor(of: find.byKey(const Key('grid.window.3-21')), matching: find.byType(Stack)).first);
+    expect((stack.children.first.key), const Key('grid.window.3-21'));
+    expect(find.descendant(of: find.byWidget(stack.children.last), matching: find.byKey(const Key('dot.comment'))), findsOneWidget, reason: 'the badge over the ring');
+    Color ringColor(int day) => (tester.widget<CustomPaint>(find.byKey(Key('grid.window.3-$day'))).painter as DottedRing).color;
+    expect(ringColor(22), const Color(0xFF0000FF));
+    await tester.pumpWidget(grid(look: (m, d) => DayLook.faded));
+    final backdrop = Color.alphaBlend(AppColors.screen, AppColors.shell);
+    expect(find.byKey(const Key('grid.window.3-22')), findsOneWidget, reason: 'a faded day keeps its ring');
+    expect(ringColor(22), Color.lerp(const Color(0xFF0000FF), backdrop, TrackerGrid.fade));
+  });
 }

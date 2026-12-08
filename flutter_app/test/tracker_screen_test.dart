@@ -670,4 +670,77 @@ void main() {
       expect(look(tester, 1, 15), isNull);
     });
   });
+
+  group('the estimate\'s window in the grid (chantier 5, lot 3)', () {
+    Map<int, List<CellModel>> starts(List<DateTime> days) {
+      final byYear = <int, List<CellModel>>{};
+      for (final d in days) {
+        (byYear[d.year] ??= []).add(CellModel(pageId: 'p0', year: d.year, month: d.month, day: d.day, color: '#FFEC99', updatedAt: ''));
+      }
+      return byYear;
+    }
+
+    // Gaps of 27, 28 and 29 days: the window from 20 to 22 March 2026.
+    final regular = [DateTime(2025, 11, 29), DateTime(2025, 12, 26), DateTime(2026, 1, 23), DateTime(2026, 2, 21)];
+
+    Future<void> show(WidgetTester tester, {required List<DateTime> days, required DateTime today, bool estimate = true, bool premium = true, int year = 2026}) async {
+      tabletPortrait(tester);
+      final h = TrackerHarness(page: {'cadence': 'occasional', 'scale': true, 'estimate': estimate}, days: starts(days), now: () => today, year: year);
+      await tester.pumpWidget(h.widget);
+      if (premium) await tester.runAsync(() => tester.element(find.byType(TrackerScreen)).read<PremiumProvider>().applyServerPremium(true));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    bool? ringed(WidgetTester tester, int month, int day) => tester.widget<TrackerGrid>(find.byType(TrackerGrid).last).outlined?.call(month, day);
+
+    testWidgets('Premium, the estimate on, a regular rhythm: the window\'s days ringed in the subject\'s colour, the others not', (tester) async {
+      await show(tester, days: regular, today: DateTime(2026, 3, 10, 12));
+      expect([for (final d in [19, 20, 21, 22, 23]) ringed(tester, 3, d)], [false, true, true, true, false]);
+      expect(tester.widget<TrackerGrid>(find.byType(TrackerGrid).last).outlineColor, const Color(0xFFFFEC99));
+      expect(find.byKey(const Key('grid.window.3-21')), findsOneWidget);
+    });
+
+    testWidgets('free: none — it would give a Premium value away', (tester) async {
+      await show(tester, days: regular, today: DateTime(2026, 3, 10, 12), premium: false);
+      expect(ringed(tester, 3, 21), isNull);
+    });
+
+    testWidgets('the estimate off: none', (tester) async {
+      await show(tester, days: regular, today: DateTime(2026, 3, 10, 12), estimate: false);
+      expect(ringed(tester, 3, 21), isNull);
+    });
+
+    testWidgets('the window passed: none, nothing said of lateness', (tester) async {
+      await show(tester, days: regular, today: DateTime(2026, 3, 25, 12));
+      expect(ringed(tester, 3, 21), isNull);
+    });
+
+    testWidgets('today inside the window: from today on', (tester) async {
+      await show(tester, days: regular, today: DateTime(2026, 3, 21, 12));
+      expect([for (final d in [20, 21, 22]) ringed(tester, 3, d)], [false, true, true]);
+    });
+
+    testWidgets('a window across New Year shows in January of the next year', (tester) async {
+      await show(tester, days: [DateTime(2025, 9, 23), DateTime(2025, 10, 21), DateTime(2025, 11, 19), DateTime(2025, 12, 19)], today: DateTime(2025, 12, 28, 12));
+      expect([for (final d in [15, 16, 17, 18, 19]) ringed(tester, 1, d)], [false, true, true, true, false]);
+    });
+
+    testWidgets('the gaps counted back are read from the phone, again on return from the Stats page', (tester) async {
+      StatsScreen.track = (e) async {};
+      addTearDown(() => StatsScreen.track = StatsScreen.defaultTrack);
+      // A 50-day gap set aside: the four others make a window, 8 to 10 April.
+      final days = [DateTime(2025, 10, 1), DateTime(2025, 10, 29), DateTime(2025, 11, 25), DateTime(2025, 12, 24), DateTime(2026, 1, 21), DateTime(2026, 3, 12)];
+      await show(tester, days: days, today: DateTime(2026, 3, 20, 12));
+      expect(ringed(tester, 4, 9), isTrue);
+      await tester.runAsync(() async => (await SharedPreferences.getInstance()).setStringList('stats_counted_p0', ['2026-03-12']));
+      await tester.tap(find.byIcon(Icons.bar_chart).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(StatsScreen), findsOneWidget);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(ringed(tester, 4, 9), isNull, reason: 'counted back, the 50 days make the rhythm irregular');
+    });
+  });
 }

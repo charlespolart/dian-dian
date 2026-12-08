@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/cell_change.dart';
@@ -7,8 +9,8 @@ import 'grid_geometry.dart';
 import 'morph_anchors.dart';
 
 /// How a day's dot is drawn beyond its colour (chantier 5): put forward or
-/// faded while a card's days are shown (« Voir ces jours dans la grille »);
-/// lot 3 adds the estimate's outline.
+/// faded while a card's days are shown (« Voir ces jours dans la grille »).
+/// The estimate's window is a ring of its own ([TrackerGrid.outlined]).
 enum DayLook { plain, faded }
 
 /// The year grid widget: 12 months x 31 days of colored dots.
@@ -43,6 +45,12 @@ class TrackerGrid extends StatelessWidget {
   /// Each day's look (null: every day plain). A faded day still takes its tap.
   final DayLook Function(int month, int day)? dayLook;
 
+  /// The days of the estimate's window (chantier 5, lot 3; null: none): a
+  /// dotted ring in [outlineColor] inside the dot — today's ring stays around
+  /// it, a comment badge over it.
+  final bool Function(int month, int day)? outlined;
+  final Color? outlineColor;
+
   const TrackerGrid({
     super.key,
     required this.year,
@@ -54,6 +62,8 @@ class TrackerGrid extends StatelessWidget {
     this.chrome,
     this.onBox,
     this.dayLook,
+    this.outlined,
+    this.outlineColor,
   });
 
   /// How far a faded dot mixes toward the grid's backdrop.
@@ -186,6 +196,8 @@ class TrackerGrid extends StatelessWidget {
                               final color = hex != null ? _parseColor(hex) : null;
                               final faded = dayLook?.call(month, day) == DayLook.faded;
                               Color look(Color c) => faded ? Color.lerp(c, backdrop, fade)! : c;
+                              final ringed = valid && (outlined?.call(month, day) ?? false);
+                              final badge = color != null && hasComment(month, day) ? _commentBadge(dotSize, look(color), backdrop) : null;
                               return SizedBox(
                                 width: cellSize,
                                 child: Center(
@@ -202,9 +214,19 @@ class TrackerGrid extends StatelessWidget {
                                                   ? Border.all(color: look(AppColors.dotBorder), width: 0.5)
                                                   : null,
                                             ),
-                                            child: color != null && hasComment(month, day)
-                                                ? _commentBadge(dotSize, look(color), backdrop)
-                                                : null,
+                                            child: ringed
+                                                ? Stack(
+                                                    clipBehavior: Clip.none,
+                                                    fit: StackFit.expand,
+                                                    children: [
+                                                      CustomPaint(
+                                                        key: Key('grid.window.$month-$day'),
+                                                        painter: DottedRing(look(outlineColor ?? AppColors.accent)),
+                                                      ),
+                                                      ?badge,
+                                                    ],
+                                                  )
+                                                : badge,
                                           )
                                         : SizedBox(width: dotSize, height: dotSize),
                                   ),
@@ -256,6 +278,29 @@ class TrackerGrid extends StatelessWidget {
       },
     );
   }
+}
+
+/// The estimate's window on a day: small dots in [color] along a circle
+/// just inside the dot's edge.
+class DottedRing extends CustomPainter {
+  final Color color;
+  const DottedRing(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final side = size.shortestSide;
+    final dot = (side * 0.07).clamp(0.6, 1.6);
+    final radius = side / 2 - dot - side * 0.05;
+    final paint = Paint()..color = color;
+    const n = 10;
+    for (var i = 0; i < n; i++) {
+      final a = 2 * math.pi * i / n;
+      canvas.drawCircle(size.center(Offset(radius * math.cos(a), radius * math.sin(a))), dot, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(DottedRing old) => old.color != color;
 }
 
 /// Hands the dots' box to [onBox] at each build.

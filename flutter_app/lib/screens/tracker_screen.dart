@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/page_model.dart';
 import '../providers/cells_provider.dart';
@@ -18,6 +19,7 @@ import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../widgets/cell_editor_dialog.dart';
 import 'stats_screen.dart';
+import '../data/stats.dart';
 import '../data/stats_cards.dart';
 import '../models/cell_change.dart';
 import '../data/stats_phrases.dart';
@@ -112,6 +114,13 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   /// or when the tracker is left.
   GridHighlight? _highlight;
 
+  /// The estimate's window in the grid (chantier 5, lot 3): the gaps the
+  /// person counted back on the Stats page (« Le compter »), read from the
+  /// phone at the start and again on return from it; the window kept while
+  /// its inputs stay the same objects.
+  Set<DateTime> _counted = const {};
+  ({List<Object?> inputs, Set<DateTime> days, Color? color})? _window;
+
   // The reveal after the open morph: one clock for the screen, three slices
   // — the grid's chrome, then the sidebar, then the bar — each a short
   // entrance (`quick`: the dots have just landed, the rest must feel part of
@@ -189,6 +198,40 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
     _revealYear = _revealSlice(3);
     _revealStars = _revealSlice(4);
     _revealActions = _revealSlice(5);
+    unawaited(_readCounted());
+  }
+
+  Future<void> _readCounted() async {
+    final saved = (await SharedPreferences.getInstance()).getStringList('stats_counted_${widget.pageId}') ?? const [];
+    if (!mounted) return;
+    setState(() => _counted = {
+          for (final s in saved)
+            if (DateTime.tryParse(s) case final d?) DateTime.utc(d.year, d.month, d.day),
+        });
+  }
+
+  /// The window's days to come and the subject's colour: only Premium (else
+  /// it would give a Premium value away), the estimate on, a regular window
+  /// not passed — none otherwise.
+  ({Set<DateTime> days, Color? color}) _estimateWindow(CellsProvider cells, bool premium) {
+    final page = _page;
+    if (!premium || !page.estimate || page.cadence != Cadence.occasional) return (days: const {}, color: null);
+    final legends = context.read<LegendsProvider>().legendsFor(page.id);
+    final byYear = cells.yearsOf(page.id);
+    final now = widget.now();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final inputs = <Object?>[page, legends, for (final y in (byYear.keys.toList()..sort())) byYear[y], today, _counted];
+    final w = _window;
+    if (w != null && w.inputs.length == inputs.length && [for (var i = 0; i < inputs.length; i++) inputs[i] == w.inputs[i]].every((same) => same)) {
+      return (days: w.days, color: w.color);
+    }
+    final t = TrackerDays.of(page: page, legends: legends, cellsByYear: byYear, today: now);
+    final e = estimate(t, counted: _counted);
+    final days = e == null ? const <DateTime>{} : windowDays(e, today);
+    final subject = rhythmCard(t, year: today.year, legendId: page.rhythmLegendId)?.subject ?? const [];
+    final color = subject.isEmpty ? null : _parseHex(subject.first.color);
+    _window = (inputs: inputs, days: days, color: color);
+    return (days: days, color: color);
   }
 
   void _changeYear(int delta) {
@@ -481,6 +524,8 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
 
   Future<void> _openStats() async {
     final highlight = await StatsScreen.open(context, pageId: widget.pageId, year: _year, now: widget.now);
+    // « Le compter » may have changed the window.
+    unawaited(_readCounted());
     if (highlight != null && mounted) setState(() => _highlight = highlight);
   }
 
@@ -769,17 +814,18 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
     final pop = change != null && change.pageId == _page.id && change.year == _year ? change : null;
     final highlight = _highlight;
     final year = _year;
+    final window = _estimateWindow(cellsProv, context.watch<PremiumProvider>().isPremium);
     return Expanded(
       child: Column(
         children: [
           if (highlight != null) _highlightBanner(highlight),
-          Expanded(child: _gridArea(cellsProv, legends, pop, highlight, year)),
+          Expanded(child: _gridArea(cellsProv, legends, pop, highlight, year, window)),
         ],
       ),
     );
   }
 
-  Widget _gridArea(CellsProvider cellsProv, List legends, CellChange? pop, GridHighlight? highlight, int year) {
+  Widget _gridArea(CellsProvider cellsProv, List legends, CellChange? pop, GridHighlight? highlight, int year, ({Set<DateTime> days, Color? color}) window) {
     return Padding(
         padding: const EdgeInsets.all(6),
         child: Center(
@@ -794,6 +840,8 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
                 pop: pop,
                 onBox: (box, geometry) => _gridBox = (box, geometry, _year),
                 dayLook: highlight == null ? null : (month, day) => highlight.days.contains(DateTime.utc(year, month, day)) ? DayLook.plain : DayLook.faded,
+                outlined: window.days.isEmpty ? null : (month, day) => window.days.contains(DateTime.utc(year, month, day)),
+                outlineColor: window.color,
                 getCellColor: (month, day) => cellsProv.getCellColor(month, day),
                 hasComment: (month, day) => (cellsProv.getCell(month, day)?.comment ?? '').isNotEmpty,
                 onCellPress: (month, day, at) {
