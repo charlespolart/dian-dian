@@ -8,6 +8,7 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 import '../data/network_gate.dart';
 import '../data/paywall_offer.dart';
 import '../data/purchase_replies.dart';
+import '../data/upsell_proposer.dart';
 import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../providers/premium_provider.dart';
@@ -35,7 +36,13 @@ enum Wall {
   globalStats('global_stats', 'premium.feature.stats'),
   noAds('no_ads', 'premium.feature.noAds'),
   listUpgrade('list_upgrade', 'premium.title'),
-  settingsUpgrade('settings_upgrade', 'premium.title');
+  settingsUpgrade('settings_upgrade', 'premium.title'),
+  // Opened from the occasional Premium pop-up (chantier 6), one per reason:
+  // a purchase is tied to the pop-up that led to it.
+  upsellTrackers('upsell_trackers', 'premium.feature.trackers'),
+  upsellStatsReady('upsell_stats_ready', 'premium.feature.stats'),
+  upsellLinkFound('upsell_link_found', 'premium.feature.stats'),
+  upsellYearEnd('upsell_year_end', 'premium.feature.export');
 
   const Wall(this.event, this.titleKey);
 
@@ -43,8 +50,12 @@ enum Wall {
   final String event;
   final String titleKey;
 
-  /// The two walls of the free tracker limit: they say it, under the title.
-  bool get aboutTrackers => this == trackerLimit || this == lockedTracker;
+  /// The walls of the free tracker limit: they say it, under the title.
+  bool get aboutTrackers => this == trackerLimit || this == lockedTracker || this == upsellTrackers;
+
+  /// Opened from the Premium pop-up: not a wall met on the way — the
+  /// pop-up's day is noted apart (chantier 6).
+  bool get fromPopup => event.startsWith('upsell_');
 }
 
 /// The paywall, in one screen per wall (chantier 2, docs/PRICING.md « Le
@@ -125,6 +136,8 @@ class _PaywallDialogState extends State<PaywallDialog> {
   void initState() {
     super.initState();
     unawaited(PaywallDialog.track('paywall.$_wall'));
+    // A wall met today: no Premium pop-up today (chantier 6).
+    if (!widget.wall.fromPopup) unawaited(PaywallSeen.note());
     if (widget.web) {
       _loading = false;
     } else {

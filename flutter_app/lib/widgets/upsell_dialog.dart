@@ -1,0 +1,178 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../data/stats_phrases.dart';
+import '../data/upsell.dart';
+import '../providers/language_provider.dart';
+import '../theme/app_theme.dart';
+import 'app_dialog.dart';
+import 'paywall_dialog.dart';
+import 'press_scale.dart';
+import 'stats_card.dart';
+
+/// The wall the pop-up's button opens: one per reason, so that a purchase
+/// is tied to the pop-up that led to it (`purchase.upsell_<reason>.…`).
+Wall forUpsell(UpsellDue due) => switch (due) {
+      UpsellTrackers() => Wall.upsellTrackers,
+      UpsellStatsReady() => Wall.upsellStatsReady,
+      UpsellLink() => Wall.upsellLinkFound,
+      UpsellYearEnd() => Wall.upsellYearEnd,
+    };
+
+/// What the pop-up says: its title, its first line, and for a stat ready
+/// the line under its card.
+({String title, String lead, String? after}) upsellWords(UpsellDue due, StatsWords words) {
+  String fill(String key, Map<String, Object> values) {
+    var s = words.t(key);
+    values.forEach((k, v) => s = s.replaceAll('{$k}', '$v'));
+    return s;
+  }
+
+  return switch (due) {
+    UpsellTrackers(:final count, :final locked) => (
+        title: words.t('premium.feature.trackers'),
+        lead: switch (locked) {
+          0 => fill('upsell.trackers.body', {'n': count}),
+          1 => fill('upsell.trackers.bodyLocked1', {'n': count}),
+          _ => fill('upsell.trackers.bodyLocked', {'n': count, 'm': locked}),
+        },
+        after: null,
+      ),
+    UpsellStatsReady(:final t, :final card) => (
+        title: fill('upsell.statsReady.title', {'tracker': t.page.title}),
+        lead: fill('upsell.statsReady.body', {'card': words.cardTitle(t, card)}),
+        after: fill('upsell.statsReady.after', {'tracker': t.page.title}),
+      ),
+    UpsellLink(:final link) => (
+        title: words.t('upsell.link.title'),
+        lead: fill('upsell.link.body', {'a': link.condition.t.page.title, 'b': link.outcome.t.page.title, 'n': link.common}),
+        after: null,
+      ),
+    UpsellYearEnd(:final year, :final days) => (
+        title: fill('upsell.yearEnd.title', {'y': year}),
+        lead: fill('upsell.yearEnd.body', {'y': year, 'n': days}),
+        after: null,
+      ),
+  };
+}
+
+/// The stat the pop-up shows, on the person's own days: the card as the
+/// paywall's strip draws it — nothing to tap, no progress line (dueUpsell
+/// never proposes one that would draw it).
+Widget? upsellCard(UpsellDue due, StatsWords words) => switch (due) {
+      UpsellStatsReady(:final t, :final card) => statsCard(t: t, year: t.today.year, id: card, words: words, compact: true),
+      _ => null,
+    };
+
+/// What the paywall opened from the pop-up shows above its benefits: the
+/// card itself for a stat ready, the pop-up's first line otherwise.
+Widget upsellHeader(UpsellDue due, StatsWords words) =>
+    upsellCard(due, words) ?? Text(upsellWords(due, words).lead, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 13, color: AppColors.text));
+
+/// The occasional Premium pop-up (chantier 6, spec « La pop-up »): its
+/// reason, the person's own data where there is some, « Essayer N jours
+/// gratuits » when the store offers a trial (« Découvrir » otherwise), and
+/// « Plus tard ».
+class UpsellDialog extends StatelessWidget {
+  const UpsellDialog({super.key, required this.due, this.trialDays});
+
+  final UpsellDue due;
+
+  /// The trial's days the store offers this person; null: none or unknown.
+  final int? trialDays;
+
+  static Route<bool>? _open;
+  static bool _takenAway = false;
+
+  /// True: the button; false: « Plus tard », the barrier, back; null: taken
+  /// away by [dismiss] (the session ended) — nothing to answer.
+  static Future<bool?> show(BuildContext context, UpsellDue due, {int? trialDays}) async {
+    _takenAway = false;
+    final answer = await showAppDialog<bool>(
+      context: context,
+      builder: (_) => UpsellDialog(due: due, trialDays: trialDays),
+      onRoute: (route) => _open = route,
+    );
+    _open = null;
+    return _takenAway ? null : answer ?? false;
+  }
+
+  /// The session ended, or the account changed: the pop-up goes.
+  static void dismiss() {
+    final route = _open;
+    if (route == null || !route.isActive) return;
+    _takenAway = true;
+    route.navigator?.removeRoute(route);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.read<LanguageProvider>();
+    final words = StatsWords(lang.lang);
+    final said = upsellWords(due, words);
+    final card = upsellCard(due, words);
+    final days = trialDays;
+    final button = days != null && days >= 2 ? lang.t('upsell.try').replaceAll('{days}', '$days') : lang.t('upsell.discover');
+    return AppDialog(
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            button: true,
+            excludeSemantics: true,
+            label: button,
+            onTap: () => Navigator.of(context).pop(true),
+            child: PressScale(
+              onTap: () => Navigator.of(context).pop(true),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                decoration: BoxDecoration(
+                  color: AppColors.btnAdd,
+                  border: Border.all(color: AppColors.btnAddBorder),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(button, textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 12, color: AppColors.btnAddText)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Semantics(
+            button: true,
+            excludeSemantics: true,
+            label: lang.t('upsell.later'),
+            onTap: () => Navigator.of(context).pop(false),
+            child: PressScale(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(context).pop(false),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Text(lang.t('upsell.later'), style: AppFonts.pixel(fontSize: 11, color: AppColors.textMuted)),
+              ),
+            ),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(said.title, textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 16, color: AppColors.title)),
+            ),
+            const SizedBox(height: 12),
+            Text(said.lead, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+            if (card != null) ...[const SizedBox(height: 12), card],
+            if (said.after case final after?) ...[
+              const SizedBox(height: 12),
+              Text(after, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+            ],
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}

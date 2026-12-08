@@ -24,11 +24,12 @@ Future<T?> showAppDialog<T>({
   required WidgetBuilder builder,
   bool barrierDismissible = true,
   Offset? origin,
+  ValueChanged<Route<T>>? onRoute,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   final audio = context.read<AudioService?>();
   audio?.play(SoundCue.dialogOpen);
-  return navigator.push<T>(AppDialogRoute<T>(
+  final route = AppDialogRoute<T>(
     context: context,
     builder: builder,
     themes: InheritedTheme.capture(from: context, to: navigator.context),
@@ -36,7 +37,11 @@ Future<T?> showAppDialog<T>({
     origin: origin,
     reduced: AppMotion.reduced(context),
     audio: audio,
-  ));
+  );
+  // [onRoute]: the route, for one that may have to take it away (the
+  // Premium pop-up at a session's end, chantier 6).
+  onRoute?.call(route);
+  return navigator.push<T>(route);
 }
 
 class AppDialogRoute<T> extends RawDialogRoute<T> {

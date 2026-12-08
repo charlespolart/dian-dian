@@ -9,6 +9,7 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/data/network_gate.dart';
+import 'package:dian_dian/data/upsell_proposer.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/services/purchase_service.dart';
@@ -70,6 +71,19 @@ void main() {
     await tester.pumpAndSettle();
     return result;
   }
+
+  testWidgets('a wall met notes its day: no Premium pop-up that day (chantier 6)', (tester) async {
+    await open(tester, Wall.stats);
+    expect(await tester.runAsync(() => PaywallSeen.on(DateTime.now())), isTrue);
+  });
+
+  testWidgets('a wall opened from the pop-up does not note it, and the tracker one says the limit too', (tester) async {
+    await open(tester, Wall.upsellTrackers);
+    expect(await tester.runAsync(() => PaywallSeen.on(DateTime.now())), isFalse);
+    expect(find.text('Trackers illimités'), findsOneWidget);
+    expect(find.text('Les comptes gratuits sont limités à 3 trackers'), findsOneWidget);
+    expect(events.first, 'paywall.upsell_trackers');
+  });
 
   testWidgets('the tracker wall: its reason as the title, its line, the yearly preselected', (tester) async {
     await open(tester, Wall.trackerLimit);
