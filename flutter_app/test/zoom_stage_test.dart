@@ -20,6 +20,8 @@ import 'package:dian_dian/widgets/zoom_stage.dart';
 
 final today = DateTime(2026, 11, 24, 10);
 var clock = Duration.zero;
+// The year grids the stage has asked for.
+var yearBuilds = 0;
 
 void main() {
   setUp(ZoomController.debugForget);
@@ -138,13 +140,13 @@ void main() {
                         read: read ?? plain,
                         onDay: (day, _) => days.add(day),
                         labelStyle: (size) => AppFonts.pixel(fontSize: size, color: AppColors.textMuted),
-                        yearView: (context, year, live) => TrackerGrid(
+                        yearView: (context, year, live) => (++yearBuilds, TrackerGrid(
                           key: const Key('year.grid'),
                           year: year,
                           today: today,
                           getCellColor: (m, d) => (read ?? plain)(dayOf(year, m, d)).color,
                           onCellPress: (_, _, _) {},
-                        ),
+                        )).$2,
                       ),
                     ),
                   ),
@@ -479,6 +481,21 @@ void main() {
         tester.semantics.tap(find.semantics.byLabel(RegExp(r'^samedi 12 décembre')));
         expect(days, [DateTime.utc(2026, 11, 12), DateTime.utc(2026, 12, 12)]);
         semantics.dispose();
+      });
+
+      testWidgets('under the finger the two pages are built once, not at every frame', (tester) async {
+        final c = await start(tester, ZoomPeriod.year(2026));
+        final g = await touch(tester, centre);
+        await moveBy(tester, g, const Offset(-20, 0));
+        expect(find.byKey(const Key('year.grid')), findsNWidgets(2), reason: 'the year and the next one beside it');
+        yearBuilds = 0;
+        for (var i = 0; i < 10; i++) {
+          await moveBy(tester, g, const Offset(-10, 0));
+        }
+        expect(yearBuilds, 0, reason: 'only the pages\' offsets change');
+        await g.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect(c.period, ZoomPeriod.year(2027));
       });
 
       testWidgets('a cancelled swipe acquires nothing', (tester) async {

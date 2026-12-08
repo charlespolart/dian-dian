@@ -716,34 +716,7 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
               return switch (_way) {
                 _Way.year => _yearPath(context, size, today),
                 _Way.month => _monthPath(size, today),
-                null => AnimatedBuilder(
-                    animation: _slide,
-                    builder: (context, _) {
-                      // At rest, or under the finger with the next page
-                      // beside it (the side it was let go to, once released).
-                      final x = _slide.value;
-                      final current = _from ?? c.period;
-                      final side = _side ?? (x < 0 ? 1 : -1);
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Transform.translate(
-                            offset: Offset(x, 0),
-                            child: KeyedSubtree(
-                              key: ValueKey(_jumps),
-                              child: SlideSwitcher(
-                                direction: c.arrowDirection,
-                                expand: true,
-                                child: KeyedSubtree(key: ValueKey(current), child: _view(context, current, today, true)),
-                              ),
-                            ),
-                          ),
-                          if (_from != null && x != 0)
-                            Transform.translate(offset: Offset(x + side * size.width, 0), child: _view(context, current.shifted(side), today, false)),
-                        ],
-                      );
-                    },
-                  ),
+                null => _pages(context, size, today),
               };
             },
           ),
@@ -752,6 +725,41 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
           ],
         ),
       ),
+    );
+  }
+
+  /// At rest, or under the finger with the next page beside it (the side it
+  /// was let go to, once released). Each page is built once per build of
+  /// the stage, not at every frame of the finger: only their offsets move.
+  Widget _pages(BuildContext context, Size size, DateTime today) {
+    final c = widget.controller;
+    final current = _from ?? c.period;
+    final page = KeyedSubtree(
+      key: ValueKey(_jumps),
+      child: SlideSwitcher(
+        direction: c.arrowDirection,
+        expand: true,
+        child: KeyedSubtree(key: ValueKey(current), child: _view(context, current, today, true)),
+      ),
+    );
+    final beside = <int, Widget>{};
+    return AnimatedBuilder(
+      animation: _slide,
+      builder: (context, _) {
+        final x = _slide.value;
+        final side = _side ?? (x < 0 ? 1 : -1);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Transform.translate(offset: Offset(x, 0), child: page),
+            if (_from != null && x != 0)
+              Transform.translate(
+                offset: Offset(x + side * size.width, 0),
+                child: beside[side] ??= _view(context, current.shifted(side), today, false),
+              ),
+          ],
+        );
+      },
     );
   }
 
