@@ -22,6 +22,15 @@ abstract final class Usage {
   static const reorder = 'tracker.reorder';
   static const rename = 'tracker.rename';
   static const backEdge = 'nav.back_edge';
+  // The zoom (chantier 7), for the tips of lot 2: what the person already does.
+  static const zoomPinch = 'zoom.pinch';
+  static const zoomSelector = 'zoom.selector';
+  static const zoomLetter = 'zoom.letter';
+  static const pageSwipe = 'page.swipe';
+  static const pageArrows = 'page.arrows';
+  static const sidebarSwipe = 'sidebar.swipe';
+  static const sidebarChevron = 'sidebar.chevron';
+  static const viewZoomed = 'view.zoomed';
 }
 
 /// The tips of the path, in its order, then the four gestures off the path

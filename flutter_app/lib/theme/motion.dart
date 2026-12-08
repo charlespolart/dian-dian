@@ -32,6 +32,24 @@ class AppMotion {
   /// (8 → about 3.4 s). Never ship it above 1.
   static double debugMorphSlowdown = 1;
 
+  /// The zoom (chantier 7): the path between two levels played alone (the
+  /// selector, a month's letter), [AppMotion.morph]'s curve.
+  static const zoomPath = Duration(milliseconds: 440);
+  /// Each of the two steps when the selector jumps two levels: accelerating
+  /// to the month, then decelerating to the week (or the year).
+  static const zoomStep = Duration(milliseconds: 320);
+  /// A pinch let go: the view finishes (or comes back) from where it is, in
+  /// 120 ms plus 280 ms for the whole path ([remaining] in [0, 1]).
+  static Duration zoomRelease(double remaining) => Duration(microseconds: ((120 + 280 * remaining.clamp(0.0, 1.0)) * 1000).round());
+  /// A page let go past its threshold, or the bar let go past its own: it
+  /// finishes in 120 ms plus 220 ms for the whole way left.
+  static Duration pageSettle(double remaining) => Duration(microseconds: ((120 + 220 * remaining.clamp(0.0, 1.0)) * 1000).round());
+  /// A page or the bar let go short: back where it was.
+  static const pageBack = Duration(milliseconds: 200);
+  /// How long « C'est déjà toute l'année » stays after the fingers leave
+  /// (a message, not a motion: never zero).
+  static const hintLinger = Duration(milliseconds: 1300);
+
   static const Curve enter = Curves.easeOutCubic;
   /// The shared-element morph: symmetrical, reads as a transformation.
   static const Curve morph = Curves.easeInOutCubic;
