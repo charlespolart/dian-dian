@@ -816,6 +816,13 @@ class RhythmCard {
   /// The longest period without, over the 12 months (the open one counts).
   final int? longestWithout;
   final List<EpisodeLine> recent;
+
+  /// The gaps [habitual] is the median of: the last six, those set aside out
+  /// (lot 3: the estimate's shortest and longest).
+  final List<int> kept;
+
+  /// The start of the last episode up to the window's end (null: none).
+  final DateTime? lastStart;
   const RhythmCard({
     required this.subject,
     required this.unit,
@@ -827,6 +834,8 @@ class RhythmCard {
     this.duration,
     this.longestWithout,
     this.recent = const [],
+    this.kept = const [],
+    this.lastStart,
   });
 }
 
@@ -910,6 +919,8 @@ RhythmCard? rhythmCard(TrackerDays t, {required int year, String? legendId, Set<
     gaps: gaps.length,
     duration: rhythm.unit == RhythmUnit.times && all.isNotEmpty ? _median([for (final e in all.sublist(math.max(0, all.length - 6))) e.days]).round() : null,
     longestWithout: without,
+    kept: kept,
+    lastStart: all.lastOrNull?.start,
     recent: [
       for (var i = recentFrom; i < all.length; i++)
         EpisodeLine(
@@ -923,4 +934,88 @@ RhythmCard? rhythmCard(TrackerDays t, {required int year, String? legendId, Set<
         ),
     ],
   );
+}
+
+// ---------------------------------------------------------------------------
+// The estimate of the next time (lot 3)
+// ---------------------------------------------------------------------------
+
+/// « Prochaine fois, probablement » (spec « Le rythme »): from the rhythm of
+/// the tracker's subject over the 12 months to today, whatever the year
+/// shown. [on]: the tracker's setting; the window is computed either way
+/// (« Activée, elle ne dirait rien ici »), shown only when on.
+class Estimate {
+  final bool on;
+
+  /// Under 3 gaps kept: where it stands.
+  final Progress? progress;
+  final DateTime? lastStart;
+
+  /// The window, when regular: the last start plus the shortest gap kept, to
+  /// the last start plus the longest.
+  final DateTime? from, to;
+  final int shortest, longest;
+
+  /// The longest gap minus the shortest is over a third of the median.
+  final bool irregular;
+
+  /// The window ended before today: nothing is said of it (never « late »).
+  final bool passed;
+  const Estimate({
+    required this.on,
+    this.progress,
+    this.lastStart,
+    this.from,
+    this.to,
+    this.shortest = 0,
+    this.longest = 0,
+    this.irregular = false,
+    this.passed = false,
+  });
+}
+
+/// The estimate of an occasional tracker (null for « tous les jours »): its
+/// rhythm's subject ([PageModel.rhythmLegendId], or the default) and the
+/// gaps the person [counted] back.
+Estimate? estimate(TrackerDays t, {Set<DateTime> counted = const {}}) {
+  if (!t.occasional) return null;
+  final r = rhythmCard(t, year: t.today.year, legendId: t.page.rhythmLegendId, counted: counted)!;
+  final on = t.page.estimate;
+  if (r.kept.length < 3 || r.lastStart == null) return Estimate(on: on, progress: Progress(r.kept.length, 3), lastStart: r.lastStart);
+  final shortest = r.kept.reduce(math.min), longest = r.kept.reduce(math.max);
+  if (longest - shortest > _median(r.kept) / 3) return Estimate(on: on, lastStart: r.lastStart, shortest: shortest, longest: longest, irregular: true);
+  final from = _plus(r.lastStart!, shortest), to = _plus(r.lastStart!, longest);
+  return Estimate(on: on, lastStart: r.lastStart, from: from, to: to, shortest: shortest, longest: longest, passed: to.isBefore(t.today));
+}
+
+/// The window's days still to come, from today (or its first day) to its
+/// end: what the grid outlines and the band dots. Empty when off, under its
+/// threshold, irregular or passed.
+Set<DateTime> windowDays(Estimate e, DateTime today) {
+  final from = e.from, to = e.to;
+  if (!e.on || from == null || to == null || e.passed) return const {};
+  final now = _day(today);
+  return {for (var d = from.isBefore(now) ? now : from; !d.isAfter(to); d = _plus(d, 1)) d};
+}
+
+/// One day of the band « Les 60 derniers jours et la suite ».
+class BandDay {
+  final DateTime day;
+
+  /// The subject's legend that day (null: not a day of the subject).
+  final LegendModel? legend;
+  final bool window;
+  const BandDay(this.day, this.legend, this.window);
+}
+
+/// The 60 days to today, then the window's days to come ([estimate]'s
+/// [windowDays]); the subject's days only.
+List<BandDay> band(TrackerDays t, {Estimate? estimate}) {
+  final r = rhythmCard(t, year: t.today.year, legendId: t.occasional ? t.page.rhythmLegendId : null)!;
+  final window = estimate == null ? const <DateTime>{} : windowDays(estimate, t.today);
+  final end = window.isEmpty ? t.today : window.reduce((a, b) => a.isAfter(b) ? a : b);
+  return [
+    for (var d = _plus(t.today, -59); !d.isAfter(end); d = _plus(d, 1))
+      BandDay(d, r.subject.contains(t.legendOn(d)) ? t.legendOn(d) : null, window.contains(d)),
+  ];
 }

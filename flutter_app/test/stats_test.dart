@@ -486,4 +486,129 @@ void main() {
       expect(special(h, year: 2026)!.count, 3, reason: '12 days of Raté are no run');
     });
   });
+
+  group('the estimate (lot 3)', () {
+    final cycle = [for (var i = 0; i < 3; i++) colour(['#C1', '#C2', '#C3'][i], i, label: ['Abondantes', 'Moyennes', 'Légères'][i])];
+
+    /// Starts every [gaps] days from [first], 5 days each.
+    Iterable<(DateTime, String)> starts(DateTime first, List<int> gaps, {int length = 5, String color = '#C1'}) sync* {
+      var at = first;
+      for (var i = 0; i <= gaps.length; i++) {
+        yield* run(at, length, color);
+        if (i < gaps.length) at = DateTime(at.year, at.month, at.day + gaps[i]);
+      }
+    }
+
+    PageModel occ({bool estimate = true, bool scale = true, String? subject, String? template}) => PageModel(
+          id: pageId, userId: 'u', title: 'Cycle', year: 2026, position: 0, createdAt: '2025-01-01T00:00:00Z',
+          cadence: Cadence.occasional, scale: scale, estimate: estimate, rhythmLegendId: subject,
+          template: template, templateForm: template == null ? null : TemplateForm.fresh,
+        );
+
+    // Starts 1 June, 29 June, 27 July, 22 August, 22 September 2026.
+    final regular = starts(d(2026, 6, 1), [28, 28, 26, 31]).toList();
+
+    test('a regular rhythm: the window goes from the last start plus the shortest gap to the last start plus the longest', () {
+      final e = estimate(of(occ(), cycle, regular, d(2026, 10, 10)))!;
+      expect(e.on, isTrue);
+      expect(e.progress, isNull);
+      expect(e.irregular, isFalse);
+      expect([e.lastStart, e.from, e.to], [DateTime.utc(2026, 9, 22), DateTime.utc(2026, 10, 18), DateTime.utc(2026, 10, 23)]);
+      expect([e.shortest, e.longest], [26, 31]);
+      expect(e.passed, isFalse);
+      expect(windowDays(e, d(2026, 10, 10)), {for (var i = 18; i <= 23; i++) DateTime.utc(2026, 10, i)});
+    });
+
+    test('an irregular rhythm (longest minus shortest over a third of the median): no window, the range said', () {
+      final e = estimate(of(occ(), cycle, starts(d(2026, 3, 1), [9, 22, 13, 15, 14]), d(2026, 6, 1)))!;
+      expect(e.irregular, isTrue);
+      expect([e.shortest, e.longest], [9, 22]);
+      expect(e.from, isNull);
+      expect(windowDays(e, d(2026, 6, 1)), isEmpty);
+      // The edge: a range of exactly a third of the median is regular, just over is not.
+      expect(estimate(of(occ(), cycle, starts(d(2026, 3, 1), [24, 30, 34]), d(2026, 6, 20)))!.irregular, isFalse, reason: '10 = 30 / 3');
+      expect(estimate(of(occ(), cycle, starts(d(2026, 3, 1), [24, 28, 35]), d(2026, 6, 20)))!.irregular, isTrue, reason: '11 > 28 / 3');
+    });
+
+    test('under 3 gaps kept, it says where it stands; no episode at all: 0 / 3', () {
+      final e = estimate(of(occ(), cycle, starts(d(2026, 8, 1), [28, 28]), d(2026, 10, 1)))!;
+      expect([e.progress!.have, e.progress!.need], [2, 3]);
+      expect(windowDays(e, d(2026, 10, 1)), isEmpty);
+      expect(estimate(of(occ(), cycle, const [], d(2026, 9, 10)))!.progress!.have, 0);
+    });
+
+    test('estimate off: not on, no window days, but its regularity is still known (« Activée, elle ne dirait rien ici »)', () {
+      final e = estimate(of(occ(estimate: false), cycle, starts(d(2026, 3, 1), [9, 22, 13, 15, 14]), d(2026, 6, 1)))!;
+      expect(e.on, isFalse);
+      expect(e.irregular, isTrue);
+      final r = estimate(of(occ(estimate: false), cycle, regular, d(2026, 10, 10)))!;
+      expect(r.from, DateTime.utc(2026, 10, 18));
+      expect(windowDays(r, d(2026, 10, 10)), isEmpty, reason: 'nothing outlined while off');
+    });
+
+    test('a tracker « tous les jours » has no estimate', () {
+      expect(estimate(of(tracker(), five, const [], d(2026, 3, 1))), isNull);
+    });
+
+    test('the window passed: nothing outlined, never « late »', () {
+      final e = estimate(of(occ(), cycle, regular, d(2026, 10, 24)))!;
+      expect(e.passed, isTrue);
+      expect(windowDays(e, d(2026, 10, 24)), isEmpty);
+    });
+
+    test('today inside the window: its days from today only; a new start in it moves the window', () {
+      final inside = estimate(of(occ(), cycle, regular, d(2026, 10, 20)))!;
+      expect(windowDays(inside, d(2026, 10, 20)), {for (var i = 20; i <= 23; i++) DateTime.utc(2026, 10, i)});
+      final started = estimate(of(occ(), cycle, [...regular, ...run(d(2026, 10, 19), 2, '#C2')], d(2026, 10, 20)))!;
+      expect(started.lastStart, DateTime.utc(2026, 10, 19));
+      expect([started.from, started.to], [DateTime.utc(2026, 11, 14), DateTime.utc(2026, 11, 19)], reason: 'gaps 28, 28, 26, 31, 27');
+    });
+
+    test('every gap equal: a window of one day', () {
+      final e = estimate(of(occ(), cycle, starts(d(2026, 6, 1), [28, 28, 28]), d(2026, 8, 30)))!;
+      expect([e.from, e.to], [DateTime.utc(2026, 9, 21), DateTime.utc(2026, 9, 21)]);
+    });
+
+    test('a gap set aside does not count; counted back (« Le compter »), the rhythm becomes irregular', () {
+      final days = starts(d(2025, 6, 1), [28, 29, 27, 59, 28, 30]).toList();
+      final t = of(occ(), cycle, days, d(2026, 1, 10));
+      final e = estimate(t)!;
+      expect(e.irregular, isFalse, reason: '28, 29, 27, 28, 30 kept');
+      expect([e.shortest, e.longest], [27, 30]);
+      final aside = rhythmCard(t, year: 2026)!.recent.where((l) => l.ignored).single.start;
+      expect(estimate(t, counted: {aside})!.irregular, isTrue, reason: '27 to 59');
+    });
+
+    test('a window across New Year: in January of the next year', () {
+      final e = estimate(of(occ(), cycle, starts(d(2026, 9, 24), [29, 28, 30]), d(2026, 12, 28)))!;
+      expect(e.lastStart, DateTime.utc(2026, 12, 20));
+      expect([e.from, e.to], [DateTime.utc(2027, 1, 17), DateTime.utc(2027, 1, 19)]);
+    });
+
+    test('the chosen subject of a kinds tracker: its own starts', () {
+      final kinds = [colour('#K1', 0, label: 'Pilule oubliée'), colour('#K2', 1, label: 'Autre')];
+      final days = [...starts(d(2026, 6, 1), [10, 10, 10], length: 1, color: '#K1'), (d(2026, 6, 3), '#K2'), (d(2026, 6, 25), '#K2'), (d(2026, 7, 2), '#K2')];
+      final e = estimate(of(occ(scale: false, subject: 'l0'), kinds, days, d(2026, 7, 5)))!;
+      expect([e.lastStart, e.from, e.to], [DateTime.utc(2026, 7, 1), DateTime.utc(2026, 7, 11), DateTime.utc(2026, 7, 11)]);
+    });
+  });
+
+  group('the band (lot 3)', () {
+    final cycle = [colour('#C1', 0), colour('#C2', 1), colour('#R', 2, nothing: true)];
+    PageModel occ() => PageModel(id: pageId, userId: 'u', title: 'Cycle', year: 2026, position: 0, createdAt: '2025-01-01T00:00:00Z', cadence: Cadence.occasional, scale: true, estimate: true);
+
+    test('60 days to today, then up to the window\'s end; the subject\'s days only, « rien » never', () {
+      final days = [...run(d(2026, 6, 1), 5, '#C1'), ...run(d(2026, 6, 29), 5, '#C2'), ...run(d(2026, 7, 27), 5, '#C1'), ...run(d(2026, 8, 22), 5, '#C1'), ...run(d(2026, 9, 22), 5, '#C1'), (d(2026, 10, 1), '#R')];
+      final t = of(occ(), cycle, days, d(2026, 10, 10));
+      final e = estimate(t)!;
+      final b = band(t, estimate: e);
+      expect(b.first.day, DateTime.utc(2026, 8, 12));
+      expect(b.where((x) => !x.day.isAfter(DateTime.utc(2026, 10, 10))).length, 60);
+      expect(b.last.day, DateTime.utc(2026, 10, 23));
+      expect(b.where((x) => x.window).map((x) => x.day.day), [18, 19, 20, 21, 22, 23]);
+      expect(b.firstWhere((x) => x.day == DateTime.utc(2026, 9, 22)).legend!.id, 'l0');
+      expect(b.firstWhere((x) => x.day == DateTime.utc(2026, 10, 1)).legend, isNull, reason: '« rien » is an empty day');
+      expect(band(t).last.day, DateTime.utc(2026, 10, 10), reason: 'without an estimate: the 60 days');
+    });
+  });
 }
