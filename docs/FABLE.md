@@ -74,7 +74,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 | 2 | Refonte du paywall et du mur des 3 trackers (un seul écran par mur, essai affiché selon l'éligibilité), événements du parcours d'achat ; dans la même version de l'app, le correctif des jours invalides de l'éditeur de jour (`docs/CONFIRMATION.md`, point 27) | `docs/PRICING.md` | les prix en stores (Charles, 1er décembre) | construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-paywall.md`) ; essais en bac à sable à la fin de la release |
 | 3 | Outillage Android : AGP 9.1.1, Gradle 9.3.1, Kotlin 2.4.0, `compileSdk = 37` écrit à la main, R8 déjà actif (Dart ≥ 3.12 est acquis : Flutter 3.47.5, Dart 3.13.4) ; fait tôt et testé sur appareil avant d'empiler le reste (plus de release dédiée, voir « Une seule release ») | `ANDROID_RELEASE_PLAN.md` §8 | rien | fait le 2026-11-26 (plan `docs/superpowers/plans/2026-11-26-android-tooling.md`) ; R8 était déjà actif ; fusionné le 2026-11-27 ; essai sur appareil à la fin de la release |
 | 4 | Rappels (notifications locales, matin et soir, section Rappels, écran de demande) | `2026-11-23-reminders-design.md` | 3 (le plugin le plus récent exige AGP 9) ; 5, lot 1 (le remplissage et le moment du rappel se règlent à la création et dans les réglages du tracker) ; la date de création du compte dans le bootstrap (backend, avant l'app) | construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-reminders.md`) ; essais sur appareil à la fin de la release |
-| 5 | Stats plus utiles, en trois lots : réglages et création, avec le chargement de l'année précédente (lot 1), page Stats (lot 2), estimation et liens (lot 3) | `2026-11-24-stats-design.md` | lot 1 : rien ; lots 2 et 3 : le lot 1 | lot 1 construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-stats-lot1.md`) ; l'année précédente n'a pas eu besoin d'un chargement à part (la copie du téléphone tient toutes les années, chantier 10) ; lots 2 et 3 à estimer ; « stats prêtes » note son jour (`WindowDays.note('stats_ready')`) : pas d'astuce ce jour-là (chantier 8) |
+| 5 | Stats plus utiles, en trois lots : réglages et création, avec le chargement de l'année précédente (lot 1), page Stats (lot 2), estimation et liens (lot 3) | `2026-11-24-stats-design.md` | lot 1 : rien ; lots 2 et 3 : le lot 1 | lot 1 construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-stats-lot1.md`) ; l'année précédente n'a pas eu besoin d'un chargement à part (la copie du téléphone tient toutes les années, chantier 10) ; lot 2 (page Stats) construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-08-stats-lot2.md`, sa section « Après la relecture des choix » prévaut) ; lot 3 à estimer ; « stats prêtes » note son jour (`WindowDays.note('stats_ready')`) : pas d'astuce ce jour-là (chantier 8) |
 | 6 | Pop-up premium occasionnelle | `2026-11-23-premium-popup-design.md` | 4 (passe après l'écran des rappels), 5 lot 2 (`stats_ready` dévoile une stat Premium prête) et lot 3 (`link_found`) | à estimer ; la pop-up note son jour (`WindowDays.note('premium_popup')`) : pas d'astuce ce jour-là (chantier 8) |
 | 7 | Voir un tracker par mois et par semaine (zoom), et plier la barre d'un glissement | `2026-11-25-tracker-zoom-design.md` ; page d'essai https://claude.ai/artifact/TonXNPhgKSxYvDwVet948j (version 2) | la fusion de `feat/comment-badge` (même fichier, `tracker_grid.dart`) ; après la pop-up (6), *mon choix* du 2026-11-25 | à estimer |
 | 8 | Astuces : les fonctions cachées montrées une à une, carnet d'astuces, événements | `2026-11-25-feature-tips-design.md` ; maquettes https://claude.ai/artifact/3HsujtgXLrre5FbtaViGmE | lot 1 : construit le 2026-12-07 sans champ du serveur (le téléphone a la copie complète depuis le chantier 10 ; plan `docs/superpowers/plans/2026-12-07-feature-tips-lot1.md`) ; 5 lot 1 si déjà là (la roue des réglages pour l'astuce 8) ; lot 2 (astuces du zoom) : 7 ; les événements avec le registre RGPD ; le lot 1 juste après les rappels (4), *mon choix* du 2026-11-25 | à estimer |
@@ -532,6 +532,44 @@ La liste à faire à la fin :
     d'aujourd'hui (Sommeil : « 9 h et + »… et rappel le matin) ;
   - une copie qui devient un compte (chantier 9, lot 5) et une jointure
     gardent les réglages.
+- chantier 5, lot 2 (page Stats), sur un iPhone et un Android, en français
+  et en chinois, en thème clair et en Noir :
+  - « détails » sous les stats d'un tracker ouvre la page ; compte gratuit :
+    En chiffres, Depuis la dernière fois, Ce mois-ci comparé au mois
+    dernier, Ce jour-là l'an dernier, la liste nommée (« — depuis le … »,
+    ou la progression sous le seuil), « Voir toutes mes stats » : le
+    paywall montre quatre exemples qu'on fait défiler, au-dessus des
+    formules, le prix visible (un iPhone SE fait défiler) ; acheter depuis
+    la page la rend Premium aussitôt ;
+  - compte Premium : l'ordre des cartes d'un Sommeil, d'une Lecture, d'un
+    Cycle, d'une Humeur et d'un perso « sortes » ; Sommeil dit ses nuits en
+    heures ; un 1er–6 du mois, Niveau du mois montre le mois complet
+    d'avant et la progression du mois en cours ; une année passée affichée,
+    « ce mois-ci » est décembre ;
+  - « Voir ces jours dans la grille › » : la page se ferme, les autres jours
+    s'estompent, le bandeau « … : N en 2026 · … » ; changer d'année garde
+    la mise en avant, × ou quitter le tracker l'enlève ; un jour estompé se
+    colorie comme les autres ;
+  - un tracker de l'app 1.4.0 jamais demandé : « Pour des stats justes » en
+    haut ; « Seulement quand ça arrive » met le rappel sur Non ; l'ordre de
+    ses couleurs suit sur la même carte, « Du plus au moins » avec des
+    jours ouvre la légende pour vérifier ; « Plus tard » : la carte revient
+    7 jours après (changer la date du téléphone) ; pas de carte tant que la
+    copie complète n'est pas arrivée (première ouverture après la mise à
+    jour) ;
+  - le filet : un tracker « tous les jours » de plus de 3 semaines, laissé
+    vide 7 jours où un autre est colorié : « Une question, une fois » ;
+    « Rien ce jour-là » (une Lecture : « Pas lu ce jour-là ») ouvre les
+    réglages, remplissage et rappel en surbrillance, « RÉTABLIR » remet le
+    rappel ; « Pas encore noté » ne change rien ; la carte ne revient
+    jamais, aussi sur l'autre téléphone ;
+  - un Cycle : Rythme, Les dernières fois, un écart hors norme « ignoré »,
+    « Le compter » le compte et reste compté après avoir relancé l'app ;
+  - un « seulement quand » à plusieurs couleurs : choisir le sujet du
+    rythme, il arrive sur l'autre téléphone ; supprimer cette couleur le
+    vide ;
+  - la page en paysage et sur iPad ; un tracker supprimé ailleurs, ou la
+    session fermée, pendant que la page est ouverte : elle se ferme.
 
 ## Le repli du trousseau synchronisé (chantier 9, lot 5)
 

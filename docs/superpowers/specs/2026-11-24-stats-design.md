@@ -717,6 +717,18 @@ forcément d'elle, et un libellé d'aujourd'hui ou d'un nouveau modèle n'y
 serait qu'une coïncidence — un « Heavy / Medium / Light » à soi lu comme un
 Cycle (relecture finale, I2).
 
+**Lot 2 construit le 2026-12-08** (plan
+`docs/superpowers/plans/2026-12-08-stats-lot2.md`, et sa section « Après la
+relecture des choix », qui prévaut sur ce qui précède quand ils
+diffèrent : l'ordre des cartes par combinaison, les six premiers jours d'un
+mois, les dénominateurs, les dates en UTC, les exemples sur la forme du
+tracker, la mise en avant dans la grille, les « Plus tard » par question,
+le filet sur les 21 jours finissant hier, `stats.opened.<free|premium>`).
+Ce que le lot 1 avait laissé (ci-dessous) y est construit. Les places du
+lot 3 sont gardées : la carte d'estimation en haut, la section des liens,
+la bande des 60 jours dans la carte du rythme, la phrase du jour de la
+semaine et le « jour préféré » de « Chaque couleur ».
+
 **Reste au lot 2, à construire avec lui** (ce que le lot 1 a laissé) :
 
 - l'encadré « Ses stats : … » des fiches des modèles ;
