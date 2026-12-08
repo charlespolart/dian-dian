@@ -475,14 +475,26 @@ diffèrent. À retenir :
   (6), la barre (7). Leurs réussites : la bulle seule, sans cadre.
 - **Le calme** : aucune astuce ne vient, et celle qui est là n'est pas
   dessinée, pendant un chemin, un pincement (au trackpad aussi), un
-  glissement ou un pliage de la barre.
+  glissement ou un pliage de la barre. La colonne de l'astuce 5 s'éclaire
+  et s'éteint avec sa bulle (pas sous un doigt qui la tient ni sous une
+  fenêtre). Le « prompt » de 6 et 7 part après l'image qui pose la vue
+  (sans animation, il n'y a pas de chemin à attendre).
 - **Partir seulement si la cible a disparu** : quand la vue change sous
   une astuce, elle reste si sa cible est encore là (l'astuce 1 sur la
   ligne du jour d'un mois, l'astuce 6 du mois à la semaine, qui dit alors
   « semaine ») et part sinon (la lettre pour 5, le chevron pour 7).
 - **Les astuces 1 et 3 dans toutes les vues** : le point de la ligne du
   jour dans le mois ou la semaine, n'importe quel jour de la vue comme
-  geste ; un autre mois que celui du jour montre son dernier jour vide.
+  geste. L'astuce 1 venue d'elle-même encadre un jour vide récent que la
+  vue montre (hier d'abord) ; si la vue n'en montre aucun (un lundi, la
+  semaine ; un autre mois), elle attend une vue qui en montre un. Depuis le
+  carnet seulement : le dernier jour vide de la vue avant aujourd'hui,
+  sinon aujourd'hui. Une semaine à cheval sur le Nouvel An compte les jours
+  des deux années. Une lettre ou un pincement qui ouvre le mois garde
+  l'astuce 1, sur la ligne du jour.
+- **`view.zoomed`** compte une entrée dans la vue Mois ou Semaine (le
+  tableau des usages), pas chaque page tournée : le code du zoom le notait
+  à chaque page.
 - **Lecteurs d'écran** : avec VoiceOver ou TalkBack, 5, 6 et 7 ne viennent
   pas d'elles-mêmes (les doigts sont au lecteur ; leurs équivalents, la
   lettre, les flèches, le chevron, sont des boutons) ; le carnet les joue.

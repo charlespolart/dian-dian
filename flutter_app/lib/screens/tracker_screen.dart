@@ -178,6 +178,10 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   /// Entering a Month or Week view brings tips 6 and 7 at once.
   final _tipsPrompt = ValueNotifier(0);
 
+  /// The tip drawn now: tip 5's column is lit with its bubble, not under a
+  /// window nor while a finger holds it.
+  final _tipDrawn = ValueNotifier<TipShowing?>(null);
+
   /// The stage's own context (no GlobalKey: it moves between the portrait
   /// and landscape trees).
   BuildContext? _stageContext;
@@ -322,9 +326,18 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
       ZoomCause.today => null, // the button notes its own
     };
     if (usage != null) _note(usage);
-    if (c.to.level != ZoomLevel.year) _note(Usage.viewZoomed);
-    if (c.to.level != ZoomLevel.year && c.to.level != c.from.level) _tipsPrompt.value++;
-    _leaveIfGone(_whenFree);
+    final entered = c.to.level != ZoomLevel.year && c.to.level != c.from.level;
+    // « Une entrée dans la vue Mois ou Semaine »: not a page turned there.
+    if (entered) {
+      _note(Usage.viewZoomed);
+      // Tips 6 and 7 at once — after the frame that lays the view out
+      // (under reduced motion there is no path to wait for).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _tipsPrompt.value++;
+      });
+    }
+    // Once the path this change starts (set after this call) has played.
+    _leaveIfGone(() => Future.microtask(_whenFree));
     setState(() {});
     if (c.to.year == c.from.year) return;
     // The year follows. The page paints from the store at once: every year
@@ -446,6 +459,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     _tipsArrived.dispose();
     _tipsCalm.dispose();
     _tipsPrompt.dispose();
+    _tipDrawn.dispose();
     _titleController.dispose();
     super.dispose();
   }
@@ -532,11 +546,11 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
       hasLegend: legends.isNotEmpty,
       recentEmpty: [
         for (var i = 1; i <= 7; i++)
-          if (DateTime(today.year, today.month, today.day - i) case final d when d.year == _year && !filled(d)) d,
+          if (DateTime(today.year, today.month, today.day - i) case final d when _shows(d) && !filled(d)) d,
       ],
       brushDays: [
         for (var i = 0; i <= 6; i++)
-          if (DateTime(today.year, today.month, today.day - i) case final d when d.year == _year && !filled(d) && first != null && !d.isBefore(first)) d,
+          if (DateTime(today.year, today.month, today.day - i) case final d when _shows(d) && !filled(d) && first != null && !d.isBefore(first)) d,
       ],
       colouredDays: coloured,
       todayEmpty: !filled(today),
@@ -557,6 +571,10 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
       barUnfolded: _fold.value > 0.99,
     );
   }
+
+  /// A day of the year shown, or of the period shown (a week across New
+  /// Year shows both years' days).
+  bool _shows(DateTime d) => d.year == _year || _zoom.period.contains(d);
 
   bool _commentsCut() {
     final stage = _stageContext;
@@ -638,13 +656,15 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     final level = _zoom.period.level;
     switch (id) {
       case TipId.otherDay:
-        // In the view shown: yesterday, else a recent empty day it shows;
-        // else (the notebook, a full week) the latest empty day before
-        // today, else today.
+        // A recent empty day the view shows, the latest first (yesterday);
+        // none: it waits for a view that shows one. From the notebook, a
+        // full week: the latest empty day the view shows before today,
+        // else today.
+        final shown = Provider.of<TipJournal?>(context, listen: false)?.showing;
+        final notebook = shown != null && shown.id == id && shown.notebook;
         final day = [
-          ...facts.recentEmpty, // the latest first: yesterday, if empty
-          ?_latestEmptyShown(),
-          DateTime(now.year, now.month, now.day),
+          ...facts.recentEmpty,
+          if (notebook) ...[?_latestEmptyShown(), DateTime(now.year, now.month, now.day)],
         ].where((d) => _dotRect(d) != null).firstOrNull;
         if (day == null) return null;
         final r = _dotRect(day)!;
@@ -962,6 +982,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
         arrived: _tipsCalm,
         prompt: _tipsPrompt,
         promptIds: const {TipId.pageSwipe, TipId.sidebarSwipe},
+        drawn: _tipDrawn,
         reserveBottom: useWideLayout ? 0 : AdBannerWidget.reservedHeight(premium: context.watch<PremiumProvider>().isPremium),
         child: Stack(
         children: [
@@ -1133,7 +1154,6 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
 
     final lit = highlight?.days;
     final ringed = window.days;
-    final journal = Provider.of<TipJournal?>(context, listen: false);
     return Padding(
       padding: const EdgeInsets.all(6),
       child: Builder(builder: (stageContext) {
@@ -1150,9 +1170,9 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
         outlineColor: window.color,
         yearView: (context, year, live) {
           YearCells? days() => cellsProv.cellsFor(pageId, year);
-          // Tip 5's light: today's month while the tip is asked, this year.
+          // Tip 5's light: today's month while its bubble is drawn, this year.
           int? litMonth() {
-            final s = journal?.showing;
+            final s = _tipDrawn.value;
             return live && s != null && s.id == TipId.openMonth && !s.success && year == today.year ? today.month : null;
           }
 
@@ -1179,7 +1199,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
             dayLabel: (month, day) => spokenDay(lang.lang, DateTime.utc(year, month, day), read(DateTime.utc(year, month, day))),
             litMonth: litMonth(),
           );
-          return journal == null || !live ? grid() : ListenableBuilder(listenable: journal, builder: (_, _) => grid());
+          return !live ? grid() : ValueListenableBuilder(valueListenable: _tipDrawn, builder: (_, _, _) => grid());
         },
       );
       }),

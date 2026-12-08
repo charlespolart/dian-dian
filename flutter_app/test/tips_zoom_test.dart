@@ -38,9 +38,18 @@ void main() {
 
   final clock = DateTime(2026, 12, 9, 20);
 
-  Future<TrackerHarness> open(WidgetTester tester, {List<CellModel>? days, List<String> notes = const [], Map<String, dynamic> page = const {}}) async {
-    tabletPortrait(tester); // the test font is wider than the app's: a phone's sidebar overflows
-    final h = TrackerHarness(tips: true, now: () => clock, days: {2026: days ?? december()}, page: page);
+  Future<TrackerHarness> open(WidgetTester tester,
+      {List<CellModel>? days, List<String> notes = const [], Map<String, dynamic> page = const {}, DateTime? at, bool wide = false}) async {
+    // The test font is wider than the app's: a phone's sidebar overflows,
+    // and the landscape one's stats by a few pixels (here only).
+    if (wide) {
+      landscape(tester);
+      ignoreOverflowUnderTestFont(tester);
+    } else {
+      tabletPortrait(tester);
+    }
+    final today = at ?? clock;
+    final h = TrackerHarness(tips: true, now: () => today, days: {2026: days ?? december()}, page: page);
     await tester.runAsync(() => h.journal!.sessionStarted('u1'));
     for (final n in notes) {
       h.journal!.note(n);
@@ -129,6 +138,7 @@ void main() {
       expect(find.byKey(const Key('grid.lit')), findsOneWidget);
       await tester.tap(find.text('GOT IT'));
       await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(); // the light follows the bubble, a frame later
       expect(find.byKey(const Key('grid.lit')), findsNothing);
       expect(h.journal!.record.state(TipId.openMonth).end, TipEnd.dismissed);
     });
@@ -332,6 +342,84 @@ void main() {
       h.journal!.showFromNotebook(TipId.pageSwipe);
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text(monthSwipe), findsOneWidget);
+    });
+  });
+
+  group('after the review', () {
+    testWidgets("tip 1 waits for a view that shows a recent empty day: a Monday's week shows none", (tester) async {
+      // Monday 7 December: the 1st to the 5th coloured, the 6th and 30 November empty.
+      final h = await open(tester, at: DateTime(2026, 12, 7, 20), days: [for (var d = 1; d <= 5; d++) cell(12, d)]);
+      await tester.pump(const Duration(milliseconds: 100));
+      await select(tester, 'week');
+      await still(tester);
+      await still(tester);
+      expect(h.tipEvents, isNot(contains('tip.shown.other_day')), reason: 'never today framed as « past days »');
+    });
+
+    testWidgets('tip 1 stays when a letter opens its month, on the month\'s row of yesterday', (tester) async {
+      final h = await open(tester, days: [cell(12, 9)]);
+      await still(tester);
+      expect(h.journal!.showing?.id, TipId.otherDay);
+      final rowStep = dot(tester, 12, 2).dy - dot(tester, 12, 1).dy;
+      await tester.tapAt(dot(tester, 12, 1) - Offset(0, rowStep)); // the letter « D »
+      await settle(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(zoom(tester).period, ZoomPeriod.month(2026, 12));
+      expect(h.journal!.showing?.id, TipId.otherDay);
+      final framed = tester.widget<TipOverlay>(find.byType(TipOverlay)).targets.single.shift(tester.getTopLeft(find.byType(TipHost)));
+      expect(framed.center, offsetMoreOrLessEquals(tester.getCenter(find.byKey(const Key('month.dot.8'))), epsilon: 0.5));
+    });
+
+    testWidgets('a week across New Year: tip 1 frames yesterday, 1 January, in the next year', (tester) async {
+      final h = await open(tester, at: DateTime(2027, 1, 2, 20), days: [for (var d = 26; d <= 31; d++) cell(12, d)]);
+      await tester.pump(const Duration(milliseconds: 100));
+      zoom(tester).goTo(ZoomPeriod.week(DateTime.utc(2027, 1, 2)));
+      await settle(tester);
+      await still(tester);
+      expect(find.text('Yesterday counts too: tap a day to color it.'), findsOneWidget);
+      final framed = tester.widget<TipOverlay>(find.byType(TipOverlay)).targets.single.shift(tester.getTopLeft(find.byType(TipHost)));
+      expect(framed.center, offsetMoreOrLessEquals(tester.getCenter(find.byKey(const Key('week.dot.4'))), epsilon: 0.5));
+      expect(h.tipEvents, ['tip.shown.other_day']);
+    });
+
+    testWidgets('under reduced motion, tip 7 still comes at once on entering the Month view', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await open(tester, days: december(comments: {3: long}), notes: [Usage.zoomPinch, Usage.pageSwipe, Usage.viewZoomed, Usage.viewZoomed]);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byKey(const Key('zoom.level.month')));
+      // A device's order: the event's microtasks and a zero timer run
+      // before the next frame lays the Month view out.
+      await tester.pump(Duration.zero);
+      await tester.pump();
+      await tester.pump(Duration.zero);
+      await tester.pump();
+      expect(find.text(barText), findsOneWidget);
+    });
+
+    testWidgets("tip 5's light hides with its bubble while a finger holds it", (tester) async {
+      await open(tester);
+      await still(tester);
+      expect(find.byKey(const Key('grid.lit')), findsOneWidget);
+      final g = await tester.startGesture(dot(tester, 6, 15));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(); // the light follows the bubble, a frame later
+      expect(find.text(pinchText), findsNothing);
+      expect(find.byKey(const Key('grid.lit')), findsNothing);
+      await g.cancel();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text(pinchText), findsOneWidget);
+      expect(find.byKey(const Key('grid.lit')), findsOneWidget);
+    });
+
+    testWidgets('in landscape, tip 6 at once on the Month view, its finger at 62 % of the page', (tester) async {
+      await open(tester, wide: true, notes: [Usage.zoomPinch, Usage.pageArrows, Usage.pageArrows]);
+      await tester.pump(const Duration(milliseconds: 100));
+      await select(tester, 'month');
+      expect(find.text(monthSwipe), findsOneWidget);
+      final stage = tester.getRect(find.byType(ZoomStage));
+      expect(tester.getCenter(find.byKey(const Key('tip.finger'))).dy, closeTo(stage.top + 0.62 * stage.height, 0.5));
     });
   });
 

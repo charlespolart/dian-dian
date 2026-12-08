@@ -897,6 +897,7 @@ void main() {
       expect(h.cells.currentYear, 2027);
       expect(rec.players.played, [SoundCue.panelOpen, SoundCue.stepNext]);
       expect(h.noted, contains(Usage.pageArrows));
+      expect(h.noted.where((u) => u == Usage.viewZoomed), hasLength(1), reason: '« une entrée dans la vue Mois ou Semaine », not a page turned');
     });
 
     testWidgets('in the month, a row coloured with the brush, the editor on a row without', (tester) async {

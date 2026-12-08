@@ -83,6 +83,11 @@ class TipHost extends StatefulWidget {
   /// the screen is calm — never past the path's order.
   final Listenable? prompt;
   final Set<TipId> promptIds;
+
+  /// The tip this host draws now (null: none, or hidden — armed, typing,
+  /// not calm), set after the frame: what the screen lights along with the
+  /// bubble (tip 5's column).
+  final ValueNotifier<TipShowing?>? drawn;
   final Widget child;
 
   const TipHost({
@@ -96,6 +101,7 @@ class TipHost extends StatefulWidget {
     this.reserveBottom = 0,
     this.prompt,
     this.promptIds = const {},
+    this.drawn,
   });
 
   @override
@@ -127,6 +133,20 @@ class _TipHostState extends State<TipHost> {
   /// A prompt came: the next try is at once, for its tips only — cleared
   /// when that try runs, or by a touch (after a touch, the full wait).
   bool _prompted = false;
+
+  TipShowing? _drawnNow;
+  bool _drawnPosted = false;
+
+  void _postDrawn(TipShowing? now) {
+    _drawnNow = now;
+    final drawn = widget.drawn;
+    if (drawn == null || identical(drawn.value, now) || _drawnPosted) return;
+    _drawnPosted = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _drawnPosted = false;
+      if (mounted) widget.drawn?.value = _drawnNow;
+    });
+  }
 
   TipShowing? get _showing => _journal?.showing;
   bool get _mine => _showing != null && identical(_showing!.owner, this);
@@ -394,6 +414,7 @@ class _TipHostState extends State<TipHost> {
         );
       }
     }
+    _postDrawn(overlay == null ? null : s);
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _down,

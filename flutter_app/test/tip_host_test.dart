@@ -490,31 +490,34 @@ void main() {
     });
   });
 
-  testWidgets('a frameless target whose place is not laid out draws nothing, and throws nothing', (tester) async {
-    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    final rig = HostRig();
-    await tester.runAsync(() => rig.journal.sessionStarted('u1'));
-    await tester.pumpWidget(MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => LanguageProvider()),
-        ChangeNotifierProvider.value(value: rig.journal),
-      ],
-      child: MaterialApp(
-        home: Scaffold(
-          body: TipHost(
-            ids: const {TipId.otherDay},
-            facts: () => TipFacts(screen: TipScreen.tracker, recentEmpty: [DateTime(2026, 12, 8)], trackers: 1),
-            target: (id) => const TipTarget(rects: [], side: AxisDirection.right, sentence: 'Hier compte aussi.'),
-            child: const SizedBox.expand(),
+  for (final (name, around) in [('no place', null), ('an empty place', <Rect>[])]) {
+    testWidgets('a frameless target with $name to put its bubble by draws nothing, and throws nothing', (tester) async {
+      tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final rig = HostRig();
+      await tester.runAsync(() => rig.journal.sessionStarted('u1'));
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => LanguageProvider()),
+          ChangeNotifierProvider.value(value: rig.journal),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: TipHost(
+              ids: const {TipId.otherDay},
+              facts: () => TipFacts(screen: TipScreen.tracker, recentEmpty: [DateTime(2026, 12, 8)], trackers: 1),
+              target: (id) => TipTarget(rects: const [], placeAround: around, side: AxisDirection.right, sentence: 'Hier compte aussi.'),
+              child: const SizedBox.expand(),
+            ),
           ),
         ),
-      ),
-    ));
-    await tester.pump(const Duration(milliseconds: 1600));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(tester.takeException(), isNull);
-    expect(bubble, findsNothing);
-  });
+      ));
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+      expect(rig.journal.showing?.id, TipId.otherDay, reason: 'shown, with nowhere to draw');
+      expect(bubble, findsNothing);
+    });
+  }
 }
