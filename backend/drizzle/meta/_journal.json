@@ -337,6 +337,13 @@
       "when": 1796730635124,
       "tag": "0047_early_jack_murdock",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796746812109,
+      "tag": "0048_volatile_microchip",
+      "breakpoints": true
     }
   ]
 }

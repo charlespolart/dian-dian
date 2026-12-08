@@ -34,6 +34,7 @@ import { verifyIdentity, ProviderTokenExpired, type Provider } from '../lib/iden
 import { maskEmail } from '../lib/maskEmail.js';
 import { env } from '../lib/env.js';
 import { hasActiveSubscription } from '../lib/premium.js';
+import { isTrigger, isTriggerName, triggerOn, upsellBlock, type UpsellUser } from '../lib/upsell.js';
 import { followPurchases, forgetBuyer, onIdentity, reconcile, type Double } from '../lib/purchases.js';
 import { rc } from '../lib/revenuecat.js';
 import { dropOffersOf } from '../lib/offers.js';
@@ -48,7 +49,7 @@ type ProfileUser = {
   id: string; email: string | null; passwordHash: string | null; emailVerified: boolean; vip: boolean; theme: string;
   language: string | null; cursorId: string; cursorEnabled: boolean; invitationsShown?: number; copyOf?: string | null;
   createdAt: Date;
-};
+} & UpsellUser;
 
 /**
  * The user fields the app needs at startup (settings, vip, premium), and
@@ -58,6 +59,7 @@ type ProfileUser = {
 async function profileOf(user: ProfileUser) {
   const providers = (await db.select({ provider: oauthAccounts.provider }).from(oauthAccounts)
     .where(eq(oauthAccounts.userId, user.id))).map((row) => row.provider);
+  const premium = await hasActiveSubscription(user.id);
   return {
     userId: user.id,
     email: user.email,
@@ -66,7 +68,7 @@ async function profileOf(user: ProfileUser) {
     // that step; null for an invisible account (it attaches first, lot 3).
     addressProof: proofsFor(user, providers)[0] ?? null,
     vip: user.vip,
-    premium: await hasActiveSubscription(user.id),
+    premium,
     theme: user.theme,
     language: user.language,
     cursorId: user.cursorId,
@@ -78,6 +80,9 @@ async function profileOf(user: ProfileUser) {
     // When the account was made: the reminders never come that day
     // (chantier 4, CONFIRMATION 14).
     createdAt: user.createdAt.toISOString(),
+    // The occasional Premium pop-up (chantier 6): whether one may still
+    // come, from when, what was shown, and the settings the phone needs.
+    upsell: upsellBlock(user, env.UPSELL, premium),
   };
 }
 
@@ -1649,6 +1654,74 @@ router.post('/invitation', requireAuth, validate(z.object({ threshold: z.union([
     res.json({ claimed: !!claimed });
   } catch (err) {
     console.error('Invitation error:', loggableError(err));
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// The occasional Premium pop-up (chantier 6), claimed by the phone when its
+// copy says a reason is due: each reason once whatever the device, one
+// every UPSELL_EVERY_DAYS days, never in the account's first days, never
+// after the refusals in a row, never to Premium — all checked in the one
+// update, so that two phones at the same moment get one pop-up.
+router.post('/upsell', requireAuth, validate(z.object({ trigger: z.string().max(40) })), async (req, res) => {
+  try {
+    const s = env.UPSELL;
+    const trigger: string = req.body.trigger;
+    if (!isTrigger(trigger, new Date(), s)) { res.status(400).json({ error: 'Unknown trigger' }); return; }
+    const premium = await hasActiveSubscription(req.userId!);
+    let claimed = false;
+    if (s.on && triggerOn(trigger, s) && !premium) {
+      const [row] = await db.update(users)
+        .set({ upsellShown: sql`array_append(${users.upsellShown}, ${trigger}::text)`, upsellLastAt: sql`now()` })
+        .where(and(
+          eq(users.id, req.userId!),
+          eq(users.upsellOff, false),
+          sql`${users.createdAt} <= now() - make_interval(days => ${s.afterDays}::int)`,
+          sql`(${users.upsellLastAt} is null or ${users.upsellLastAt} <= now() - make_interval(days => ${s.everyDays}::int))`,
+          sql`not (${trigger}::text = any(${users.upsellShown}))`,
+          sql`${refusalsInARow(s.refusalsSince)} < ${s.refusals}::int`,
+        ))
+        .returning({ id: users.id });
+      claimed = row !== undefined;
+    }
+    const [user] = await db.select().from(users).where(eq(users.id, req.userId!)).limit(1);
+    if (!user) { res.status(404).json({ error: 'User not found' }); return; }
+    res.json({ claimed, upsell: upsellBlock(user, s, premium) });
+  } catch (err) {
+    console.error('Upsell error:', loggableError(err));
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+/** The refusals in a row that count, in SQL: none from before UPSELL_REFUSALS_SINCE (lib/upsell.ts, refusalsCounted). */
+function refusalsInARow(since: Date | null) {
+  return since
+    ? sql`(case when ${users.upsellRefusedAt} is null or ${users.upsellRefusedAt} < ${since.toISOString()}::timestamptz then 0 else ${users.upsellRefusals} end)`
+    : sql`${users.upsellRefusals}`;
+}
+
+// What the person did with the pop-up: the button (the refusals in a row
+// start again) or not (one more). Only for the last pop-up shown, and a
+// refusal only once per pop-up: an answer sent again after a lost reply
+// never counts twice. Always the block, so the phone stays current.
+router.post('/upsell/answer', requireAuth, validate(z.object({ trigger: z.string().max(40), tapped: z.boolean() })), async (req, res) => {
+  try {
+    const s = env.UPSELL;
+    const { trigger, tapped } = req.body as { trigger: string; tapped: boolean };
+    if (!isTriggerName(trigger)) { res.status(400).json({ error: 'Unknown trigger' }); return; }
+    const last = sql`${users.upsellShown}[cardinality(${users.upsellShown})] = ${trigger}::text`;
+    if (tapped) {
+      await db.update(users).set({ upsellRefusals: 0 }).where(and(eq(users.id, req.userId!), last));
+    } else {
+      await db.update(users)
+        .set({ upsellRefusals: sql`${refusalsInARow(s.refusalsSince)} + 1`, upsellRefusedAt: sql`now()` })
+        .where(and(eq(users.id, req.userId!), last, sql`(${users.upsellRefusedAt} is null or ${users.upsellRefusedAt} < ${users.upsellLastAt})`));
+    }
+    const [user] = await db.select().from(users).where(eq(users.id, req.userId!)).limit(1);
+    if (!user) { res.status(404).json({ error: 'User not found' }); return; }
+    res.json({ upsell: upsellBlock(user, s, await hasActiveSubscription(req.userId!)) });
+  } catch (err) {
+    console.error('Upsell answer error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });

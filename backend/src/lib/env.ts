@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { certFingerprints } from './certFingerprints.js';
 import { envFlag } from './envFlag.js';
+import { upsellSettings } from './upsell.js';
 
 function required(key: string): string {
   const value = process.env[key];
@@ -73,4 +74,12 @@ export const env = {
   // One badly written stops the server here, naming this setting.
   ANDROID_CERT_SHA256: certFingerprints(process.env.ANDROID_CERT_SHA256),
   ANDROID_PACKAGE: process.env.ANDROID_PACKAGE || 'app.mydiandian',
+  // The occasional Premium pop-up (chantier 6, lib/upsell.ts): UPSELL (on),
+  // UPSELL_TRIGGERS (trackers,stats_ready,link_found,year_end),
+  // UPSELL_AFTER_DAYS (3), UPSELL_EVERY_DAYS (14), UPSELL_REFUSALS (2),
+  // UPSELL_REFUSALS_SINCE (a date: refusals before it no longer count),
+  // UPSELL_TRACKERS_DAYS (5) of UPSELL_TRACKERS_WINDOW (14),
+  // UPSELL_YEAR_END_DAYS (30). Changed by a restart, never by a new version
+  // of the app; one badly written stops the server here, naming it.
+  UPSELL: upsellSettings(process.env),
 };

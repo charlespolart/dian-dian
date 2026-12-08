@@ -28,6 +28,18 @@ export const users = pgTable('users', {
   // (chantier 9, lot 3, case 11): the highest threshold shown, 0, 3 or 7
   // coloured days; each shown once, whatever the device.
   invitationsShown: smallint('invitations_shown').notNull().default(0),
+  // The occasional Premium pop-up (chantier 6, lib/upsell.ts): the triggers
+  // shown (`year_end_2027` with its year), when the last one was, the
+  // refusals in a row and when the last was. On the account, not in the
+  // events: an account that objected to the events still stops after its
+  // refusals, and a stop is never undone by the events' purge.
+  upsellShown: text('upsell_shown').array().notNull().default(sql`'{}'::text[]`),
+  upsellLastAt: timestamp('upsell_last_at', { withTimezone: true }),
+  upsellRefusals: smallint('upsell_refusals').notNull().default(0),
+  upsellRefusedAt: timestamp('upsell_refused_at', { withTimezone: true }),
+  // The person asked not to be offered Premium any more (« Demandes des
+  // personnes »): set by hand, never undone by UPSELL_REFUSALS_SINCE.
+  upsellOff: boolean('upsell_off').notNull().default(false),
   // The account's version counter, raised by every write of its data (one
   // transaction at a time: the update locks the row). Elements without a row
   // of their own keep their number here: the order of the trackers, the

@@ -32,6 +32,7 @@ import { offersFollow } from './offers.js';
 import { purchaseCarriers } from '../db/schema.js';
 import { copyOriginOf } from './copies.js';
 import { countAccount } from './accountCounts.js';
+import { upsellJoined } from './upsell.js';
 
 type Executor = Tx | typeof database;
 
@@ -284,7 +285,9 @@ export async function joinAccounts(
   // A number above both counters: everything that moved is new to the
   // other phones, and every later number is above everything that moved.
   const rev = Math.max(absorbed.rev, staying.rev) + 1;
-  await tx.update(users).set({ rev }).where(eq(users.id, into));
+  // The Premium pop-up's memory follows too (chantier 6): neither account's
+  // pop-ups come again, nor do its refusals or its objection go.
+  await tx.update(users).set({ rev, ...upsellJoined(staying, absorbed) }).where(eq(users.id, into));
 
   // The account's twin of a tracker left out as identical carries the
   // join's number: a deletion of it queued elsewhere is set aside (H21)

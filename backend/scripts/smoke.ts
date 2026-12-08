@@ -5076,6 +5076,128 @@ async function main() {
     console.log('smoke: the restore key switched off for accounts without an identity — OK');
   }
 
+  // --- the Premium pop-up (chantier 6) ----------------------------------------
+  // The memory on the account: each pop-up claimed once whatever the device,
+  // one every 14 days, nothing in the first 3 days, nothing after two
+  // refusals in a row, nothing for Premium; a join keeps both memories.
+  if (sql) {
+    const stamp = Date.now();
+    const as = (token: string | null, method: string, path: string, body?: unknown) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), 'X-Forwarded-For': someNet() },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => null) as Json }));
+    const claim = (token: string, trigger: string) => as(token, 'POST', '/api/auth/upsell', { trigger });
+    const answer = (token: string, trigger: string, tapped: unknown) => as(token, 'POST', '/api/auth/upsell/answer', { trigger, tapped });
+    const ready = (id: string) => sql`update users set created_at = now() - interval '4 days' where id = ${id}`;
+    const later = (id: string) => sql`update users set upsell_last_at = upsell_last_at - interval '15 days' where id = ${id}`;
+    const memory = async (id: string) => (await sql`select upsell_shown, upsell_last_at, upsell_refusals, upsell_refused_at from users where id = ${id}`)[0];
+    const day = 24 * 60 * 60 * 1000;
+
+    // The block, at every answer that carries the profile: the creation, /me, the renewal.
+    const fresh = await newInvisible();
+    assert.equal(fresh.json.upsell?.on, true, 'the creation carries the block');
+    const me = (await as(fresh.json.accessToken, 'GET', '/api/auth/me')).json;
+    assert.deepEqual(Object.keys(me.upsell).sort(), ['from', 'on', 'shown', 'trackers', 'triggers', 'yearEnd']);
+    assert.equal(me.upsell.from, new Date(new Date(me.createdAt).getTime() + 3 * day).toISOString(), 'from: the creation plus 3 days');
+    assert.deepEqual([me.upsell.trackers, me.upsell.yearEnd], [{ days: 5, window: 14 }, { days: 30, from: 2027 }]);
+    const renewed = await as(null, 'POST', '/api/auth/refresh', { refreshToken: fresh.json.refreshToken });
+    assert.equal(renewed.json.upsell?.on, true, 'the renewal carries it');
+
+    // Nothing in the first 3 days; then once per trigger, one every 14 days.
+    const token = renewed.json.accessToken as string;
+    assert.equal((await claim(token, 'trackers')).json.claimed, false, 'an account made today');
+    await ready(fresh.id);
+    const first = await claim(token, 'trackers');
+    assert.equal(first.json.claimed, true);
+    assert.deepEqual(first.json.upsell.shown, ['trackers']);
+    const { upsell_last_at: lastAt } = await memory(fresh.id);
+    assert.equal(first.json.upsell.from, new Date(lastAt.getTime() + 14 * day).toISOString(), 'the next one 14 days after');
+    assert.equal((await claim(token, 'trackers')).json.claimed, false, 'never twice');
+    assert.equal((await claim(token, 'link_found')).json.claimed, false, 'not within 14 days');
+    await later(fresh.id);
+    assert.equal((await claim(token, 'trackers')).json.claimed, false, 'still never twice');
+    assert.equal((await claim(token, 'link_found')).json.claimed, true, 'another reason, 14 days later');
+
+    // Two phones of one account at the same moment: one pop-up.
+    const twin = await newInvisible();
+    await ready(twin.id);
+    const together = await Promise.all([claim(twin.json.accessToken, 'stats_ready'), claim(twin.json.accessToken, 'stats_ready'),
+      claim(twin.json.accessToken, 'link_found'), claim(twin.json.accessToken, 'trackers')]);
+    assert.equal(together.filter((r) => r.json.claimed).length, 1, 'exactly one claim wins');
+
+    // Two refusals in a row stop them, even for an account that objected to the events; a doubled answer counts once.
+    const shy = await newInvisible();
+    await sql`update users set events_opt_out = true where id = ${shy.id}`;
+    await ready(shy.id);
+    assert.equal((await claim(shy.json.accessToken, 'trackers')).json.claimed, true);
+    const once = await answer(shy.json.accessToken, 'trackers', false);
+    assert.deepEqual([once.status, once.json.upsell.on], [200, true], 'one refusal: still on');
+    assert.equal((await answer(shy.json.accessToken, 'trackers', false)).status, 200);
+    assert.equal((await memory(shy.id)).upsell_refusals, 1, 'the same answer again counts once');
+    await later(shy.id);
+    assert.equal((await claim(shy.json.accessToken, 'stats_ready')).json.claimed, true);
+    assert.equal((await answer(shy.json.accessToken, 'stats_ready', false)).json.upsell.on, false, 'two refusals: off');
+    await later(shy.id);
+    assert.equal((await claim(shy.json.accessToken, 'link_found')).json.claimed, false, 'nothing more');
+    assert.equal((await answer(shy.json.accessToken, 'trackers', true)).status, 200, 'an answer to a pop-up that is not the last');
+    assert.equal((await memory(shy.id)).upsell_refusals, 2, 'changes nothing');
+    assert.equal((await answer(shy.json.accessToken, 'link_found', false)).status, 200, 'nor to one never shown');
+    assert.equal((await memory(shy.id)).upsell_refusals, 2);
+
+    // The button tapped starts the count again.
+    const keen = await newInvisible();
+    await ready(keen.id);
+    await claim(keen.json.accessToken, 'trackers');
+    await answer(keen.json.accessToken, 'trackers', false);
+    await later(keen.id);
+    await claim(keen.json.accessToken, 'stats_ready');
+    assert.equal((await answer(keen.json.accessToken, 'stats_ready', true)).json.upsell.on, true);
+    assert.equal((await memory(keen.id)).upsell_refusals, 0, 'tapped: no refusal in a row');
+
+    // Premium, or an objection: never.
+    const payer = await newInvisible();
+    await ready(payer.id);
+    await sql`insert into subscriptions (user_id, store, product_id, original_transaction_id, active) values (${payer.id}, 'apple', 'premium_yearly', ${`smoke-upsell-${stamp}`}, true)`;
+    const paid = await claim(payer.json.accessToken, 'trackers');
+    assert.deepEqual([paid.json.claimed, paid.json.upsell.on], [false, false], 'an active purchase: never');
+    const objected = await newInvisible();
+    await ready(objected.id);
+    await sql`update users set upsell_off = true where id = ${objected.id}`;
+    assert.deepEqual([(await claim(objected.json.accessToken, 'trackers')).json.claimed, (await as(objected.json.accessToken, 'GET', '/api/auth/me')).json.upsell.on], [false, false]);
+
+    // Names: the four reasons only; a year's end from 2027, in its season.
+    for (const bad of ['other', 'year_end', 'year_end_2026', `year_end_${new Date().getUTCFullYear() + 1}`, 'year_end_2027']) {
+      if (bad === 'year_end_2027' && new Date() >= new Date('2027-12-25T00:00:00Z')) continue;
+      assert.equal((await claim(token, bad)).status, 400, bad);
+    }
+    assert.equal((await answer(token, 'other', false)).status, 400);
+    assert.equal((await answer(token, 'trackers', 'no')).status, 400, 'tapped is a yes or a no');
+
+    // A join keeps both memories: the union of what was shown, the latest pop-up, the longest run of refusals.
+    const mail = `smoke-upsell-join-${stamp}@example.com`;
+    const home = await codeSignIn(mail);
+    assert.equal(home.upsell?.on, true, 'the sign-in carries the block');
+    await sql`update users set upsell_shown = '{link_found}', upsell_last_at = now() - interval '20 days' where id = ${home.userId}`;
+    const phone = await newInvisible();
+    await sql`update users set upsell_shown = '{trackers}', upsell_last_at = now() - interval '30 days',
+      upsell_refusals = 1, upsell_refused_at = now() - interval '29 days' where id = ${phone.id}`;
+    const [{ rev }] = await sql`update users set rev = rev + 1 where id = ${phone.id} returning rev`;
+    const [page] = await sql`insert into pages (user_id, title, rev, edit_rev, content_rev) values (${phone.id}, 'Noté', ${rev}, ${rev}, ${rev}) returning id`;
+    await sql`insert into legends (page_id, color, label, position, rev, edit_rev) values (${page.id}, '#AAAAAA', 'Oui', 0, ${rev}, ${rev})`;
+    await sql`insert into cells (page_id, year, month, day, color, rev, edit_rev) values (${page.id}, 2026, 1, 1, '#AAAAAA', ${rev}, ${rev})`;
+    await knownCode(mail, '123456');
+    const proof = (await as(phone.json.accessToken, 'POST', '/api/auth/identity/prove', { email: mail, code: '123456', requestId: randomUUID() })).json;
+    const joined = await as(phone.json.accessToken, 'POST', '/api/auth/join', { token: proof.token, requestId: randomUUID(), key: phone.key });
+    assert.equal(joined.status, 200, JSON.stringify(joined.json));
+    const kept = await memory(home.userId);
+    assert.deepEqual([...kept.upsell_shown].sort(), ['link_found', 'trackers']);
+    assert.ok(Date.now() - kept.upsell_last_at.getTime() < 21 * day && Date.now() - kept.upsell_last_at.getTime() > 19 * day, 'the latest pop-up');
+    assert.equal(kept.upsell_refusals, 1, 'the refusals of the phone follow');
+    assert.ok(kept.upsell_refused_at !== null);
+    assert.deepEqual([...joined.json.upsell.shown].sort(), ['link_found', 'trackers'], 'the answer carries it');
+    console.log('smoke: the Premium pop-up — OK');
+  }
+
   // --- cleanup --------------------------------------------------------------
   // --- after a database restore, every phone takes the full copy ----------
   // (ops/scripts/restore.sh runs this very statement; review, minor 9)
