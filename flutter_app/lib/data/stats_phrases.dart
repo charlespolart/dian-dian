@@ -78,7 +78,8 @@ class StatsWords {
   String _or(List<String> items) => items.join(t('statsPage.or'));
 
   /// The noun a tracker counts in: nights for Sommeil with its shape, else days.
-  String _unitOf(TrackerDays d) => _template(d)?.id == 'sleep' ? 'night' : 'day';
+  /// The noun of [d]'s days: nights for a Sommeil that keeps its shape.
+  String unitOf(TrackerDays d) => _template(d)?.id == 'sleep' ? 'night' : 'day';
 
   TrackerTemplate? _template(TrackerDays d) {
     final shape = shapeOf(d.page, d.legends);
@@ -125,7 +126,7 @@ class StatsWords {
   }
 
   /// [id]'s [days] for the grid, with its title and noun.
-  GridHighlight highlightOf(TrackerDays d, CardId id, Set<DateTime> days) => GridHighlight(days: days, title: cardTitle(d, id), nights: _unitOf(d) == 'night');
+  GridHighlight highlightOf(TrackerDays d, CardId id, Set<DateTime> days) => GridHighlight(days: days, title: cardTitle(d, id), nights: unitOf(d) == 'night');
 
   /// The grid's banner: the card, its days in the year shown, then in the
   /// other years (« … : 8 jours en 2026 · 10 jours en 2025 »).
@@ -156,11 +157,11 @@ class StatsWords {
 
   /// Where [id] stands under its threshold, in its unit: « 4 / 7 nuits ».
   String progressLine(TrackerDays d, CardId id, Progress p) => progress(p, switch (id) {
-        CardId.trend => 'month',
+        CardId.trend => 'recentMonth',
         CardId.rhythm => 'gap',
         CardId.howMany => 'day',
-        CardId.special => d.page.template == 'sleep' ? 'night' : 'day',
-        _ => _unitOf(d),
+        CardId.special => unitOf(d),
+        _ => unitOf(d),
       });
 
   String figures(TrackerDays d, Figures f) {
@@ -191,7 +192,7 @@ class StatsWords {
     }
     if (d.scale) {
       final top = _or([for (final l in d.top) l.label]);
-      final unit = unitWord(c.top, _unitOf(d));
+      final unit = unitWord(c.top, unitOf(d));
       if (c.previous == null) return _fill('statsPage.month.scale', {'top': top, 'a': c.top, 'b': c.inScale, 'unit': unit, 'month': m});
       return _fill('statsPage.month.scaleAgainst', {'top': top, 'a': c.top, 'b': c.inScale, 'unit': unit, 'month': m, 'c': c.previousTop, 'd': c.previousInScale, 'prev': p});
     }
@@ -209,10 +210,10 @@ class StatsWords {
 
   String monthLevel(TrackerDays d, MonthLevel l) {
     final m = month(l.month);
-    final over = count(l.inScale, _unitOf(d));
+    final over = count(l.inScale, unitOf(d));
     if (l.minutes != null) {
       final value = '${l.about ? t('statsPage.about') : ''}${duration(l.minutes!)}';
-      return _fill(_unitOf(d) == 'night' ? 'statsPage.level.perNight' : 'statsPage.level.perDay', {'Month': _cap(m), 'month': m, 'value': value, 'count': over});
+      return _fill(unitOf(d) == 'night' ? 'statsPage.level.perNight' : 'statsPage.level.perDay', {'Month': _cap(m), 'month': m, 'value': value, 'count': over});
     }
     if (identical(l.above, l.below)) return _fill('statsPage.level.on', {'Month': _cap(m), 'month': m, 'n': l.nearest.label, 'count': over});
     return _fill('statsPage.level.between', {'Month': _cap(m), 'month': m, 'a': l.above!.label, 'b': l.below!.label, 'n': l.nearest.label, 'count': over});
@@ -220,16 +221,23 @@ class StatsWords {
 
   String trend(TrackerDays d, Trend tr) {
     final from = month(tr.from!), to = month(tr.to!);
-    if (tr.fromMinutes != null && tr.toMinutes != null && tr.kind == TrendKind.changed && _template(d)?.id == 'sleep') {
-      final delta = (tr.toMinutes! - tr.fromMinutes!).abs();
-      return _fill(tr.toMinutes! > tr.fromMinutes! ? 'statsPage.trend.gained' : 'statsPage.trend.lost', {'from': from, 'delta': duration(delta)});
-    }
-    String said(LegendModel l, int? minutes) => minutes == null ? l.label : duration(minutes);
+    // A value with a level « et + » or « et − » in it: « environ ».
+    final about = tr.about ? t('statsPage.about') : '';
+    String said(LegendModel l, int? minutes) => minutes == null ? l.label : '$about${duration(minutes)}';
     final a = said(tr.fromNearest!, tr.fromMinutes), b = said(tr.toNearest!, tr.toMinutes);
+    final minutes = tr.fromMinutes != null && tr.toMinutes != null;
+    // The labels changed, the values hardly: it says so (never « perdu 0 min »).
+    if (minutes && tr.kind == TrendKind.changed && (tr.toMinutes! - tr.fromMinutes!).abs() < 5) {
+      return _fill('statsPage.trend.stable', {'from': from, 'a': b});
+    }
+    if (minutes && tr.kind == TrendKind.changed && _template(d)?.id == 'sleep') {
+      final delta = '$about${duration((tr.toMinutes! - tr.fromMinutes!).abs())}';
+      return _fill(tr.toMinutes! > tr.fromMinutes! ? 'statsPage.trend.gained' : 'statsPage.trend.lost', {'from': from, 'delta': delta});
+    }
     return switch (tr.kind) {
-      TrendKind.changed => _fill('statsPage.trend.changed', {'from': from, 'to': to, 'a': a, 'b': b}),
+      TrendKind.changed => _fill('statsPage.trend.changed', {'From': _cap(from), 'from': from, 'to': to, 'a': a, 'b': b}),
       TrendKind.stable => _fill('statsPage.trend.stable', {'from': from, 'a': a}),
-      TrendKind.ends => _fill('statsPage.trend.ends', {'From': _cap(from), 'from': from, 'To': _cap(to), 'to': to, 'a': a, 'b': b, 'n': count(tr.fromDays, _unitOf(d)), 'm': count(tr.toDays, _unitOf(d))}),
+      TrendKind.ends => _fill('statsPage.trend.ends', {'From': _cap(from), 'from': from, 'To': _cap(to), 'to': to, 'a': a, 'b': b, 'n': count(tr.fromDays, unitOf(d)), 'm': count(tr.toDays, unitOf(d))}),
     };
   }
 

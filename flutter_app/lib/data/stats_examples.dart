@@ -48,10 +48,13 @@ TrackerDays? _build(PageModel page, List<LegendModel> legends) {
   final steps = _Steps();
   final days = <DateTime, LegendModel>{};
 
+  // Every colour apart (the legend editor allows it): the colours apart
+  // play the levels, so the example never runs short of a colour.
+  final played = levels.isNotEmpty ? levels : (apart.isNotEmpty ? apart : [first.first]);
   if (page.cadence == Cadence.occasional) {
-    _occasional(page, levels.isEmpty ? [first.first] : levels, apart, steps, days);
+    _occasional(page, played, apart, steps, days);
   } else {
-    _daily(page, levels, nothing, apart, steps, days);
+    _daily(page, levels.isEmpty && nothing == null ? played : levels, nothing, apart, steps, days);
   }
 
   final byYear = <int, List<CellModel>>{};

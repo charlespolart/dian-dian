@@ -41,16 +41,20 @@ List<CardId> premiumCards(TrackerDays t, {required int year}) {
       CardId.howMany,
       CardId.rhythm,
       if (own) CardId.special,
-      if (t.scale) ...[CardId.monthLevel, CardId.trend],
+      if (t.scale && _hasLevels(t)) ...[CardId.monthLevel, CardId.trend],
       CardId.monthByMonth,
       CardId.weekday,
       CardId.colours,
     ];
   }
   return t.scale
-      ? [CardId.monthLevel, CardId.trend, if (own) CardId.special, CardId.monthByMonth, CardId.weekday]
+      ? [if (_hasLevels(t)) ...[CardId.monthLevel, CardId.trend], if (own) CardId.special, CardId.monthByMonth, CardId.weekday]
       : const [CardId.counts, CardId.monthByMonth, CardId.weekday, CardId.colours];
 }
+
+/// A level to average: a colour of the scale that is not « rien » (a scale
+/// whose colours are all apart has none).
+bool _hasLevels(TrackerDays t) => t.levels.any((l) => !l.nothing);
 
 /// The page's cards: Premium — Chiffres, the Premium cards, then the free
 /// cards left (an occasional tracker's rhythm already says « depuis la
@@ -67,14 +71,15 @@ List<CardId> pageCards(TrackerDays t, {required int year, required bool premium}
 }
 
 /// Where [id] stands under its threshold; null once ready, or for a card
-/// without threshold. [legendId]: the rhythm's chosen subject.
-Progress? readiness(TrackerDays t, CardId id, {required int year, String? legendId}) => switch (id) {
+/// without threshold. [legendId]: the rhythm's chosen subject; [counted]:
+/// the gaps counted back (« Le compter »).
+Progress? readiness(TrackerDays t, CardId id, {required int year, String? legendId, Set<DateTime> counted = const {}}) => switch (id) {
       CardId.monthVsLast => monthVsLast(t, year: year)?.progress,
       CardId.monthLevel => monthLevel(t, year: year)?.progress,
       CardId.trend => trend(t: t, year: year)?.progress,
       CardId.howMany => howMany(t, year: year)?.progress,
       CardId.special => special(t, year: year)?.progress,
-      CardId.rhythm => rhythmCard(t, year: year, legendId: legendId)?.progress,
+      CardId.rhythm => rhythmCard(t, year: year, legendId: legendId, counted: counted)?.progress,
       _ => null,
     };
 
@@ -91,8 +96,8 @@ class GridHighlight {
 /// (« Voir ces jours dans la grille › », task 7); null: no link — a chart
 /// (Mois par mois, Jour de la semaine, the counts, each colour's lines), a
 /// card under its threshold, no day. [legendId]: the rhythm's subject.
-Set<DateTime>? daysOf(TrackerDays t, CardId id, {required int year, String? legendId}) {
-  if (readiness(t, id, year: year, legendId: legendId) != null) return null;
+Set<DateTime>? daysOf(TrackerDays t, CardId id, {required int year, String? legendId, Set<DateTime> counted = const {}}) {
+  if (readiness(t, id, year: year, legendId: legendId, counted: counted) != null) return null;
   final w = windowOf(t, year: year);
   bool inMonth(DateTime d, DateTime m) => d.year == m.year && d.month == m.month;
   bool inWindow(DateTime d) => !d.isBefore(w.from) && !d.isAfter(w.to);
@@ -100,15 +105,15 @@ Set<DateTime>? daysOf(TrackerDays t, CardId id, {required int year, String? lege
   Set<DateTime> where(bool Function(DateTime d) keep) => {for (final d in t.days) if (keep(d)) d};
   // Only when: the rhythm's default subject (neither « rien » nor apart).
   final subject = t.occasional ? (rhythmCard(t, year: year)?.subject ?? const <LegendModel>[]) : const <LegendModel>[];
-  bool counted(DateTime d) => t.occasional ? subject.contains(t.legendOn(d)) : (t.scale ? t.top.contains(t.legendOn(d)) : t.legendOn(d) != null);
+  bool said(DateTime d) => t.occasional ? subject.contains(t.legendOn(d)) : (t.scale ? t.top.contains(t.legendOn(d)) : t.legendOn(d) != null);
   final days = switch (id) {
-    CardId.figures => where((d) => d.year == year),
+    CardId.figures => {for (final d in t.colouredDays) if (d.year == year) d},
     CardId.sinceLast => {
         for (final s in sinceLast(t))
           if (s.daysAgo case final ago?) DateTime.utc(t.today.year, t.today.month, t.today.day - ago),
       },
     CardId.monthVsLast => switch (monthVsLast(t, year: year)) {
-        final c? => where((d) => (inMonth(d, c.month) || (c.previous != null && inMonth(d, c.previous!))) && counted(d)),
+        final c? => where((d) => (inMonth(d, c.month) || (c.previous != null && inMonth(d, c.previous!))) && said(d)),
         null => null,
       },
     CardId.lastYear => switch (lastYear(t)) {
@@ -132,10 +137,10 @@ Set<DateTime>? daysOf(TrackerDays t, CardId id, {required int year, String? lege
         Special(kind: SpecialKind.longestWithoutRest, :final runEnd?, :final count) => {
             for (var i = 0; i < count; i++) DateTime.utc(runEnd.year, runEnd.month, runEnd.day - i),
           },
-        Special(kind: SpecialKind.noSpendDays, :final month?) => where((d) => inMonth(d, month) && (t.legendOn(d)?.nothing ?? false)),
+        Special(kind: SpecialKind.noSpendDays, :final month?) => where((d) => inMonth(d, month) && t.legendOn(d)!.nothing),
         _ => null,
       },
-    CardId.rhythm => switch (rhythmCard(t, year: year, legendId: legendId)) {
+    CardId.rhythm => switch (rhythmCard(t, year: year, legendId: legendId, counted: counted)) {
         final r? => where((d) => inWindow(d) && r.subject.contains(t.legendOn(d))),
         null => null,
       },
@@ -161,12 +166,19 @@ bool _howManyReady(TrackerDays t, int year) {
 /// Niveau du mois, then Combien de fois et à quel niveau, then the rhythm of
 /// a colour; null while none is.
 CardId? firstPremiumReady(TrackerDays t, {required int year}) {
-  // The engine gives a month level only where the card is (every day, a scale).
-  if (_levelReady(t, year)) return CardId.monthLevel;
-  if (_howManyReady(t, year)) return CardId.howMany;
+  // Only a card the page has.
+  final cards = premiumCards(t, year: year);
+  if (cards.contains(CardId.monthLevel) && _levelReady(t, year)) return CardId.monthLevel;
+  // Only when · a scale: « Combien de fois » is a line of the rhythm card's header.
+  if (_howManyReady(t, year)) {
+    if (cards.contains(CardId.howMany)) return CardId.howMany;
+    if (t.occasional && t.scale) return CardId.rhythm;
+  }
+  final card = t.occasional ? CardId.rhythm : CardId.colours;
+  if (!cards.contains(card)) return null;
   final subjects = t.occasional ? <String?>[null] : <String?>[for (final l in t.legends) if (!l.nothing) l.id];
   for (final s in subjects) {
-    if (rhythmCard(t, year: year, legendId: s) case final r? when r.progress == null) return t.occasional ? CardId.rhythm : CardId.colours;
+    if (rhythmCard(t, year: year, legendId: s) case final r? when r.progress == null) return card;
   }
   return null;
 }

@@ -42,7 +42,7 @@ Widget? statsCard({
   void stands(Progress p) => lines.add(_ProgressLine(key: Key('stats.progress.${id.name}'), text: words.progressLine(t, id, p), progress: p, color: _firstColor(t)));
   void current(Progress? p) {
     if (p == null) return;
-    aside(words.t('statsPage.month.current').replaceAll('{have}', '${p.have}').replaceAll('{need}', '${p.need}').replaceAll('{unit}', words.unitWord(p.need, _nights(t) ? 'night' : 'day')));
+    aside(words.t('statsPage.month.current').replaceAll('{have}', '${p.have}').replaceAll('{need}', '${p.need}').replaceAll('{unit}', words.unitWord(p.need, words.unitOf(t))));
   }
 
   switch (id) {
@@ -182,8 +182,6 @@ Widget? statsCard({
     ),
   );
 }
-
-bool _nights(TrackerDays t) => t.page.template == 'sleep' && t.scale;
 
 Color _colorOf(String hex) => LegendPreview.colorOf(hex);
 

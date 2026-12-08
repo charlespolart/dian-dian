@@ -81,14 +81,15 @@ void main() {
     expect(firstPremiumReady(level, year: 2026), CardId.monthLevel);
     expect(firstPremiumReady(of(tracker(), five, [...run(d(2026, 3, 1), 4, '#A2')], today), year: 2026), isNull);
     final occ = of(tracker(cadence: Cadence.occasional, createdAt: '2025-12-01T09:00:00Z'), five.take(3).toList(), [(d(2026, 3, 2), '#A3'), (d(2026, 3, 9), '#A2')], today);
-    expect(firstPremiumReady(occ, year: 2026), CardId.howMany);
+    expect(firstPremiumReady(occ, year: 2026), CardId.rhythm, reason: 'only when · a scale: Combien de fois is a line of the rhythm card');
+    expect(firstPremiumReady(of(occ.page.copyWith(scale: false), occ.legends, [(d(2026, 3, 2), '#A3'), (d(2026, 3, 9), '#A2')], today), year: 2026), CardId.howMany);
     final rhythm = of(tracker(cadence: Cadence.occasional, createdAt: '2026-03-01T09:00:00Z'), five,
         [for (final day in [1, 3, 5, 7, 9]) (d(2026, 3, day), '#A1')], today);
     expect(firstPremiumReady(rhythm, year: 2026), CardId.rhythm, reason: 'under 30 days old: Combien de fois not ready, the rhythm is');
     final both = of(tracker(template: 'reading'), reading, [for (var i = 0; i < 12; i++) (d(2026, 3, 1 + i), i.isEven ? '#R1' : '#R3')], today);
     expect(firstPremiumReady(both, year: 2026), CardId.monthLevel, reason: 'Niveau du mois and Combien de fois both ready: the level first');
     final occLevel = of(tracker(cadence: Cadence.occasional, createdAt: '2025-12-01T09:00:00Z'), five, [...run(d(2026, 3, 1), 8, '#A2')], today);
-    expect(firstPremiumReady(occLevel, year: 2026), CardId.howMany, reason: 'only when: no Niveau du mois card, whatever the engine could say');
+    expect(firstPremiumReady(occLevel, year: 2026), CardId.rhythm, reason: 'only when: no Niveau du mois card, whatever the engine could say');
   });
 
   group('the days a ready card speaks of, put forward in the grid (task 7)', () {
@@ -142,6 +143,36 @@ void main() {
         expect(daysOf(t, chart, year: 2026), isNull, reason: chart.name);
       }
       expect(daysOf(of(tracker(), five, const [], today), CardId.figures, year: 2026), isNull);
+    });
+  });
+
+  group('after the final review', () {
+    test('I3: a scale whose colours are all apart has no Niveau du mois nor Tendance', () {
+      final apart = [for (var i = 0; i < 3; i++) colour('#P$i', i, inScale: false, label: 'P$i')];
+      final cards = premiumCards(of(tracker(), apart, const [], d(2026, 3, 1)), year: 2026);
+      expect(cards, isNot(contains(CardId.monthLevel)));
+      expect(cards, isNot(contains(CardId.trend)));
+      final rien = [...apart, colour('#N', 3, nothing: true)];
+      expect(premiumCards(of(tracker(), rien, const [], d(2026, 3, 1)), year: 2026), isNot(contains(CardId.trend)));
+    });
+
+    test('M8: « Le compter » makes the rhythm ready, and its days shown', () {
+      final starts = [d(2026, 1, 1), d(2026, 1, 29), d(2026, 2, 26), d(2026, 5, 20)];
+      final t = of(tracker(cadence: Cadence.occasional, createdAt: '2025-12-01T09:00:00.000Z'), five.take(3).toList(), [for (final s in starts) ...run(s, 3, '#A1')], d(2026, 6, 1));
+      expect(readiness(t, CardId.rhythm, year: 2026), isNotNull, reason: 'the 83 days are set aside');
+      final counted = {DateTime.utc(2026, 5, 20)};
+      expect(readiness(t, CardId.rhythm, year: 2026, counted: counted), isNull);
+      expect(daysOf(t, CardId.rhythm, year: 2026, counted: counted), isNotNull);
+    });
+
+    test('M11: the first Premium card ready is always one of the page\'s cards', () {
+      final t = of(tracker(), five, [for (final s in [d(2026, 1, 1), d(2026, 1, 10), d(2026, 1, 20), d(2026, 2, 1), d(2026, 3, 1)]) (s, '#A1')], d(2026, 3, 3));
+      expect(firstPremiumReady(t, year: 2026), isNull, reason: 'Chaque couleur is not on a scale without « rien »');
+    });
+
+    test('M6: Chiffres\' days include a colour no legend has', () {
+      final t = of(tracker(), five, [...run(d(2026, 3, 1), 2, '#A1'), (d(2026, 3, 3), '#ZZZZZZ')], d(2026, 3, 10));
+      expect(daysOf(t, CardId.figures, year: 2026), {DateTime.utc(2026, 3, 1), DateTime.utc(2026, 3, 2), DateTime.utc(2026, 3, 3)});
     });
   });
 }

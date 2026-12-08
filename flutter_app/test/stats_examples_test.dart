@@ -51,6 +51,9 @@ void main() {
     'only when · scale': (tracker(cadence: Cadence.occasional), five.take(3).toList()),
     'only when · kinds': (tracker(cadence: Cadence.occasional, scale: false), five.take(3).toList()),
     'only when · a colour apart': (tracker(cadence: Cadence.occasional), [...five.take(3), colour('#P', 3, inScale: false, label: 'Traces')]),
+    // Final review, I3: the legend editor lets every colour be set apart.
+    'every day · scale, every colour apart': (tracker(), [for (var i = 0; i < 3; i++) colour('#P$i', i, inScale: false, label: 'P$i')]),
+    'every day · kinds, every colour apart': (tracker(scale: false), [for (var i = 0; i < 3; i++) colour('#P$i', i, inScale: false, label: 'P$i')]),
   };
 
   test('one\'s own tracker, each combination: every Premium card of the example is ready', () {

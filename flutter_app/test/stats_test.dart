@@ -378,5 +378,112 @@ void main() {
       expect(rhythmCard(t, year: 2026, legendId: 'l2')!.subject.map((l) => l.id), ['l0', 'l1'], reason: '« rien » is no subject: the default');
     });
   });
-}
 
+  group('after the final review', () {
+    test('I1: an occasional tracker\'s months before its start: no previous month said, no month card for a month before it', () {
+      final p = tracker(cadence: Cadence.occasional, createdAt: '2026-11-15T09:00:00.000Z');
+      final three = five.take(3).toList();
+      final young = of(p, three, [(d(2026, 11, 16), '#A1'), (d(2026, 11, 20), '#A2')], d(2026, 11, 23));
+      final m = monthVsLast(young, year: 2026)!;
+      expect([m.month, m.previous, m.count], [DateTime.utc(2026, 11), null, 2], reason: 'October is before its start');
+      final older = of(p, three, [(d(2026, 11, 16), '#A1'), (d(2026, 11, 20), '#A2'), (d(2026, 12, 3), '#A1')], d(2027, 1, 23));
+      expect(monthVsLast(older, year: 2025), isNull, reason: 'December 2025 ends before its start');
+      expect(howMany(older, year: 2025), isNull, reason: 'never « sur -59 jours »');
+      expect(monthVsLast(older, year: 2026)!.previous, DateTime.utc(2026, 11), reason: 'November holds its start');
+      final h = howMany(older, year: 2026)!;
+      expect([h.month, h.days], [DateTime.utc(2026, 12), 31]);
+    });
+
+    test('M1: « Ce jour-là, l\'an dernier » never counts down for a tracker without any day', () {
+      expect(lastYear(of(tracker(createdAt: '2026-01-10T09:00:00.000Z'), five, const [], d(2026, 3, 1))), isNull);
+      expect(lastYear(of(tracker(createdAt: '2026-01-10T09:00:00.000Z'), five, [(d(2026, 2, 1), '#A1')], d(2026, 3, 1)))!.daysLeft, isNotNull);
+    });
+
+    test('M2: the top of the scale is the upper half of the levels in the scale, « rien » counted (Lecture: 2 of 4)', () {
+      final lecture = [...five.take(3), colour('#N', 3, nothing: true, label: 'Rien')];
+      expect(of(tracker(), lecture, const [], d(2026, 3, 1)).top.map((l) => l.id), ['l0', 'l1']);
+      expect(of(tracker(), [five[0], colour('#N', 1, nothing: true)], const [], d(2026, 3, 1)).top.map((l) => l.id), ['l0']);
+    });
+
+    test('M3: the trend\'s progress counts the recent months (the 4 months to the window\'s end), not a month far back', () {
+      final t = of(tracker(), five, [...run(d(2026, 1, 1), 8, '#A1'), ...run(d(2026, 7, 1), 3, '#A2')], d(2026, 7, 15));
+      expect(trend(t: t, year: 2026)!.progress!.have, 0, reason: 'January is not recent; July has 3 days');
+      final u = of(tracker(), five, [...run(d(2026, 1, 1), 8, '#A1'), ...run(d(2026, 6, 1), 8, '#A2')], d(2026, 7, 15));
+      expect(trend(t: u, year: 2026)!.progress!.have, 1, reason: 'June is recent, January too far from it');
+    });
+
+    test('M4: a past year shown: the rhythm\'s last times, length and open gap stop at its end', () {
+      final p = tracker(cadence: Cadence.occasional, createdAt: '2025-01-01T09:00:00.000Z');
+      final starts = [d(2025, 9, 1), d(2025, 10, 1), d(2025, 11, 1), d(2025, 12, 1), d(2026, 1, 5), d(2026, 2, 5)];
+      final t = of(p, five.take(3).toList(), [for (final s in starts) ...run(s, 2, '#A1')], d(2026, 2, 6));
+      final r = rhythmCard(t, year: 2025)!;
+      expect(r.recent.map((e) => e.start), [for (final s in starts.take(4)) DateTime.utc(s.year, s.month, s.day)]);
+      expect(r.recent.any((e) => e.ongoing), isFalse);
+      expect(r.longestWithout, 29, reason: '2 to 30 November, then 3 to 31 December — the window ends on 31 December');
+    });
+
+    test('M5: an occasional tracker\'s « rien » days count as empty days on every card', () {
+      final p = tracker(cadence: Cadence.occasional, createdAt: '2025-01-01T09:00:00.000Z');
+      final legends = [...five.take(2), colour('#N', 2, nothing: true, label: 'Rien')];
+      final t = of(p, legends, [(d(2025, 3, 10), '#N'), ...run(d(2026, 3, 1), 2, '#A1'), ...run(d(2026, 3, 5), 3, '#N')], d(2026, 3, 10));
+      expect(sinceLast(t).map((s) => s.legend.id), ['l0', 'l1'], reason: 'no « Rien : il y a … »');
+      expect(colourCounts(t, year: 2026).map((e) => e.$1.id), ['l0', 'l1']);
+      expect(monthByMonth(t, year: 2026).last.counts.containsKey('l2'), isFalse);
+      expect(weekday(t, year: 2026).values.expand((m) => m.keys), isNot(contains('l2')));
+      final y = lastYear(t)!;
+      expect([y.noted, y.legend], [false, null], reason: '« Rien ce jour-là », not « l\'an dernier : Rien »');
+    });
+
+    test('M6: a colour no legend has counts only in Chiffres: not in the month\'s days nor the thresholds, never taken for a black legend', () {
+      final legends = [...five.take(2), colour('#N', 2, nothing: true, label: 'Rien')];
+      final t = of(tracker(), legends, [...run(d(2026, 3, 1), 4, '#A1'), ...run(d(2026, 3, 5), 6, '#ZZZZZZ')], d(2026, 3, 10));
+      expect(figures(t, year: 2026).noted, 10, reason: 'Chiffres: as the sidebar');
+      expect(howMany(t, year: 2026)!.progress!.have, 4, reason: 'the month\'s days: those of a legend');
+      final black = [colour('#000000', 0), colour('#A2', 1)];
+      final o = of(tracker(cadence: Cadence.occasional, createdAt: '2025-01-01T09:00:00.000Z'), black,
+          [for (final m in [1, 2, 3, 4, 5]) ...run(d(2025, m, 1), 1, '#123456')], d(2025, 6, 1));
+      expect(rhythmCard(o, year: 2025)!.recent, isEmpty, reason: 'days of no legend are not the black legend\'s');
+    });
+
+    test('M10: Dépenses\' card follows the first days\' rule with the month cards above it', () {
+      final spend = [
+        for (var i = 0; i < 5; i++)
+          LegendModel(id: 'm$i', pageId: pageId, color: '#M$i', label: ['100 € et +', '30–99 €', '10–29 €', '1–9 €', '0 €'][i], position: i, createdAt: '', nothing: i == 4, templateSlot: i),
+      ];
+      final t = of(tracker(template: 'spending'), spend, [...run(d(2026, 12, 1), 20, '#M2'), ...run(d(2026, 12, 21), 5, '#M4'), (d(2027, 1, 2), '#M4')], d(2027, 1, 3));
+      expect(howMany(t, year: 2027)!.month, DateTime.utc(2026, 12));
+      expect(special(t, year: 2027)!.month, DateTime.utc(2026, 12));
+      expect(special(t, year: 2027)!.count, 5);
+    });
+
+    test('M16: on 1 January the background cards keep the 12 months, the month cards speak of December against November', () {
+      final t = of(tracker(), five, [
+        for (var m = 1; m <= 12; m++) ...run(d(2026, m, 1), 10, m.isEven ? '#A1' : '#A3'),
+      ], d(2027, 1, 1));
+      expect(trend(t: t, year: 2027)!.progress, isNull);
+      expect(weekday(t, year: 2027).values.every((m) => m.isNotEmpty), isTrue);
+      expect(rhythmCard(t, year: 2027, legendId: 'l0')!.progress, isNull);
+      final m = monthVsLast(t, year: 2027)!;
+      expect([m.month, m.previous], [DateTime.utc(2026, 12), DateTime.utc(2026, 11)]);
+    });
+
+    test('ruling: the longest run without Repos counts days of the scale — Malade (apart) breaks it, and Habitudes\' Raté', () {
+      final sport = [
+        LegendModel(id: 'e0', pageId: pageId, color: '#E0', label: 'Séance', position: 0, createdAt: '', templateSlot: 0),
+        LegendModel(id: 'e1', pageId: pageId, color: '#E1', label: 'Un peu', position: 1, createdAt: '', templateSlot: 1),
+        LegendModel(id: 'e2', pageId: pageId, color: '#E2', label: 'Repos', position: 2, createdAt: '', inScale: false, nothing: true, templateSlot: 2),
+        LegendModel(id: 'e3', pageId: pageId, color: '#E3', label: 'Malade', position: 3, createdAt: '', inScale: false, templateSlot: 3),
+      ];
+      final s = of(tracker(template: 'exercise'), sport, [...run(d(2026, 3, 1), 4, '#E0'), ...run(d(2026, 3, 5), 3, '#E3'), ...run(d(2026, 3, 8), 8, '#E1')], d(2026, 3, 20));
+      expect(special(s, year: 2026)!.count, 8);
+      final habits = [
+        LegendModel(id: 'h0', pageId: pageId, color: '#H0', label: 'Fait', position: 0, createdAt: '', templateSlot: 0),
+        LegendModel(id: 'h1', pageId: pageId, color: '#H1', label: 'À moitié', position: 1, createdAt: '', templateSlot: 1),
+        LegendModel(id: 'h2', pageId: pageId, color: '#H2', label: 'Repos', position: 2, createdAt: '', inScale: false, nothing: true, templateSlot: 2),
+        LegendModel(id: 'h3', pageId: pageId, color: '#H3', label: 'Raté', position: 3, createdAt: '', templateSlot: 3),
+      ];
+      final h = of(tracker(template: 'habits'), habits, [...run(d(2026, 3, 1), 12, '#H3'), ...run(d(2026, 3, 13), 3, '#H0')], d(2026, 3, 20));
+      expect(special(h, year: 2026)!.count, 3, reason: '12 days of Raté are no run');
+    });
+  });
+}

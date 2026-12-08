@@ -6,15 +6,15 @@ import '../theme/motion.dart';
 import 'grid_geometry.dart';
 import 'morph_anchors.dart';
 
-/// The year grid widget: 12 months x 31 days of colored dots.
-///
-/// Fills all available space, using the constraining axis (width or height)
-/// to determine the cell size.
 /// How a day's dot is drawn beyond its colour (chantier 5): put forward or
 /// faded while a card's days are shown (« Voir ces jours dans la grille »);
 /// lot 3 adds the estimate's outline.
 enum DayLook { plain, faded }
 
+/// The year grid widget: 12 months x 31 days of colored dots.
+///
+/// Fills all available space, using the constraining axis (width or height)
+/// to determine the cell size.
 class TrackerGrid extends StatelessWidget {
   final int year;
   final String? Function(int month, int day) getCellColor;

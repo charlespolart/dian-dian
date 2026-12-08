@@ -5,6 +5,7 @@ import 'package:dian_dian/data/stats_cards.dart';
 import 'package:dian_dian/data/stats_phrases.dart';
 import 'package:dian_dian/data/stats_questions.dart';
 import 'package:dian_dian/models/legend_model.dart';
+import 'package:dian_dian/models/page_model.dart';
 import 'package:dian_dian/models/tracker_settings.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 
@@ -55,7 +56,7 @@ void main() {
 
   test('Niveau du mois: between two labels; Sommeil in hours, « environ » when a bound counts', () {
     final t = of(tracker(), five, [...run(d(2026, 3, 1), 6, '#A2'), ...run(d(2026, 3, 7), 4, '#A3')], d(2026, 3, 20));
-    expect(StatsWords(Language.fr).monthLevel(t, monthLevel(t, year: 2026)!), 'Mars : entre L2 et L3, plus près de L2 · sur 10 jours');
+    expect(StatsWords(Language.fr).monthLevel(t, monthLevel(t, year: 2026)!), 'Mars : entre L2 et L3 (plus près : L2) · sur 10 jours');
     final s = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 3, 1), 6, '#S1'), (d(2026, 3, 7), '#S0')], d(2026, 3, 20));
     expect(StatsWords(Language.fr).monthLevel(s, monthLevel(s, year: 2026)!), 'Mars : environ 8 h 10 par nuit en moyenne · sur 7 nuits');
     final on = of(tracker(), five, [...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
@@ -117,9 +118,9 @@ void main() {
   test('Tendance: from one label to another, steady, both ends; Sommeil in hours gained or lost', () {
     final fr = StatsWords(Language.fr);
     final up = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A4'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
-    expect(fr.trend(up, trend(t: up, year: 2026)!), 'De janvier à mars : de L4 à L2');
+    expect(fr.trend(up, trend(t: up, year: 2026)!), 'Janvier : L4 ; mars : L2');
     final flat = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A2'), ...run(d(2026, 2, 1), 10, '#A2'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
-    expect(fr.trend(flat, trend(t: flat, year: 2026)!), 'Depuis janvier : stable, autour de L2');
+    expect(fr.trend(flat, trend(t: flat, year: 2026)!), 'Depuis janvier : stable (L2)');
     final dip = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A2'), ...run(d(2026, 2, 1), 10, '#A5'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
     expect(fr.trend(dip, trend(t: dip, year: 2026)!), 'Janvier : L2 (10 jours) ; mars : L2 (10 jours)');
     final gained = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 1, 1), 10, '#S3'), ...run(d(2026, 3, 1), 10, '#S1')], d(2026, 3, 20));
@@ -184,15 +185,15 @@ void main() {
     expect(fr.progressLine(s, CardId.special, const Progress(1, 7)), '1 / 7 nuits');
     final own = of(tracker(), five, const [], d(2026, 3, 20));
     expect(fr.progressLine(own, CardId.monthLevel, const Progress(4, 7)), '4 / 7 jours');
-    expect(fr.progressLine(own, CardId.trend, const Progress(1, 2)), '1 / 2 mois');
-    expect(StatsWords(Language.en).progressLine(own, CardId.trend, const Progress(1, 2)), '1 / 2 months');
+    expect(fr.progressLine(own, CardId.trend, const Progress(1, 2)), '1 / 2 mois récents');
+    expect(StatsWords(Language.en).progressLine(own, CardId.trend, const Progress(1, 2)), '1 / 2 recent months');
     expect(fr.progressLine(own, CardId.rhythm, const Progress(1, 3)), '1 / 3 écarts');
     expect(fr.cardTitle(own, CardId.howMany), 'Combien de fois, et à quel niveau');
     final kinds = of(tracker(scale: false, cadence: Cadence.occasional), five, const [], d(2026, 3, 20));
     expect(fr.cardTitle(kinds, CardId.howMany), 'Combien de fois');
     expect(fr.cardTitle(kinds, CardId.rhythm), 'Rythme');
     final chosen = of(tracker(scale: false, cadence: Cadence.occasional).withRhythmSubject('l1'), five, const [], d(2026, 3, 20));
-    expect(fr.cardTitle(chosen, CardId.rhythm), 'Rythme de L2');
+    expect(fr.cardTitle(chosen, CardId.rhythm), 'Rythme : L2');
     expect(fr.cardTitle(own, CardId.counts), 'Combien de fois chaque couleur');
     final sport = of(tracker(template: 'exercise'), [
       for (final (i, label) in [(0, 'Séance'), (1, 'Un peu'), (2, 'Repos'), (3, 'Malade')])
@@ -213,7 +214,7 @@ void main() {
   test('the free list: what Premium adds on one\'s own days — its progress, or since when it counts them (spec: « …, depuis le 24 août »)', () {
     final fr = StatsWords(Language.fr), en = StatsWords(Language.en), zh = StatsWords(Language.zhCN);
     final young = of(tracker(createdAt: '2025-08-24T09:00:00.000Z'), five, [...run(d(2026, 3, 1), 4, '#A2')], d(2026, 3, 20));
-    expect(fr.freeItem(young, CardId.trend, year: 2026), 'Tendance — 0 / 2 mois');
+    expect(fr.freeItem(young, CardId.trend, year: 2026), 'Tendance — 0 / 2 mois récents');
     expect(fr.freeItem(young, CardId.monthByMonth, year: 2026), 'Mois par mois — depuis le 1er janvier', reason: 'the year shown');
     expect(fr.freeItem(young, CardId.weekday, year: 2026), 'Jour de la semaine — depuis le 24 août 2025', reason: 'the 12 months, from its start');
     expect(en.freeItem(young, CardId.weekday, year: 2026), 'Day of the week — since August 24, 2025');
@@ -259,5 +260,49 @@ void main() {
     expect(fr.netNothing(humeur, five), 'Rien ce jour-là');
     expect(fr.formQuestion(tracker(cadence: null).copyWith(title: 'Pilule')), 'Comment coloriez-vous Pilule ?');
     expect(en.formQuestion(tracker(cadence: null).copyWith(title: 'Pilule')), 'How do you color Pilule?');
+  });
+
+  group('after the final review', () {
+    final fr = StatsWords(Language.fr), en = StatsWords(Language.en);
+    final ouiNon = [colour('#O', 0, label: 'Oui'), colour('#U', 1, label: 'Un peu'), colour('#N', 2, label: 'Non')];
+
+    test('I2: no sentence needs an elision — a legend\'s own words and the months that start with a vowel', () {
+      final t = of(tracker(), ouiNon, [...run(d(2026, 4, 1), 10, '#N'), ...run(d(2026, 6, 1), 6, '#O'), ...run(d(2026, 6, 7), 5, '#U')], d(2026, 6, 30));
+      expect(fr.monthLevel(t, monthLevel(t, year: 2026)!), 'Juin : entre Oui et Un peu (plus près : Oui) · sur 11 jours');
+      expect(fr.trend(t, trend(t: t, year: 2026)!), 'Avril : Non ; juin : Oui');
+      final stable = of(tracker(), ouiNon, [...run(d(2026, 4, 1), 10, '#U'), ...run(d(2026, 6, 1), 10, '#U')], d(2026, 6, 30));
+      expect(fr.trend(stable, trend(t: stable, year: 2026)!), 'Depuis avril : stable (Un peu)');
+      expect(en.trend(stable, trend(t: stable, year: 2026)!), 'Since April: steady (Un peu)');
+      final cycle = of(PageModel.fromJson({...tracker(cadence: Cadence.occasional, scale: false).toJson(), 'rhythmLegendId': 'l0'}), [colour('#A', 0, label: 'Abondantes'), colour('#L', 1, label: 'Légères')], const [], d(2026, 6, 30));
+      expect(fr.cardTitle(cycle, CardId.rhythm), 'Rythme : Abondantes');
+    });
+
+    test('I4: « Tendance » says « environ » when a level « et + » or « et − » is in it', () {
+      final up = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 1, 1), 10, '#S3'), ...run(d(2026, 3, 1), 10, '#S0')], d(2026, 3, 20));
+      expect(fr.trend(up, trend(t: up, year: 2026)!), 'Depuis janvier, vos nuits ont pris environ 3 h');
+      final level = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 1, 1), 10, '#S0'), ...run(d(2026, 3, 1), 10, '#S0')], d(2026, 3, 20));
+      expect(fr.trend(level, trend(t: level, year: 2026)!), 'Depuis janvier : stable (environ 9 h)');
+    });
+
+    test('M9: labels that change with the same value say it is stable, never « perdu 0 min »', () {
+      final s = of(tracker(template: 'sleep'), sleep, const [], d(2026, 3, 20));
+      final tr = Trend(kind: TrendKind.changed, from: DateTime.utc(2026, 1), to: DateTime.utc(2026, 3), fromNearest: sleep[2], toNearest: sleep[3], fromMinutes: 390, toMinutes: 390);
+      expect(fr.trend(s, tr), 'Depuis janvier : stable (6 h 30)');
+    });
+
+    test('M3: the trend under its threshold counts recent months', () {
+      final t = of(tracker(), five, [...run(d(2026, 1, 1), 8, '#A1')], d(2026, 7, 15));
+      expect(fr.progressLine(t, CardId.trend, trend(t: t, year: 2026)!.progress!), '0 / 2 mois récents');
+      expect(en.progressLine(t, CardId.trend, trend(t: t, year: 2026)!.progress!), '0 / 2 recent months');
+    });
+
+    test('M7: a Sommeil that lost its shape counts days, as every other line', () {
+      expect(fr.unitOf(of(tracker(template: 'sleep'), [...sleep, colour('#Z', 9)], const [], d(2026, 3, 1))), 'day');
+      expect(fr.unitOf(of(tracker(template: 'sleep'), sleep, const [], d(2026, 3, 1))), 'night');
+    });
+
+    test('M14: the English says color', () {
+      expect(en.t('statsPage.title.colours'), 'Each color');
+    });
   });
 }

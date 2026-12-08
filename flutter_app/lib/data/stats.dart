@@ -30,18 +30,22 @@ DateTime _plus(DateTime d, int days) => DateTime.utc(d.year, d.month, d.day + da
 int _between(DateTime a, DateTime b) => _day(b).difference(_day(a)).inDays;
 int _daysInMonth(int year, int month) => DateTime.utc(year, month + 1, 0).day;
 
-/// A tracker's days as the stats read them: each noted day with the legend
-/// it belongs to (two of one colour: the first; a colour no legend has: a day
-/// noted, in no level); days after today count nowhere.
+/// A tracker's days as the stats read them: each day with the legend it
+/// belongs to (two of one colour: the first). A colour no legend has counts
+/// only in Chiffres (as the sidebar), and so does a « rien » day of a tracker
+/// « seulement quand » (an empty day there); days after today count nowhere.
 class TrackerDays {
   final PageModel page;
 
   /// Its legends in their order (position, then id — as the server orders them).
   final List<LegendModel> legends;
   final DateTime today;
-  final Map<DateTime, LegendModel?> _days;
+  final Map<DateTime, LegendModel> _days;
 
-  TrackerDays._(this.page, this.legends, this.today, this._days);
+  /// Every day coloured up to today, with its colour (Chiffres).
+  final Map<DateTime, String> _coloured;
+
+  TrackerDays._(this.page, this.legends, this.today, this._days, this._coloured);
 
   factory TrackerDays.of({
     required PageModel page,
@@ -51,15 +55,19 @@ class TrackerDays {
   }) {
     final sorted = [...legends]..sort((a, b) => a.position != b.position ? a.position.compareTo(b.position) : a.id.compareTo(b.id));
     final now = _day(today);
-    final days = <DateTime, LegendModel?>{};
+    final occasional = page.cadence == Cadence.occasional;
+    final days = <DateTime, LegendModel>{};
+    final coloured = <DateTime, String>{};
     for (final year in cellsByYear.values) {
       for (final c in year.values) {
         final d = DateTime.utc(c.year, c.month, c.day);
         if (d.isAfter(now)) continue;
-        days[d] = legendOfColor(sorted, c.color);
+        coloured[d] = c.color;
+        final l = legendOfColor(sorted, c.color);
+        if (l != null && !(occasional && l.nothing)) days[d] = l;
       }
     }
-    return TrackerDays._(page, sorted, now, days);
+    return TrackerDays._(page, sorted, now, days, coloured);
   }
 
   bool get occasional => page.cadence == Cadence.occasional;
@@ -69,28 +77,35 @@ class TrackerDays {
       ? (scale ? StatsCombo.occasionalScale : StatsCombo.occasionalKinds)
       : (scale ? StatsCombo.dailyScale : StatsCombo.dailyKinds);
 
-  bool noted(DateTime d) => _days.containsKey(_day(d));
+  /// Coloured that day, in any colour (Chiffres).
+  bool noted(DateTime d) => _coloured.containsKey(_day(d));
   LegendModel? legendOn(DateTime d) => _days[_day(d)];
+
+  /// The days of a legend (an occasional tracker's « rien » out).
   Iterable<DateTime> get days => _days.keys;
+
+  /// Every day coloured, in any colour (Chiffres).
+  Iterable<DateTime> get colouredDays => _coloured.keys;
 
   /// The levels of its scale, top first: in the scale, the « rien » colour
   /// included (it is a level: Lecture's Rien = 0), the colours apart out.
-  List<LegendModel> get levels => [
-        for (final l in legends)
-          if (l.inScale && identical(legendOfColor(legends, l.color), l)) l,
-      ];
+  late final List<LegendModel> levels = [
+    for (final l in legends)
+      if (l.inScale && identical(legendOfColor(legends, l.color), l)) l,
+  ];
 
   /// The top of the scale in sentences: the upper half of the levels in the
-  /// scale, without the « rien » colour, rounded down, at least one.
-  List<LegendModel> get top {
-    final real = [for (final l in levels) if (!l.nothing) l];
-    return real.take(math.max(1, real.length ~/ 2)).toList();
-  }
+  /// scale (« rien » counted, apart out), rounded down, at least one — never
+  /// the « rien » colour itself (spec: 2 of 5 or 4, 1 of 3 or 2).
+  late final List<LegendModel> top = [
+    for (final l in levels.take(math.max(1, levels.length ~/ 2)))
+      if (!l.nothing) l,
+  ];
 
   LegendModel? get nothing => legends.where((l) => l.nothing).firstOrNull;
 
-  /// Its first day (null: none).
-  DateTime? get firstDay => _days.isEmpty ? null : _days.keys.reduce((a, b) => a.isBefore(b) ? a : b);
+  /// Its first day, in any colour (null: none).
+  DateTime? get firstDay => _coloured.isEmpty ? null : _coloured.keys.reduce((a, b) => a.isBefore(b) ? a : b);
 
   /// The older of its creation (a local day) and its first day; null when
   /// neither is known.
@@ -105,7 +120,7 @@ class TrackerDays {
 
   /// Days of [month] (its first day) noted, and noted in the scale.
   int notedIn(DateTime month) => _days.keys.where((d) => d.year == month.year && d.month == month.month).length;
-  int inScaleIn(DateTime month) => _days.entries.where((e) => e.key.year == month.year && e.key.month == month.month && e.value != null && levels.contains(e.value)).length;
+  int inScaleIn(DateTime month) => _days.entries.where((e) => e.key.year == month.year && e.key.month == month.month && levels.contains(e.value)).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -125,10 +140,10 @@ class Figures {
 
 Figures figures(TrackerDays t, {required int year}) {
   if (t.occasional) {
-    final o = occasionalStats(page: t.page, legends: t.legends, cellsByYear: _cellsByYear(t), year: year, today: t.today);
+    final o = occasionalStats(page: t.page, legends: t.legends, cellsByYear: _cellsByYear(t, coloured: true), year: year, today: t.today);
     return Figures(count: o.count, unit: o.unit, since: o.since);
   }
-  final noted = t.days.where((d) => d.year == year).length;
+  final noted = t.colouredDays.where((d) => d.year == year).length;
   var streak = 0;
   for (var d = t.today; t.noted(d); d = _plus(d, -1)) {
     streak++;
@@ -139,7 +154,7 @@ Figures figures(TrackerDays t, {required int year}) {
       streak++;
     }
   }
-  final sorted = t.days.toList()..sort();
+  final sorted = t.colouredDays.toList()..sort();
   var best = 0, run = 0;
   DateTime? prev;
   for (final d in sorted) {
@@ -151,11 +166,12 @@ Figures figures(TrackerDays t, {required int year}) {
   return Figures(noted: noted, streak: streak, best: best, percent: (noted / inYear * 100).round());
 }
 
-Map<int, YearCells> _cellsByYear(TrackerDays t) {
+/// [t]'s days as cells for the rhythm: a legend's days in its colour; with
+/// [coloured], every day in its own colour (Chiffres, as the sidebar).
+Map<int, YearCells> _cellsByYear(TrackerDays t, {bool coloured = false}) {
   final byYear = <int, List<_Cell>>{};
-  for (final d in t.days) {
-    final l = t.legendOn(d);
-    (byYear[d.year] ??= []).add(_Cell(d, l?.color ?? '#000000'));
+  for (final d in coloured ? t.colouredDays : t.days) {
+    (byYear[d.year] ??= []).add(_Cell(d, coloured ? t._coloured[d]! : t.legendOn(d)!.color));
   }
   return {
     for (final e in byYear.entries)
@@ -181,9 +197,15 @@ class SinceLast {
   const SinceLast(this.legend, this.daysAgo);
 }
 
-List<SinceLast> sinceLast(TrackerDays t) => [
+/// The legends a list names: the first of each colour — an occasional
+/// tracker's « rien » out (an empty day there).
+Iterable<LegendModel> _named(TrackerDays t) => [
       for (final l in t.legends)
-        if (identical(legendOfColor(t.legends, l.color), l))
+        if (identical(legendOfColor(t.legends, l.color), l) && !(t.occasional && l.nothing)) l,
+    ];
+
+List<SinceLast> sinceLast(TrackerDays t) => [
+      for (final l in _named(t))
           SinceLast(l, () {
             DateTime? last;
             for (final d in t.days) {
@@ -247,6 +269,7 @@ DateTime? _monthShown(TrackerDays t, int year) {
 }
 
 DateTime _monthBefore(DateTime m) => DateTime.utc(m.year, m.month - 1);
+DateTime _monthEnd(DateTime m) => DateTime.utc(m.year, m.month + 1, 0);
 
 const _monthNeed = 7;
 
@@ -261,8 +284,19 @@ MonthVsLast? monthVsLast(TrackerDays t, {required int year}) {
     int countIn(DateTime m) => rhythm.unit == RhythmUnit.times
         ? rhythm.episodes.where((e) => e.start.year == m.year && e.start.month == m.month).length
         : t.days.where((d) => d.year == m.year && d.month == m.month && rhythm.subjectColors.contains(t.legendOn(d)?.color.toUpperCase())).length;
+    // Months before its start are not 0: none said, no card for them.
+    final start = t.start;
+    if (start != null && _monthEnd(month).isBefore(start)) return null;
     final prev = _monthBefore(month);
-    return MonthVsLast(month: month, previous: prev, until: isToday(month) ? t.today.day : null, count: countIn(month), previousCount: countIn(prev), unit: rhythm.unit);
+    final hasPrev = start == null || !_monthEnd(prev).isBefore(start);
+    return MonthVsLast(
+      month: month,
+      previous: hasPrev ? prev : null,
+      until: isToday(month) ? t.today.day : null,
+      count: countIn(month),
+      previousCount: hasPrev ? countIn(prev) : 0,
+      unit: rhythm.unit,
+    );
   }
 
   Progress? current;
@@ -313,7 +347,8 @@ class LastYear {
 
 LastYear? lastYear(TrackerDays t) {
   final start = t.start;
-  if (start == null) return null;
+  // Without any day, no countdown (plan: « sans aucun jour, pas de compte à rebours »).
+  if (start == null || t.firstDay == null) return null;
   final now = t.today;
   // 29 February → 28 February.
   final date = DateTime.utc(now.year - 1, now.month, math.min(now.day, _daysInMonth(now.year - 1, now.month)));
@@ -321,7 +356,8 @@ LastYear? lastYear(TrackerDays t) {
     final ready = DateTime.utc(start.year + 1, start.month, math.min(start.day, _daysInMonth(start.year + 1, start.month)));
     return LastYear(date, null, false, _between(now, ready));
   }
-  return LastYear(date, t.legendOn(date), t.noted(date), null);
+  // Only when: a « rien » day is an empty one (« Rien ce jour-là »).
+  return LastYear(date, t.legendOn(date), t.occasional ? t.legendOn(date) != null : t.noted(date), null);
 }
 
 // ---------------------------------------------------------------------------
@@ -482,10 +518,14 @@ Trend? trend({required TrackerDays t, required int year}) {
     for (var m = DateTime.utc(w.from.year, w.from.month); !m.isAfter(DateTime.utc(w.to.year, w.to.month)); m = DateTime.utc(m.year, m.month + 1))
       if (t.inScaleIn(m) >= _monthNeed) m,
   ];
-  if (months.isEmpty) return const Trend(progress: Progress(0, 2));
-  final last = months.last;
-  final earlier = [for (final m in months) if (m.isBefore(last) && !m.isBefore(DateTime.utc(last.year, last.month - 3))) m];
-  if (earlier.isEmpty) return const Trend(progress: Progress(1, 2));
+  final last = months.lastOrNull;
+  final earlier = [if (last != null) for (final m in months) if (m.isBefore(last) && !m.isBefore(DateTime.utc(last.year, last.month - 3))) m];
+  if (last == null || earlier.isEmpty) {
+    // Under it: the months of 7 days among the last four of the window (two
+    // of them make a trend), never a month too far back to count.
+    final recent = months.where((m) => !m.isBefore(DateTime.utc(w.to.year, w.to.month - 3))).length;
+    return Trend(progress: Progress(recent, 2));
+  }
   final first = earlier.first;
   ({double rank, LegendModel nearest, LegendModel above, LegendModel below, int? minutes, bool about}) avg(DateTime m) => _average(t, t.days.where((d) => _inMonth(d, m)))!;
   final a = avg(first), b = avg(last);
@@ -555,6 +595,7 @@ HowMany? howMany(TrackerDays t, {required int year}) {
     final month = _monthShown(t, year);
     if (month == null) return null;
     final start = t.start;
+    if (start != null && _monthEnd(month).isBefore(start)) return null;
     final age = start == null ? 0 : _between(start, t.today);
     final until = _inMonth(t.today, month) ? t.today.day : null;
     if (age < 30) return HowMany(month: month, until: until, progress: Progress(age, 30));
@@ -655,7 +696,7 @@ List<MonthBars> monthByMonth(TrackerDays t, {required int year}) {
           final avg = t.scale ? _average(t, t.days.where((d) => _inMonth(d, m))) : null;
           return MonthBars(
             m,
-            {for (final l in t.legends) if (identical(legendOfColor(t.legends, l.color), l)) l.id: t.days.where((d) => _inMonth(d, m) && identical(t.legendOn(d), l)).length},
+            {for (final l in _named(t)) l.id: t.days.where((d) => _inMonth(d, m) && identical(t.legendOn(d), l)).length},
             t.occasional ? 0 : math.max(0, _between(firstDay, lastDay) + 1 - noted),
             nearest: avg?.nearest,
             minutes: avg?.minutes,
@@ -670,8 +711,8 @@ Map<int, Map<String, int>> weekday(TrackerDays t, {required int year}) {
   final w = _window(t, year);
   final out = {for (var i = 1; i <= 7; i++) i: <String, int>{}};
   for (final d in t.days) {
-    final l = t.legendOn(d);
-    if (l == null || !_inWindow(d, w)) continue;
+    if (!_inWindow(d, w)) continue;
+    final l = t.legendOn(d)!;
     out[d.weekday]![l.id] = (out[d.weekday]![l.id] ?? 0) + 1;
   }
   return out;
@@ -708,20 +749,24 @@ Special? special(TrackerDays t, {required int year}) {
       if (yearDays.length < 14) return Special(SpecialKind.longestWithoutRest, progress: Progress(yearDays.length, 14));
       var best = 0, run = 0;
       DateTime? prev, bestEnd;
+      // A run: days of the scale — Repos, a colour apart (Malade) and
+      // Habitudes' bottom (Raté) break it, as a day not noted does.
+      final missed = t.page.template == 'habits' ? t.levels.lastOrNull : null;
       for (final d in yearDays) {
-        final rest = t.legendOn(d)?.nothing ?? false;
-        // A day not noted breaks the run, as a rest day does.
-        run = rest ? 0 : (prev != null && _between(prev, d) == 1 ? run + 1 : 1);
+        final l = t.legendOn(d)!;
+        final on = t.levels.contains(l) && !l.nothing && !identical(l, missed);
+        run = !on ? 0 : (prev != null && _between(prev, d) == 1 ? run + 1 : 1);
         if (run >= best) (best, bestEnd) = (run, d); // as long: the latest
         prev = d;
       }
       return Special(SpecialKind.longestWithoutRest, count: best, of: yearDays.length, runEnd: bestEnd);
     case 'spending':
-      final month = _monthShown(t, year);
+      // The month of the month cards above it (the first days' rule).
+      final month = _cardMonth(t, year, t.notedIn)?.month;
       if (month == null) return null;
       final noted = t.notedIn(month);
       if (noted < _monthNeed) return Special(SpecialKind.noSpendDays, progress: Progress(noted, _monthNeed), month: month);
-      return Special(SpecialKind.noSpendDays, count: t.days.where((d) => _inMonth(d, month) && (t.legendOn(d)?.nothing ?? false)).length, of: noted, month: month);
+      return Special(SpecialKind.noSpendDays, count: t.days.where((d) => _inMonth(d, month) && t.legendOn(d)!.nothing).length, of: noted, month: month);
     default:
       return null;
   }
@@ -732,8 +777,7 @@ Special? special(TrackerDays t, {required int year}) {
 List<(LegendModel, int)> colourCounts(TrackerDays t, {required int year}) {
   final w = _window(t, year);
   return [
-    for (final l in t.legends)
-      if (identical(legendOfColor(t.legends, l.color), l)) (l, t.days.where((d) => _inWindow(d, w) && identical(t.legendOn(d), l)).length),
+    for (final l in _named(t)) (l, t.days.where((d) => _inWindow(d, w) && identical(t.legendOn(d), l)).length),
   ];
 }
 
@@ -805,7 +849,8 @@ RhythmCard? rhythmCard(TrackerDays t, {required int year, String? legendId, Set<
     for (final l in t.legends)
       if (identical(legendOfColor(t.legends, l.color), l) && rhythm.subjectColors.contains(l.color.toUpperCase())) l,
   ];
-  final all = rhythm.episodes;
+  // The episodes up to the window's end (a past year shown: its own).
+  final all = [for (final e in rhythm.episodes) if (!e.start.isAfter(w.to)) e];
   final inWindow = [for (var i = 0; i < all.length; i++) if (_inWindow(all[i].start, w)) i];
   // Gaps between starts, each with the start after it.
   final gaps = <({int days, DateTime after, int index})>[

@@ -372,6 +372,8 @@ class _PaywallDialogState extends State<PaywallDialog> {
                   SizedBox(height: short ? 8 : 14),
                   if (widget.examples case final examples? when examples.isNotEmpty) ...[
                     _examples(examples, short: short),
+                    // The rest of Premium in one compact line, where the screen is tall enough.
+                    if (!short) ...[const SizedBox(height: 8), _also(lang)],
                     SizedBox(height: short ? 8 : 14),
                   ],
                   if (widget.examples?.isEmpty ?? true) ...[
@@ -469,6 +471,23 @@ class _PaywallDialogState extends State<PaywallDialog> {
       ],
     ];
   }
+
+  /// Under the example cards: what else Premium gives, in a line.
+  Widget _also(LanguageProvider lang) => Text(
+        lang.t('paywall.also').replaceAll('{list}', [for (final k in _benefitKeys) if (k != widget.wall.titleKey) lang.t(k)].join(' · ')),
+        key: const Key('paywall.also'),
+        style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted),
+        textAlign: TextAlign.center,
+      );
+
+  static const _benefitKeys = [
+    'premium.feature.trackers',
+    'premium.feature.themes',
+    'premium.feature.cursor',
+    'premium.feature.export',
+    'premium.feature.stats',
+    'premium.feature.noAds',
+  ];
 
   Widget _benefits(LanguageProvider lang, {bool short = false}) {
     final items = [

@@ -76,9 +76,13 @@ class _Computed {
 
   /// The days each ready card speaks of (« Voir ces jours »).
   final Map<CardId, Set<DateTime>> seeDays;
-  _Computed(this.page, this.legends, this.years, this.today, this.year, this.premium, this.days, this.cards, this.premiumList, this.seeDays);
 
-  bool same(PageModel p, List<LegendModel> l, List<YearCells> y, DateTime t, int yr, bool pr) =>
+  /// The gaps counted back (« Le compter »): the rhythm's readiness reads them.
+  final Set<DateTime> counted;
+  _Computed(this.page, this.legends, this.years, this.today, this.year, this.premium, this.days, this.cards, this.premiumList, this.seeDays, this.counted);
+
+  bool same(PageModel p, List<LegendModel> l, List<YearCells> y, DateTime t, int yr, bool pr, Set<DateTime> c) =>
+      identical(c, counted) &&
       identical(p, page) &&
       identical(l, legends) &&
       y.length == years.length &&
@@ -115,13 +119,13 @@ class _StatsScreenState extends State<StatsScreen> {
     final today = DateTime.utc(now.year, now.month, now.day);
     final years = [for (final y in (byYear.keys.toList()..sort())) byYear[y]!];
     final c = _computed;
-    if (c != null && c.same(page, legends, years, today, widget.year, premium)) return c;
+    if (c != null && c.same(page, legends, years, today, widget.year, premium, _counted)) return c;
     final days = TrackerDays.of(page: page, legends: legends, cellsByYear: byYear, today: now);
     final cards = pageCards(days, year: widget.year, premium: premium);
     final subject = days.occasional ? page.rhythmLegendId : null;
     return _computed = _Computed(page, legends, years, today, widget.year, premium, days, cards, premiumCards(days, year: widget.year), {
-      for (final id in cards) id: ?daysOf(days, id, year: widget.year, legendId: subject),
-    });
+      for (final id in cards) id: ?daysOf(days, id, year: widget.year, legendId: subject, counted: _counted),
+    }, _counted);
   }
 
   @override
@@ -182,7 +186,7 @@ class _StatsScreenState extends State<StatsScreen> {
     );
     if (card == null || freeCards.contains(id)) return card;
     final legendId = c.days.occasional ? c.page.rhythmLegendId : null;
-    if (readiness(c.days, id, year: c.year, legendId: legendId) == null) return card;
+    if (readiness(c.days, id, year: c.year, legendId: legendId, counted: _counted) == null) return card;
     final ex = exampleOf(c.page, c.legends);
     final shown = ex == null ? null : statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true);
     return shown == null ? card : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [card, const SizedBox(height: 6), shown]);
@@ -250,8 +254,8 @@ class _StatsScreenState extends State<StatsScreen> {
       );
     }
     final legends = [...c.legends]..sort((a, b) => a.position.compareTo(b.position));
-    if (page.scale == null && legends.length >= 2) {
-      if (_away(_laterOrder)) return null;
+    // The order said « Plus tard »: the safety net may take its place.
+    if (page.scale == null && legends.length >= 2 && !_away(_laterOrder)) {
       return _question(
         key: 'stats.form',
         words: words,

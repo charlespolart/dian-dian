@@ -207,6 +207,14 @@ void main() {
       expect(viewport.contains(tester.getCenter(find.byKey(const Key('ex0')))), isTrue);
       expect(viewport.contains(tester.getCenter(prices.first)), isTrue, reason: 'the yearly card, above the button');
       expect(find.text('Tous les thèmes'), findsNothing, reason: 'the examples say what Premium adds here');
+      // Final review: the rest of Premium in one compact line, where the screen is tall enough.
+      final also = find.byKey(const Key('paywall.also'));
+      if (size.height < 700) {
+        expect(also, findsNothing);
+      } else {
+        expect(tester.widget<Text>(also).data, 'Aussi : Trackers illimités · Tous les thèmes · Curseur animé · Exporter en image · Sans publicité');
+        expect(viewport.contains(tester.getBottomLeft(also)), isTrue);
+      }
     });
   }
 
