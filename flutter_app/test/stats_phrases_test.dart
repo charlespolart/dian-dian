@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dian_dian/data/stats.dart';
 import 'package:dian_dian/data/stats_cards.dart';
+import 'package:dian_dian/data/stats_links.dart';
 import 'package:dian_dian/data/stats_phrases.dart';
 import 'package:dian_dian/data/stats_questions.dart';
 import 'package:dian_dian/models/legend_model.dart';
@@ -303,6 +304,123 @@ void main() {
 
     test('M14: the English says color', () {
       expect(en.t('statsPage.title.colours'), 'Each color');
+    });
+  });
+
+  group('lot 3', () {
+    final cycle = [
+      for (var i = 0; i < 3; i++)
+        LegendModel(id: 'c$i', pageId: 'p', color: ['#A61E4D', '#E64980', '#FAA2C1'][i], label: ['Abondantes', 'Moyennes', 'Légères'][i], position: i, createdAt: '', templateSlot: i),
+    ];
+    PageModel occ({String? template}) => PageModel(
+          id: 'p', userId: 'u', title: 'Cycle', year: 2026, position: 0, createdAt: '2025-01-01T00:00:00Z',
+          cadence: Cadence.occasional, scale: true, estimate: true, template: template, templateForm: template == null ? null : TemplateForm.fresh,
+        );
+    final today = d(2026, 10, 10);
+    final cyc = of(occ(template: 'cycle'), cycle, const [], today);
+    final mine = of(occ(), five, const [], today);
+    final window = Estimate(on: true, lastStart: DateTime.utc(2026, 9, 22), from: DateTime.utc(2026, 10, 18), to: DateTime.utc(2026, 10, 23), shortest: 26, longest: 31);
+
+    test('the estimate: the window, how far, the last start; inside it, its last day; a day of its own; another year', () {
+      final fr = StatsWords(Language.fr);
+      expect(fr.estimate(cyc, window), ['Entre le 18 octobre et le 23 octobre', 'Dans 8 à 13 jours. Dernier début : le 22 septembre.']);
+      final inside = of(occ(template: 'cycle'), cycle, const [], d(2026, 10, 20));
+      expect(fr.estimate(inside, window)[1], "D'ici 3 jours. Dernier début : le 22 septembre.");
+      final last = of(occ(template: 'cycle'), cycle, const [], d(2026, 10, 23));
+      expect(fr.estimate(last, window)[1], "Aujourd'hui, au plus tard. Dernier début : le 22 septembre.");
+      final one = Estimate(on: true, lastStart: DateTime.utc(2026, 8, 24), from: DateTime.utc(2026, 9, 21), to: DateTime.utc(2026, 9, 21), shortest: 28, longest: 28);
+      expect(fr.estimate(of(occ(), five, const [], d(2026, 8, 30)), one), ['Le 21 septembre', 'Dans 22 jours. Dernier début : le 24 août.']);
+      final across = Estimate(on: true, lastStart: DateTime.utc(2026, 12, 20), from: DateTime.utc(2027, 1, 17), to: DateTime.utc(2027, 1, 19), shortest: 28, longest: 30);
+      expect(fr.estimate(of(occ(), five, const [], d(2026, 12, 28)), across)[0], 'Entre le 17 janvier 2027 et le 19 janvier 2027');
+      expect(StatsWords(Language.en).estimate(cyc, window), ['Between October 18 and October 23', 'In 8 to 13 days. Last start: September 22.']);
+    });
+
+    test('the estimate: irregular, passed (never « late »), off — and off but irregular says it would say nothing', () {
+      final fr = StatsWords(Language.fr);
+      const irregular = Estimate(on: true, shortest: 9, longest: 22, irregular: true);
+      expect(fr.estimate(mine, irregular), ["Pas d'estimation : le rythme est trop irrégulier (de 9 à 22 jours entre deux fois)."]);
+      final passed = Estimate(on: true, lastStart: DateTime.utc(2026, 9, 22), from: DateTime.utc(2026, 10, 18), to: DateTime.utc(2026, 10, 23), passed: true);
+      expect(fr.estimate(mine, passed), ['Pas de fenêtre en ce moment. Dernier début : le 22 septembre.']);
+      expect(fr.estimate(mine, const Estimate(on: false)), ['Estimation désactivée.']);
+      expect(fr.estimate(mine, const Estimate(on: false, shortest: 9, longest: 22, irregular: true)),
+          ['Estimation désactivée.', 'Activée, elle ne dirait rien ici : le rythme est trop irrégulier (de 9 à 22 jours entre deux fois).']);
+      expect(fr.estimate(mine, Estimate(on: true, progress: const Progress(2, 3))), isEmpty, reason: 'the card shows its progress');
+    });
+
+    test('the estimate\'s title and switch follow the shape; the mention, in four languages', () {
+      final fr = StatsWords(Language.fr);
+      expect([fr.cardTitle(cyc, CardId.estimate), fr.estimateSwitch(cyc)], ['Prochaines règles, probablement', 'Estimer les prochaines règles']);
+      final left = of(occ(template: 'cycle'), [...cycle, colour('#ZZ', 9, inScale: false)], const [], today);
+      expect([fr.cardTitle(left, CardId.estimate), fr.estimateSwitch(left)], ['Prochaine fois, probablement', 'Estimer la prochaine fois']);
+      expect(fr.mention, 'Calculé à partir de vos cases. Ni avis médical, ni méthode de contraception.');
+      for (final l in Language.values) {
+        expect(StatsWords(l).mention, isNot(startsWith('statsPage.')), reason: l.name);
+      }
+      expect(fr.progressLine(mine, CardId.estimate, const Progress(2, 3)), '2 / 3 écarts');
+    });
+
+    test('the band: its title with and without what follows, its key', () {
+      final fr = StatsWords(Language.fr);
+      expect([fr.bandTitle(false), fr.bandTitle(true)], ['Les 60 derniers jours', 'Les 60 derniers jours et la suite']);
+      expect(fr.t('statsPage.band.window'), 'fenêtre probable');
+    });
+
+    LegendModel lab(String page, int i, String label) => LegendModel(id: '$page$i', pageId: page, color: '#$page$i', label: label, position: i, createdAt: '');
+    PageModel p(String id, String title, {Cadence cadence = Cadence.daily}) => PageModel(id: id, userId: 'u', title: title, year: 2026, position: 0, createdAt: '2025-01-01T00:00:00Z', cadence: cadence, scale: true);
+    final sommeil = TrackerDays.of(page: p('S', 'Sommeil'), legends: [for (final (i, l) in ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'].indexed) lab('S', i, l)], cellsByYear: const {}, today: today);
+    final humeur = TrackerDays.of(page: p('H', 'Humeur'), legends: [for (final (i, l) in ['Génial', 'Super', 'Bien', 'Bof', 'Mou'].indexed) lab('H', i, l)], cellsByYear: const {}, today: today);
+    final migraine = TrackerDays.of(page: p('M', 'Migraine', cadence: Cadence.occasional), legends: [lab('M', 0, 'Forte'), lab('M', 1, 'Légère')], cellsByYear: const {}, today: today);
+    LinkSide side(TrackerDays t) => LinkSide(t, t.occasional ? SideKind.colour : SideKind.scale, null, const {}, const {});
+
+    test('a link: no verb agreeing with a tracker\'s name, both counts, « Ce n\'est pas une preuve de cause »', () {
+      final l = TrackerLink(side(sommeil), side(humeur), 29, 37, 9, 33, 0.001, 0.5, const {});
+      expect(StatsWords(Language.fr).link(l), [
+        'Les jours avec Sommeil 9 h et + ou 8 h : Humeur Génial ou Super, 29 fois sur 37.',
+        "Les autres jours : 9 fois sur 33. Sur 70 jours notés dans les deux. Ce n'est pas une preuve de cause.",
+      ]);
+      expect(StatsWords(Language.en).link(l), [
+        'On days with Sommeil 9 h et + or 8 h: Humeur Génial or Super, 29 times out of 37.',
+        'Other days: 9 times out of 33. Over 70 days noted in both. This is not proof of cause.',
+      ]);
+      final m = TrackerLink(side(migraine), side(sommeil), 5, 12, 40, 60, 0.001, -0.3, const {});
+      expect(StatsWords(Language.fr).link(m)[0], 'Les jours avec Migraine : Sommeil 9 h et + ou 8 h, 5 fois sur 12.');
+      final course = TrackerLink(LinkSide(humeur, SideKind.colour, lab('K', 0, 'Course'), const {}, const {}), side(sommeil), 7, 10, 3, 30, 0.01, 0.4, const {});
+      expect(StatsWords(Language.fr).link(course)[0], startsWith('Les jours avec Course : '), reason: 'a colour: its own label');
+    });
+
+    test('a link under its thresholds, a pair without a link, the free announcement', () {
+      final fr = StatsWords(Language.fr);
+      expect(fr.linkProgress(PairProgress(humeur, const Progress(3, 30)), sommeil), 'Humeur : 3 / 30 jours notés dans les deux');
+      expect(fr.linkProgress(PairProgress(sommeil, const Progress(5, 10), group: side(migraine), onGroup: true), migraine), 'Migraine : 5 / 10 jours, notés aussi dans Sommeil');
+      expect(fr.linkProgress(PairProgress(humeur, const Progress(7, 10), group: side(sommeil)), sommeil), 'Sommeil 7 h, 6 h ou 5 h et − : 7 / 10 jours, notés aussi dans Humeur');
+      expect(fr.linkProgress(PairProgress(sommeil, const Progress(7, 10), group: side(migraine)), migraine), 'Sans Migraine : 7 / 10 jours, notés aussi dans Sommeil');
+      expect(fr.linkWithout(humeur, 70), 'Pas de lien net avec Humeur, sur 70 jours notés dans les deux');
+      expect(fr.linkNews(sommeil, [humeur]), ['Un lien apparaît entre Sommeil et Humeur.', 'Avec Premium : le détail, avec ses comptes.']);
+      expect(fr.linkNews(sommeil, [humeur, migraine])[0], 'Des liens apparaissent entre Sommeil et Humeur, et entre Sommeil et Migraine.');
+      expect(fr.freeLink(humeur), 'Le lien avec Humeur, en détail · avec ses comptes');
+    });
+
+    test('the weekday note: the day found and the lowest, « 11 dimanches sur 12 »; a colour\'s « jour préféré »', () {
+      final n = WeekdayNote(weekday: 7, said: 11, all: 12, lowDay: 5, lowSaid: 1, lowAll: 11, days: const {});
+      final energie = of(tracker(), [colour('#E1', 0, label: 'Haute'), colour('#E2', 1, label: 'Bonne'), colour('#E3', 2, label: 'Moyenne'), colour('#E4', 3, label: 'Faible'), colour('#E5', 4, label: 'À plat')], const [], today);
+      final named = TrackerDays.of(page: PageModel(id: 'p', userId: 'u', title: 'Énergie', year: 2026, position: 0, createdAt: '2025-01-01T00:00:00Z', cadence: Cadence.daily, scale: true), legends: energie.legends, cellsByYear: const {}, today: today);
+      expect(StatsWords(Language.fr).weekdayNote(named, n), ['Énergie, le dimanche : Haute ou Bonne, 11 dimanches sur 12.', 'Le vendredi : 1 vendredi sur 11.']);
+      expect(StatsWords(Language.en).weekdayNote(named, n), ['Énergie, on Sundays: Haute or Bonne, 11 Sundays out of 12.', 'On Fridays: 1 Friday out of 11.']);
+      final reading = TrackerDays.of(page: p('R', 'Lecture', cadence: Cadence.occasional), legends: [lab('R', 0, '1 h')], cellsByYear: const {}, today: today);
+      expect(StatsWords(Language.fr).weekdayNote(reading, WeekdayNote(weekday: 6, said: 10, all: 12, days: const {})), ['Lecture, le samedi : 10 samedis sur 12.']);
+      expect(StatsWords(Language.fr).favourite(WeekdayNote(weekday: 7, said: 7, all: 11, days: const {})), 'surtout le dimanche (7 dimanches sur 11)');
+      expect(StatsWords(Language.zhCN).favourite(WeekdayNote(weekday: 7, said: 7, all: 11, days: const {})), '多在星期日（11 个星期日中有 7 个）');
+    });
+
+    test('the app\'s own new words never say late, ovulation or fertile, in any language (the mention aside)', () {
+      final forbidden = RegExp(r'retard|late\b|overdue|ovulation|fertile|推迟|推遲|迟到|遲到|排卵|易孕', caseSensitive: false);
+      for (final l in Language.values) {
+        for (final k in LanguageProvider.keysOf(l).where((k) => RegExp(r'^statsPage\.(estimate|band|link|weekday)').hasMatch(k))) {
+          if (k == 'statsPage.estimate.mention') continue;
+          expect(forbidden.hasMatch(LanguageProvider.textOf(l, k)!), isFalse, reason: '${l.name} $k');
+        }
+      }
+      expect(LanguageProvider.keysOf(Language.fr).where((k) => k.startsWith('statsPage.estimate')).length, greaterThan(8));
     });
   });
 }

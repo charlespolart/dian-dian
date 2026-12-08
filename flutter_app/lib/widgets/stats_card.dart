@@ -134,6 +134,8 @@ Widget? statsCard({
         lines.add(_Labelled(legend: l, text: r.progress != null ? words.progressLine(t, CardId.rhythm, r.progress!) : words.rhythm(t, r)));
       }
       if (lines.isEmpty) return null;
+    case CardId.estimate || CardId.links || CardId.linkNews:
+      return null; // task 5
     case CardId.counts:
       final all = colourCounts(t, year: year);
       if (all.isEmpty) return null;

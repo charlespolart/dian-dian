@@ -22,6 +22,15 @@ enum CardId {
 
   /// Each colour's count over the 12 months (kinds).
   counts,
+
+  /// Lot 3: « Prochaine fois, probablement » (only when).
+  estimate,
+
+  /// Lot 3: the links with the other trackers (Premium).
+  links,
+
+  /// Lot 3: a link's announcement (free view only, never in [freeCards]).
+  linkNews,
 }
 
 const freeCards = [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear];

@@ -4,6 +4,7 @@ import '../providers/language_provider.dart';
 import 'rhythm.dart';
 import 'stats.dart';
 import 'stats_cards.dart';
+import 'stats_links.dart';
 import 'stats_questions.dart';
 import 'tracker_catalogue.dart';
 import 'tracker_shape.dart';
@@ -110,6 +111,7 @@ class StatsWords {
             final l? when d.occasional => _fill('statsPage.rhythm.of', {'label': l.label}),
             _ => title('rhythm'),
           },
+        CardId.estimate => title(_cycle(d) ? 'estimateCycle' : 'estimate'),
         _ => title(id.name),
       };
 
@@ -158,7 +160,7 @@ class StatsWords {
   /// Where [id] stands under its threshold, in its unit: « 4 / 7 nuits ».
   String progressLine(TrackerDays d, CardId id, Progress p) => progress(p, switch (id) {
         CardId.trend => 'recentMonth',
-        CardId.rhythm => 'gap',
+        CardId.rhythm || CardId.estimate => 'gap',
         CardId.howMany => 'day',
         CardId.special => unitOf(d),
         _ => unitOf(d),
@@ -277,4 +279,115 @@ class StatsWords {
   }
 
   String progress(Progress p, String unit) => _fill('statsPage.progress', {'have': p.have, 'need': p.need, 'unit': unitWord(p.need, unit)});
+
+  // --- Lot 3: the estimate, the band, the links, the weekday note -----------
+
+  /// A Cycle that keeps its template's shape speaks of « règles ».
+  bool _cycle(TrackerDays d) => _template(d)?.id == 'cycle';
+
+  /// The estimate's switch, in the words of the tracker's settings.
+  String estimateSwitch(TrackerDays d) => t(_cycle(d) ? 'sheet.estimateCycle' : 'trackerSettings.estimate');
+
+  /// The fixed mention under every estimate.
+  String get mention => t('statsPage.estimate.mention');
+
+  String bandTitle(bool withWindow) => t(withWindow ? 'statsPage.band.titleNext' : 'statsPage.band.title');
+
+  int _daysFrom(DateTime a, DateTime b) => DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+
+  /// The estimate card's lines (none under its threshold: the card shows its
+  /// progress): the window and how far it is, or why there is none — never
+  /// « late » once it passed.
+  List<String> estimate(TrackerDays d, Estimate e) {
+    final range = _fill('statsPage.range', {'a': e.shortest, 'b': count(e.longest, 'day')});
+    if (!e.on) return [t('statsPage.estimate.off'), if (e.irregular) _fill('statsPage.estimate.offIrregular', {'range': range})];
+    if (e.progress != null) return const [];
+    if (e.irregular) return [_fill('statsPage.estimate.irregular', {'range': range})];
+    final last = e.lastStart == null ? '' : dateIn(e.lastStart!, d.today);
+    final from = e.from, to = e.to;
+    if (e.passed || from == null || to == null) return [_fill('statsPage.estimate.none', {'last': last})];
+    final head = from == to
+        ? _fill('statsPage.estimate.windowDay', {'from': dateIn(from, d.today)})
+        : _fill('statsPage.estimate.window', {'from': dateIn(from, d.today), 'to': dateIn(to, d.today)});
+    final a = _daysFrom(d.today, from), b = _daysFrom(d.today, to);
+    final when = a > 0
+        ? (a == b
+            ? _fill('statsPage.estimate.inDay', {'b': count(b, 'day'), 'last': last})
+            : _fill('statsPage.estimate.in', {'a': a, 'b': count(b, 'day'), 'last': last}))
+        : (b == 0 ? _fill('statsPage.estimate.today', {'last': last}) : _fill('statsPage.estimate.within', {'b': count(b, 'day'), 'last': last}));
+    return [head, when];
+  }
+
+  /// « 9 h et +, 8 h ou 7 h »: a list of labels, the last after « ou ».
+  String _orList(List<String> items) => items.length <= 2
+      ? items.join(t('statsPage.or'))
+      : '${items.sublist(0, items.length - 1).join(t('statsPage.comma'))}${t('statsPage.or')}${items.last}';
+
+  /// A side of a link in words, never with a verb (a tracker's name agrees
+  /// with nothing): « Sommeil 9 h et + ou 8 h », « Migraine », « Course »;
+  /// its days « off »: « Sommeil 7 h, 6 h ou 5 h et − », « Sans Migraine ».
+  String linkSide(LinkSide s, {bool on = true}) {
+    if (s.kind == SideKind.scale) {
+      final labels = [for (final l in s.t.levels) if (s.t.top.contains(l) == on) l.label];
+      return '${s.t.page.title} ${_orList(labels)}';
+    }
+    final name = s.colour?.label ?? s.t.page.title;
+    return on ? name : _fill('statsPage.link.sans', {'name': name});
+  }
+
+  /// A link's two lines, both counts, then « Ce n'est pas une preuve de cause ».
+  List<String> link(TrackerLink l) => [
+        _fill('statsPage.link.line', {'cond': linkSide(l.condition), 'out': linkSide(l.outcome), 'a': count(l.onSaid, 'time'), 'b': l.onAll}),
+        _fill('statsPage.link.others', {'c': count(l.offSaid, 'time'), 'd': l.offAll, 'n': count(l.common, 'day'), 'cause': t('statsPage.link.notCause')}),
+      ];
+
+  /// Where the closest pair stands: the days in common, or its smallest group
+  /// named by its labels, « noted also » in the other tracker.
+  String linkProgress(PairProgress p, TrackerDays page) {
+    final g = p.group;
+    if (g == null) return _fill('statsPage.link.progressCommon', {'other': p.other.page.title, 'have': p.progress.have, 'need': p.progress.need});
+    final also = g.t.page.id == page.page.id ? p.other : page;
+    return _fill('statsPage.link.progressGroup', {'group': linkSide(g, on: p.onGroup), 'have': p.progress.have, 'need': p.progress.need, 'other': also.page.title});
+  }
+
+  String linkWithout(TrackerDays other, int common) => _fill('statsPage.link.without', {'other': other.page.title, 'n': count(common, 'day')});
+
+  /// The free announcement: the trackers only, never which way nor a count.
+  List<String> linkNews(TrackerDays page, List<TrackerDays> others) => [
+        others.length == 1
+            ? _fill('statsPage.linkNews.one', {'page': page.page.title, 'other': others.single.page.title})
+            : _fill('statsPage.linkNews.many', {
+                'list': [for (final o in others) _fill('statsPage.linkNews.pair', {'page': page.page.title, 'other': o.page.title})].join(t('statsPage.linkNews.join')),
+              }),
+        t('statsPage.linkNews.more'),
+      ];
+
+  /// The free list's line for a link that exists.
+  String freeLink(TrackerDays other) => _fill('statsPage.link.free', {'other': other.page.title});
+
+  String _weekdayOn(int w) => _fill('statsPage.weekday.on', {'day': t('date.weekday.$w')});
+  Map<String, Object> _weekdayCounts(int said, int all, int w) {
+    final day = t('date.weekday.$w');
+    return {
+      'a': '$said ${_fill(said == 1 ? 'statsPage.weekday.one' : 'statsPage.weekday.other', {'day': day})}',
+      'b': all,
+      'n': said,
+      'days': _fill('statsPage.weekday.other', {'day': day}),
+    };
+  }
+
+  /// « Énergie, le dimanche : Haute ou Bonne, 11 dimanches sur 12. » and the
+  /// lowest day; a subject without a top (only when, the days « avec ») by
+  /// the tracker's name alone.
+  List<String> weekdayNote(TrackerDays d, WeekdayNote n) {
+    final scale = !d.occasional && d.nothing == null && d.scale;
+    final values = {'name': d.page.title, 'on': _weekdayOn(n.weekday), ..._weekdayCounts(n.said, n.all, n.weekday)};
+    return [
+      scale ? _fill('statsPage.weekday.noteScale', {...values, 'top': _or([for (final l in d.top) l.label])}) : _fill('statsPage.weekday.note', values),
+      if (n.lowDay case final low?) _fill('statsPage.weekday.low', {'On': _cap(_weekdayOn(low)), ..._weekdayCounts(n.lowSaid, n.lowAll, low)}),
+    ];
+  }
+
+  /// A colour's « jour préféré »: « surtout le dimanche (7 dimanches sur 11) ».
+  String favourite(WeekdayNote n) => _fill('statsPage.weekday.favourite', {'on': _weekdayOn(n.weekday), ..._weekdayCounts(n.said, n.all, n.weekday)});
 }
