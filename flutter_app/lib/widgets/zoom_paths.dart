@@ -171,6 +171,37 @@ class MonthWeekPath {
 /// The year on its way to (or back from) a month, drawn like [TrackerGrid]
 /// draws it — so that at `e = 0` the two agree to the pixel — column by
 /// column inside each [ColumnFrame]. Repaints on [t] (and [chrome]).
+/// The year path's labels — the month letters and the day numbers — laid
+/// out once for a style and a scaler. The stage keeps them from a path's
+/// frame to the next, though the painter changes with the stage's width.
+class PathLabels {
+  PathLabels(this.style, this.scaler)
+      : letters = [for (final l in TrackerGrid.monthLetters) _laid(l, style, scaler)],
+        numbers = [for (var d = 1; d <= 31; d++) _laid('$d', style, scaler)] {
+    debugLaidOut++;
+  }
+
+  final TextStyle style;
+  final TextScaler scaler;
+  final List<TextPainter> letters;
+  final List<TextPainter> numbers;
+
+  /// How many sets have been laid out (tests).
+  @visibleForTesting
+  static int debugLaidOut = 0;
+
+  static TextPainter _laid(String s, TextStyle style, TextScaler scaler) =>
+      TextPainter(text: TextSpan(text: s, style: style), textDirection: TextDirection.ltr, textScaler: scaler)..layout();
+
+  bool fits(TextStyle style, TextScaler scaler) => style == this.style && scaler == this.scaler;
+
+  void dispose() {
+    for (final p in [...letters, ...numbers]) {
+      p.dispose();
+    }
+  }
+}
+
 class YearPathPainter extends CustomPainter {
   final Animation<double> t;
   final YearMonthPath Function(Size size) path;
@@ -191,6 +222,10 @@ class YearPathPainter extends CustomPainter {
   /// The target's light at `e` (null: 1, the way to the month).
   final double Function(double e)? lit;
 
+  /// The labels, laid out by whoever keeps them (the stage); null: this
+  /// painter lays out its own, for [labelStyle] and [textScaler].
+  final PathLabels? labels;
+
   YearPathPainter({
     required this.t,
     required this.path,
@@ -204,20 +239,16 @@ class YearPathPainter extends CustomPainter {
     this.dayLook,
     this.chrome,
     this.lit,
+    this.labels,
   }) : super(repaint: chrome == null ? t : Listenable.merge([t, chrome]));
 
-  // The labels, laid out once for this painter (its style and scaler).
-  List<TextPainter>? _letters;
-  List<TextPainter>? _numbers;
+  // The labels laid out by this painter, when none were given.
+  PathLabels? _own;
 
-  TextPainter _text(String s) => TextPainter(text: TextSpan(text: s, style: labelStyle), textDirection: TextDirection.ltr, textScaler: textScaler)..layout();
-
-  /// Frees the laid-out labels.
+  /// Frees the labels this painter laid out itself.
   void dispose() {
-    for (final p in [...?_letters, ...?_numbers]) {
-      p.dispose();
-    }
-    _letters = _numbers = null;
+    _own?.dispose();
+    _own = null;
   }
 
   static Color _hex(String hex) => Color(int.parse('FF${hex.replaceFirst('#', '')}', radix: 16));
@@ -238,8 +269,9 @@ class YearPathPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final letters = _letters ??= [for (final l in TrackerGrid.monthLetters) _text(l)];
-    final numbers = _numbers ??= [for (var d = 1; d <= 31; d++) _text('$d')];
+    final labels = this.labels ?? (_own ??= PathLabels(labelStyle, textScaler));
+    final letters = labels.letters;
+    final numbers = labels.numbers;
     final e = t.value;
     final path = this.path(size);
     final g = path.grid;
@@ -406,5 +438,6 @@ class YearPathPainter extends CustomPainter {
       old.outlineColor != outlineColor ||
       old.dayLook != dayLook ||
       old.chrome != chrome ||
-      old.lit != lit;
+      old.lit != lit ||
+      old.labels != labels;
 }

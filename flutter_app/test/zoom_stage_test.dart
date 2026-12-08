@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -302,6 +303,62 @@ void main() {
       seen = await sample();
       expect(seen, isNotEmpty);
       expect(seen, everyElement(1.0), reason: 'after a page: never again');
+    });
+
+    testWidgets('a path while the stage widens (the shell in landscape): its labels laid out once, not at every frame', (tester) async {
+      lang = LanguageProvider();
+      await tester.runAsync(() => lang.setLang(Language.fr));
+      final c = ZoomController(ZoomPeriod.year(2026), pageId: 'p', now: () => today);
+      addTearDown(c.dispose);
+      await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: lang,
+        child: MaterialApp(
+          home: Material(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: ValueListenableBuilder<double>(
+                valueListenable: c.wideness,
+                // As tall as a landscape shell: the height sets the label size.
+                builder: (context, w, _) => SizedBox(
+                  width: 600 + 300 * w,
+                  height: 400,
+                  child: ZoomStage(
+                    controller: c,
+                    read: plain,
+                    onDay: (_, _) {},
+                    labelStyle: (size) => AppFonts.pixel(fontSize: size, color: AppColors.textMuted),
+                    yearView: (context, year, live) => TrackerGrid(year: year, today: today, getCellColor: (m, d) => plain(dayOf(year, m, d)).color, onCellPress: (_, _, _) {}),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      PathLabels.debugLaidOut = 0;
+      c.zoomTo(ZoomLevel.month);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      expect(state(tester).debugPath, isNotNull);
+      expect(tester.getSize(find.byType(ZoomStage)).width, greaterThan(650), reason: 'the stage has widened along the path');
+      expect(PathLabels.debugLaidOut, 1);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the grid\'s layout frees the text it measures with', (tester) async {
+      var made = 0, freed = 0;
+      void count(ObjectEvent e) {
+        if (e.object is! TextPainter) return;
+        if (e is ObjectCreated) made++;
+        if (e is ObjectDisposed) freed++;
+      }
+
+      FlutterMemoryAllocations.instance.addListener(count);
+      addTearDown(() => FlutterMemoryAllocations.instance.removeListener(count));
+      TrackerGrid.layout(BoxConstraints.loose(const Size(360, 640)), TextScaler.noScaling);
+      expect(made, greaterThan(0));
+      expect(freed, made);
     });
 
     testWidgets('data changing mid-path: no exception, the new colour at the end', (tester) async {

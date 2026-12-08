@@ -251,6 +251,9 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
   int _jumps = 0;
   late ZoomPeriod _shown;
   YearPathPainter? _painter;
+  // The year path's labels, kept while their style and scaler hold: the
+  // painter is made anew when the stage's width changes along the path.
+  PathLabels? _labels;
 
   // The fingers on the stage, by pointer, where they are.
   final Map<int, Offset> _fingers = {};
@@ -320,6 +323,7 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
     _slide.dispose();
     _hintTimer?.cancel();
     _painter?.dispose();
+    _labels?.dispose();
     super.dispose();
   }
 
@@ -807,6 +811,10 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
       month: _month,
       width: size.width,
     );
+    final labelStyle = ZoomStage.labelStyleOf(context, widget.labelStyle(layout.labelSize));
+    final kept = _labels;
+    final labels = kept != null && kept.fits(labelStyle, scaler) ? kept : _labels = PathLabels(labelStyle, scaler);
+    if (kept != null && kept != labels) WidgetsBinding.instance.addPostFrameCallback((_) => kept.dispose());
     final old = _painter;
     final painter = _painter = YearPathPainter(
       t: _yearT,
@@ -814,8 +822,9 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
       year: _year,
       read: widget.read,
       today: today,
-      labelStyle: ZoomStage.labelStyleOf(context, widget.labelStyle(layout.labelSize)),
+      labelStyle: labelStyle,
       textScaler: scaler,
+      labels: labels,
       outlined: widget.outlined,
       outlineColor: widget.outlineColor,
       dayLook: widget.dayLook,

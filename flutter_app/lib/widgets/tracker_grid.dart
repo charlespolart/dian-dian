@@ -144,6 +144,7 @@ class TrackerGrid extends StatelessWidget {
     final rowHeight = dayPainter.height + 2 > estCellSize
         ? dayPainter.height + 2
         : estCellSize;
+    dayPainter.dispose();
 
     final dotColW = hasW
         ? (constraints.maxWidth - labelColWidth) / 12
