@@ -39,7 +39,8 @@ Set<int> benjaminiHochberg(List<double> p, {double q = 0.05}) {
   final order = [for (var i = 0; i < p.length; i++) i]..sort((x, y) => p[x].compareTo(p[y]));
   var last = -1;
   for (var k = 0; k < order.length; k++) {
-    if (p[order[k]] <= (k + 1) / p.length * q) last = k;
+    // A relative tolerance: a p on its threshold stays kept whatever the rounding.
+    if (p[order[k]] <= (k + 1) / p.length * q * (1 + 1e-9)) last = k;
   }
   return {for (var k = 0; k <= last; k++) order[k]};
 }

@@ -33,6 +33,12 @@ void main() {
     test('works whatever the order', () {
       expect(benjaminiHochberg([0.01, 0.04, 0.03, 0.005]), {0, 1, 2, 3});
     });
+    test('step-up, not step-down: a p over its own threshold is kept when a larger rank passes', () {
+      expect(benjaminiHochberg([0.01, 0.03, 0.035, 0.04]), {0, 1, 2, 3}, reason: '0.03 > 0.025, but 0.04 ≤ 0.05');
+    });
+    test('a p exactly on its threshold is kept, whatever the rounding', () {
+      expect(benjaminiHochberg([0.1 * 3, 0.9], q: 0.6), {0}, reason: '0.30000000000000004 against 1 / 2 × 0.6');
+    });
     test('a p of 0.04 among two fails (0.04 > 0.025)', () {
       expect(benjaminiHochberg([0.04, 0.5]), <int>{});
     });
