@@ -35,6 +35,10 @@ class PageModel {
   /// legend no longer there: the default subject.
   final String? rhythmLegendId;
 
+  /// A Cycle tracker: when the person consented to keeping its health data
+  /// (ISO; open points, 2026-12-08). Null for every other.
+  final String? healthConsentAt;
+
   const PageModel({
     required this.id,
     required this.userId,
@@ -54,6 +58,7 @@ class PageModel {
     this.estimate = false,
     this.fillConfirmedAt,
     this.rhythmLegendId,
+    this.healthConsentAt,
   });
 
   factory PageModel.fromJson(Map<String, dynamic> json) {
@@ -81,6 +86,7 @@ class PageModel {
       estimate: (json['estimate'] ?? false) as bool,
       fillConfirmedAt: json['fillConfirmedAt'] as String?,
       rhythmLegendId: json['rhythmLegendId'] as String?,
+      healthConsentAt: json['healthConsentAt'] as String?,
     );
   }
 
@@ -104,6 +110,7 @@ class PageModel {
       'estimate': estimate,
       'fillConfirmedAt': fillConfirmedAt,
       'rhythmLegendId': rhythmLegendId,
+      'healthConsentAt': healthConsentAt,
     };
   }
 
@@ -143,6 +150,7 @@ class PageModel {
       estimate: estimate ?? this.estimate,
       fillConfirmedAt: fillConfirmedAt ?? this.fillConfirmedAt,
       rhythmLegendId: rhythmLegendId,
+      healthConsentAt: healthConsentAt,
     );
   }
 

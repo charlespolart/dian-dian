@@ -118,7 +118,7 @@ void main() {
     final created = (await p.createFirstTracker(
       title: 'Cycle',
       legends: [for (final l in cycle.form(TemplateForm.fresh)) (color: l.color, label: l.label(Language.en))],
-      settings: NewTrackerSettings.template(cycle),
+      settings: NewTrackerSettings.template(cycle, healthConsent: true), // never without it (open points)
     ))!;
     final page = p.pages.single;
     expect([page.cadence, page.scale, page.reminder, page.template, page.templateForm, page.estimate],
@@ -294,5 +294,21 @@ void main() {
       ['page.settings', {'id': 'a', 'rhythmLegendId': 'l2'}],
       ['page.settings', {'id': 'a', 'rhythmLegendId': null}],
     ]);
+  });
+
+  // Open points, 2026-12-08: never a Cycle tracker without its consent.
+  test('a Cycle without its consent is never made; with it, the creation says so and the tracker holds a date', () async {
+    final p = withPages([]);
+    final cycle = templateById('cycle')!;
+    final legends = [for (final l in cycle.form(TemplateForm.fresh)) (color: l.color, label: l.label(Language.fr))];
+    expect(await p.createFirstTracker(title: 'Cycle', legends: legends, settings: NewTrackerSettings.template(cycle)), isNull);
+    expect(await p.createPage('Cycle', settings: NewTrackerSettings.template(cycle)), isNull);
+    expect([p.pages, sink.log], [isEmpty, isEmpty]);
+    final made = await p.createFirstTracker(title: 'Cycle', legends: legends, settings: NewTrackerSettings.template(cycle, healthConsent: true));
+    expect(made!.page.healthConsentAt, isNotNull);
+    expect((sink.log.single[1] as Map)['healthConsent'], true);
+    expect((sink.log.single[1] as Map).containsKey('healthConsentAt'), isFalse, reason: 'a fresh consent: the server\'s clock');
+    final sleep = await p.createFirstTracker(title: 'Sommeil', legends: const [], settings: NewTrackerSettings.template(templateById('sleep')!));
+    expect([sleep!.page.healthConsentAt, (sink.log.last[1] as Map).containsKey('healthConsent')], [null, false], reason: 'no other template asks');
   });
 }

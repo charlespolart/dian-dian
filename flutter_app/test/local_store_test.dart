@@ -586,4 +586,71 @@ void main() {
     expect(await store.pendingCount(), 0);
     await store.close();
   });
+
+  // Open points, 2026-12-08: a Cycle tracker's consent goes wherever the tracker goes.
+  group('the consent of a Cycle tracker', () {
+    const cycle = '66666666-6666-4666-8666-666666666666';
+    Map<String, dynamic> cycleRow({String? at = '2026-11-30T08:15:00.000Z'}) => {
+          'id': cycle, 'title': 'Cycle', 'position': 1, 'keepFree': false, 'createdAt': '2026-11-30T08:00:00Z', 'palette': null,
+          'rev': 9, 'editRev': 9, 'contentRev': 9, 'legendsOrderRev': 0,
+          'cadence': 'occasional', 'scale': true, 'reminder': 'none', 'template': 'cycle', 'templateForm': 'new', 'estimate': true,
+          'healthConsentAt': at,
+        };
+
+    test('a creation with its consent keeps a date on the phone; the server\'s date takes its place, a change waiting or not', () async {
+      final s = await memory();
+      await s.record('page.create', {'id': cycle, 'title': 'Cycle', 'template': 'cycle', 'templateForm': 'new', 'healthConsent': true, 'legends': []}, offline: true);
+      final mine = (await s.load()).pages.single;
+      expect(DateTime.parse(mine.healthConsentAt!).difference(DateTime.now()).inMinutes.abs(), lessThan(2));
+      await s.record('page.update', {'id': cycle, 'title': 'Règles'}, offline: true);
+      final json = seedJson();
+      (json['pages'] as List).add(cycleRow());
+      await s.applyServer(SyncDelta.fromJson(json));
+      expect((await s.load()).pages.firstWhere((p) => p.id == cycle).healthConsentAt, '2026-11-30T08:15:00.000Z');
+      (json['pages'] as List).last['healthConsentAt'] = null;
+      await s.applyServer(SyncDelta.fromJson(json));
+      expect((await s.load()).pages.firstWhere((p) => p.id == cycle).healthConsentAt, '2026-11-30T08:15:00.000Z', reason: 'never forgotten by a row that says nothing');
+      await s.close();
+    });
+
+    test('a tracker without it has none, and says nothing of it', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      expect((await s.load()).pages.single.healthConsentAt, isNull);
+      expect(((await s.exportCopy()).body['pages'] as List).single, isNot(contains('healthConsent')));
+      await s.close();
+    });
+
+    test('the copy and a tracker sent again to an account that lacks it carry the consent and its date', () async {
+      final s = await memory();
+      final before = seedJson();
+      (before['pages'] as List).add(cycleRow());
+      await s.applyServer(SyncDelta.fromJson(before));
+      final page = ((await s.exportCopy()).body['pages'] as List).firstWhere((p) => (p as Map)['id'] == cycle) as Map;
+      expect([page['template'], page['healthConsent'], page['healthConsentAt']], ['cycle', true, '2026-11-30T08:15:00.000Z']);
+
+      await s.rejoin();
+      await s.applyServer(seed()); // the account lacks it
+      final create = (await s.pending(limit: 100)).firstWhere((m) => m.kind == 'page.create');
+      expect([create.data['id'], create.data['template'], create.data['healthConsent'], create.data['healthConsentAt']],
+          [cycle, 'cycle', true, '2026-11-30T08:15:00.000Z']);
+      await s.close();
+    });
+
+    test('a phone\'s file of before (schema 3) gains the column', () async {
+      final dir = Directory.systemTemp.createTempSync('dian_consent_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final first = await LocalStore.open('u1', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      final at = await LocalStore.pathFor('u1', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      await first.close();
+      final raw = await databaseFactoryFfiNoIsolate.openDatabase(at);
+      await raw.execute('ALTER TABLE pages DROP COLUMN health_consent_at');
+      await raw.setVersion(3);
+      await raw.close();
+      final again = await LocalStore.open('u1', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      await again.record('page.create', {'id': cycle, 'title': 'Cycle', 'template': 'cycle', 'templateForm': 'new', 'healthConsent': true, 'legends': []}, offline: true);
+      expect((await again.load()).pages.single.healthConsentAt, isNotNull);
+      await again.close();
+    });
+  });
 }

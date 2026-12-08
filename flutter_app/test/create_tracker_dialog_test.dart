@@ -88,7 +88,12 @@ void main() {
     }
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue, reason: 'on for Cycle');
     await tapText(tester, '+ Create');
+    expect([h.closed, h.sink.log], [isFalse, isEmpty], reason: 'Cycle asks its consent first (open points)');
+    expect(find.text('Health data'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('healthConsent.accept')));
+    await tester.pumpAndSettle();
     expect(h.closed, isTrue);
+    expect(h.created['healthConsent'], true);
     expect(h.result!.custom, isFalse, reason: 'a template opens the tracker');
     expect({for (final k in ['title', 'cadence', 'scale', 'reminder', 'template', 'templateForm', 'estimate']) k: h.created[k]},
         {'title': 'Cycle', 'cadence': 'occasional', 'scale': true, 'reminder': 'none', 'template': 'cycle', 'templateForm': 'new', 'estimate': true});
@@ -205,5 +210,30 @@ void main() {
     expect(find.textContaining('Its stats: '), findsOneWidget);
     expect(find.textContaining('an estimate of the next one'), findsNothing);
   });
-}
 
+  // Open points, 2026-12-08: the consent before a Cycle tracker.
+  testWidgets('Cycle: « Cancel » on the consent makes nothing — the sheet stays as it was, and « Create » asks again', (tester) async {
+    final h = await open(tester);
+    await tapText(tester, 'Cycle');
+    await tester.enterText(find.byType(TextField), 'Règles');
+    await tapText(tester, 'Only the days it happens');
+    await tapText(tester, '+ Create');
+    await tester.tap(find.byKey(const Key('healthConsent.cancel')));
+    await tester.pumpAndSettle();
+    expect([h.closed, h.sink.log, find.text('Health data').evaluate().isEmpty], [isFalse, isEmpty, isTrue]);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Règles');
+    expect(find.text('Estimate the next periods'), findsOneWidget, reason: 'still the sheet, as it was');
+    await tapText(tester, '+ Create');
+    expect(find.text('Health data'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('healthConsent.accept')));
+    await tester.pumpAndSettle();
+    expect([h.created['title'], h.created['healthConsent']], ['Règles', true]);
+  });
+
+  testWidgets('no other template asks: Sleep is made at once, without a consent', (tester) async {
+    final h = await open(tester);
+    await tapText(tester, 'Sleep');
+    await tapText(tester, '+ Create');
+    expect([h.closed, find.text('Health data').evaluate().isEmpty, h.created.containsKey('healthConsent')], [isTrue, isTrue, isFalse]);
+  });
+}

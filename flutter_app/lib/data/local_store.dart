@@ -58,7 +58,7 @@ class LocalStore {
   bool _closed = false;
 
   /// 2: the settings of a tracker and of its colours (chantier 5).
-  static const _schemaVersion = 3; // 3: the rhythm's subject (chantier 5, lot 2)
+  static const _schemaVersion = 4; // 3: the rhythm's subject (chantier 5, lot 2); 4: a Cycle's consent (open points)
   static const _uuid = Uuid();
   static const _activityDays = 90;
 
@@ -165,6 +165,7 @@ class LocalStore {
     'estimate': 'estimate INTEGER NOT NULL DEFAULT 0',
     'fill_confirmed_at': 'fill_confirmed_at TEXT',
     'rhythm_legend_id': 'rhythm_legend_id TEXT',
+    'health_consent_at': 'health_consent_at TEXT',
   };
   static const _legendSettingColumns = {
     'in_scale': 'in_scale INTEGER NOT NULL DEFAULT 1',
@@ -220,6 +221,7 @@ class LocalStore {
           estimate: r['estimate'] == 1,
           fillConfirmedAt: r['fill_confirmed_at'] as String?,
           rhythmLegendId: r['rhythm_legend_id'] as String?,
+          healthConsentAt: r['health_consent_at'] as String?,
         ),
     ];
     final legends = <String, List<LegendModel>>{};
@@ -502,14 +504,7 @@ class LocalStore {
       final id = p['id'] as String;
       titles[id] = p['title'] as String;
       if (serverPages.contains(id) || creatingPages.contains(id) || deleting.contains(id)) continue;
-      final legends = await txn.query('legends', where: 'page_id = ?', whereArgs: [id], orderBy: 'position');
-      await queue('page.create', {
-        'id': id,
-        'title': p['title'],
-        if (p['palette'] != null) 'palette': jsonDecode(p['palette'] as String),
-        'legends': [for (final l in legends) {'id': l['id'], 'color': l['color'], 'label': l['label'], ..._legendSettingsOf(l)}],
-        ..._pageSettingsOf(p),
-      }, pageId: id, title: p['title'] as String);
+      await queue('page.create', await _creationData(txn, p), pageId: id, title: p['title'] as String);
       // Its cadence confirmed, which a creation cannot carry: right after it,
       // on the same element, it leaves once the creation is answered (H28).
       if (p['fill_confirmed_at'] != null) {
@@ -755,6 +750,8 @@ class LocalStore {
           'palette': d['palette'] == null ? null : jsonEncode(d['palette']),
           'keep_free': 0, 'year': now.year, 'created_at': now.toUtc().toIso8601String(),
           ..._pageSettingsRow(d),
+          // A Cycle's consent (open points): the date it holds, else this moment's.
+          if (d['healthConsent'] == true) 'health_consent_at': (d['healthConsentAt'] as String?) ?? now.toUtc().toIso8601String(),
         });
         final legends = (d['legends'] as List?) ?? const [];
         for (var i = 0; i < legends.length; i++) {
@@ -1116,6 +1113,8 @@ class LocalStore {
           'rev': p['rev'], 'content_rev': p['contentRev'], 'legends_order_rev': p['legendsOrderRev'],
           if (!mine) 'edit_rev': p['editRev'],
           if (!mine) ..._pageSettingsRow(p, fillConfirmedAt: true),
+          // The consent's date the server keeps, a change waiting or not; never forgotten by a row that says nothing.
+          if (p['healthConsentAt'] != null) 'health_consent_at': p['healthConsentAt'],
         };
         if (existing.isEmpty) {
           await txn.insert('pages', {
@@ -1259,6 +1258,29 @@ class LocalStore {
     return rows.isEmpty ? null : rows.first['value'] as String;
   }
 
+  /// The creation of tracker row [p] as this copy holds it: its colours, its
+  /// settings and a Cycle's consent (a tracker sent again, one brought back).
+  static Future<Map<String, dynamic>> _creationData(DatabaseExecutor db, Map<String, Object?> p) async {
+    final legends = await db.query('legends', where: 'page_id = ?', whereArgs: [p['id']], orderBy: 'position');
+    return {
+      'id': p['id'],
+      'title': p['title'],
+      if (p['palette'] != null) 'palette': jsonDecode(p['palette'] as String),
+      'legends': [for (final l in legends) {'id': l['id'], 'color': l['color'], 'label': l['label'], ..._legendSettingsOf(l)}],
+      ..._pageSettingsOf(p),
+    };
+  }
+
+  /// The creation of tracker [pageId] as this copy holds it, and whether its
+  /// filling was confirmed — which a creation cannot carry: an absorbed
+  /// account's tracker brought back keeps what it was made with (H25; open
+  /// points, choices review I2). Null when the copy has no such tracker.
+  Future<({Map<String, dynamic> data, bool fillConfirmed})?> creationOf(String pageId) async {
+    final rows = await _db.query('pages', where: 'id = ?', whereArgs: [pageId]);
+    if (rows.isEmpty) return null;
+    return (data: await _creationData(_db, rows.single), fillConfirmed: rows.single['fill_confirmed_at'] != null);
+  }
+
   static Future<void> _setMeta(DatabaseExecutor db, String key, String value) =>
       db.rawInsert('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [key, value]);
 
@@ -1272,6 +1294,8 @@ class LocalStore {
         if (r['template'] != null && r['template_form'] != null) ...{'template': r['template'], 'templateForm': r['template_form']},
         if (r['estimate'] == 1) 'estimate': true,
         if (r['rhythm_legend_id'] != null) 'rhythmLegendId': r['rhythm_legend_id'],
+        // A Cycle's consent goes wherever the tracker goes, with its date (open points).
+        if (r['health_consent_at'] != null) ...{'healthConsent': true, 'healthConsentAt': r['health_consent_at']},
       };
 
   /// A colour's settings as sent: only those that are not the defaults.

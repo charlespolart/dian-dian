@@ -12,6 +12,10 @@ class NewTrackerSettings {
   final TemplateForm? templateForm;
   final bool estimate;
 
+  /// A Cycle tracker: the person consented to keeping its health data (open
+  /// points, 2026-12-08). A Cycle is never made without it.
+  final bool healthConsent;
+
   /// Each colour's, in order (a template's form); empty: the defaults.
   final List<TemplateLegend> legends;
 
@@ -22,17 +26,20 @@ class NewTrackerSettings {
     this.template,
     this.templateForm,
     this.estimate = false,
+    this.healthConsent = false,
     this.legends = const [],
   });
 
   /// A template's form of today, with what its sheet changed.
-  factory NewTrackerSettings.template(TrackerTemplate t, {Cadence? cadence, Reminder? reminder, bool? estimate}) => NewTrackerSettings(
+  factory NewTrackerSettings.template(TrackerTemplate t, {Cadence? cadence, Reminder? reminder, bool? estimate, bool healthConsent = false}) =>
+      NewTrackerSettings(
         cadence: cadence ?? t.cadence,
         scale: t.scale,
         reminder: reminder ?? t.reminder,
         template: t.id,
         templateForm: TemplateForm.fresh,
         estimate: estimate ?? t.estimate,
+        healthConsent: healthConsent,
         legends: t.form(TemplateForm.fresh),
       );
 
@@ -52,7 +59,11 @@ class NewTrackerSettings {
         'reminder': reminder.name,
         if (template != null && templateForm != null) ...{'template': template, 'templateForm': templateForm!.wire},
         if (estimate) 'estimate': true,
+        if (healthConsent) 'healthConsent': true,
       };
+
+  /// A Cycle without its consent: never made.
+  bool get missesConsent => template == 'cycle' && !healthConsent;
 
   /// What the colour at [index] carries of them in `page.create`.
   Map<String, dynamic> legendWire(int index) => index >= legends.length

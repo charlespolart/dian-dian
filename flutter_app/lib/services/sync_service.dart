@@ -319,15 +319,17 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
         final creations = <String, String>{}; // mutation id → tracker
         final creates = <Map<String, dynamic>>[];
         for (final page in copy.pages.where((p) => missing.contains(p.id))) {
+          // As the copy holds it: its colours, its settings, a Cycle's consent
+          // (open points, choices review I2) — then its confirmed filling,
+          // which a creation cannot carry.
+          final made = await late.creationOf(page.id);
+          if (made == null) continue;
           final id = const Uuid().v4();
           creations[id] = page.id;
-          final legends = [...?copy.legends[page.id]]..sort((a, b) => a.position.compareTo(b.position));
-          creates.add({'id': id, 'kind': 'page.create', 'waited': true, 'base': null, 'data': {
-            'id': page.id,
-            'title': page.title,
-            'palette': ?page.palette,
-            'legends': [for (final l in legends) {'id': l.id, 'color': l.color, 'label': l.label}],
-          }});
+          creates.add({'id': id, 'kind': 'page.create', 'waited': true, 'base': null, 'data': made.data});
+          if (made.fillConfirmed) {
+            creates.add({'id': const Uuid().v4(), 'kind': 'page.settings', 'waited': true, 'base': null, 'data': {'id': page.id, 'fillConfirmed': true}});
+          }
         }
         for (final r in await _sendAll(creates)) {
           final page = creations[r['id']];

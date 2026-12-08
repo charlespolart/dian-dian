@@ -492,6 +492,46 @@ void main() {
     expect(await staying.copiesOfOtherAccounts('a'), isEmpty, reason: 'the copy goes once sent');
   });
 
+  // Open points, 2026-12-08 (choices review, I2): brought back, a tracker keeps
+  // what it was made with — its template, settings, colours' settings, its
+  // rhythm's subject, its confirmed filling, and a Cycle's consent.
+  test('an absorbed account\'s tracker not kept comes back with its settings and its consent (H25)', () async {
+    server..addPage('kept', title: 'Gardé')..addPage('gone', title: 'Cycle');
+    server.pages['gone']!.addAll({
+      'cadence': 'occasional', 'scale': true, 'reminder': 'none', 'template': 'cycle', 'templateForm': 'new', 'estimate': true,
+      'fillConfirmedAt': '2026-11-30T09:00:00.000Z', 'rhythmLegendId': 'lh', 'healthConsentAt': '2026-11-30T08:15:00.000Z',
+    });
+    server.legends['lh'] = {'id': 'lh', 'pageId': 'gone', 'color': '#A61E4D', 'label': 'Abondantes', 'position': 0, 'rev': 9, 'editRev': 9,
+      'inScale': true, 'nothing': false, 'templateSlot': 0};
+    server.legends['ls'] = {'id': 'ls', 'pageId': 'gone', 'color': '#AAAAAA', 'label': 'Spotting', 'position': 1, 'rev': 9, 'editRev': 9,
+      'inScale': false, 'nothing': false, 'templateSlot': null};
+    final absorbed = await started(userId: 'b');
+    server.offline = true;
+    cells.setContext(pageId: 'gone', year: 2026);
+    await cells.setCell(3, 3, '#A61E4D');
+    await settle(absorbed);
+    await absorbed.clear(keepCopy: true);
+    server.offline = false;
+    server.pages.remove('gone');
+    server.legends..remove('lh')..remove('ls');
+    final staying = await started(userId: 'a');
+    server.batches.clear();
+    server.sentMutations.clear();
+
+    expect(await staying.sendAbsorbed('b'), isEmpty);
+    expect(server.batches.first, ['page.create', 'page.settings'], reason: 'its confirmed filling right after it, which a creation cannot carry');
+    expect(server.sentMutations.first['data'], {
+      'id': 'gone', 'title': 'Cycle',
+      'legends': [
+        {'id': 'lh', 'color': '#A61E4D', 'label': 'Abondantes', 'templateSlot': 0},
+        {'id': 'ls', 'color': '#AAAAAA', 'label': 'Spotting', 'inScale': false},
+      ],
+      'cadence': 'occasional', 'scale': true, 'reminder': 'none', 'template': 'cycle', 'templateForm': 'new', 'estimate': true,
+      'rhythmLegendId': 'lh', 'healthConsent': true, 'healthConsentAt': '2026-11-30T08:15:00.000Z',
+    });
+    expect(server.sentMutations[1]['data'], {'id': 'gone', 'fillConfirmed': true});
+  });
+
   test('a tracker the account has, missing from a stale copy: not brought back — its queue goes as it is, nothing dropped (review, I3)', () async {
     // The account that stays has a full copy from before the join; the join then moved a tracker in.
     final staleStart = await started(userId: 'a');

@@ -13,6 +13,7 @@ import '../providers/pages_provider.dart';
 import '../services/events_service.dart';
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
+import 'health_consent_dialog.dart';
 import 'press_scale.dart';
 import 'tracker_setting_choices.dart';
 import 'utf16_length_limit.dart';
@@ -118,6 +119,14 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
     final title = _sheetName.text.trim();
     if (t == null || title.isEmpty || _busy) return;
     _busy = true;
+    // A Cycle keeps health data: the person's consent first (open points,
+    // 2026-12-08). « Annuler » leaves the sheet as it was.
+    final consent = t.id == 'cycle';
+    if (consent && !await HealthConsentDialog.show(context)) {
+      _busy = false;
+      return;
+    }
+    if (!mounted) return;
     final lang = context.read<LanguageProvider>();
     final created = await context.read<PagesProvider>().createFirstTracker(
       title: title,
@@ -127,6 +136,7 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
         cadence: _sheetCadence,
         reminder: _sheetReminder,
         estimate: _sheetCadence == Cadence.occasional && _sheetEstimate,
+        healthConsent: consent,
       ),
     );
     if (!mounted) return;

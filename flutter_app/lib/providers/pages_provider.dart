@@ -109,7 +109,7 @@ class PagesProvider extends ChangeNotifier {
   /// too, H2); the server receives it with the queue. [settings]: those it
   /// is made with (chantier 5; one's own tracker: its cadence).
   Future<PageModel?> createPage(String title, {NewTrackerSettings? settings}) async {
-    if (_refused()) return null;
+    if (_refused() || (settings?.missesConsent ?? false)) return null;
     final page = _withSettings(
       PageModel(
         id: _uuid.v4(),
@@ -144,6 +144,7 @@ class PagesProvider extends ChangeNotifier {
           template: s.template,
           templateForm: s.templateForm,
           estimate: s.estimate,
+          healthConsentAt: s.healthConsent ? DateTime.now().toUtc().toIso8601String() : null,
         );
 
   /// Creates a tracker with its [legends]. With [replaces], an empty tracker
@@ -163,7 +164,8 @@ class PagesProvider extends ChangeNotifier {
     String? clientId,
     NewTrackerSettings? settings,
   }) async {
-    if (_refused()) return null;
+    // A Cycle is never made without its consent (open points, 2026-12-08).
+    if (_refused() || (settings?.missesConsent ?? false)) return null;
     final id = clientId ?? _uuid.v4();
     final existing = _pages.where((p) => p.id == id).firstOrNull;
     if (existing != null) return CreatedPage(page: existing, legends: const []);
