@@ -349,11 +349,15 @@ void main() {
       final l = TrackerGrid.layout(const BoxConstraints.tightFor(width: 360, height: 600), TextScaler.noScaling).geometry;
       expect(tester.getSize(find.byKey(const Key('grid.month.2'))), Size(l.cellSize, l.rowHeight), reason: 'the whole header cell');
       expect(tester.getSemantics(find.byKey(const Key('grid.month.2'))), isSemantics(isButton: true, hasTapAction: true, label: 'Ouvrir 2'));
+      expect(find.semantics.byLabel('N'), findsNothing, reason: 'the button says it: the letter is not read a second time');
       semantics.dispose();
     });
 
     testWidgets('without onMonthTap the letters take no tap', (tester) async {
+      final semantics = tester.ensureSemantics();
       await tester.pumpWidget(sized(TrackerGrid(year: 2026, getCellColor: (_, _) => null, onCellPress: (_, _, _) {})));
+      expect(find.semantics.byLabel('N'), findsOneWidget, reason: 'no button: the letter is read');
+      semantics.dispose();
       expect(find.byKey(const Key('grid.month.1')), findsNothing);
       expect(TrackerGrid.monthLetters, ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']);
     });

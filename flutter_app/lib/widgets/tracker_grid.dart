@@ -280,6 +280,7 @@ class TrackerGrid extends StatelessWidget {
                     today: showToday ? today : null,
                     todayBadge: todayBadge,
                     backdrop: backdrop,
+                    lettersSpoken: onMonthTap == null,
                   ),
                 ),
               ),
@@ -384,12 +385,17 @@ class _GridChrome extends StatelessWidget {
   final Color? todayBadge;
   final Color backdrop;
 
+  /// The letters are read by a screen reader, unless each is already a
+  /// button that says its month (« Ouvrir novembre »).
+  final bool lettersSpoken;
+
   const _GridChrome({
     required this.geometry,
     required this.labelSize,
     required this.today,
     required this.todayBadge,
     required this.backdrop,
+    required this.lettersSpoken,
   });
 
   @override
@@ -406,11 +412,14 @@ class _GridChrome extends StatelessWidget {
           left: geometry.labelColWidth,
           top: 0,
           height: geometry.rowHeight,
-          child: Row(
-            children: [
-              for (final label in TrackerGrid.monthLetters)
-                SizedBox(width: geometry.cellSize, child: Center(child: Text(label, style: style))),
-            ],
+          child: ExcludeSemantics(
+            excluding: !lettersSpoken,
+            child: Row(
+              children: [
+                for (final label in TrackerGrid.monthLetters)
+                  SizedBox(width: geometry.cellSize, child: Center(child: Text(label, style: style))),
+              ],
+            ),
           ),
         ),
         Positioned(
