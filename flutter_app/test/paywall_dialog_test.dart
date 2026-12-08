@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,12 +10,14 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/data/network_gate.dart';
+import 'package:dian_dian/data/upsell.dart';
 import 'package:dian_dian/data/upsell_proposer.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/services/purchase_service.dart';
 import 'package:dian_dian/widgets/message_dialog.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
+import 'package:dian_dian/widgets/upsell_dialog.dart';
 
 import 'fake_rc_sdk.dart';
 
@@ -71,6 +74,65 @@ void main() {
     await tester.pumpAndSettle();
     return result;
   }
+
+  test('the trial the pop-up\'s button says: the preselected formula\'s days when the store offers it to this person, null otherwise', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS; // the free introductory price
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    const freeWeek = IntroductoryPrice(0, '0,00 \$', 'P1W', 1, PeriodUnit.week, 1);
+    final trialYearly = Package('\$rc_annual', PackageType.annual,
+        const StoreProduct('yearly', 'Yearly', 'Premium Yearly', 14.99, '14,99 \$', 'USD', introductoryPrice: freeWeek, pricePerMonthString: '1,25 \$'), context);
+    // A provider of its own per case: the offers are kept once loaded.
+    Future<int?> trial(List<Package> packages, Set<String> eligible) async {
+      final fresh = FakeSdk()
+        ..offerings$ = offered(packages)
+        ..eligible = eligible;
+      final premium = PremiumProvider(
+        purchases: PurchaseService.custom(sdk: fresh, apiKeyAvailable: true),
+        verify: (path) async => {'checked': true, 'premium': false, 'found': const []},
+        retryEvery: null,
+      );
+      await premium.onAccount('u1', serverKnows: true);
+      return PaywallDialog.trialOffered(premium);
+    }
+
+    expect(await trial([monthly, trialYearly, lifetime], {'yearly'}), 7);
+    expect(await trial([monthly, trialYearly, lifetime], {}), isNull, reason: 'not eligible (a trial taken before)');
+    expect(await trial([monthly, yearly, lifetime], {'yearly'}), isNull, reason: 'no trial on the yearly');
+  });
+
+  testWidgets('the pop-up\'s button opens its own wall, the pop-up\'s line above the benefits (chantier 6)', (tester) async {
+    tester.view.physicalSize = const Size(390, 844) * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final premium = PremiumProvider(
+      purchases: PurchaseService.custom(sdk: sdk, apiKeyAvailable: true),
+      verify: (path) async => {'checked': true, 'premium': false, 'found': const []},
+      retryEvery: null,
+    );
+    await tester.runAsync(() => premium.onAccount('u1', serverKnows: true));
+    final lang = LanguageProvider();
+    await tester.runAsync(() => lang.setLang(Language.fr));
+    bool? answer;
+    await tester.pumpWidget(MultiProvider(
+      providers: [ChangeNotifierProvider.value(value: lang), ChangeNotifierProvider.value(value: premium)],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => answer = await UpsellDialog.showThenWall(context, const UpsellYearEnd(year: 2027, days: 33)),
+            child: const Text('pop'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('pop'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Découvrir'));
+    await tester.pumpAndSettle();
+    expect(answer, isTrue);
+    expect(events.first, 'paywall.upsell_year_end');
+    expect(find.text('Exporter en image'), findsOneWidget, reason: 'the export wall\'s title');
+    expect(find.text('33 jours notés en 2027. Gardez vos grilles en image avec Premium.'), findsOneWidget, reason: 'the pop-up\'s line, as its header');
+  });
 
   testWidgets('a wall met notes its day: no Premium pop-up that day (chantier 6)', (tester) async {
     await open(tester, Wall.stats);

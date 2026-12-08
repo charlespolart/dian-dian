@@ -448,6 +448,22 @@ void main() {
     expect(rec.players.played, [SoundCue.select]);
   });
 
+  testWidgets('a brush selected is known to the shell, until unselected or the tracker left: no Premium pop-up in a catch-up (chantier 6)', (tester) async {
+    tabletPortrait(tester);
+    await tester.pumpWidget(TrackerHarness().widget);
+    expect(TrackerScreen.brushing.value, isFalse);
+    await tester.tap(find.text('Sport'));
+    await tester.pump();
+    expect(TrackerScreen.brushing.value, isTrue);
+    await tester.tap(find.text('Sport'));
+    await tester.pump();
+    expect(TrackerScreen.brushing.value, isFalse);
+    await tester.tap(find.text('Sport'));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    expect(TrackerScreen.brushing.value, isFalse, reason: 'the tracker left');
+  });
+
   testWidgets('in the cell editor, choosing a legend plays select after the dialog opened', (tester) async {
     tabletPortrait(tester);
     final rec = await recordingAudio();

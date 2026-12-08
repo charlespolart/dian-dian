@@ -99,6 +99,24 @@ class PaywallDialog extends StatefulWidget {
     return result ?? false;
   }
 
+  /// The trial's days the store offers this person on the formula the
+  /// paywall preselects, null when none or unknown: the Premium pop-up's
+  /// button says them (chantier 6).
+  static Future<int?> trialOffered(PremiumProvider premium) async {
+    try {
+      if (!await premium.ensureIdentified().timeout(const Duration(seconds: 8))) return null;
+      final purchases = premium.purchaseService;
+      final packages = (await purchases.loadOfferings())?.current?.availablePackages ?? const <Package>[];
+      final eligible = await purchases.eligibleForTrial([for (final p in packages) p.storeProduct]);
+      final chosen = PaywallOffer.from(packages, eligible: eligible, t: (key) => key).preselected;
+      if (chosen == null || !eligible.contains(chosen.storeProduct.identifier)) return null;
+      return trialDays(chosen.storeProduct);
+    } catch (e) {
+      debugPrint('PaywallDialog: trial not known: ${e.runtimeType}');
+      return null;
+    }
+  }
+
   @override
   State<PaywallDialog> createState() => _PaywallDialogState();
 }

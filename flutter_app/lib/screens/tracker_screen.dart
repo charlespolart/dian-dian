@@ -52,6 +52,10 @@ import '../models/tracker_settings.dart';
 enum TrackerEntrance { morph, none }
 
 class TrackerScreen extends StatefulWidget {
+  /// A brush is selected in the tracker on screen: the shell offers no
+  /// Premium pop-up in the middle of a catch-up (chantier 6).
+  static final brushing = ValueNotifier<bool>(false);
+
   final String pageId;
   final int initialYear;
   final VoidCallback onBack;
@@ -103,7 +107,14 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
 
   bool _editingTitle = false;
   bool _showLegendLabels = true;
-  String? _selectedLegendId;
+  /// The legend selected as the brush (a tap fills a day without the editor).
+  String? get _selectedLegendId => _brush;
+  set _selectedLegendId(String? id) {
+    _brush = id;
+    TrackerScreen.brushing.value = id != null;
+  }
+
+  String? _brush;
   late TextEditingController _titleController;
   late int _year;
   // Sign of the last year change: the grid and the label slide that way.
@@ -289,6 +300,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
 
   @override
   void dispose() {
+    TrackerScreen.brushing.value = false;
     _reveal.dispose();
     _tipsArrived.dispose();
     _titleController.dispose();

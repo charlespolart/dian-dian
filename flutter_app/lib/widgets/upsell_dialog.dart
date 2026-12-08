@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -95,6 +97,17 @@ class UpsellDialog extends StatelessWidget {
     );
     _open = null;
     return _takenAway ? null : answer ?? false;
+  }
+
+  /// The pop-up, then on its button the paywall of its own wall, the
+  /// pop-up's line (its card for a stat ready) above the benefits.
+  static Future<bool?> showThenWall(BuildContext context, UpsellDue due, {int? trialDays}) async {
+    final answer = await show(context, due, trialDays: trialDays);
+    if (answer == true && context.mounted) {
+      final words = StatsWords(context.read<LanguageProvider>().lang);
+      unawaited(PaywallDialog.show(context, wall: forUpsell(due), header: upsellHeader(due, words)));
+    }
+    return answer;
   }
 
   /// The session ended, or the account changed: the pop-up goes.

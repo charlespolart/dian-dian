@@ -33,6 +33,13 @@ import 'widgets/sync_outcomes_dialog.dart';
 import 'widgets/keep_trackers_dialog.dart';
 import 'data/invitation.dart';
 import 'data/proposals.dart';
+import 'data/network_gate.dart';
+import 'data/stats.dart';
+import 'data/upsell.dart';
+import 'data/upsell_gate.dart';
+import 'data/upsell_proposer.dart';
+import 'widgets/paywall_dialog.dart';
+import 'widgets/upsell_dialog.dart';
 import 'screens/identity_flow.dart';
 import 'screens/account_exists_screen.dart';
 import 'data/found_keys.dart';
@@ -271,7 +278,11 @@ class _AppShellState extends State<AppShell> {
         _tips.opened();
       },
       // The tips: hidden, the tip leaves; 30 minutes hidden make a new opening.
-      onHide: () => _tips.hidden(),
+      onHide: () {
+        _tips.hidden();
+        // A Premium pop-up not claimed yet waits no more (chantier 6).
+        _upsell.hidden();
+      },
     );
     // The tips' gate: landed, no invitation nor reminders prompt under way,
     // the app in front (each tip's screen checks that nothing is above it).
@@ -280,6 +291,7 @@ class _AppShellState extends State<AppShell> {
         _landed &&
         !_invitation.busy &&
         !_reminderProposer.busy &&
+        !_upsell.busy &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     unawaited(_startReminders());
     // Premium the store brought without a gesture, confirmed (case 31, second path).
@@ -359,13 +371,77 @@ class _AppShellState extends State<AppShell> {
     track: (e) => unawaited(EventsService().track(e)),
   );
 
-  /// A day coloured on this phone (not cleared): the prompt may come.
+  /// A day coloured on this phone (not cleared): the prompt may come; then,
+  /// for today's point, the Premium pop-up (chantier 6) — after the prompt's
+  /// turn, which has priority. Any change starts the pop-up's settle time
+  /// again: never in the middle of a catch-up.
   void _onCellChange() {
     if (!mounted) return;
     final change = context.read<CellsProvider>().lastChange;
     if (change == null || change.seq == _seenChange) return;
     _seenChange = change.seq;
-    if (!change.erased) unawaited(_reminderProposer.dayColoured());
+    _upsell.touched();
+    if (change.erased) return;
+    final now = DateTime.now();
+    final today = change.year == now.year && change.month == now.month && change.day == now.day;
+    unawaited(_reminderProposer.dayColoured().then((_) {
+      if (mounted && today) unawaited(_upsell.dayColoured(change.pageId));
+    }));
+  }
+
+  /// The occasional Premium pop-up (chantier 6): after today's point, a
+  /// settle time and the reminders' prompt's turn, as this opening's one
+  /// proposal, claimed from the server (which keeps its memory, every
+  /// device); its button opens the paywall of its own wall.
+  late final UpsellProposer _upsell = UpsellProposer(
+    mayShowNow: () {
+      if (!mounted) return false;
+      final auth = context.read<AuthProvider>();
+      return auth.isAuthenticated &&
+          upsellMayShow(
+            landed: _landed,
+            onMainScreen: _screen == AppScreen.pageList || _screen == AppScreen.tracker,
+            somethingAbove: Navigator.of(context).canPop(),
+            brushing: _screen == AppScreen.tracker && TrackerScreen.brushing.value,
+            appInFront: WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+            invitationBusy: _invitation.busy,
+            remindersBusy: _reminderProposer.busy,
+            tipBusy: _tips.busy,
+            fullCopy: context.read<SyncService>().activated != null,
+            premium: context.read<PremiumProvider>().isPremium,
+            web: kIsWeb,
+            invitationDue: auth.kind == 'invisible' &&
+                invitationThreshold(coloredDays: context.read<CellsProvider>().coloredDays, shown: auth.invitationsShown) != null,
+          );
+    },
+    openingTaken: () => _opening.taken,
+    take: _opening.take,
+    account: () => mounted && context.read<AuthProvider>().isAuthenticated ? context.read<AuthProvider>().userId : null,
+    due: _dueUpsell,
+    offline: NetworkGate.seemsOffline,
+    trial: () => PaywallDialog.trialOffered(context.read<PremiumProvider>()),
+    claim: (t) => context.read<AuthProvider>().claimUpsell(t),
+    show: (due, days) => UpsellDialog.showThenWall(context, due, trialDays: days),
+    answer: (t, tapped) => context.read<AuthProvider>().answerUpsell(t, tapped),
+    track: (e) => unawaited(EventsService().track(e)),
+  );
+
+  /// Which pop-up is due after [pageId] got today's point, from the whole copy.
+  UpsellDue? _dueUpsell(String pageId) {
+    if (!mounted) return null;
+    final s = context.read<AuthProvider>().upsell;
+    if (s == null) return null;
+    final pages = context.read<PagesProvider>().pages;
+    final legends = context.read<LegendsProvider>();
+    final cells = context.read<CellsProvider>();
+    final now = DateTime.now();
+    return dueUpsell(
+      s: s,
+      now: now,
+      trackers: [for (final p in pages) TrackerDays.of(page: p, legends: legends.legendsFor(p.id), cellsByYear: cells.yearsOf(p.id), today: now)],
+      locked: context.read<PremiumProvider>().lockedTrackerIds(pages),
+      colouredPageId: pageId,
+    );
   }
 
   Future<void> _startReminders() async {
@@ -812,7 +888,7 @@ class _AppShellState extends State<AppShell> {
   /// opened during the claim.
   late final InvitationProposer _invitation = InvitationProposer(
     mayShowNow: () {
-      if (!mounted || (_opening.taken && !_invitationShowing)) return false;
+      if (!mounted || (_opening.taken && !_invitationShowing) || _upsell.busy) return false;
       final auth = context.read<AuthProvider>();
       if (!auth.isAuthenticated || auth.kind != 'invisible' || context.read<SyncService>().activated == null) return false;
       return invitationMayShow(
@@ -914,6 +990,8 @@ class _AppShellState extends State<AppShell> {
         // The reminders of the account left: they named its trackers.
         unawaited(_reminders.sessionEnded());
         _reminderProposer.cancel();
+        _upsell.cancel();
+        UpsellDialog.dismiss();
         _pendingTap = null;
         _tips.sessionEnded();
         context.read<PagesProvider>().cancelPendingDelete();
@@ -971,6 +1049,8 @@ class _AppShellState extends State<AppShell> {
           if (mounted && auth.isAuthenticated) {
             setState(() => _landed = true);
             unawaited(_landedReminders(auth));
+            // A Premium pop-up's answer the server never got (chantier 6).
+            unawaited(_upsell.resendAnswer());
           }
         }));
       }
@@ -997,6 +1077,8 @@ class _AppShellState extends State<AppShell> {
       // Its reminders named its trackers: they go with it (chantier 4).
       unawaited(_reminders.sessionEnded());
       _reminderProposer.cancel();
+      _upsell.cancel();
+      UpsellDialog.dismiss();
       _pendingTap = null;
       _tips.sessionEnded();
       _remindersEndSeen = auth.sessionEnded;
@@ -1031,6 +1113,8 @@ class _AppShellState extends State<AppShell> {
       _remindersEndSeen = auth.sessionEnded;
       _pendingTap = null;
       _reminderProposer.cancel();
+      _upsell.cancel();
+      UpsellDialog.dismiss();
       unawaited(_reminders.sessionEnded());
     }
     if (auth.isAuthenticated) _remindersEndSeen = null;
@@ -1101,6 +1185,7 @@ class _AppShellState extends State<AppShell> {
     unawaited(_reminderTaps?.cancel());
     _cellsHeard?.removeListener(_onCellChange);
     _reminderProposer.cancel();
+    _upsell.cancel();
     super.dispose();
   }
 
@@ -1118,6 +1203,10 @@ class _AppShellState extends State<AppShell> {
           _navigate(target);
         }
       },
+      // A touch anywhere starts the Premium pop-up's settle time again (chantier 6).
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _upsell.touched(),
       // A lifetime paid on top of a renewing subscription, said at launch (case 26, chantier 2).
       child: DoublePaymentWatcher(
         enabled: _landed && context.watch<AuthProvider>().isAuthenticated,
@@ -1189,6 +1278,7 @@ class _AppShellState extends State<AppShell> {
           },
         ),
         ),
+      ),
       ),
     );
   }
