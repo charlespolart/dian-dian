@@ -153,7 +153,8 @@ void main() {
 
   testWidgets('tip 8: ten coloured days and four usage days: the settings wheel', (tester) async {
     final h = await open(tester, days: [for (var d = 1; d <= 10; d++) cell(11, d), cell(12, 3), cell(12, 4), cell(12, 5), cell(12, 6), cell(12, 7), cell(12, 8), cell(12, 9)], before: (h) {
-      for (final u in [Usage.fillGrid, Usage.fillToday, Usage.fillBrush]) {
+      // Seven days this month: tip 5 (lot 2) comes before 8 in the path.
+      for (final u in [Usage.fillGrid, Usage.fillToday, Usage.fillBrush, Usage.zoomPinch]) {
         h.journal!.note(u);
       }
       for (var d = 6; d <= 9; d++) {

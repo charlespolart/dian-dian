@@ -724,7 +724,7 @@ void main() {
       expect(look(tester, 12, 20), DayLook.faded);
     });
 
-    testWidgets('it stays in the month, its days plain there and the others faded; the tips\' dot targets go (chantier 7)', (tester) async {
+    testWidgets('it stays in the month, its days plain there and the others faded; the tips\' dot targets follow, on the month\'s dots (chantier 8, lot 2)', (tester) async {
       await fromStats(tester);
       TipTarget? otherDay() => tester.widget<TipHost>(find.byType(TipHost)).target(TipId.otherDay);
       expect(otherDay(), isNotNull, reason: 'at the year, a day of the grid');
@@ -734,7 +734,10 @@ void main() {
       final list = tester.widget<MonthList>(find.byType(MonthList));
       expect(list.dayLook?.call(DateTime.utc(2026, 1, 3)), DayLook.plain);
       expect(list.dayLook?.call(DateTime.utc(2026, 1, 15)), DayLook.faded);
-      expect(otherDay(), isNull, reason: 'no year grid, no dot to point at');
+      // Tips 1 and 3 in every view: a dot of the month's rows.
+      final at = otherDay()!.rects.single.center;
+      final dots = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('month.dot.'));
+      expect(dots.evaluate().map((e) => tester.getCenter(find.byWidget(e.widget))).where((c) => (c - at).distance < 0.5), hasLength(1));
     });
 
     testWidgets('it goes when the tracker is left', (tester) async {

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:provider/provider.dart';
 
 import '../data/zoom.dart';
@@ -219,6 +220,29 @@ Widget? _pop(CellChange? pop, DateTime day, String? color, double size) {
   );
 }
 
+/// A comment cut short in the month or week shown inside [area] (global):
+/// its text did not fit its lines (tip 7). Walks the elements under [root]:
+/// never during a build.
+bool commentsCut(BuildContext root, Rect area) {
+  var cut = false;
+  void visit(Element e) {
+    if (cut) return;
+    final key = e.widget.key;
+    if (key is ValueKey<String> && (key.value.startsWith('month.comment.') || key.value.startsWith('week.comment.'))) {
+      final r = e.renderObject;
+      if (r is RenderParagraph && r.attached && r.hasSize && r.didExceedMaxLines) {
+        final at = r.localToGlobal(Offset.zero) & r.size;
+        if (area.inflate(0.5).contains(at.topLeft) && area.inflate(0.5).contains(at.bottomRight)) cut = true;
+      }
+      return;
+    }
+    e.visitChildren(visit);
+  }
+
+  if (root.mounted) (root as Element).visitChildren(visit);
+  return cut;
+}
+
 /// A day in words for a screen reader: its date, its legend, its comment.
 String spokenDay(Language lang, DateTime day, DayInfo info) =>
     [LanguageProvider.formatLongDate(lang, day), ?info.label, ?info.comment].where((s) => s.isNotEmpty).join(', ');
@@ -395,7 +419,7 @@ class MonthList extends StatelessWidget {
           bottom: 0,
           child: Align(
             alignment: Alignment.centerLeft,
-            child: Text(info.comment ?? '', textScaler: scaler, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false,
+            child: Text(info.comment ?? '', key: Key('month.comment.$d'), textScaler: scaler, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false,
                 style: AppFonts.dot(fontSize: fs, color: _fade(AppColors.text, text * 0.9))),
           ),
         ),
@@ -571,7 +595,7 @@ class WeekList extends StatelessWidget {
                                 style: AppFonts.pixel(fontSize: 10.5, color: muted).copyWith(letterSpacing: 0.4))),
                           if (under != null && under.isNotEmpty) ...[
                             const SizedBox(height: 3),
-                            Text(under, textScaler: scaler, maxLines: lines, overflow: TextOverflow.ellipsis,
+                            Text(under, key: Key('week.comment.$i'), textScaler: scaler, maxLines: lines, overflow: TextOverflow.ellipsis,
                                 style: AppFonts.dot(fontSize: 12.5, color: _fade(AppColors.text, text)).copyWith(height: 1.45)),
                           ] else if (hint != null) ...[
                             const SizedBox(height: 3),

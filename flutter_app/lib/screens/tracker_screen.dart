@@ -164,6 +164,30 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
 
   // The tips (chantier 8): where their targets are, and the arrival's end.
   final _tipsArrived = ValueNotifier(false);
+
+  /// Calm: the arrival over, no path nor gesture holding the zoom, the bar
+  /// not folding — a tip comes, and is drawn, only then (lot 2).
+  final _tipsCalm = ValueNotifier(false);
+  void _updateCalm() => _tipsCalm.value = _tipsArrived.value && !_zoom.busy && !_fold.isAnimating;
+
+  /// Entering a Month or Week view brings tips 6 and 7 at once.
+  final _tipsPrompt = ValueNotifier(0);
+
+  /// The stage's own context (no GlobalKey: it moves between the portrait
+  /// and landscape trees).
+  BuildContext? _stageContext;
+
+  static const _tipIds = {
+    TipId.otherDay,
+    TipId.todayButton,
+    TipId.brush,
+    TipId.openMonth,
+    TipId.pageSwipe,
+    TipId.sidebarSwipe,
+    TipId.trackerSettings,
+    TipId.rename,
+    TipId.backEdge,
+  };
   final _todayKey = GlobalKey();
   final _wheelKey = GlobalKey();
   final _titleKey = GlobalKey();
@@ -216,7 +240,12 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     _zoom = ZoomController(ZoomPeriod.year(widget.initialYear), pageId: widget.pageId, now: widget.now)
       ..onChanged = _onZoom
       ..onHalf = _onHalf;
-    _fold = AnimationController(vsync: this, value: 1)..addListener(_onFold);
+    _fold = AnimationController(vsync: this, value: 1)
+      ..addListener(_onFold)
+      ..addListener(_updateCalm)
+      ..addStatusListener((_) => _updateCalm());
+    _zoom.addListener(_updateCalm);
+    _tipsArrived.addListener(_updateCalm);
     _barFade = _FoldFade(_fold);
     TrackerScreen.foldedBarHit = _barHit;
     final pages = context.read<PagesProvider>().pages;
@@ -288,6 +317,8 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     };
     if (usage != null) _note(usage);
     if (c.to.level != ZoomLevel.year) _note(Usage.viewZoomed);
+    if (c.to.level != ZoomLevel.year && c.to.level != c.from.level) _tipsPrompt.value++;
+    _leaveIfGone(_whenFree);
     setState(() {});
     if (c.to.year == c.from.year) return;
     // The year follows. The page paints from the store at once: every year
@@ -296,6 +327,19 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     context.read<CellsProvider>().setYear(c.to.year);
     unawaited(context.read<SyncService>().ensureYear(c.to.year));
     widget.onYearChanged?.call(c.to.year);
+  }
+
+  /// The view moved under a tip of this screen (a period, the bar): once it
+  /// has settled, the tip leaves if its target is gone — a tip whose target
+  /// is still there (tip 1 in a month, tip 6 from the month to the week)
+  /// stays. Its success, if this was its gesture, is already noted.
+  void _leaveIfGone(Future<void> Function() settled) {
+    final journal = Provider.of<TipJournal?>(context, listen: false);
+    final s = journal?.showing;
+    if (journal == null || s == null || s.success || !_tipIds.contains(s.id)) return;
+    unawaited(settled().then((_) {
+      if (mounted && identical(journal.showing, s) && _tipTarget(s.id) == null) journal.ignored();
+    }));
   }
 
   /// A pinch passed half its path.
@@ -394,6 +438,8 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     _fold.dispose();
     _reveal.dispose();
     _tipsArrived.dispose();
+    _tipsCalm.dispose();
+    _tipsPrompt.dispose();
     _titleController.dispose();
     super.dispose();
   }
@@ -457,9 +503,15 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     DateTime? last;
     String? lastColour;
     var coloured = 0;
+    var monthColoured = 0;
+    var monthComment = false;
     for (final y in years.values) {
       for (final c in y.values) {
         coloured++;
+        if (c.year == today.year && c.month == today.month) {
+          monthColoured++;
+          if ((c.comment ?? '').isNotEmpty) monthComment = true;
+        }
         final d = DateTime(c.year, c.month, c.day);
         if (first == null || d.isBefore(first)) first = d;
         if (last == null || d.isAfter(last)) {
@@ -486,14 +538,49 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
       cellsTotal: account ? journal?.cellsTotal ?? 0 : 0,
       hasComment: account && (journal?.hasComment ?? false),
       trackers: context.read<PagesProvider>().pages.length,
+      view: switch (_zoom.period.level) {
+        ZoomLevel.year => TipView.year,
+        ZoomLevel.month => TipView.month,
+        ZoomLevel.week => TipView.week,
+      },
+      currentYear: _zoom.period.year == today.year,
+      monthColoured: monthColoured,
+      monthComment: monthComment,
+      // Measured only when a tip is asked for: it walks the stage.
+      commentsCut: account && _commentsCut(),
+      barUnfolded: _fold.value > 0.99,
     );
+  }
+
+  bool _commentsCut() {
+    final stage = _stageContext;
+    final area = stage == null ? null : _rectOfContext(stage);
+    return stage != null && area != null && _zoom.period.level != ZoomLevel.year && !_zoom.busy && commentsCut(stage, area);
   }
 
   /// Seen on screen: not scrolled out of its view (a legend chip — M4).
   Rect? _rectOf(GlobalKey key) => visibleRectOf(key.currentContext);
 
-  /// A day's dot on screen, when the grid of its year shows.
+  /// A day's dot on screen, when the period shown has it: the year's grid,
+  /// or by the lists' own geometry (read during a build: no element walk),
+  /// none while a path or a gesture moves the stage.
   Rect? _dotRect(DateTime d) {
+    final p = _zoom.period;
+    if (p.level != ZoomLevel.year) {
+      final stage = _stageContext == null ? null : _rectOfContext(_stageContext!);
+      if (stage == null || _zoom.busy || !p.contains(d)) return null;
+      final (centre, size) = switch (p.level) {
+        ZoomLevel.month => (() {
+            final l = MonthListLayout.of(stage.size, daysInMonth(p.month, p.year));
+            return (l.dotCentre(d.day), l.dotSize);
+          })(),
+        _ => (() {
+            final l = WeekListLayout.of(stage.size);
+            return (l.dotCentre(DateTime.utc(d.year, d.month, d.day).difference(p.monday).inDays), l.dotSize);
+          })(),
+      };
+      return Rect.fromCenter(center: stage.topLeft + centre, width: size, height: size);
+    }
     final grid = _gridBox;
     if (grid == null || grid.$3 != _year || d.year != _year || !grid.$1.mounted) return null;
     final box = grid.$1.findRenderObject() as RenderBox?;
@@ -504,6 +591,36 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
 
   AxisDirection _besideOf(Rect r) => r.center.dx > MediaQuery.sizeOf(context).width / 2 ? AxisDirection.left : AxisDirection.right;
 
+  /// The latest empty day of the period shown before today; null if none.
+  DateTime? _latestEmptyShown() {
+    final p = _zoom.period;
+    final years = context.read<CellsProvider>().yearsOf(_page.id);
+    final now = widget.now();
+    for (var i = 1; i <= 400; i++) {
+      final d = DateTime(now.year, now.month, now.day - i);
+      if (!p.contains(d)) {
+        if (DateTime.utc(d.year, d.month, d.day).isBefore(p.start)) break;
+        continue;
+      }
+      if (years[d.year]?.get(d.month, d.day) == null) return d;
+    }
+    return null;
+  }
+
+  /// The tip on screen is [id], in its success.
+  bool _inSuccess(TipId id) {
+    final s = Provider.of<TipJournal?>(context, listen: false)?.showing;
+    return s != null && s.id == id && s.success;
+  }
+
+  /// Tips 5, 6 and 7 are gestures of fingers: with VoiceOver or TalkBack,
+  /// whose fingers are the reader's, only from the notebook (their
+  /// equivalents — a letter, the arrows, the chevron — are buttons).
+  bool _gestureTipsOff(TipId id) {
+    if (!MediaQuery.accessibleNavigationOf(context)) return false;
+    final s = Provider.of<TipJournal?>(context, listen: false)?.showing;
+    return !(s != null && s.id == id && s.notebook);
+  }
   /// Where each of this screen's tips points now (null: out of sight).
   TipTarget? _tipTarget(TipId id) {
     final lang = context.read<LanguageProvider>();
@@ -511,30 +628,29 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     final now = widget.now();
     final yesterday = DateTime(now.year, now.month, now.day - 1);
     final grid = _gridBox == null ? null : _rectOfContext(_gridBox!.$1);
+    final stage = _stageContext == null ? null : _rectOfContext(_stageContext!);
+    final level = _zoom.period.level;
     switch (id) {
       case TipId.otherDay:
-        // From the notebook, a full week: the latest empty day before it, else today.
-        var day = facts.recentEmpty.firstOrNull;
-        if (day == null) {
-          final years = context.read<CellsProvider>().yearsOf(_page.id);
-          for (var i = 1; i <= 366 && day == null; i++) {
-            final d = DateTime(now.year, now.month, now.day - i);
-            if (d.year != _year) break;
-            if (years[d.year]?.get(d.month, d.day) == null) day = d;
-          }
-          day ??= DateTime(now.year, now.month, now.day);
-        }
-        final r = _dotRect(day);
-        if (r == null) return null;
-        // « Touchez un jour »: any day of the grid is the gesture (M5); the
+        // In the view shown: yesterday, else a recent empty day it shows;
+        // else (the notebook, a full week) the latest empty day before
+        // today, else today.
+        final day = [
+          ...facts.recentEmpty, // the latest first: yesterday, if empty
+          ?_latestEmptyShown(),
+          DateTime(now.year, now.month, now.day),
+        ].where((d) => _dotRect(d) != null).firstOrNull;
+        if (day == null) return null;
+        final r = _dotRect(day)!;
+        // « Touchez un jour »: any day of the view is the gesture (M5); the
         // success frames the day coloured, not the next empty one (I1).
         final change = context.read<CellsProvider>().lastChange;
-        final coloured = change != null && change.pageId == _page.id && change.year == _year && !change.erased
+        final coloured = change != null && change.pageId == _page.id && _zoom.period.contains(DateTime(change.year, change.month, change.day)) && !change.erased
             ? _dotRect(DateTime(change.year, change.month, change.day))
             : null;
         return TipTarget(
           rects: [r],
-          zones: [grid ?? TipTarget.grown(r)],
+          zones: [stage ?? grid ?? TipTarget.grown(r)],
           radius: r.width / 2,
           side: _besideOf(r),
           sentence: lang.t(day == yesterday ? 'tip.otherDay.yesterday' : 'tip.otherDay.past'),
@@ -559,38 +675,100 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
             sentence: lang.t('tip.brush.1'),
           );
         }
-        // Step 2: the days the brush is for; else the first empty day before today.
-        var days = facts.brushDays.take(3).toList();
-        if (days.isEmpty) {
-          final years = context.read<CellsProvider>().yearsOf(_page.id);
-          for (var i = 1; i <= 366; i++) {
-            final d = DateTime(now.year, now.month, now.day - i);
-            if (d.year != _year) break;
-            if (years[d.year]?.get(d.month, d.day) == null) {
-              days = [d];
-              break;
-            }
-          }
+        // Step 2: the days the brush is for that the view shows; else the
+        // latest empty day it shows before today.
+        var rects = [for (final d in facts.brushDays) ?_dotRect(d)].take(3).toList();
+        if (rects.isEmpty) {
+          final d = _latestEmptyShown();
+          rects = [?(d == null ? null : _dotRect(d))];
         }
-        final rects = [for (final d in days) ?_dotRect(d)];
         final chip = chips[selected];
         final label = legends.where((l) => l.id == selected).firstOrNull?.label ?? '';
         final successSentence = lang.t('tip.brush.done').replaceAll('{color}', label.trim().isEmpty ? lang.t('tip.brush.thisColor') : label);
         // Its success is the chip's, whatever days are left (M3).
-        if (rects.isEmpty || grid == null) {
+        if (rects.isEmpty || stage == null) {
           return chip == null
               ? null
               : TipTarget(rects: [chip], radius: 6, side: AxisDirection.right, step: '2/2', sentence: lang.t('tip.brush.2'), successRects: [chip], successSentence: successSentence);
         }
         return TipTarget(
           rects: rects,
-          zones: [grid],
+          zones: [stage],
           radius: rects.first.width / 2,
           side: _besideOf(rects.first),
           step: '2/2',
           sentence: lang.t('tip.brush.2'),
           successRects: chip == null ? null : [chip],
           successSentence: successSentence,
+        );
+      case TipId.openMonth:
+        if (_gestureTipsOff(id) || stage == null) return null;
+        final journal = Provider.of<TipJournal?>(context, listen: false);
+        if (_inSuccess(id)) {
+          // The month open: by today's dot if it is today's month, else the
+          // stage's middle; no frame.
+          final today = _dotRect(DateTime(now.year, now.month, now.day));
+          return TipTarget(
+            rects: const [],
+            placeAround: [today ?? Rect.fromCenter(center: stage.center, width: 1, height: 1)],
+            side: today == null ? AxisDirection.up : _besideOf(today),
+            sentence: lang.t('tip.openMonth'),
+          );
+        }
+        // The year of today, its grid at rest: two fingers on today's month.
+        final g = _gridBox;
+        final today = DateTime(now.year, now.month, now.day);
+        if (level != ZoomLevel.year || _zoom.busy || g == null || _year != now.year) return null;
+        final r = _dotRect(today);
+        final box = g.$1.mounted ? g.$1.findRenderObject() as RenderBox? : null;
+        if (r == null || box == null || !box.attached) return null;
+        final geo = g.$2;
+        final letter = box.localToGlobal(Offset(geo.labelColWidth + (now.month - 1) * geo.cellSize, 0)) & Size(geo.cellSize, geo.rowHeight);
+        final faster = (journal?.record.count(Usage.zoomSelector) ?? 0) + (journal?.record.count(Usage.zoomLetter) ?? 0) > 0;
+        return TipTarget(
+          rects: const [],
+          placeAround: [Rect.fromCenter(center: r.center, width: 124, height: 124)],
+          avoid: [letter],
+          zones: [stage],
+          side: _besideOf(r),
+          sentence: lang.t(faster ? 'tip.openMonth.faster' : 'tip.openMonth'),
+          finger: TipFinger.pinch(centre: r.center),
+        );
+      case TipId.pageSwipe:
+        if (_gestureTipsOff(id) || stage == null || level == ZoomLevel.year || _zoom.busy) return null;
+        // A course centred on the stage, at 62 % of its height, right to left.
+        final y = stage.top + 0.62 * stage.height;
+        final d = math.min(156.0, 0.6 * stage.width);
+        final from = Offset(stage.center.dx + d / 2, y);
+        final to = Offset(stage.center.dx - d / 2, y);
+        return TipTarget(
+          rects: const [],
+          placeAround: [Rect.fromPoints(from, to).inflate(16)],
+          zones: [stage],
+          side: AxisDirection.up,
+          sentence: lang.t(level == ZoomLevel.week ? 'tip.pageSwipe.week' : 'tip.pageSwipe.month'),
+          finger: TipFinger.swipe(from: from, to: to),
+        );
+      case TipId.sidebarSwipe:
+        if (_gestureTipsOff(id) || level == ZoomLevel.year) return null;
+        final bar = _barKey.currentContext == null ? null : _rectOfContext(_barKey.currentContext!);
+        if (bar == null) return null;
+        final journal = Provider.of<TipJournal?>(context, listen: false);
+        final sentence = lang.t((journal?.record.count(Usage.sidebarChevron) ?? 0) > 0 ? 'tip.sidebarSwipe.chevron' : 'tip.sidebarSwipe');
+        if (_inSuccess(id)) {
+          return TipTarget(rects: const [], placeAround: [Rect.fromCenter(center: bar.center, width: 1, height: 1)], side: AxisDirection.right, sentence: sentence);
+        }
+        if (_fold.value <= 0.99) return null;
+        // From 85 % of the bar's width, 46 pt to the left, at its middle.
+        final from = Offset(bar.left + 0.85 * bar.width, bar.center.dy);
+        final to = from - const Offset(46, 0);
+        return TipTarget(
+          rects: const [],
+          placeAround: [Rect.fromPoints(from, to).inflate(16)],
+          zones: [bar],
+          side: AxisDirection.right,
+          sentence: sentence,
+          finger: TipFinger.swipe(from: from, to: to),
         );
       case TipId.trackerSettings:
         final r = _rectOf(_wheelKey);
@@ -772,10 +950,12 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
       // edited does not squeeze the grid. The banner sits outside it, so its
       // system bar stays the real one (AdBannerFrame) while a keyboard is up.
       body: TipHost(
-        ids: const {TipId.otherDay, TipId.todayButton, TipId.brush, TipId.trackerSettings, TipId.rename, TipId.backEdge},
+        ids: _tipIds,
         facts: _tipFacts,
         target: _tipTarget,
-        arrived: _tipsArrived,
+        arrived: _tipsCalm,
+        prompt: _tipsPrompt,
+        promptIds: const {TipId.pageSwipe, TipId.sidebarSwipe},
         reserveBottom: useWideLayout ? 0 : AdBannerWidget.reservedHeight(premium: context.watch<PremiumProvider>().isPremium),
         child: Stack(
         children: [
@@ -947,9 +1127,12 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
 
     final lit = highlight?.days;
     final ringed = window.days;
+    final journal = Provider.of<TipJournal?>(context, listen: false);
     return Padding(
       padding: const EdgeInsets.all(6),
-      child: ZoomStage(
+      child: Builder(builder: (stageContext) {
+        _stageContext = stageContext;
+        return ZoomStage(
         controller: _zoom,
         read: read,
         onDay: _onDay,
@@ -961,7 +1144,13 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
         outlineColor: window.color,
         yearView: (context, year, live) {
           YearCells? days() => cellsProv.cellsFor(pageId, year);
-          return TrackerGrid(
+          // Tip 5's light: today's month while the tip is asked, this year.
+          int? litMonth() {
+            final s = journal?.showing;
+            return live && s != null && s.id == TipId.openMonth && !s.success && year == today.year ? today.month : null;
+          }
+
+          Widget grid() => TrackerGrid(
             anchors: live ? widget.anchors : null,
             chrome: live ? _revealGrid : null,
             year: year,
@@ -982,9 +1171,12 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
                 : null,
             monthTapLabel: (month) => lang.t('zoom.openMonth').replaceAll('{month}', monthName(lang.lang, month)),
             dayLabel: (month, day) => spokenDay(lang.lang, DateTime.utc(year, month, day), read(DateTime.utc(year, month, day))),
+            litMonth: litMonth(),
           );
+          return journal == null || !live ? grid() : ListenableBuilder(listenable: journal, builder: (_, _) => grid());
         },
-      ),
+      );
+      }),
     );
   }
 
@@ -1081,8 +1273,13 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   /// To the other end, from the chevron.
   void _toggleBar() {
     final unfold = !_showLegendLabels;
-    _fold.animateTo(unfold ? 1 : 0, duration: AppMotion.of(context, AppMotion.base));
+    final done = _fold.animateTo(unfold ? 1 : 0, duration: AppMotion.of(context, AppMotion.base));
     _note(Usage.sidebarChevron);
+    _leaveIfGone(() {
+      final settled = Completer<void>();
+      done.whenCompleteOrCancel(settled.complete);
+      return settled.future;
+    });
     context.read<AudioService?>()?.play(unfold ? SoundCue.panelOpen : SoundCue.panelClose);
   }
 
