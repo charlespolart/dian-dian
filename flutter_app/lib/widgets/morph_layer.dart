@@ -105,7 +105,7 @@ class MorphLayer extends StatelessWidget {
             screenBorder: AppColors.screenBorder,
             dotEmpty: AppColors.dotEmpty,
             dotBorder: AppColors.dotBorder,
-            backdrop: Color.alphaBlend(AppColors.screen, AppColors.shell),
+            backdrop: AppColors.backdrop,
           ),
         ),
         // The title keeps its glyph size (pixel 11 on the card, 16 in the bar,

@@ -43,6 +43,17 @@ class AppThemeColors {
   Color get okBg => btnAdd;
   Color get okBorder => btnAddBorder;
 
+  /// What lies behind the grid's dots: the screen over the shell.
+  Color get backdrop => Color.alphaBlend(screen, shell);
+
+  /// The zoom (chantier 7): today's row and the target the path heads for —
+  /// the accent 16 % of the way from the backdrop, a quiet tint of it.
+  Color get accentSoft => Color.lerp(backdrop, accent, 0.16)!;
+
+  /// The zoom: Saturday and Sunday's rows — the warm text 7 % of the way
+  /// from the backdrop, a band you see without reading it.
+  Color get weekend => Color.lerp(backdrop, textWarm, 0.07)!;
+
   static Color _awayFrom(Color c, Color from, double t) => Color.from(
         alpha: c.a,
         red: (c.r + (c.r - from.r) * t).clamp(0.0, 1.0),
@@ -203,6 +214,9 @@ class AppColors {
   static Color get okText => _current.okText;
   static Color get okBg => _current.okBg;
   static Color get okBorder => _current.okBorder;
+  static Color get backdrop => _current.backdrop;
+  static Color get accentSoft => _current.accentSoft;
+  static Color get weekend => _current.weekend;
 }
 
 class AppFonts {

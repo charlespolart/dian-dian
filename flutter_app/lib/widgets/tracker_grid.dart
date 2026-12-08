@@ -150,7 +150,7 @@ class TrackerGrid extends StatelessWidget {
         final dotSize = geometry.dotSize;
         // What lies behind the dots, the screen over the shell: the comment
         // badge's ring, and what its fill fades into.
-        final backdrop = Color.alphaBlend(AppColors.screen, AppColors.shell);
+        final backdrop = AppColors.backdrop;
         final gridW = geometry.size.width;
         final gridH = geometry.size.height;
 
