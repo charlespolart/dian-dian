@@ -426,8 +426,9 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
         final d = e.localPosition - _downAt;
         if (d.distance <= 9) return;
         c._tapsBlocked = true;
-        // Sideways turns the page; any other way, nothing at all.
-        if (d.dx.abs() > d.dy.abs()) {
+        // Sideways turns the page; any other way, nothing at all. Nor while
+        // a path plays that began after this finger landed (the selector).
+        if (d.dx.abs() > d.dy.abs() && !c._playing) {
           _touch = _Touch.swipe;
           _from = c.period;
           _side = null;
@@ -467,7 +468,9 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
   void _secondFinger() {
     final was = _touch;
     if (was == _Touch.swipe) _dropSwipe();
-    if (was != _Touch.pending && was != _Touch.swipe) {
+    // A path playing that began after the first finger landed (the
+    // selector, a letter): the sequence does nothing.
+    if ((was != _Touch.pending && was != _Touch.swipe) || widget.controller._playing) {
       _touch = _Touch.dead;
       return;
     }

@@ -690,6 +690,34 @@ void main() {
         expect([c.period, changes], [ZoomPeriod.month(2026, 11), isEmpty]);
       });
 
+      testWidgets('a finger resting while the selector\'s path plays: neither a second finger nor a slide changes anything', (tester) async {
+        final c = await start(tester, ZoomPeriod.year(2026));
+        var a = await touch(tester, const Offset(160, 320));
+        c.zoomTo(ZoomLevel.month);
+        await tester.pump(const Duration(milliseconds: 100));
+        final b = await touch(tester, const Offset(200, 320));
+        for (var i = 0; i < 2; i++) {
+          clock += const Duration(milliseconds: 16);
+          await a.moveBy(const Offset(-10, 0), timeStamp: clock);
+          await b.moveBy(const Offset(10, 0), timeStamp: clock);
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(find.byKey(const Key('zoom.path.year')), findsOneWidget, reason: 'the selector\'s path goes on');
+          expect(find.byKey(const Key('zoom.path.month')), findsNothing);
+        }
+        await a.up(timeStamp: clock);
+        await b.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect([c.period, changes.map((x) => x.cause)], [ZoomPeriod.month(2026, 11), [ZoomCause.selector]]);
+        // One finger resting, then the selector back to the year, then it slides.
+        a = await touch(tester, const Offset(160, 320));
+        c.zoomTo(ZoomLevel.year);
+        await tester.pump(const Duration(milliseconds: 100));
+        await dragBy(tester, a, const Offset(-200, 0), ms: 200, steps: 4);
+        await a.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect([c.period, changes.map((x) => x.cause)], [ZoomPeriod.year(2026), [ZoomCause.selector, ZoomCause.selector]]);
+      });
+
       testWidgets('a cancelled pointer acquires nothing', (tester) async {
         final c = await start(tester, ZoomPeriod.year(2026));
         final f = await fingers(tester, novemberColumn());
