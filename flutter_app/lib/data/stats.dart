@@ -694,3 +694,146 @@ Special? special(TrackerDays t, {required int year}) {
       return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// The rhythm card (task 4)
+// ---------------------------------------------------------------------------
+
+/// One of « Les dernières fois ».
+class EpisodeLine {
+  final DateTime start, end;
+
+  /// Its highest level (a scale), or its colour.
+  final LegendModel? intensity;
+
+  /// Days from the start before it; null for the first.
+  final int? gapBefore;
+  final bool first, ongoing;
+
+  /// Its gap set aside (« sans doute un mois non noté »), « Le compter » to count it.
+  final bool ignored;
+  const EpisodeLine({required this.start, required this.end, this.intensity, this.gapBefore, this.first = false, this.ongoing = false, this.ignored = false});
+}
+
+class RhythmCard {
+  final List<LegendModel> subject;
+  final RhythmUnit unit;
+
+  /// The median of the last six gaps kept; null under 3 (see [progress]).
+  final double? habitual;
+  final int shortest, longest, gaps;
+  final Progress? progress;
+
+  /// In times: the usual length of an episode, in days.
+  final int? duration;
+
+  /// The longest period without, over the 12 months (the open one counts).
+  final int? longestWithout;
+  final List<EpisodeLine> recent;
+  const RhythmCard({
+    required this.subject,
+    required this.unit,
+    this.habitual,
+    this.shortest = 0,
+    this.longest = 0,
+    this.gaps = 0,
+    this.progress,
+    this.duration,
+    this.longestWithout,
+    this.recent = const [],
+  });
+}
+
+double _median(List<num> xs) {
+  final s = [...xs]..sort();
+  final mid = s.length ~/ 2;
+  return s.length.isOdd ? s[mid].toDouble() : (s[mid - 1] + s[mid]) / 2;
+}
+
+/// The rhythm of [t]'s subject — the chosen legend [legendId] (never its
+/// « rien » colour), or the default (only when: the tracker without « rien »
+/// nor its colours apart; every day: the days « avec ») — over the 12 months
+/// to the year shown's end. [counted]: the starts whose set-aside gap the
+/// person counted (« Le compter »).
+RhythmCard? rhythmCard(TrackerDays t, {required int year, String? legendId, Set<DateTime> counted = const {}}) {
+  final chosen = legendId == null ? null : t.legends.where((l) => l.id == legendId && !l.nothing).firstOrNull;
+  final w = _window(t, year);
+  final rhythm = Rhythm.of(page: t.page, legends: t.legends, cellsByYear: _cellsByYear(t), today: t.today, until: w.to, subjectLegendId: chosen?.id);
+  final subject = [
+    for (final l in t.legends)
+      if (identical(legendOfColor(t.legends, l.color), l) && rhythm.subjectColors.contains(l.color.toUpperCase())) l,
+  ];
+  final all = rhythm.episodes;
+  final inWindow = [for (var i = 0; i < all.length; i++) if (_inWindow(all[i].start, w)) i];
+  // Gaps between starts, each with the start after it.
+  final gaps = <({int days, DateTime after, int index})>[
+    for (final i in inWindow)
+      if (i > 0) (days: _between(all[i - 1].start, all[i].start), after: all[i].start, index: i),
+  ];
+  final lastSix = gaps.length <= 6 ? gaps : gaps.sublist(gaps.length - 6);
+  // A gap far above the others is set aside — in times only (« un mois non noté »).
+  final aside = <int>{};
+  if (rhythm.unit == RhythmUnit.times && lastSix.length >= 3) {
+    for (var k = 0; k < lastSix.length; k++) {
+      final others = [for (var j = 0; j < lastSix.length; j++) if (j != k) lastSix[j].days];
+      if (lastSix[k].days > 1.7 * _median(others) && !counted.contains(lastSix[k].after)) aside.add(lastSix[k].index);
+    }
+  }
+  final kept = [for (final g in lastSix) if (!aside.contains(g.index)) g.days];
+  final counting = [for (final g in gaps) if (!aside.contains(g.index)) g.days];
+
+  int? without;
+  if (t.occasional) {
+    for (final i in inWindow) {
+      if (i > 0) without = math.max(without ?? 0, _between(all[i - 1].end, all[i].start) - 1);
+    }
+    if (all.isNotEmpty) without = math.max(without ?? 0, _between(all.last.end, w.to));
+  } else {
+    // Every day: noted days without the subject, one after another; a day not noted cuts it.
+    var run = 0;
+    DateTime? prev;
+    final sorted = t.days.where((d) => _inWindow(d, w)).toList()..sort();
+    for (final d in sorted) {
+      final isSubject = rhythm.subjectColors.contains(t.legendOn(d)?.color.toUpperCase());
+      run = isSubject ? 0 : (prev != null && _between(prev, d) == 1 ? run + 1 : 1);
+      without = math.max(without ?? 0, run);
+      prev = d;
+    }
+  }
+
+  LegendModel? intensityOf(Episode e) {
+    LegendModel? best;
+    for (var d = e.start; !d.isAfter(e.end); d = _plus(d, 1)) {
+      final l = t.legendOn(d);
+      if (l == null || !rhythm.subjectColors.contains(l.color.toUpperCase())) continue;
+      if (best == null || (t.levels.contains(l) && (!t.levels.contains(best) || _rank(t, l) > _rank(t, best)))) best = l;
+    }
+    return best;
+  }
+
+  final recentFrom = math.max(0, all.length - 6);
+  final yesterday = _plus(t.today, -1);
+  return RhythmCard(
+    subject: subject,
+    unit: rhythm.unit,
+    habitual: kept.length >= 3 ? _median(kept) : null,
+    progress: kept.length >= 3 ? null : Progress(kept.length, 3),
+    shortest: counting.isEmpty ? 0 : counting.reduce(math.min),
+    longest: counting.isEmpty ? 0 : counting.reduce(math.max),
+    gaps: gaps.length,
+    duration: rhythm.unit == RhythmUnit.times && all.isNotEmpty ? _median([for (final e in all.sublist(math.max(0, all.length - 6))) e.days]).round() : null,
+    longestWithout: without,
+    recent: [
+      for (var i = recentFrom; i < all.length; i++)
+        EpisodeLine(
+          start: all[i].start,
+          end: all[i].end,
+          intensity: intensityOf(all[i]),
+          gapBefore: i == 0 ? null : _between(all[i - 1].start, all[i].start),
+          first: i == 0,
+          ongoing: !all[i].end.isBefore(yesterday),
+          ignored: aside.contains(i),
+        ),
+    ],
+  );
+}

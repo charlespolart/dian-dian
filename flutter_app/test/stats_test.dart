@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:dian_dian/data/rhythm.dart';
 import 'package:dian_dian/data/stats.dart';
 import 'package:dian_dian/models/cell_model.dart';
 import 'package:dian_dian/models/legend_model.dart';
@@ -281,6 +282,82 @@ void main() {
       expect(special(of(tracker(), five, const [], d(2026, 3, 20)), year: 2026), isNull, reason: 'one\'s own tracker: none');
       expect(special(of(sleepPage(), [...sleep, colour('#ZZ', 9)], [...run(d(2026, 3, 1), 8, '#S1')], d(2026, 3, 20)), year: 2026), isNull,
           reason: 'its shape lost: no card of its own');
+    });
+  });
+
+  group('the rhythm card', () {
+    /// Starts every [gaps] days from [first], each [length] days long.
+    Iterable<(DateTime, String)> starts(DateTime first, List<int> gaps, {int length = 1, String color = '#A1'}) sync* {
+      var at = first;
+      for (var i = 0; i <= gaps.length; i++) {
+        yield* run(at, length, color);
+        if (i < gaps.length) at = DateTime(at.year, at.month, at.day + gaps[i]);
+      }
+    }
+
+    PageModel occ({String? template, bool scale = true}) => tracker(cadence: Cadence.occasional, scale: scale, template: template, createdAt: '2025-01-01T00:00:00Z');
+
+    test('the habitual gap: the median of the last six kept; its range and the gaps counted over 12 months', () {
+      final t = of(occ(), five, starts(d(2026, 1, 1), [2, 3, 2, 4, 2, 6, 3, 2]), d(2026, 2, 20));
+      final r = rhythmCard(t, year: 2026)!;
+      expect(r.habitual, 2.5, reason: 'last six: 2, 4, 2, 6, 3, 2 — in days, nothing set aside');
+      expect([r.shortest, r.longest, r.gaps], [2, 6, 8]);
+      expect(r.unit, RhythmUnit.days);
+      final changed = of(occ(), five, starts(d(2025, 6, 1), [10, 10, 10, 10, 10, 10, 3, 3, 3, 3, 3, 3]), d(2025, 10, 1));
+      expect(rhythmCard(changed, year: 2025)!.habitual, 3, reason: 'the last six only: the rhythm as it is now');
+    });
+
+    test('a gap over 1.7 times the median of the others is set aside (« sans doute un mois non noté »), unless counted', () {
+      final cycle = [for (var i = 0; i < 5; i++) colour(['#C1', '#C2', '#C3', '#C4', '#C5'][i], i)];
+      final days = starts(d(2025, 6, 1), [28, 29, 27, 59, 28, 30], length: 5, color: '#C1');
+      final t = of(occ(template: null), cycle, days, d(2026, 1, 20));
+      final r = rhythmCard(t, year: 2026)!;
+      expect(r.unit, RhythmUnit.times, reason: 'lot 1\'s rule: a 59-day gap changes nothing');
+      expect(r.habitual, 28, reason: '28, 29, 27, 28, 30 kept');
+      final ignored = r.recent.where((e) => e.ignored).single;
+      expect(ignored.gapBefore, 59);
+      final counted = rhythmCard(t, year: 2026, counted: {ignored.start})!;
+      expect(counted.habitual, 28.5, reason: 'the six again');
+      expect(counted.recent.where((e) => e.ignored), isEmpty);
+      expect(r.duration, 5, reason: 'in times, the usual length of an episode');
+    });
+
+    test('under 3 gaps kept, it says where it stands', () {
+      final t = of(occ(), five, starts(d(2026, 1, 1), [5, 6]), d(2026, 1, 20));
+      final r = rhythmCard(t, year: 2026)!;
+      expect([r.progress!.have, r.progress!.need], [2, 3]);
+      expect(r.habitual, isNull);
+    });
+
+    test('the longest period without: over 12 months, the gap still open up to today counts', () {
+      final t = of(occ(), five, starts(d(2026, 1, 1), [3, 3, 3]), d(2026, 2, 20));
+      expect(rhythmCard(t, year: 2026)!.longestWithout, 41, reason: 'after 10 January, up to 20 February');
+    });
+
+    test('the last times: date, intensity (its highest level), the gap before, the first, the one going on', () {
+      final days = [...run(d(2026, 1, 1), 2, '#A3'), (d(2026, 1, 2), '#A1'), ...run(d(2026, 1, 10), 1, '#A2'), ...run(d(2026, 1, 19), 2, '#A4')];
+      final t = of(occ(), five, days.where((e) => !(e.$1 == d(2026, 1, 2) && e.$2 == '#A3')), d(2026, 1, 20));
+      final r = rhythmCard(t, year: 2026)!;
+      final last = r.recent;
+      expect([for (final e in last) [e.start.day, e.intensity?.id, e.gapBefore, e.first, e.ongoing]], [
+        [1, 'l0', null, true, false],
+        [10, 'l1', 9, false, false],
+        [19, 'l3', 9, false, true],
+      ]);
+    });
+
+    test('every day: each colour\'s rhythm; a day not noted breaks « sans »', () {
+      final days = [(d(2026, 3, 1), '#A1'), (d(2026, 3, 2), '#A2'), (d(2026, 3, 4), '#A2'), (d(2026, 3, 5), '#A1')];
+      final t = of(tracker(), five.take(2).toList(), days, d(2026, 3, 5));
+      final r = rhythmCard(t, year: 2026, legendId: 'l0')!;
+      expect(r.longestWithout, 1, reason: 'the 3rd not noted cuts the period without L1: 2 then 4');
+    });
+
+    test('only when: the chosen subject (« Rythme de … ») never the « rien » colour', () {
+      final reading = [colour('#R1', 0), colour('#R2', 1), colour('#R0', 2, nothing: true)];
+      final t = of(occ(), reading, starts(d(2026, 1, 1), [2, 2, 2], color: '#R2'), d(2026, 1, 20));
+      expect(rhythmCard(t, year: 2026, legendId: 'l1')!.subject.map((l) => l.id), ['l1']);
+      expect(rhythmCard(t, year: 2026, legendId: 'l2')!.subject.map((l) => l.id), ['l0', 'l1'], reason: '« rien » is no subject: the default');
     });
   });
 }
