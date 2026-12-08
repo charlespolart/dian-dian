@@ -489,5 +489,201 @@ void main() {
         expect(c.busy, isFalse);
       });
     });
+
+    group('the pinch (8b)', () {
+      // November's column in the year, at mid-height.
+      Offset novemberColumn() {
+        final l = TrackerGrid.layout(BoxConstraints.loose(const Size(360, 640)), TextScaler.noScaling).geometry;
+        final origin = Offset((360 - l.size.width) / 2, (640 - l.size.height) / 2);
+        return Offset(origin.dx + l.center(month: 11, day: 1).dx, 320);
+      }
+
+      Future<(TestGesture, TestGesture)> fingers(WidgetTester tester, Offset mid) async =>
+          (await touch(tester, mid - const Offset(20, 0)), await touch(tester, mid + const Offset(20, 0)));
+
+      // Each finger moves half of [by] outward (negative: inward).
+      Future<void> spread(WidgetTester tester, (TestGesture, TestGesture) f, double by) async {
+        clock += const Duration(milliseconds: 16);
+        await f.$1.moveBy(Offset(-by / 2, 0), timeStamp: clock);
+        await f.$2.moveBy(Offset(by / 2, 0), timeStamp: clock);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+
+      Finder hint(String text) => find.descendant(of: find.byKey(const Key('zoom.hint')), matching: find.text(text));
+      BoxDecoration pill(WidgetTester tester) => tester.widget<Container>(find.byKey(const Key('zoom.hint'))).decoration! as BoxDecoration;
+
+      testWidgets('spreading on November opens it: the hint says how far, past half it says let go', (tester) async {
+        final c = await start(tester, ZoomPeriod.year(2026));
+        var halves = 0;
+        c.onHalf = () => halves++;
+        final f = await fingers(tester, novemberColumn());
+        await spread(tester, f, 8);
+        expect(hint('Écartez encore\u00A0: novembre'), findsOneWidget);
+        expect(state(tester).debugPath, closeTo(0.207, 1e-3));
+        expect(pill(tester).color, AppColors.shell);
+        expect(c.busy, isTrue);
+        c.zoomTo(ZoomLevel.week);
+        expect(changes, isEmpty, reason: 'busy under the fingers');
+        await spread(tester, f, 16);
+        expect(hint('Lâchez\u00A0: novembre'), findsOneWidget);
+        expect(state(tester).debugPath, closeTo(0.654, 1e-3));
+        expect(c.wideness.value, closeTo(0.654, 1e-3), reason: 'the shell follows the fingers');
+        expect(pill(tester).color, AppColors.accent);
+        expect(halves, 1);
+        await f.$1.up(timeStamp: clock);
+        expect([c.period, changes.single.cause], [ZoomPeriod.month(2026, 11), ZoomCause.pinch]);
+        await tester.pump();
+        expect(find.byKey(const Key('zoom.hint')), findsNothing, reason: 'the hint goes at the release');
+        await tester.pump(AppMotion.zoomRelease(1 - 0.654));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(state(tester).debugPath, isNull);
+        expect(find.byType(MonthList), findsOneWidget);
+        expect([c.busy, c.wideness.value], [false, 1]);
+        await f.$2.up(timeStamp: clock);
+      });
+
+      testWidgets('not far enough, it comes back, its light going with it; the period never changed', (tester) async {
+        final c = await start(tester, ZoomPeriod.year(2026));
+        final f = await fingers(tester, novemberColumn());
+        await spread(tester, f, 8);
+        await f.$1.up(timeStamp: clock);
+        await f.$2.up(timeStamp: clock);
+        await tester.pump();
+        final painter = tester.widget<CustomPaint>(find.byKey(const Key('zoom.path.year'))).painter! as YearPathPainter;
+        final released = state(tester).debugPath!;
+        expect(painter.lit!(released), closeTo(1, 1e-9));
+        expect(painter.lit!(released / 2), closeTo(0.5, 1e-9));
+        await tester.pump(AppMotion.zoomRelease(0.207));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(state(tester).debugPath, isNull);
+        expect(find.byKey(const Key('year.grid')), findsOneWidget);
+        expect([c.period, changes, c.busy, c.wideness.value], [ZoomPeriod.year(2026), isEmpty, false, 0]);
+      });
+
+      testWidgets('inside the dead zone nothing moves, and no tap goes through', (tester) async {
+        final c = await start(tester, ZoomPeriod.year(2026));
+        final f = await fingers(tester, novemberColumn());
+        await spread(tester, f, 1);
+        expect(find.byKey(const Key('zoom.hint')), findsNothing);
+        expect(state(tester).debugPath, isNull);
+        expect(c.tapsBlocked, isTrue);
+        await f.$1.up();
+        await f.$2.up();
+        await tester.pump();
+        expect([changes, c.busy], [isEmpty, false]);
+      });
+
+      testWidgets('pinching on the year: « C\'est déjà toute l\'année », for a while after the release, then gone at once', (tester) async {
+        final c = await start(tester, ZoomPeriod.year(2026));
+        var halves = 0;
+        c.onHalf = () => halves++;
+        final f = await fingers(tester, novemberColumn());
+        await spread(tester, f, -10);
+        expect(hint("C'est déjà toute l'année"), findsOneWidget);
+        expect(state(tester).debugPath, isNull);
+        await f.$1.up();
+        await f.$2.up();
+        await tester.pump(const Duration(milliseconds: 1200));
+        expect(hint("C'est déjà toute l'année"), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.byKey(const Key('zoom.hint')), findsNothing);
+        expect([changes, halves, c.busy], [isEmpty, 0, false]);
+      });
+
+      testWidgets('spreading on the week: « C\'est la vue la plus proche »; pinching it goes back to the month it came from', (tester) async {
+        final c = await start(tester, ZoomPeriod.week(DateTime.utc(2026, 12, 28), year: 2027, month: 1));
+        var f = await fingers(tester, centre);
+        await spread(tester, f, 12);
+        expect(hint("C'est la vue la plus proche"), findsOneWidget);
+        await f.$1.up();
+        await f.$2.up();
+        await tester.pump(const Duration(milliseconds: 1400));
+        f = await fingers(tester, centre);
+        await spread(tester, f, -8);
+        expect(hint('Rapprochez encore\u00A0: le mois'), findsOneWidget);
+        expect(find.byKey(const Key('zoom.path.month')), findsOneWidget);
+        await spread(tester, f, -12);
+        expect(hint('Lâchez\u00A0: retour au mois'), findsOneWidget);
+        await f.$1.up(timeStamp: clock);
+        await f.$2.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect(c.period, ZoomPeriod.month(2027, 1));
+        expect(changes.single.cause, ZoomCause.pinch);
+      });
+
+      testWidgets('in the month, the fingers change their mind: toward the week, then toward the year', (tester) async {
+        final c = await start(tester, ZoomPeriod.month(2026, 11));
+        var halves = 0;
+        c.onHalf = () => halves++;
+        final f = await fingers(tester, centre);
+        await spread(tester, f, 12);
+        expect(find.byKey(const Key('zoom.path.month')), findsOneWidget);
+        expect(hint('Écartez encore\u00A0: semaine du 16 nov.'), findsOneWidget, reason: 'the week of the row under the fingers');
+        await spread(tester, f, 14);
+        expect(halves, 1);
+        await spread(tester, f, -10);
+        expect(halves, 2, reason: 'back under half (s = 1.4): felt again');
+        await spread(tester, f, -28);
+        expect(find.byKey(const Key('zoom.path.year')), findsOneWidget);
+        expect(find.byKey(const Key('zoom.path.month')), findsNothing);
+        expect(hint("Rapprochez encore\u00A0: l'année"), findsOneWidget);
+        await f.$1.up(timeStamp: clock);
+        await f.$2.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect([c.period, changes], [ZoomPeriod.month(2026, 11), isEmpty]);
+      });
+
+      testWidgets('a second finger turns a swipe into a pinch; a third changes nothing', (tester) async {
+        final c = await start(tester, ZoomPeriod.month(2026, 11));
+        final a = await touch(tester, centre);
+        await dragBy(tester, a, const Offset(-30, 0), ms: 300, steps: 3);
+        expect(month(12), findsOneWidget);
+        final b = await touch(tester, centre + const Offset(10, 0));
+        await tester.pump();
+        expect(month(12), findsNothing, reason: 'the neighbour gone at once');
+        expect(tester.getTopLeft(month(11)).dx, 0);
+        clock += const Duration(milliseconds: 16);
+        await a.moveBy(const Offset(-3, 0), timeStamp: clock);
+        await b.moveBy(const Offset(3, 0), timeStamp: clock);
+        await tester.pump(const Duration(milliseconds: 16));
+        final path = state(tester).debugPath;
+        expect(path, isNotNull);
+        final third = await touch(tester, const Offset(100, 100));
+        await moveBy(tester, third, const Offset(80, 80));
+        expect(state(tester).debugPath, path);
+        await third.up();
+        await a.up(timeStamp: clock);
+        await b.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect([c.period, changes], [ZoomPeriod.month(2026, 11), isEmpty]);
+      });
+
+      testWidgets('a cancelled pointer acquires nothing', (tester) async {
+        final c = await start(tester, ZoomPeriod.year(2026));
+        final f = await fingers(tester, novemberColumn());
+        await spread(tester, f, 30);
+        expect(state(tester).debugPath, greaterThan(0.5));
+        await f.$1.cancel();
+        await tester.pumpAndSettle();
+        expect([c.period, changes, c.busy], [ZoomPeriod.year(2026), isEmpty, false]);
+        expect(find.byKey(const Key('year.grid')), findsOneWidget);
+        await f.$2.up();
+      });
+
+      testWidgets('reduced motion: the hint, no path; past half at the release, the new view at once', (tester) async {
+        final c = await start(tester, ZoomPeriod.year(2026), reduced: true);
+        final f = await fingers(tester, novemberColumn());
+        await spread(tester, f, 24);
+        expect(hint('Lâchez\u00A0: novembre'), findsOneWidget);
+        expect(state(tester).debugPath, isNull);
+        expect(find.byKey(const Key('year.grid')), findsOneWidget);
+        await f.$1.up(timeStamp: clock);
+        await tester.pump();
+        expect(find.byType(MonthList), findsOneWidget);
+        expect(find.byKey(const Key('year.grid')), findsNothing);
+        expect([c.period, c.busy, c.wideness.value], [ZoomPeriod.month(2026, 11), false, 1]);
+        await f.$2.up();
+      });
+    });
   });
 }

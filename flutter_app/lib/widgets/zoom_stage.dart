@@ -1,9 +1,15 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../data/zoom.dart';
 import '../models/cell_change.dart';
+import '../providers/language_provider.dart';
+import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import 'day_lists.dart';
 import 'grid_geometry.dart';
@@ -177,8 +183,8 @@ class ZoomController extends ChangeNotifier {
 enum _Way { year, month }
 
 /// What a sequence of fingers has become: not yet decided (one finger under
-/// 9 px), a page swipe, or nothing until all are up.
-enum _Touch { none, pending, swipe, dead }
+/// 9 px), a page swipe, a pinch, or nothing until all are up.
+enum _Touch { none, pending, swipe, pinch, dead }
 
 /// What the zoom shows, inside its box: the year grid, a month list or a
 /// week list at rest — the page sliding when the arrows or Aujourd'hui turn
@@ -260,6 +266,25 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
   ZoomPeriod? _from;
   int? _side;
   double _width = 0;
+  Size _size = Size.zero;
+
+  // The pinch: its two fingers, the spread it started from, the targets
+  // picked once under their midpoint, the way its path goes (1 toward the
+  // closer level, −1 toward the wider, null not yet), whether that way is
+  // an end with no path, and how far along it is.
+  int? _pa;
+  int? _pb;
+  double _d0 = 1;
+  int _targetMonth = 1;
+  DateTime _targetMonday = DateTime.utc(2000);
+  int? _pinchWay;
+  bool _pinchEnd = false;
+  double _q = 0;
+
+  // The hint over the stage (null: none); « on » once past half.
+  String? _hint;
+  bool _hintOn = false;
+  Timer? _hintTimer;
 
   /// The path's `t` while a path is on screen, else null.
   @visibleForTesting
@@ -293,6 +318,7 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
     _yearT.dispose();
     _monthT.dispose();
     _slide.dispose();
+    _hintTimer?.cancel();
     _painter?.dispose();
     super.dispose();
   }
@@ -413,6 +439,8 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
       case _Touch.swipe:
         _tracker?.addPosition(e.timeStamp, e.position);
         _slide.value = (e.localPosition - _downAt).dx;
+      case _Touch.pinch when e.pointer == _pa || e.pointer == _pb:
+        _pinchTo((_fingers[_pa]! - _fingers[_pb]!).distance / _d0);
       default:
     }
   }
@@ -420,16 +448,198 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
   void _up(PointerEvent e) {
     if (_fingers.remove(e.pointer) == null) return;
     if (!_ignored && _touch == _Touch.swipe) _releaseSwipe(cancelled: e is PointerCancelEvent);
+    if (!_ignored && _touch == _Touch.pinch && (e.pointer == _pa || e.pointer == _pb)) _releasePinch(cancelled: e is PointerCancelEvent);
     if (_fingers.isEmpty) {
       _ignored = false;
       _touch = _Touch.none;
     }
   }
 
-  /// A second finger: the page under the first goes back at once.
+  /// A second finger: the page under the first goes back at once, and a
+  /// pinch begins — unless the first had already gone some other way.
   void _secondFinger() {
-    if (_touch == _Touch.swipe) _dropSwipe();
+    final was = _touch;
+    if (was == _Touch.swipe) _dropSwipe();
+    if (was != _Touch.pending && was != _Touch.swipe) {
+      _touch = _Touch.dead;
+      return;
+    }
+    _touch = _Touch.pinch;
+    final ids = _fingers.keys.toList();
+    _pa = ids[0];
+    _pb = ids[1];
+    final a = _fingers[_pa]!, b = _fingers[_pb]!;
+    _d0 = math.max(24.0, (a - b).distance);
+    _pick((a + b) / 2);
+    _pinchWay = null;
+    _pinchEnd = false;
+    _q = 0;
+    widget.controller._hold(true);
+  }
+
+  /// The targets under the fingers' midpoint, chosen once: the month's
+  /// column in the year, the week of the row's day in the month.
+  void _pick(Offset mid) {
+    final p = widget.controller.period;
+    switch (p.level) {
+      case ZoomLevel.year:
+        final g = TrackerGrid.layout(BoxConstraints.loose(_size), MediaQuery.textScalerOf(context)).geometry;
+        final left = (_size.width - g.size.width) / 2 + g.labelColWidth;
+        _targetMonth = (((mid.dx - left) / g.cellSize).floor() + 1).clamp(1, 12);
+      case ZoomLevel.month:
+        final n = daysInMonth(p.month, p.year);
+        final row = ((mid.dy / MonthListLayout.of(_size, n).rowHeight).floor() + 1).clamp(1, n);
+        _targetMonday = mondayOf(dayOf(p.year, p.month, row));
+      case ZoomLevel.week:
+    }
+  }
+
+  /// Where a pinch leads: toward the closer level ([way] 1), its target;
+  /// toward the wider (−1), the month the week came from or the year.
+  ZoomPeriod _pinchTarget(int way) {
+    final p = widget.controller.period;
+    if (way == 1) {
+      return p.level == ZoomLevel.year
+          ? ZoomPeriod.month(p.year, _targetMonth)
+          : ZoomPeriod.week(_targetMonday, year: p.year, month: p.month);
+    }
+    return p.level == ZoomLevel.week ? ZoomPeriod.month(p.year, p.month) : ZoomPeriod.year(p.year);
+  }
+
+  /// The spread over the spread at the start: only that counts.
+  void _pinchTo(double s) {
+    final c = widget.controller;
+    final dir = pinchDirection(s);
+    // Past the start and the dead zone the other way: this path ends,
+    // nothing acquired, and the other one starts where it exists.
+    if (_pinchWay != null && dir != null && dir != _pinchWay) {
+      _endPinchPath();
+      _pinchWay = null;
+    }
+    if (_pinchWay == null) {
+      if (dir == null) return;
+      _pinchWay = dir;
+      final level = c.period.level;
+      _pinchEnd = (dir == 1 && level == ZoomLevel.week) || (dir == -1 && level == ZoomLevel.year);
+      if (_pinchEnd) {
+        _say(dir == 1 ? 'zoom.closest' : 'zoom.wholeYear');
+        return;
+      }
+      if (!AppMotion.reduced(context)) _beginPinchPath(dir);
+    }
+    if (_pinchEnd) return;
+    final q = dir == _pinchWay ? pinchProgress(s) : 0.0;
+    if ((q >= 0.5) != (_q >= 0.5)) c.onHalf?.call();
+    _q = q;
+    final t = _pinchWay == 1 ? q : 1 - q;
+    if (_way == _Way.year) _yearT.value = t;
+    if (_way == _Way.month) _monthT.value = t;
+    _sayProgress();
+  }
+
+  void _beginPinchPath(int dir) {
+    final p = widget.controller.period;
+    final to = _pinchTarget(dir);
+    final (wide, close) = dir == 1 ? (p, to) : (to, p);
+    setState(() {
+      if (wide.level == ZoomLevel.year) {
+        _way = _Way.year;
+        _year = close.year;
+        _month = close.month;
+      } else {
+        _way = _Way.month;
+        _year = wide.year;
+        _month = wide.month;
+        _monday = close.monday;
+      }
+      _lit = dir == 1 ? _on : _off;
+    });
+    (_way == _Way.year ? _yearT : _monthT).value = dir == 1 ? 0 : 1;
+  }
+
+  void _endPinchPath() {
+    _q = 0;
+    _pinchEnd = false;
+    _hint = null;
+    if (_way != null) setState(() => _way = null);
+    widget.controller._wideness.value = widget.controller.period.level == ZoomLevel.year ? 0 : 1;
+  }
+
+  /// The hint for the pinch's way and progress.
+  void _sayProgress() {
+    final lang = Provider.of<LanguageProvider>(context, listen: false).lang;
+    final p = widget.controller.period;
+    final on = _q >= 0.5;
+    if (_pinchWay == 1) {
+      final target = p.level == ZoomLevel.year
+          ? monthName(lang, _targetMonth)
+          : LanguageProvider.textOf(lang, 'zoom.hint.weekOf')!.replaceAll('{date}', weekOfLabel(lang, _targetMonday));
+      _say(on ? 'zoom.hint.intoRelease' : 'zoom.hint.into', target: target, on: on);
+    } else {
+      final back = p.level == ZoomLevel.week ? 'zoom.hint.backMonth' : 'zoom.hint.backYear';
+      _say(on ? '${back}Release' : back, on: on);
+    }
+  }
+
+  void _say(String key, {String target = '', bool on = false}) {
+    final lang = Provider.of<LanguageProvider>(context, listen: false).lang;
+    final text = LanguageProvider.textOf(lang, key)!.replaceAll('{target}', target);
+    _hintTimer?.cancel();
+    if (text == _hint && on == _hintOn) return;
+    setState(() {
+      _hint = text;
+      _hintOn = on;
+    });
+  }
+
+  /// A pinch finger lifted: past half, the new period is acquired and the
+  /// path finishes from where it is; else it goes back, nothing acquired —
+  /// as for a cancelled pointer. An end's hint lingers a while.
+  void _releasePinch({required bool cancelled}) {
+    final c = widget.controller;
     _touch = _Touch.dead;
+    if (_pinchEnd) {
+      _hintTimer?.cancel();
+      _hintTimer = Timer(AppMotion.hintLinger, () {
+        if (mounted) setState(() => _hint = null);
+      });
+      c._hold(false);
+      return;
+    }
+    setState(() => _hint = null);
+    final way = _pinchWay;
+    if (way == null) {
+      c._hold(false);
+      return;
+    }
+    final done = !cancelled && _q >= 0.5;
+    if (done) c._acquire(_pinchTarget(way), ZoomCause.pinch);
+    final end = c.period.level == ZoomLevel.year ? 0.0 : 1.0;
+    final ctrl = switch (_way) {
+      _Way.year => _yearT,
+      _Way.month => _monthT,
+      null => null,
+    };
+    if (ctrl == null) {
+      // Reduced motion: no path was drawn; the new view at once.
+      c._wideness.value = end;
+      c._hold(false);
+      return;
+    }
+    final closer = way == 1 ? done : !done;
+    if (way == 1 && !done) {
+      // Coming back from toward the target: its light goes with it.
+      final from = ctrl.value;
+      setState(() => _lit = (e) => from > 0 ? (e / from).clamp(0.0, 1.0) : 0);
+    }
+    ctrl
+        .animateTo(closer ? 1 : 0, duration: AppMotion.of(context, AppMotion.zoomRelease(done ? 1 - _q : _q)), curve: Curves.easeOutCubic)
+        .whenCompleteOrCancel(() {
+      if (!mounted) return;
+      setState(() => _way = null);
+      c._wideness.value = end;
+      c._hold(false);
+    });
   }
 
   void _dropSwipe() {
@@ -486,12 +696,16 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
       onPointerUp: _up,
       onPointerCancel: _up,
       child: ClipRect(
-        child: IgnorePointer(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(
           ignoring: c.busy,
           child: LayoutBuilder(
             builder: (context, box) {
               final size = box.biggest;
               _width = size.width;
+              _size = size;
               return switch (_way) {
                 _Way.year => _yearPath(context, size, today),
                 _Way.month => _monthPath(size, today),
@@ -527,9 +741,31 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
             },
           ),
         ),
+            if (_hint case final hint?) Positioned(top: 8, left: 8, right: 8, child: IgnorePointer(child: Center(child: _pill(hint, _hintOn)))),
+          ],
+        ),
       ),
     );
   }
+
+  /// The hint: the shell's colour with the screen's border; in accent
+  /// once letting go would finish the path.
+  Widget _pill(String text, bool on) => Semantics(
+        liveRegion: true,
+        child: Container(
+          key: const Key('zoom.hint'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: on ? AppColors.accent : AppColors.shell,
+            border: Border.all(color: on ? AppColors.accent : AppColors.screenBorder),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(text, maxLines: 1, softWrap: false, style: AppFonts.pixel(fontSize: 9.5, color: on ? AppColors.backdrop : AppColors.text)),
+          ),
+        ),
+      );
 
   /// A page at rest; [live] is the one shown, not the neighbour coming in.
   Widget _view(BuildContext context, ZoomPeriod p, DateTime today, bool live) {
