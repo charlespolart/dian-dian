@@ -8,12 +8,12 @@ import '../providers/language_provider.dart';
 const whatsNew = <String, Map<Language, List<String>>>{
   '1.4.0': {
     Language.fr: [
-      "Premier tracker guidé : un modèle, le point du jour, c'est parti.",
-      "L'app bouge : les trackers s'ouvrent depuis leur carte, les points bondissent.",
+      "Premier tracker guidé\u00A0: un modèle, le point du jour, c'est parti.",
+      "L'app bouge\u00A0: les trackers s'ouvrent depuis leur carte, les points bondissent.",
       'De petites bulles sonores et une légère vibration à chaque geste ; les deux se coupent dans les Réglages.',
       'Un petit anneau sur les points qui portent une note.',
-      "Bouton « Aujourd'hui » : un tap ouvre la journée en cours.",
-      "Réglages → Contact : une idée, un bug ou une question depuis l'app.",
+      "Bouton « Aujourd'hui »\u00A0: un tap ouvre la journée en cours.",
+      "Réglages → Contact\u00A0: une idée, un bug ou une question depuis l'app.",
     ],
     Language.en: [
       "Guided first tracker: pick a template, set today's dot, done.",

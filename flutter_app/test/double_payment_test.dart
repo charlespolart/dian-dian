@@ -16,7 +16,7 @@ import 'fake_rc_sdk.dart';
 /// launch too — at most once a week (chantier 2, docs/PRICING.md point 5).
 void main() {
   const twice = {'store': 'apple', 'product': 'dian_dian_premium_yearly', 'cancelUrl': 'https://apps.apple.com/account/subscriptions'};
-  const said = 'Votre compte a maintenant deux achats Premium. Un seul suffit : résiliez';
+  const said = 'Votre compte a maintenant deux achats Premium. Un seul suffit\u00A0: résiliez';
   String fr(String key) => LanguageProvider.translationFor(Language.fr, key) ?? key;
 
   group('when it is said again', () {

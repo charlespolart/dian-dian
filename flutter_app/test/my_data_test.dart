@@ -70,7 +70,7 @@ void main() {
   test('with an account: one sentence; an account that only has Apple reads how to reach Android instead', () {
     final d = data(invisible: false, email: 'moi@exemple.fr', methods: ['email', 'password']);
     expect(said(d.where).last, ['Compte', 'moi@exemple.fr']);
-    expect(said(d.change), [['', 'Connectez-vous sur le nouveau téléphone : tout revient, iPhone ou Android.']]);
+    expect(said(d.change), [['', 'Connectez-vous sur le nouveau téléphone\u00A0: tout revient, iPhone ou Android.']]);
     final apple = data(invisible: false, methods: ['apple']);
     expect(said(apple.where).last, ['Compte', 'Apple']);
     expect(said(apple.change), [['', 'Pour vous connecter sur Android, ajoutez une adresse e-mail à votre compte.']]);

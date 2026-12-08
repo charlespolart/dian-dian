@@ -41,10 +41,10 @@ void main() {
   testWidgets('case 37: where the trackers come from, how many, what a copy does, and the same names said', (tester) async {
     final (_, events) = await open(tester);
     expect(find.text('Premium restauré'), findsOneWidget);
-    expect(find.text("Cet achat vient d'un autre téléphone, utilisé sans compte :"), findsOneWidget);
+    expect(find.text("Cet achat vient d'un autre téléphone, utilisé sans compte\u00A0:"), findsOneWidget);
     expect(find.text('2 trackers · 3 points'), findsOneWidget);
     expect(find.text("En reprendre une copie ici ? Elle s'ajoute aux trackers de ce téléphone, rien n'est effacé. L'autre téléphone garde les siens."), findsOneWidget);
-    expect(find.text("1 d'entre eux porte le nom d'un tracker que vous avez déjà : vous aurez les deux."), findsOneWidget);
+    expect(find.text("1 d'entre eux porte le nom d'un tracker que vous avez déjà\u00A0: vous aurez les deux."), findsOneWidget);
     expect(events, ['offer.shown']);
   });
 

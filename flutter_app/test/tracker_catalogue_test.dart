@@ -84,7 +84,7 @@ void main() {
         expect(t.statsLine(l), isNotEmpty, reason: '${t.id} ${l.name}');
       }
     }
-    expect(templateById('sleep')!.statsLine(Language.fr), startsWith('Ses stats : '));
+    expect(templateById('sleep')!.statsLine(Language.fr), startsWith('Ses stats\u00A0: '));
   });
 }
 

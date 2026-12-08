@@ -41,7 +41,7 @@ void main() {
     await show(tester, [day(12, 'changed', comment: 'bonne journée', current: {'color': '#FFEC99', 'comment': null})]);
     expect(find.text("1 modification faite hors ligne n'a pas été gardée"), findsOneWidget);
     expect(find.text("Le 12 mars de « Humeur » avait été modifié depuis un autre appareil. C'est cette version qui est gardée."), findsOneWidget);
-    expect(find.text('La vôtre :'), findsOneWidget);
+    expect(find.text('La vôtre\u00A0:'), findsOneWidget);
     expect(find.text('« bonne journée »'), findsOneWidget);
     expect(find.byKey(const Key('sync.yourColor')), findsOneWidget, reason: 'my colour, drawn');
   });
@@ -58,8 +58,8 @@ void main() {
       const SyncOutcome(kind: 'page.update', data: {'id': 'q', 'title': 'Forme'}, status: 'changed', current: {'title': 'Santé'}, pageTitle: 'Forme'),
     ]);
     expect(find.text("2 modifications faites hors ligne n'ont pas été gardées"), findsOneWidget);
-    expect(find.text("« Sport » n'a pas été supprimé : il a été modifié depuis un autre appareil pendant que vous étiez hors ligne. Supprimez-le de nouveau si vous le voulez toujours."), findsOneWidget);
-    expect(find.text("Ce tracker s'appelle « Santé » : il a été renommé depuis un autre appareil."), findsOneWidget);
+    expect(find.text("« Sport » n'a pas été supprimé\u00A0: il a été modifié depuis un autre appareil pendant que vous étiez hors ligne. Supprimez-le de nouveau si vous le voulez toujours."), findsOneWidget);
+    expect(find.text("Ce tracker s'appelle « Santé »\u00A0: il a été renommé depuis un autre appareil."), findsOneWidget);
   });
 
   testWidgets('H12: a refusal says the element and why', (tester) async {
@@ -67,7 +67,7 @@ void main() {
       const SyncOutcome(kind: 'legend.create', data: {'id': 'l', 'pageId': 'p', 'color': '#FFEC99', 'label': 'Très bien'}, status: 'rejected', reason: 'legend_limit', pageTitle: 'Humeur'),
     ]);
     expect(find.text("1 modification n'a pas pu être enregistrée"), findsOneWidget);
-    expect(find.text("La légende « Très bien » de « Humeur » n'a pas été créée : ce tracker a déjà 12 légendes."), findsOneWidget);
+    expect(find.text("La légende « Très bien » de « Humeur » n'a pas été créée\u00A0: ce tracker a déjà 12 légendes."), findsOneWidget);
   });
 
   testWidgets('both kinds in one sync: one message, two counts', (tester) async {
@@ -77,7 +77,7 @@ void main() {
     ]);
     expect(find.text("1 modification faite hors ligne n'a pas été gardée"), findsOneWidget);
     expect(find.text("1 modification n'a pas pu être enregistrée"), findsOneWidget);
-    expect(find.text("Le 13 mars de « Humeur » n'a pas été enregistré : ce tracker est verrouillé."), findsOneWidget);
+    expect(find.text("Le 13 mars de « Humeur » n'a pas été enregistré\u00A0: ce tracker est verrouillé."), findsOneWidget);
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     expect(find.text("1 modification n'a pas pu être enregistrée"), findsNothing);
@@ -114,7 +114,7 @@ void main() {
       day(1, 'rejected', reason: 'tracker_limit', title: 'Cinq'),
     ]);
     expect(find.text("2 modifications n'ont pas pu être enregistrées"), findsOneWidget);
-    expect(find.text("« Cinq » n'a pas été créé : les comptes gratuits sont limités à 3 trackers."), findsOneWidget);
+    expect(find.text("« Cinq » n'a pas été créé\u00A0: les comptes gratuits sont limités à 3 trackers."), findsOneWidget);
     expect(find.textContaining('Une modification de « Cinq »'), findsNothing);
   });
 

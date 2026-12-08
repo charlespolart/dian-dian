@@ -108,7 +108,7 @@ void main() {
     server.verify = (_) => FlowServer.session(notice: true);
     await askCode(tester);
     await typeCode(tester);
-    expect(find.text('Ce compte a aussi un mot de passe : vous pouvez vous connecter avec le code ou avec lui.'), findsOneWidget);
+    expect(find.text('Ce compte a aussi un mot de passe\u00A0: vous pouvez vous connecter avec le code ou avec lui.'), findsOneWidget);
     await tester.tap(find.text('Ce n\'est pas moi qui l\'ai créé'));
     await tester.pumpAndSettle();
     final removal = server.requests.lastWhere((r) => r.url.path == '/api/auth/password');
@@ -205,7 +205,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('email.newPassword')), 'abcdefgh');
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
-    expect(find.text('Au moins trois types parmi : majuscules, minuscules, chiffres, autres caractères.'), findsOneWidget);
+    expect(find.text('Au moins trois types parmi\u00A0: majuscules, minuscules, chiffres, autres caractères.'), findsOneWidget);
     expect(auth.isAuthenticated, isFalse);
     await tester.tap(find.text('Plus tard'));
     await tester.pumpAndSettle();
@@ -241,7 +241,7 @@ void main() {
     expect(auth.isAuthenticated, isFalse, reason: 'not in before the password is gone');
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
-    expect(find.text('Ce compte a aussi un mot de passe : vous pouvez vous connecter avec le code ou avec lui.'), findsOneWidget, reason: 'the notice comes back');
+    expect(find.text('Ce compte a aussi un mot de passe\u00A0: vous pouvez vous connecter avec le code ou avec lui.'), findsOneWidget, reason: 'the notice comes back');
     await tester.tap(find.text('Ce n\'est pas moi qui l\'ai créé'));
     await tester.pumpAndSettle();
     expect(removals, 2);

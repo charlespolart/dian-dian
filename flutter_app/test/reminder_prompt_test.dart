@@ -48,7 +48,7 @@ void main() {
       'Humeur — le soir, 20 h 30',
       'Heures et trackers se changent dans Réglages › Rappels.',
       'Nommer mes trackers',
-      'Sinon : « Une case attend sa couleur du jour. »',
+      'Sinon\u00A0: « Une case attend sa couleur du jour. »',
       'Oui, me le rappeler',
       'Pas maintenant',
     ]) {
@@ -70,7 +70,7 @@ void main() {
         ), language: Language.fr);
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('Nouveau : un petit rappel'), findsOneWidget);
+    expect(find.text('Nouveau\u00A0: un petit rappel'), findsOneWidget);
     await tester.tap(find.text('Pas maintenant'));
     await tester.pumpAndSettle();
     expect(answer!.yes, isFalse);

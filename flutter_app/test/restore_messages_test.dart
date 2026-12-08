@@ -29,7 +29,7 @@ void main() {
 
   test('34: it was on an attached account: said, with « J\'ai déjà un compte » on an invisible one', () {
     final r = restore(RestoreAttempt(sdkFound: true, answer: answer(found: [item('attached')])));
-    expect(r.message, 'Premium restauré. Cet achat était lié à un compte Dian Dian : connectez-vous-y pour retrouver ses trackers.');
+    expect(r.message, 'Premium restauré. Cet achat était lié à un compte Dian Dian\u00A0: connectez-vous-y pour retrouver ses trackers.');
     expect([r.actions, r.event], [[ReplyAction.signIn], 'restore.from_account']);
     expect(restore(RestoreAttempt(sdkFound: true, answer: answer(found: [item('attached')])), invisible: false).actions, isEmpty);
   });
@@ -60,10 +60,10 @@ void main() {
 
   test('31, first path: a purchase the store had already: restored, nothing charged — then as a restore', () {
     final r = purchaseReply(PurchaseAttempt(bought: true, answer: answer(found: [item('invisible', alreadyOwned: true)])), invisible: true, apple: true, t: fr)!;
-    expect(r.message, "Vous aviez déjà Premium avec ce compte Apple : il est restauré, rien n'a été débité.");
+    expect(r.message, "Vous aviez déjà Premium avec ce compte Apple\u00A0: il est restauré, rien n'a été débité.");
     expect([r.afterPurchase, r.event], [false, 'purchase.already_owned']);
     final fromAccount = purchaseReply(PurchaseAttempt(bought: true, answer: answer(found: [item('attached', alreadyOwned: true)])), invisible: true, apple: false, t: fr)!;
-    expect(fromAccount.message, "Vous aviez déjà Premium avec ce compte Google : il est restauré, rien n'a été débité. Cet achat était lié à un compte Dian Dian : connectez-vous-y pour retrouver ses trackers.");
+    expect(fromAccount.message, "Vous aviez déjà Premium avec ce compte Google\u00A0: il est restauré, rien n'a été débité. Cet achat était lié à un compte Dian Dian\u00A0: connectez-vous-y pour retrouver ses trackers.");
     expect(fromAccount.actions, [ReplyAction.signIn]);
   });
 
@@ -86,9 +86,9 @@ void main() {
 
   test('26: the purchase too many, named with its store and where to cancel it', () {
     expect(doubleMessage({'store': 'apple', 'product': 'premium_monthly', 'cancelUrl': 'u'}, fr),
-        "Votre compte a maintenant deux achats Premium. Un seul suffit : résiliez l'abonnement mensuel pris dans l'App Store.");
+        "Votre compte a maintenant deux achats Premium. Un seul suffit\u00A0: résiliez l'abonnement mensuel pris dans l'App Store.");
     expect(doubleMessage({'store': 'google', 'product': 'premium_yearly', 'cancelUrl': 'u'}, fr),
-        "Votre compte a maintenant deux achats Premium. Un seul suffit : résiliez l'abonnement annuel pris dans Google Play.");
+        "Votre compte a maintenant deux achats Premium. Un seul suffit\u00A0: résiliez l'abonnement annuel pris dans Google Play.");
     expect(doubleMessage({'store': 'apple', 'product': 'prod1a2b', 'cancelUrl': 'u'}, fr), contains("résiliez l'abonnement pris"));
   });
 

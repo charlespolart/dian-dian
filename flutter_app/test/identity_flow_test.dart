@@ -198,7 +198,7 @@ void main() {
     await pump(tester, IdentityDoor.signIn);
     server.prove = (_) => IdentityServer.proof(exists: true, notice: true);
     await byEmail(tester);
-    expect(find.text('Ce compte a aussi un mot de passe : vous pouvez vous connecter avec le code ou avec lui.'), findsOneWidget);
+    expect(find.text('Ce compte a aussi un mot de passe\u00A0: vous pouvez vous connecter avec le code ou avec lui.'), findsOneWidget);
     expect(found, isEmpty, reason: 'the notice comes first');
     await tester.tap(find.text("Ce n'est pas moi qui l'ai créé"));
     await tester.pumpAndSettle();
@@ -210,7 +210,7 @@ void main() {
     await pump(tester, IdentityDoor.create);
     server.attach = (_) => IdentityServer.json({'code': 'account_exists', 'passwordNotice': true}, 409);
     await byEmail(tester);
-    expect(find.text('Ce compte a aussi un mot de passe : vous pouvez vous connecter avec le code ou avec lui.'), findsOneWidget);
+    expect(find.text('Ce compte a aussi un mot de passe\u00A0: vous pouvez vous connecter avec le code ou avec lui.'), findsOneWidget);
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     expect(found.single.token, 'proof-token-0123456789abcdef');

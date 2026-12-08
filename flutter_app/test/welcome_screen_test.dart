@@ -249,7 +249,7 @@ void main() {
 
     testWidgets('a key in this device\'s entry: the spec\'s sentence above the four buttons, with « Les retrouver ici »', (tester) async {
       await pump(tester, client: server([invisible('u1')]), seed: (s) => s.values['key:u1'] = k1);
-      expect(find.text('Des trackers ont déjà été utilisés sur cet appareil : 3 trackers · 210 points, ouverts hier.'), findsOneWidget);
+      expect(find.text('Des trackers ont déjà été utilisés sur cet appareil\u00A0: 3 trackers · 210 points, ouverts hier.'), findsOneWidget);
       expect(find.text('Les retrouver ici'), findsOneWidget);
       expect(find.text('Continuer sans compte'), findsOneWidget, reason: 'the four buttons are always there (case 81)');
       expect(auth.isAuthenticated, isFalse, reason: 'finding a key never enters by itself (principle 7)');
@@ -259,7 +259,7 @@ void main() {
 
     testWidgets('« Les retrouver ici »: the trackers are found here — opened by the key, which is now this phone\'s too', (tester) async {
       await pump(tester, client: server([invisible('u1', lastDevice: 'iphone')]), seed: (s) => s.values['synced:u1'] = k1);
-      expect(find.text("Des trackers d'un autre de vos appareils Apple ont été retrouvés : 3 trackers · 210 points, ouverts hier sur un iPhone."), findsOneWidget);
+      expect(find.text("Des trackers d'un autre de vos appareils Apple ont été retrouvés\u00A0: 3 trackers · 210 points, ouverts hier sur un iPhone."), findsOneWidget);
       await tester.tap(find.text('Les retrouver ici'));
       await tester.pumpAndSettle();
       expect([auth.isAuthenticated, auth.userId, auth.isInvisible], [true, 'u1', true]);

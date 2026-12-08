@@ -71,7 +71,7 @@ void main() {
 
   testWidgets('H25: the session was closed; the changes wait for the reconnection', (tester) async {
     await run(tester, (context) => SessionDialogs.sessionEnded(context, SessionEnd.reconnect, pending: 4));
-    expect(find.text('Reconnectez-vous : vos 4 modifications en attente seront envoyées.'), findsOneWidget);
+    expect(find.text('Reconnectez-vous\u00A0: vos 4 modifications en attente seront envoyées.'), findsOneWidget);
     await tester.tap(find.text('Me reconnecter'));
     await tester.pumpAndSettle();
     expect(find.text('Me reconnecter'), findsNothing);
@@ -91,7 +91,7 @@ void main() {
 
   testWidgets('the password was changed with changes waiting: they wait for the reconnection', (tester) async {
     await run(tester, (context) => SessionDialogs.sessionEnded(context, SessionEnd.passwordChanged, pending: 2));
-    expect(find.text('Reconnectez-vous : vos 2 modifications en attente seront envoyées.'), findsOneWidget);
+    expect(find.text('Reconnectez-vous\u00A0: vos 2 modifications en attente seront envoyées.'), findsOneWidget);
   });
 
   testWidgets('signed out from another device (case 52)', (tester) async {
@@ -113,7 +113,7 @@ void main() {
   testWidgets('the invisible account joined an account from another device: the same words, the changes wait', (tester) async {
     await run(tester, (context) => SessionDialogs.sessionEnded(context, SessionEnd.joined, pending: 2));
     expect(find.text('Ce compte a maintenant un identifiant, créé depuis un autre appareil.'), findsOneWidget);
-    expect(find.text('Reconnectez-vous : vos 2 modifications en attente seront envoyées.'), findsOneWidget);
+    expect(find.text('Reconnectez-vous\u00A0: vos 2 modifications en attente seront envoyées.'), findsOneWidget);
   });
 
   testWidgets('case 55, its second button: « Continuer sans compte avec les trackers de cet appareil » — nobody is left at the door', (tester) async {

@@ -78,37 +78,37 @@ for t in templates:
 
 # The « Ses stats : … » line of each template's sheet (lot 2).
 STATS = {
- 'mood': lab("Its stats: each month's level, what changes, the days of the week.", "Ses stats : le niveau de chaque mois, ce qui change, les jours de la semaine.",
+ 'mood': lab("Its stats: each month's level, what changes, the days of the week.", "Ses stats\u00a0: le niveau de chaque mois, ce qui change, les jours de la semaine.",
              '它的统计：每个月的水平、变化、一周里的哪几天。', '它的統計：每個月的水平、變化、一週裡的哪幾天。'),
  'sleep': lab('Its stats: your average night in hours, the nights of 5 h or less, what changes from month to month.',
-              "Ses stats : vos nuits moyennes en heures, les nuits de 5 h ou moins, ce qui change d'un mois à l'autre.",
+              "Ses stats\u00a0: vos nuits moyennes en heures, les nuits de 5 h ou moins, ce qui change d'un mois à l'autre.",
               '它的统计：平均每晚几小时、5 小时及以下的夜晚、每个月的变化。', '它的統計：平均每晚幾小時、5 小時及以下的夜晚、每個月的變化。'),
  'exercise': lab('Its stats: your workout days per week, the longest run without rest, the day you train most.',
-                 'Ses stats : vos jours de sport par semaine, la plus longue suite sans repos, le jour où vous en faites le plus.',
+                 'Ses stats\u00a0: vos jours de sport par semaine, la plus longue suite sans repos, le jour où vous en faites le plus.',
                  '它的统计：每周运动几天、最长连续不休息的天数、最常运动的日子。', '它的統計：每週運動幾天、最長連續不休息的天數、最常運動的日子。'),
  'reading': lab('Its stats: your average reading time, your reading days each month, your rhythm.',
-                'Ses stats : le temps de lecture moyen, vos jours de lecture chaque mois, votre rythme.',
+                'Ses stats\u00a0: le temps de lecture moyen, vos jours de lecture chaque mois, votre rythme.',
                 '它的统计：平均阅读时间、每个月读书的天数、你的节奏。', '它的統計：平均閱讀時間、每個月讀書的天數、你的節奏。'),
  'habits': lab('Its stats: the days done each month, the longest run without rest, what changes.',
-               'Ses stats : les jours faits chaque mois, la plus longue suite sans repos, ce qui change.',
+               'Ses stats\u00a0: les jours faits chaque mois, la plus longue suite sans repos, ce qui change.',
                '它的统计：每个月完成的天数、最长连续不休息的天数、变化。', '它的統計：每個月完成的天數、最長連續不休息的天數、變化。'),
  'cycle': lab('Its stats: your periods each month, how long they last, the usual gap between them, and an estimate of the next one.',
-              "Ses stats : vos règles chaque mois, leur durée, l'écart habituel entre elles et une estimation des prochaines.",
+              "Ses stats\u00a0: vos règles chaque mois, leur durée, l'écart habituel entre elles et une estimation des prochaines.",
               '它的统计：每个月的经期、持续几天、通常的间隔，以及下一次的估计。', '它的統計：每個月的經期、持續幾天、通常的間隔，以及下一次的估計。'),
  'study': lab('Its stats: your average study time, the days with study each month, what changes.',
-              "Ses stats : le temps d'études moyen, les jours d'études chaque mois, ce qui change.",
+              "Ses stats\u00a0: le temps d'études moyen, les jours d'études chaque mois, ce qui change.",
               '它的统计：平均学习时间、每个月学习的天数、变化。', '它的統計：平均學習時間、每個月學習的天數、變化。'),
  'spending': lab('Its stats: the no-spend days each month, each month\'s level, the days of the week.',
-                 'Ses stats : les jours sans dépense chaque mois, le niveau de chaque mois, les jours de la semaine.',
+                 'Ses stats\u00a0: les jours sans dépense chaque mois, le niveau de chaque mois, les jours de la semaine.',
                  '它的统计：每个月没花钱的天数、每个月的水平、一周里的哪几天。', '它的統計：每個月沒花錢的天數、每個月的水平、一週裡的哪幾天。'),
  'emotions': lab('Its stats: how often each emotion comes, its usual day, its rhythm.',
-                 'Ses stats : combien de fois chaque émotion revient, son jour habituel, son rythme.',
+                 'Ses stats\u00a0: combien de fois chaque émotion revient, son jour habituel, son rythme.',
                  '它的统计：每种情绪出现几次、通常在哪一天、它的节奏。', '它的統計：每種情緒出現幾次、通常在哪一天、它的節奏。'),
 }
 # Cycle without its estimate (the sheet's switch off): no word of it.
 STATS_WITHOUT_ESTIMATE = {
  'cycle': lab('Its stats: your periods each month, how long they last, the usual gap between them.',
-              "Ses stats : vos règles chaque mois, leur durée, l'écart habituel entre elles.",
+              "Ses stats\u00a0: vos règles chaque mois, leur durée, l'écart habituel entre elles.",
               '它的统计：每个月的经期、持续几天、通常的间隔。', '它的統計：每個月的經期、持續幾天、通常的間隔。'),
 }
 for t in templates:
@@ -136,7 +136,7 @@ def d(v):
     if v is None: return 'null'
     if isinstance(v, bool): return 'true' if v else 'false'
     if isinstance(v, int): return str(v)
-    if isinstance(v, str): return "'" + v.replace('\\', '\\\\').replace("'", "\\'").replace('$', '\\$') + "'"
+    if isinstance(v, str): return "'" + v.replace('\\', '\\\\').replace("'", "\\'").replace('$', '\\$').replace('\u00a0', '\\u00A0') + "'"
     if isinstance(v, list): return '[' + ', '.join(d(x) for x in v) + ']'
     if isinstance(v, dict): return '{' + ', '.join(f"{d(k)}: {d(x)}" for k, x in v.items()) + '}'
     raise TypeError(v)

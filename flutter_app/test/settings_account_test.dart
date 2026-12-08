@@ -187,7 +187,7 @@ void main() {
       'checked': true, 'premium': true,
       'found': [{'rcId': 'p', 'store': 'apple', 'product': 'x', 'cameFrom': 'attached', 'alreadyOwned': true}],
     });
-    expect(find.text('Premium restauré. Cet achat était lié à un compte Dian Dian : connectez-vous-y pour retrouver ses trackers.'), findsOneWidget);
+    expect(find.text('Premium restauré. Cet achat était lié à un compte Dian Dian\u00A0: connectez-vous-y pour retrouver ses trackers.'), findsOneWidget);
     expect(find.text("J'ai déjà un compte"), findsWidgets);
   });
 
@@ -486,7 +486,7 @@ void main() {
       await tester.tap(find.text('Mes données'));
       await tester.pumpAndSettle();
       expect(find.text('a@b.fr'), findsWidgets);
-      expect(find.text('Connectez-vous sur le nouveau téléphone : tout revient, iPhone ou Android.'), findsOneWidget);
+      expect(find.text('Connectez-vous sur le nouveau téléphone\u00A0: tout revient, iPhone ou Android.'), findsOneWidget);
       expect(find.text('Vers un autre iPhone'), findsNothing);
     });
 
@@ -508,7 +508,7 @@ void main() {
       await pump(tester, invisible: true, other: (req) => req.url.path == '/api/auth/devices' ? devices(2) : http.Response('{}', 404));
       await tester.tap(find.text('Supprimer mes données'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Ces données sont aussi ouvertes sur un autre appareil : elles y seront effacées aussi.'), findsOneWidget);
+      expect(find.textContaining('Ces données sont aussi ouvertes sur un autre appareil\u00A0: elles y seront effacées aussi.'), findsOneWidget);
     });
 
     // Review of lot 5, M18: the confirmation waited for the server's list

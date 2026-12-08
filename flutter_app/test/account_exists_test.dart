@@ -257,7 +257,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK')); // « Adresse changée. »
     await tester.pumpAndSettle();
-    expect(find.text("Votre compte a maintenant deux achats Premium. Un seul suffit : résiliez l'abonnement mensuel pris dans l'App Store."), findsOneWidget);
+    expect(find.text("Votre compte a maintenant deux achats Premium. Un seul suffit\u00A0: résiliez l'abonnement mensuel pris dans l'App Store."), findsOneWidget);
   });
 
   testWidgets('« Réunir » that went over the free limit: the choice of the open trackers (rule « Limite gratuite »)', (tester) async {
@@ -345,7 +345,7 @@ void main() {
       summary = {...preview(added: 1, phoneTrackers: 3), 'replayed': 2};
       await open(tester);
       expect(bodyOf('/api/auth/keys/preview'), {'id': 'Y', 'key': foundKey, 'copy': true});
-      expect(find.text('2 trackers de cet appareil sont déjà dans ce compte : ce que vous y avez changé depuis y sera reporté.'), findsOneWidget);
+      expect(find.text('2 trackers de cet appareil sont déjà dans ce compte\u00A0: ce que vous y avez changé depuis y sera reporté.'), findsOneWidget);
       expect(find.textContaining('identique'), findsNothing, reason: 'replayed trackers are never counted as identical');
       await tester.tap(find.text('Continuer'));
       await tester.pumpAndSettle();
@@ -396,7 +396,7 @@ void main() {
       summary = {...preview(added: 0, phoneTrackers: 1), 'replayed': 1};
       await open(tester);
       expect(bodyOf('/api/auth/join/preview'), {'token': proof.token, 'copy': true});
-      expect(find.text('1 tracker de cet appareil est déjà dans ce compte : ce que vous y avez changé depuis y sera reporté.'), findsOneWidget);
+      expect(find.text('1 tracker de cet appareil est déjà dans ce compte\u00A0: ce que vous y avez changé depuis y sera reporté.'), findsOneWidget);
       await tester.tap(find.text('Continuer'));
       await tester.pumpAndSettle();
       expect([replays, bodyOf('/api/auth/join')['copy']], [1, true]);

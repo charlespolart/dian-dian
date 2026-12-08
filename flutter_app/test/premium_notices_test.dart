@@ -20,7 +20,7 @@ void main() {
 
   test('43: …to an attached account: « J\'ai déjà un compte » finds it here, with its trackers', () {
     final r = say({'kind': 'premium_moved', 'data': {'to': 'attached', 'store': 'apple', 'canTakeBack': false}})!;
-    expect(r.message, endsWith('Il est maintenant sur un compte Dian Dian : touchez "J\'ai déjà un compte" pour le retrouver ici, avec vos trackers.'));
+    expect(r.message, endsWith('Il est maintenant sur un compte Dian Dian\u00A0: touchez "J\'ai déjà un compte" pour le retrouver ici, avec vos trackers.'));
     expect(r.actions, [NoticeAction.signIn]);
   });
 

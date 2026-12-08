@@ -210,7 +210,7 @@ void main() {
     await tester.tap(find.text("S'abonner"));
     await tester.pumpAndSettle();
     expect(events.last, 'purchase.export.yearly.pending');
-    expect(find.text("Achat en attente : Premium s'activera dès que Google l'aura confirmé."), findsOneWidget);
+    expect(find.text("Achat en attente\u00A0: Premium s'activera dès que Google l'aura confirmé."), findsOneWidget);
     expect(find.text('Exporter en image'), findsNothing, reason: 'the paywall closed under the message');
   });
 
@@ -288,7 +288,7 @@ void main() {
       if (size.height < 700) {
         expect(also, findsNothing);
       } else {
-        expect(tester.widget<Text>(also).data, 'Aussi : Trackers illimités · Tous les thèmes · Curseur animé · Exporter en image · Sans publicité');
+        expect(tester.widget<Text>(also).data, 'Aussi\u00A0: Trackers illimités · Tous les thèmes · Curseur animé · Exporter en image · Sans publicité');
         expect(viewport.contains(tester.getBottomLeft(also)), isTrue);
       }
     });

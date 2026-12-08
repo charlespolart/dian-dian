@@ -32,14 +32,14 @@ FoundLine? line(FoundAccount a) => foundLine(a, t: fr, now: now, date: date);
 void main() {
   test('80: the key is in this device\'s entry (an app reinstalled, a phone handed on) — the spec\'s sentence, and its button', () {
     final l = line(found())!;
-    expect(l.message, 'Des trackers ont déjà été utilisés sur cet appareil : 3 trackers · 210 points, ouverts hier.');
+    expect(l.message, 'Des trackers ont déjà été utilisés sur cet appareil\u00A0: 3 trackers · 210 points, ouverts hier.');
     expect(l.canOpen, isTrue);
     expect(line(found(synced: true, lastDevice: 'iphone'))!.message, startsWith('Des trackers ont déjà été utilisés sur cet appareil'), reason: 'in both entries: it is this device\'s');
   });
 
   test('80: the key is only in the synchronized entry — found from another Apple device, and which kind', () {
     expect(line(found(device: false, synced: true, lastDevice: 'iphone'))!.message,
-        "Des trackers d'un autre de vos appareils Apple ont été retrouvés : 3 trackers · 210 points, ouverts hier sur un iPhone.");
+        "Des trackers d'un autre de vos appareils Apple ont été retrouvés\u00A0: 3 trackers · 210 points, ouverts hier sur un iPhone.");
     expect(line(found(device: false, synced: true, lastDevice: 'ipad'))!.message, endsWith('ouverts hier sur un iPad.'));
     expect(line(found(device: false, synced: true))!.message, endsWith('210 points, ouverts hier.'), reason: 'a device that named nothing is not guessed');
   });
@@ -76,8 +76,8 @@ void main() {
   });
 
   test('82: a key that arrived while the app was open — « viennent d\'être retrouvés », with what it opens', () {
-    expect(newKeyMessage(found(device: false, synced: true), t: fr), "Des trackers d'un autre de vos appareils Apple viennent d'être retrouvés : 3 trackers · 210 points.");
-    expect(newKeyMessage(found(trackers: 1, points: 0), t: fr), "Des trackers déjà utilisés sur cet appareil viennent d'être retrouvés : 1 tracker · 0 points.");
+    expect(newKeyMessage(found(device: false, synced: true), t: fr), "Des trackers d'un autre de vos appareils Apple viennent d'être retrouvés\u00A0: 3 trackers · 210 points.");
+    expect(newKeyMessage(found(trackers: 1, points: 0), t: fr), "Des trackers déjà utilisés sur cet appareil viennent d'être retrouvés\u00A0: 1 tracker · 0 points.");
     expect([fr('found.open'), fr('found.later')], ['Les retrouver ici', 'Plus tard']);
   });
 
