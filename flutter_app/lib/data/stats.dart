@@ -6,6 +6,8 @@ import '../models/tracker_settings.dart';
 import '../models/year_cells.dart';
 import 'legend_colors.dart';
 import 'rhythm.dart';
+import 'tracker_catalogue.dart';
+import 'tracker_shape.dart';
 
 /// The engine of the Stats page (chantier 5, lot 2; spec
 /// `2026-11-24-stats-design.md` « Les stats », and the plan's « Après la
@@ -320,4 +322,375 @@ LastYear? lastYear(TrackerDays t) {
     return LastYear(date, null, false, _between(now, ready));
   }
   return LastYear(date, t.legendOn(date), t.noted(date), null);
+}
+
+// ---------------------------------------------------------------------------
+// The Premium cards
+// ---------------------------------------------------------------------------
+
+/// A level's value in minutes and whether it is a bound (« et + », « et − »),
+/// while the tracker keeps its template's shape and the form has values.
+({int value, bool bound})? _valueOf(TrackerDays t, LegendModel l) {
+  if (shapeOf(t.page, t.legends).badge != ShapeBadge.template) return null;
+  final template = templateById(t.page.template);
+  final slot = l.templateSlot;
+  if (template == null || slot == null) return null;
+  final form = template.form(t.page.templateForm ?? TemplateForm.fresh);
+  if (slot >= form.length) return null;
+  final v = form[slot].value;
+  if (v == null) return null;
+  // The top always is « et + »; the bottom is « et − » when it is not nothing (Sommeil).
+  return (value: v, bound: slot == 0 || (slot == form.length - 1 && v > 0));
+}
+
+/// The month a month card speaks of, the first days' rule applied (a month
+/// under 7 on its first six days gives way to the last complete one).
+({DateTime month, Progress? current})? _cardMonth(TrackerDays t, int year, int Function(DateTime) weight) {
+  final shown = _monthShown(t, year);
+  if (shown == null) return null;
+  final isToday = shown.year == t.today.year && shown.month == t.today.month;
+  if (isToday && t.today.day <= 6 && weight(shown) < _monthNeed && weight(_monthBefore(shown)) >= _monthNeed) {
+    return (month: _monthBefore(shown), current: Progress(weight(shown), _monthNeed));
+  }
+  return (month: shown, current: null);
+}
+
+bool _inMonth(DateTime d, DateTime m) => d.year == m.year && d.month == m.month;
+
+/// Levels numbered from the bottom (1) for an average.
+int _rank(TrackerDays t, LegendModel l) => t.levels.length - t.levels.indexOf(l);
+
+/// « Niveau du mois », with the counts of each level.
+class MonthLevel {
+  final DateTime month;
+  final int? until;
+  final Progress? progress, current;
+
+  /// The labels the average lies between (equal when it is on one), and the nearer.
+  final LegendModel? above, below;
+  final LegendModel nearest;
+  final Map<String, int> distribution;
+  final int inScale;
+
+  /// In the template's unit: minutes rounded to 5, and « environ ».
+  final int? minutes;
+  final bool about;
+  const MonthLevel({
+    required this.month,
+    this.until,
+    this.progress,
+    this.current,
+    this.above,
+    this.below,
+    required this.nearest,
+    this.distribution = const {},
+    this.inScale = 0,
+    this.minutes,
+    this.about = false,
+  });
+}
+
+/// The average of [t]'s days in [days]: by rank, nearest label, minutes.
+({double rank, LegendModel nearest, LegendModel above, LegendModel below, int? minutes, bool about})? _average(TrackerDays t, Iterable<DateTime> days) {
+  final inScale = [for (final d in days) if (t.levels.contains(t.legendOn(d))) t.legendOn(d)!];
+  if (inScale.isEmpty) return null;
+  final rank = inScale.fold<double>(0, (n, l) => n + _rank(t, l)) / inScale.length;
+  final byRank = {for (final l in t.levels) _rank(t, l): l};
+  final low = byRank[rank.floor()] ?? t.levels.last;
+  final high = byRank[rank.ceil()] ?? t.levels.first;
+  final nearest = byRank[rank.round()] ?? high;
+  final values = [for (final l in inScale) _valueOf(t, l)];
+  int? minutes;
+  var about = false;
+  if (values.every((v) => v != null)) {
+    final mean = values.fold<int>(0, (n, v) => n + v!.value) / values.length;
+    minutes = (mean / 5).round() * 5;
+    about = values.any((v) => v!.bound);
+  }
+  return (rank: rank, nearest: nearest, above: high, below: low, minutes: minutes, about: about);
+}
+
+MonthLevel? monthLevel(TrackerDays t, {required int year}) {
+  if (t.occasional || !t.scale || t.levels.isEmpty) return null;
+  final picked = _cardMonth(t, year, t.inScaleIn);
+  if (picked == null) return null;
+  final month = picked.month;
+  final until = month.year == t.today.year && month.month == t.today.month ? t.today.day : null;
+  final inScale = t.inScaleIn(month);
+  if (inScale < _monthNeed) return MonthLevel(month: month, until: until, progress: Progress(inScale, _monthNeed), nearest: t.levels.first);
+  final days = t.days.where((d) => _inMonth(d, month));
+  final avg = _average(t, days)!;
+  return MonthLevel(
+    month: month,
+    until: until,
+    current: picked.current,
+    above: avg.above,
+    below: avg.below,
+    nearest: avg.nearest,
+    distribution: {for (final l in t.levels) l.id: days.where((d) => identical(t.legendOn(d), l)).length},
+    inScale: inScale,
+    minutes: avg.minutes,
+    about: avg.about,
+  );
+}
+
+/// The background cards' window: the 12 months up to today, or to the 31
+/// December of a past year shown.
+({DateTime from, DateTime to}) _window(TrackerDays t, int year) {
+  final to = year < t.today.year ? DateTime.utc(year, 12, 31) : t.today;
+  return (from: DateTime.utc(to.year - 1, to.month, to.day + 1), to: to);
+}
+
+bool _inWindow(DateTime d, ({DateTime from, DateTime to}) w) => !d.isBefore(w.from) && !d.isAfter(w.to);
+
+enum TrendKind { changed, stable, ends }
+
+/// « Tendance »: [from] and [to] months, their nearest labels and values.
+class Trend {
+  final TrendKind kind;
+  final DateTime? from, to;
+  final LegendModel? fromNearest, toNearest;
+  final int? fromMinutes, toMinutes;
+  final int fromDays, toDays;
+  final bool about;
+  final Progress? progress;
+  const Trend({this.kind = TrendKind.stable, this.from, this.to, this.fromNearest, this.toNearest, this.fromMinutes, this.toMinutes, this.fromDays = 0, this.toDays = 0, this.about = false, this.progress});
+}
+
+Trend? trend({required TrackerDays t, required int year}) {
+  if (t.occasional || !t.scale || t.levels.isEmpty) return null;
+  final w = _window(t, year);
+  final months = <DateTime>[
+    for (var m = DateTime.utc(w.from.year, w.from.month); !m.isAfter(DateTime.utc(w.to.year, w.to.month)); m = DateTime.utc(m.year, m.month + 1))
+      if (t.inScaleIn(m) >= _monthNeed) m,
+  ];
+  if (months.isEmpty) return const Trend(progress: Progress(0, 2));
+  final last = months.last;
+  final earlier = [for (final m in months) if (m.isBefore(last) && !m.isBefore(DateTime.utc(last.year, last.month - 3))) m];
+  if (earlier.isEmpty) return const Trend(progress: Progress(1, 2));
+  final first = earlier.first;
+  ({double rank, LegendModel nearest, LegendModel above, LegendModel below, int? minutes, bool about}) avg(DateTime m) => _average(t, t.days.where((d) => _inMonth(d, m)))!;
+  final a = avg(first), b = avg(last);
+  final between = [for (final m in months) if (!m.isBefore(first) && !m.isAfter(last)) avg(m).nearest];
+  final kind = !identical(a.nearest, b.nearest)
+      ? TrendKind.changed
+      : between.every((n) => identical(n, a.nearest))
+          ? TrendKind.stable
+          : TrendKind.ends;
+  return Trend(
+    kind: kind,
+    from: first,
+    to: last,
+    fromNearest: a.nearest,
+    toNearest: b.nearest,
+    fromMinutes: a.minutes,
+    toMinutes: b.minutes,
+    fromDays: t.inScaleIn(first),
+    toDays: t.inScaleIn(last),
+    about: a.about || b.about,
+  );
+}
+
+/// « Combien de fois, et à quel niveau »: only when, or every day with a
+/// « rien » colour (the days « avec »).
+class HowMany {
+  final DateTime month;
+  final int? until;
+  final Progress? progress, current;
+
+  /// In its unit (days, or episodes begun) — the days « avec » for every day.
+  final int count;
+  final RhythmUnit unit;
+
+  /// The days so far in the month (only when) or the days noted (every day).
+  final int days;
+
+  /// The levels of the month, most frequent first (count > 0).
+  final List<(LegendModel, int)> levels;
+
+  /// Only when · scale: the usual intensity over the 12 months, from 3 times.
+  final LegendModel? usual;
+  final Map<String, int> usualCounts;
+
+  /// Every day: the days « avec » per week over the 12 months.
+  final double? perWeek;
+  const HowMany({
+    required this.month,
+    this.until,
+    this.progress,
+    this.current,
+    this.count = 0,
+    this.unit = RhythmUnit.days,
+    this.days = 0,
+    this.levels = const [],
+    this.usual,
+    this.usualCounts = const {},
+    this.perWeek,
+  });
+}
+
+HowMany? howMany(TrackerDays t, {required int year}) {
+  final nothing = t.nothing;
+  if (!t.occasional && nothing == null) return null;
+  final w = _window(t, year);
+  if (t.occasional) {
+    final month = _monthShown(t, year);
+    if (month == null) return null;
+    final start = t.start;
+    final age = start == null ? 0 : _between(start, t.today);
+    final until = _inMonth(t.today, month) ? t.today.day : null;
+    if (age < 30) return HowMany(month: month, until: until, progress: Progress(age, 30));
+    final rhythm = Rhythm.of(page: t.page, legends: t.legends, cellsByYear: _cellsByYear(t), today: t.today);
+    final subject = rhythm.subjectColors;
+    bool isSubject(DateTime d) => subject.contains(t.legendOn(d)?.color.toUpperCase());
+    // Each day, or each episode at its highest level.
+    List<LegendModel> intensities(Iterable<DateTime> range) {
+      if (rhythm.unit == RhythmUnit.days) return [for (final d in range) if (isSubject(d)) t.legendOn(d)!];
+      return [
+        for (final e in rhythm.episodes)
+          if (range.contains(e.start))
+            () {
+              final inIt = [for (var d = e.start; !d.isAfter(e.end); d = _plus(d, 1)) if (isSubject(d) && t.levels.contains(t.legendOn(d))) t.legendOn(d)!];
+              inIt.sort((a, b) => _rank(t, b).compareTo(_rank(t, a)));
+              return inIt.isEmpty ? t.legendOn(e.start)! : inIt.first;
+            }(),
+      ];
+    }
+    final monthDays = t.days.where((d) => _inMonth(d, month)).toList();
+    final count = rhythm.unit == RhythmUnit.times ? rhythm.episodes.where((e) => _inMonth(e.start, month)).length : monthDays.where(isSubject).length;
+    final firstOfMonth = DateTime.utc(month.year, month.month);
+    final from = start != null && start.isAfter(firstOfMonth) ? start : firstOfMonth;
+    final to = until != null ? t.today : DateTime.utc(month.year, month.month, _daysInMonth(month.year, month.month));
+    final levels = _ranked(intensities(monthDays));
+    final yearly = intensities(t.days.where((d) => _inWindow(d, w)));
+    final usualCounts = {for (final l in t.levels) l.id: yearly.where((x) => identical(x, l)).length};
+    return HowMany(
+      month: month,
+      until: until,
+      count: count,
+      unit: rhythm.unit,
+      days: _between(from, to) + 1,
+      levels: levels,
+      usual: t.scale && yearly.length >= 3 ? _ranked(yearly).first.$1 : null,
+      usualCounts: t.scale ? usualCounts : const {},
+    );
+  }
+  bool avec(DateTime d) {
+    final l = t.legendOn(d);
+    return l != null && !l.nothing && l.inScale;
+  }
+  final picked = _cardMonth(t, year, t.notedIn);
+  if (picked == null) return null;
+  final month = picked.month;
+  final until = _inMonth(t.today, month) ? t.today.day : null;
+  final noted = t.notedIn(month);
+  if (noted < _monthNeed) return HowMany(month: month, until: until, progress: Progress(noted, _monthNeed));
+  final monthAvec = t.days.where((d) => _inMonth(d, month) && avec(d)).toList();
+  final yearNoted = t.days.where((d) => _inWindow(d, w)).length;
+  final yearAvec = t.days.where((d) => _inWindow(d, w) && avec(d)).length;
+  return HowMany(
+    month: month,
+    until: until,
+    current: picked.current,
+    count: monthAvec.length,
+    days: noted,
+    levels: _ranked([for (final d in monthAvec) t.legendOn(d)!]),
+    perWeek: yearNoted == 0 ? null : yearAvec / (yearNoted / 7),
+  );
+}
+
+/// Each legend with its count, most frequent first (then in the legend's order).
+List<(LegendModel, int)> _ranked(List<LegendModel> all) {
+  final counts = <LegendModel, int>{};
+  for (final l in all) {
+    counts[l] = (counts[l] ?? 0) + 1;
+  }
+  final out = counts.entries.toList()..sort((a, b) => b.value != a.value ? b.value.compareTo(a.value) : a.key.position.compareTo(b.key.position));
+  return [for (final e in out) (e.key, e.value)];
+}
+
+/// « Mois par mois »: each month of the year shown up to its month, the days
+/// of each colour, and (every day) the days not noted since its start.
+class MonthBars {
+  final DateTime month;
+  final Map<String, int> counts;
+  final int notNoted;
+  const MonthBars(this.month, this.counts, this.notNoted);
+}
+
+List<MonthBars> monthByMonth(TrackerDays t, {required int year}) {
+  final last = _monthShown(t, year);
+  if (last == null) return const [];
+  final start = t.start;
+  return [
+    for (var m = DateTime.utc(year); !m.isAfter(last); m = DateTime.utc(m.year, m.month + 1))
+      if (start == null || !DateTime.utc(m.year, m.month + 1, 0).isBefore(start))
+        () {
+          final firstDay = start != null && start.isAfter(m) ? start : m;
+          final lastDay = _inMonth(t.today, m) ? t.today : DateTime.utc(m.year, m.month, _daysInMonth(m.year, m.month));
+          final noted = t.notedIn(m);
+          return MonthBars(
+            m,
+            {for (final l in t.legends) if (identical(legendOfColor(t.legends, l.color), l)) l.id: t.days.where((d) => _inMonth(d, m) && identical(t.legendOn(d), l)).length},
+            t.occasional ? 0 : math.max(0, _between(firstDay, lastDay) + 1 - noted),
+          );
+        }(),
+  ];
+}
+
+/// « Jour de la semaine »: each weekday (1 Monday … 7 Sunday), the days of
+/// each colour over the 12 months (the chart; its sentence is lot 3's).
+Map<int, Map<String, int>> weekday(TrackerDays t, {required int year}) {
+  final w = _window(t, year);
+  final out = {for (var i = 1; i <= 7; i++) i: <String, int>{}};
+  for (final d in t.days) {
+    final l = t.legendOn(d);
+    if (l == null || !_inWindow(d, w)) continue;
+    out[d.weekday]![l.id] = (out[d.weekday]![l.id] ?? 0) + 1;
+  }
+  return out;
+}
+
+enum SpecialKind { shortNights, longestWithoutRest, noSpendDays }
+
+/// A template's own card, while its shape holds.
+class Special {
+  final SpecialKind kind;
+  final int count, of;
+  final Progress? progress;
+  const Special(this.kind, {this.count = 0, this.of = 0, this.progress});
+}
+
+Special? special(TrackerDays t, {required int year}) {
+  if (shapeOf(t.page, t.legends).badge != ShapeBadge.template) return null;
+  final w = _window(t, year);
+  final yearDays = t.days.where((d) => _inWindow(d, w)).toList()..sort();
+  switch (t.page.template) {
+    case 'sleep':
+      final inScale = yearDays.where((d) => t.levels.contains(t.legendOn(d))).length;
+      if (inScale < 7) return Special(SpecialKind.shortNights, progress: Progress(inScale, 7));
+      final bottom = t.levels.last;
+      return Special(SpecialKind.shortNights, count: yearDays.where((d) => identical(t.legendOn(d), bottom)).length, of: inScale);
+    case 'exercise':
+    case 'habits':
+      if (yearDays.length < 14) return Special(SpecialKind.longestWithoutRest, progress: Progress(yearDays.length, 14));
+      var best = 0, run = 0;
+      DateTime? prev;
+      for (final d in yearDays) {
+        final rest = t.legendOn(d)?.nothing ?? false;
+        // A day not noted breaks the run, as a rest day does.
+        run = rest ? 0 : (prev != null && _between(prev, d) == 1 ? run + 1 : 1);
+        best = math.max(best, run);
+        prev = d;
+      }
+      return Special(SpecialKind.longestWithoutRest, count: best, of: yearDays.length);
+    case 'spending':
+      final month = _monthShown(t, year);
+      if (month == null) return null;
+      final noted = t.notedIn(month);
+      if (noted < _monthNeed) return Special(SpecialKind.noSpendDays, progress: Progress(noted, _monthNeed));
+      return Special(SpecialKind.noSpendDays, count: t.days.where((d) => _inMonth(d, month) && (t.legendOn(d)?.nothing ?? false)).length, of: noted);
+    default:
+      return null;
+  }
 }

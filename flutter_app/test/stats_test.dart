@@ -176,4 +176,112 @@ void main() {
       expect(figures(t, year: 2026).streak, 6);
     });
   });
+
+  group('the Premium cards', () {
+    /// Sommeil from its template, its shape kept: 9 h et + … 5 h et −.
+    final sleep = [for (var i = 0; i < 5; i++) LegendModel(id: 's$i', pageId: pageId, color: '#S$i', label: ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'][i], position: i, createdAt: '', templateSlot: i)];
+    PageModel sleepPage() => tracker(template: 'sleep');
+
+    test('Niveau du mois: between two labels, nearer one, with the counts of each level; 7 days in the scale', () {
+      final t = of(tracker(), five, [...run(d(2026, 3, 1), 6, '#A2'), ...run(d(2026, 3, 7), 4, '#A3')], d(2026, 3, 20));
+      final m = monthLevel(t, year: 2026)!;
+      expect([m.above!.id, m.below!.id, m.nearest.id], ['l1', 'l2', 'l1'], reason: 'L2 ×6, L3 ×4: between L2 and L3, nearer L2');
+      expect(m.distribution, {'l0': 0, 'l1': 6, 'l2': 4, 'l3': 0, 'l4': 0});
+      final lower = of(tracker(), five, [...run(d(2026, 3, 1), 4, '#A2'), ...run(d(2026, 3, 5), 6, '#A3')], d(2026, 3, 20));
+      expect(monthLevel(lower, year: 2026)!.nearest.id, 'l2', reason: 'L2 ×4, L3 ×6: nearer L3');
+      expect(m.minutes, isNull);
+      final few = of(tracker(), five, [...run(d(2026, 3, 1), 6, '#A2')], d(2026, 3, 20));
+      expect(monthLevel(few, year: 2026)!.progress!.have, 6);
+    });
+
+    test('… a template with values says it in its unit: Sommeil 8 h 10, rounded to 5 minutes, « environ » when a bound counts', () {
+      final t = of(sleepPage(), sleep, [...run(d(2026, 3, 1), 5, '#S1'), ...run(d(2026, 3, 6), 1, '#S2'), (d(2026, 3, 7), '#S0')], d(2026, 3, 20));
+      final m = monthLevel(t, year: 2026)!;
+      expect(m.minutes, 480, reason: '(5×480 + 420 + 540) / 7 = 480, rounded to 5 minutes');
+      expect(m.about, isTrue, reason: '9 h et + counted');
+      final odd = of(sleepPage(), sleep, [...run(d(2026, 3, 1), 6, '#S1'), (d(2026, 3, 7), '#S0')], d(2026, 3, 20));
+      expect(monthLevel(odd, year: 2026)!.minutes, 490, reason: '(6×480 + 540) / 7 = 488.6 → 490');
+      final lost = of(sleepPage(), [...sleep, colour('#ZZ', 9)], [...run(d(2026, 3, 1), 7, '#S1')], d(2026, 3, 20));
+      expect(monthLevel(lost, year: 2026)!.minutes, isNull, reason: 'its shape lost: labels, not minutes');
+    });
+
+    test('Tendance: a sentence when the nearest label changes between two months of 7 days; « stable » only when every month kept it', () {
+      final up = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A4'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
+      final tr = trend(t: up, year: 2026)!;
+      expect([tr.kind, tr.from, tr.to, tr.fromNearest!.id, tr.toNearest!.id], [TrendKind.changed, DateTime.utc(2026, 1), DateTime.utc(2026, 3), 'l3', 'l1']);
+      final flat = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A2'), ...run(d(2026, 2, 1), 10, '#A2'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
+      expect(trend(t: flat, year: 2026)!.kind, TrendKind.stable);
+      final dip = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A2'), ...run(d(2026, 2, 1), 10, '#A5'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
+      expect(trend(t: dip, year: 2026)!.kind, TrendKind.ends, reason: 'a dip in the middle is not hidden');
+      final one = of(tracker(), five, [...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
+      expect([trend(t: one, year: 2026)!.progress!.have, trend(t: one, year: 2026)!.progress!.need], [1, 2]);
+    });
+
+    test('… with values: the difference of the two averages shown (1 h 35 adds up)', () {
+      final t = of(sleepPage(), sleep, [...run(d(2026, 1, 1), 10, '#S3'), ...run(d(2026, 3, 1), 10, '#S1')], d(2026, 3, 20));
+      final tr = trend(t: t, year: 2026)!;
+      expect([tr.fromMinutes, tr.toMinutes], [360, 480]);
+    });
+
+    test('Combien de fois et à quel niveau, only when: the count in its unit, the days so far, the most frequent levels; the usual intensity from 3 times', () {
+      final t = of(tracker(cadence: Cadence.occasional, createdAt: '2026-01-01T09:00:00Z'), five.take(3).toList(),
+          [(d(2026, 3, 2), '#A3'), (d(2026, 3, 4), '#A3'), (d(2026, 3, 9), '#A2'), (d(2026, 2, 1), '#A1')], d(2026, 3, 20));
+      final h = howMany(t, year: 2026)!;
+      expect([h.count, h.days, h.until], [3, 20, 20]);
+      expect([for (final e in h.levels) [e.$1.id, e.$2]], [['l2', 2], ['l1', 1]]);
+      expect(h.usual!.id, 'l2', reason: '4 times in the 12 months: L3 twice, L2 once, L1 once');
+      final twice = of(tracker(cadence: Cadence.occasional, createdAt: '2026-01-01T09:00:00Z'), five, [(d(2026, 3, 2), '#A3'), (d(2026, 3, 9), '#A2')], d(2026, 3, 20));
+      expect(howMany(twice, year: 2026)!.usual, isNull, reason: 'under 3 times');
+      final young = of(tracker(cadence: Cadence.occasional, createdAt: '2026-03-10T09:00:00Z'), five, [(d(2026, 3, 12), '#A1')], d(2026, 3, 20));
+      expect([howMany(young, year: 2026)!.progress!.have, howMany(young, year: 2026)!.progress!.need], [10, 30]);
+    });
+
+    test('… every day with a « rien » colour: the days « avec » over the days noted, and per week over the 12 months', () {
+      final sport = [colour('#S1', 0), colour('#S2', 1), colour('#R', 2, inScale: false, nothing: true), colour('#M', 3, inScale: false)];
+      final t = of(tracker(), sport, [for (var i = 0; i < 28; i++) (d(2026, 2, 1 + i), i % 7 < 3 ? '#S1' : '#R')], d(2026, 3, 1));
+      final h = howMany(t, year: 2026)!;
+      expect(h.month, DateTime.utc(2026, 2), reason: 'the first days of March: February');
+      expect([h.count, h.days], [12, 28]);
+      expect(h.perWeek, closeTo(3.0, 0.01));
+      final fiveWeeks = of(tracker(), sport, [for (var i = 0; i < 35; i++) (d(2026, 1, 20 + i), i % 7 < 2 ? '#S1' : '#R')], d(2026, 3, 1));
+      expect(howMany(fiveWeeks, year: 2026)!.perWeek, closeTo(2.0, 0.01), reason: '10 days « avec » over 5 weeks noted');
+      expect(howMany(of(tracker(), five, const [], d(2026, 3, 1)), year: 2026), isNull, reason: 'every day without a « rien » colour: no such card');
+    });
+
+    test('Mois par mois: each month of the year shown, each colour and the days not noted (every day); none before an occasional tracker\'s start', () {
+      final daily = of(tracker(createdAt: '2026-01-01T09:00:00Z'), five.take(2).toList(), [...run(d(2026, 1, 1), 20, '#A1'), ...run(d(2026, 2, 1), 5, '#A2')], d(2026, 2, 10));
+      final mm = monthByMonth(daily, year: 2026);
+      expect([for (final m in mm) [m.month.month, m.counts['l0'], m.counts['l1'], m.notNoted]], [[1, 20, 0, 11], [2, 0, 5, 5]]);
+      final occ = of(tracker(cadence: Cadence.occasional, createdAt: '2026-03-05T09:00:00Z'), five, [(d(2026, 3, 6), '#A1')], d(2026, 4, 10));
+      expect([for (final m in monthByMonth(occ, year: 2026)) m.month.month], [3, 4]);
+    });
+
+    test('Jour de la semaine: the colours of each weekday over the last 12 months', () {
+      final t = of(tracker(scale: false), five.take(2).toList(), [(d(2026, 3, 1), '#A1'), (d(2026, 3, 8), '#A1'), (d(2026, 3, 9), '#A2'), (d(2024, 3, 2), '#A1')], d(2026, 3, 20));
+      final w = weekday(t, year: 2026);
+      expect(w[DateTime.sunday]!['l0'], 2, reason: '1 and 8 March 2026 are Sundays');
+      expect(w[DateTime.monday]!['l1'], 1);
+      expect(w.values.fold<int>(0, (n, m) => n + m.values.fold(0, (a, b) => a + b)), 3, reason: '2024 is out of the 12 months');
+    });
+
+    test('the cards of a template, while its shape holds: Sommeil\'s nights of 5 h or less (7 nights), Sport\'s longest run without Repos (14 days)', () {
+      final t = of(sleepPage(), sleep, [...run(d(2026, 3, 1), 6, '#S1'), ...run(d(2026, 3, 7), 2, '#S4')], d(2026, 3, 20));
+      final s = special(t, year: 2026)!;
+      expect([s.kind, s.count, s.of], [SpecialKind.shortNights, 2, 8]);
+      final sportLegends = [
+        LegendModel(id: 'e0', pageId: pageId, color: '#E0', label: 'Séance', position: 0, createdAt: '', templateSlot: 0),
+        LegendModel(id: 'e1', pageId: pageId, color: '#E1', label: 'Un peu', position: 1, createdAt: '', templateSlot: 1),
+        LegendModel(id: 'e2', pageId: pageId, color: '#E2', label: 'Repos', position: 2, createdAt: '', inScale: false, nothing: true, templateSlot: 2),
+        LegendModel(id: 'e3', pageId: pageId, color: '#E3', label: 'Malade', position: 3, createdAt: '', inScale: false, templateSlot: 3),
+      ];
+      final sport = of(tracker(template: 'exercise'), sportLegends,
+          [...run(d(2026, 3, 1), 5, '#E0'), (d(2026, 3, 6), '#E2'), ...run(d(2026, 3, 7), 6, '#E1'), (d(2026, 3, 13), '#E2'), ...run(d(2026, 3, 14), 2, '#E0')], d(2026, 3, 20));
+      final r = special(sport, year: 2026)!;
+      expect([r.kind, r.count], [SpecialKind.longestWithoutRest, 6]);
+      expect(special(of(tracker(), five, const [], d(2026, 3, 20)), year: 2026), isNull, reason: 'one\'s own tracker: none');
+      expect(special(of(sleepPage(), [...sleep, colour('#ZZ', 9)], [...run(d(2026, 3, 1), 8, '#S1')], d(2026, 3, 20)), year: 2026), isNull,
+          reason: 'its shape lost: no card of its own');
+    });
+  });
 }
+
