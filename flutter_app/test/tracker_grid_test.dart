@@ -324,6 +324,30 @@ void main() {
   group('what the zoom takes from the grid (chantier 7, task 4)', () {
     Widget sized(Widget grid, {double w = 360, double h = 600}) => MaterialApp(home: Center(child: SizedBox(width: w, height: h, child: Center(child: grid))));
 
+    testWidgets('litMonth lights the column under its dots, as the zoom lights its target (tip 5)', (tester) async {
+      await tester.pumpWidget(sized(TrackerGrid(year: 2026, getCellColor: (_, _) => '#FFEC99', onCellPress: (_, _, _) {}, litMonth: 11)));
+      await tester.pump(const Duration(milliseconds: 300));
+      final g = TrackerGrid.layout(BoxConstraints.loose(const Size(360, 600)), TextScaler.noScaling).geometry;
+      final origin = tester.getTopLeft(find.byKey(const Key('grid.day.1-1'))) - Offset(g.labelColWidth, g.rowHeight);
+      final lit = tester.getRect(find.byKey(const Key('grid.lit')));
+      expect(lit.left, closeTo(origin.dx + g.labelColWidth + 10 * g.cellSize - 2, 0.01));
+      expect(lit.width, closeTo(g.cellSize + 4, 0.01));
+      expect([lit.top, lit.height], [closeTo(origin.dy, 0.01), closeTo(g.size.height, 0.01)]);
+      final box = tester.widget<DecoratedBox>(find.descendant(of: find.byKey(const Key('grid.lit')), matching: find.byType(DecoratedBox))).decoration as BoxDecoration;
+      expect(box.color, AppColors.accentSoft);
+      expect((box.border! as Border).top, BorderSide(color: AppColors.accent, width: 1.5));
+      expect(box.borderRadius, BorderRadius.circular(8));
+      // Under the dots: drawn before them.
+      final stack = find.ancestor(of: find.byKey(const Key('grid.lit')), matching: find.byType(Stack)).first;
+      final children = tester.widget<Stack>(stack).children;
+      expect(children.indexWhere((w) => w.key == const Key('grid.lit')), lessThan(children.indexWhere((w) => w is RepaintBoundary)));
+      // December: kept inside the grid, its right stroke seen.
+      await tester.pumpWidget(sized(TrackerGrid(year: 2026, getCellColor: (_, _) => null, onCellPress: (_, _, _) {}, litMonth: 12)));
+      expect(tester.getRect(find.byKey(const Key('grid.lit'))).right, closeTo(origin.dx + g.size.width, 0.01));
+      await tester.pumpWidget(sized(TrackerGrid(year: 2026, getCellColor: (_, _) => null, onCellPress: (_, _, _) {})));
+      expect(find.byKey(const Key('grid.lit')), findsNothing);
+    });
+
     testWidgets('layout is the one the grid draws with', (tester) async {
       for (final size in [const Size(360, 600), const Size(260, 560), const Size(500, 300)]) {
         await tester.pumpWidget(sized(TrackerGrid(year: 2026, getCellColor: (_, _) => null, onCellPress: (_, _, _) {}), w: size.width, h: size.height));

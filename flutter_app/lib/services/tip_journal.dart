@@ -153,7 +153,10 @@ class TipJournal extends ChangeNotifier {
   /// The tip that may show on a screen with these [facts], marked shown; null
   /// when none may (not ready, the gate closed, a tip already there, the
   /// rhythm, the record).
-  TipId? propose(TipFacts facts, {Object? owner, bool Function(TipId id)? canShow}) {
+  ///
+  /// [only]: the tip that comes must be one of these, or none comes — the
+  /// path's order holds (a prompt for tips 6 and 7 never passes over tip 1).
+  TipId? propose(TipFacts facts, {Object? owner, bool Function(TipId id)? canShow, bool Function(TipId id)? only}) {
     if (!ready || _showing != null || !mayShow()) return null;
     // The old-accounts rule before any tip: the copy may have come with no
     // notification after it (the sync notifies, then says it is full — I3).
@@ -181,7 +184,7 @@ class TipJournal extends ChangeNotifier {
       if (id == null || canShow == null || canShow(id)) break;
       skip.add(id); // out of sight now: the next one may show
     }
-    if (id == null) return null;
+    if (id == null || (only != null && !only(id))) return null;
     _stateBefore = _record.state(id);
     _openingBefore = _openingTaken;
     _record = _record.shown(id, now);

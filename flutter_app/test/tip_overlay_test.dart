@@ -21,6 +21,27 @@ void main() {
     expect(p.rect.center.dy, closeTo(target.center.dy, 0.01));
   });
 
+  test('tip 5\'s bubble beside the pinch, clear of its fingers and of the month\'s letter, on a phone', () {
+    const safe = EdgeInsets.only(top: 47, bottom: 34 + 60);
+    for (final x in [142.0, 362.0]) {
+      for (final y in [330.0, 700.0]) {
+        final box = Rect.fromCenter(center: Offset(x, y), width: 124, height: 124);
+        final letter = Rect.fromCenter(center: Offset(x, 130), width: 20, height: 20);
+        final p = placeBubble(
+          targets: [box],
+          bubble: const Size(230, 120),
+          screen: const Size(390, 844),
+          safe: safe,
+          side: x > 195 ? AxisDirection.left : AxisDirection.right,
+          avoid: [letter],
+        );
+        expect(p.fitted, isTrue, reason: '($x, $y)');
+        expect(p.rect.overlaps(box), isFalse, reason: '($x, $y)');
+        expect(p.rect.overlaps(letter), isFalse, reason: '($x, $y)');
+      }
+    }
+  });
+
   test('flips when the side lacks room, and never covers the target', () {
     final target = Rect.fromLTWH(330, 300, 30, 30);
     final p = place([target], const Size(390, 844), AxisDirection.right);
@@ -109,13 +130,24 @@ void main() {
     var understood = 0;
     var finished = 0;
 
-    Widget overlay({bool reduce = false, TipFinger? finger, bool success = false, String? successSentence, String? step}) => MediaQuery(
+    Widget overlay({
+      bool reduce = false,
+      TipFinger? finger,
+      bool success = false,
+      String? successSentence,
+      String? step,
+      List<Rect>? targets,
+      List<Rect>? placeAround,
+      AxisDirection side = AxisDirection.right,
+    }) =>
+        MediaQuery(
           data: MediaQueryData(size: const Size(390, 844), disableAnimations: reduce),
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: TipOverlay(
-              targets: [target],
-              side: AxisDirection.right,
+              targets: targets ?? [target],
+              placeAround: placeAround,
+              side: side,
               title: 'ASTUCE',
               step: step,
               sentence: 'Hier compte aussi : touchez un jour pour le colorier.',
@@ -239,6 +271,51 @@ void main() {
       await tester.pump(const Duration(seconds: 8));
       final at = tester.getCenter(find.byKey(const Key('tip.finger')));
       expect(at.dx, closeTo(250, 1));
+    });
+
+    testWidgets('the pinch\'s two fingers spread on the diagonal, 12 to 46 pt, three times; still at the middle under reduced motion', (tester) async {
+      Offset a() => tester.getCenter(find.byKey(const Key('tip.finger.a')));
+      Offset b() => tester.getCenter(find.byKey(const Key('tip.finger.b')));
+      await tester.pumpWidget(overlay(finger: const TipFinger.pinch(centre: Offset(200, 300))));
+      await tester.pump(const Duration(milliseconds: 264)); // 0.12 of 2.2 s: the move starts
+      expect(a(), offsetMoreOrLessEquals(const Offset(188, 312), epsilon: 0.5));
+      expect(b(), offsetMoreOrLessEquals(const Offset(212, 288), epsilon: 0.5));
+      await tester.pump(const Duration(milliseconds: 1276)); // 0.70: spread
+      expect(a(), offsetMoreOrLessEquals(const Offset(154, 346), epsilon: 0.5));
+      expect(b(), offsetMoreOrLessEquals(const Offset(246, 254), epsilon: 0.5));
+      expect(find.byKey(const Key('tip.trail')), findsNothing, reason: 'no trail for a pinch');
+      await tester.pump(const Duration(milliseconds: 5100));
+      expect(find.byKey(const Key('tip.finger.a')), findsNothing, reason: 'gone after three plays');
+      expect(find.byKey(const Key('tip.bubble')), findsOneWidget);
+
+      await tester.pumpWidget(Container());
+      await tester.pumpWidget(overlay(reduce: true, finger: const TipFinger.pinch(centre: Offset(200, 300))));
+      await tester.pump(const Duration(seconds: 8));
+      expect(a(), offsetMoreOrLessEquals(const Offset(171, 329), epsilon: 0.5));
+    });
+
+    testWidgets('the pinch\'s fingers stay on screen: 30 pt from the right edge, finger b is whole at its widest', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(overlay(finger: const TipFinger.pinch(centre: Offset(360, 300))));
+      await tester.pump(const Duration(milliseconds: 1540)); // 0.70
+      final b = tester.getRect(find.byKey(const Key('tip.finger.b')));
+      expect(b.right, lessThanOrEqualTo(390.01));
+      expect(b.center.dy, closeTo(300 - 46, 0.5), reason: 'the other axis keeps its 46 pt');
+      final a = tester.getCenter(find.byKey(const Key('tip.finger.a')));
+      expect((a + tester.getCenter(find.byKey(const Key('tip.finger.b')))) / 2, offsetMoreOrLessEquals(const Offset(360, 300), epsilon: 0.5), reason: 'the middle stays: the stage opens the month under it');
+    });
+
+    testWidgets('a frameless tip: no frame, the bubble beside its place, its success the bubble alone', (tester) async {
+      const place = Rect.fromLTWH(290, 300, 92, 92);
+      await tester.pumpWidget(overlay(targets: const [], placeAround: const [place], side: AxisDirection.left));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.getRect(find.byKey(const Key('tip.bubble'))).right, lessThanOrEqualTo(290 - 11 + 0.5));
+      await tester.pumpWidget(overlay(targets: const [], placeAround: const [place], side: AxisDirection.left, success: true));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('C\'EST ÇA !'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('I2: a bubble with no clear room lets touches through its body; « COMPRIS » still answers', (tester) async {

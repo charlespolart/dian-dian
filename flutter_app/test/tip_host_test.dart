@@ -376,5 +376,145 @@ void main() {
     expect(visibleRectOf(keys[1].currentContext), isNotNull);
     expect(visibleRectOf(keys[6].currentContext), isNull, reason: 'built in the cache, cut by the view');
   });
-}
 
+  group('the prompt (lot 2: tips 6 and 7 at once on entering a Month or Week view)', () {
+    // A Month view: tip 1 holds when [yesterdayEmpty], tip 6 after two arrows.
+    Future<(HostRig, ValueNotifier<int>)> prompted(WidgetTester tester, {bool yesterdayEmpty = false}) async {
+      tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final rig = HostRig();
+      final prompt = ValueNotifier(0);
+      await tester.runAsync(() => rig.journal.sessionStarted('u1'));
+      rig.journal.note(Usage.pageArrows);
+      rig.journal.note(Usage.pageArrows);
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => LanguageProvider()),
+          ChangeNotifierProvider.value(value: rig.journal),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: TipHost(
+              ids: const {TipId.otherDay, TipId.pageSwipe},
+              arrived: rig.arrived,
+              prompt: prompt,
+              promptIds: const {TipId.pageSwipe},
+              facts: () => TipFacts(
+                screen: TipScreen.tracker,
+                view: TipView.month,
+                recentEmpty: yesterdayEmpty ? [DateTime(2026, 12, 8)] : const [],
+                trackers: 1,
+              ),
+              target: (id) => TipTarget(rects: const [target], side: AxisDirection.right, sentence: id == TipId.pageSwipe ? 'Glissez.' : 'Hier compte aussi.'),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ));
+      return (rig, prompt);
+    }
+
+    Finder swipe() => find.text('Glissez.');
+
+    testWidgets('a prompt brings one of its tips at once; without one, the others wait their 1.5 s', (tester) async {
+      final (rig, prompt) = await prompted(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      prompt.value++;
+      await tester.pump(Duration.zero); // the at-once timer
+      await tester.pump();
+      expect(swipe(), findsOneWidget, reason: 'at once');
+      expect(rig.events, ['tip.shown.page_swipe']);
+    });
+
+    testWidgets('a prompt never jumps the path: tip 1 holds, so nothing at once, then tip 1 after 1.5 s', (tester) async {
+      final (rig, prompt) = await prompted(tester, yesterdayEmpty: true);
+      await tester.pump(const Duration(milliseconds: 100));
+      prompt.value++;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(bubble, findsNothing);
+      expect(swipe(), findsNothing);
+      await tester.pump(const Duration(milliseconds: 1200));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(bubble, findsOneWidget);
+      expect(rig.events, ['tip.shown.other_day']);
+    });
+
+    testWidgets('a prompt waits for the fingers and the arrival, and never brings a second tip', (tester) async {
+      final (rig, prompt) = await prompted(tester);
+      // A finger down when it comes (a pinch's release): it waits for the lift.
+      final g = await tester.startGesture(const Offset(300, 500));
+      prompt.value++;
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(swipe(), findsNothing);
+      rig.arrived.value = false; // the path plays
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(swipe(), findsNothing, reason: 'not before the arrival');
+      rig.arrived.value = true;
+      await tester.pump(Duration.zero); // the at-once timer
+      await tester.pump();
+      expect(swipe(), findsOneWidget, reason: 'at once once calm');
+      prompt.value++;
+      await tester.pump(const Duration(seconds: 2));
+      expect(rig.events, ['tip.shown.page_swipe'], reason: 'no second tip');
+    });
+
+    testWidgets('a touch after the prompt: the full wait again', (tester) async {
+      final (_, prompt) = await prompted(tester);
+      prompt.value++;
+      final g = await tester.startGesture(const Offset(300, 500));
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(swipe(), findsNothing);
+      await tester.pump(const Duration(milliseconds: 1100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(swipe(), findsOneWidget);
+    });
+
+    testWidgets('not calm: the tip on screen is not drawn, and comes back when calm', (tester) async {
+      final (rig, prompt) = await prompted(tester);
+      prompt.value++;
+      await tester.pump(Duration.zero); // the at-once timer
+      await tester.pump();
+      expect(swipe(), findsOneWidget);
+      rig.arrived.value = false;
+      await tester.pump();
+      expect(swipe(), findsNothing, reason: 'over moving content: not drawn');
+      rig.arrived.value = true;
+      await tester.pump(Duration.zero); // the at-once timer
+      await tester.pump();
+      expect(swipe(), findsOneWidget);
+      expect(rig.journal.showing?.id, TipId.pageSwipe);
+    });
+  });
+
+  testWidgets('a frameless target whose place is not laid out draws nothing, and throws nothing', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final rig = HostRig();
+    await tester.runAsync(() => rig.journal.sessionStarted('u1'));
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        ChangeNotifierProvider.value(value: rig.journal),
+      ],
+      child: MaterialApp(
+        home: Scaffold(
+          body: TipHost(
+            ids: const {TipId.otherDay},
+            facts: () => TipFacts(screen: TipScreen.tracker, recentEmpty: [DateTime(2026, 12, 8)], trackers: 1),
+            target: (id) => const TipTarget(rects: [], side: AxisDirection.right, sentence: 'Hier compte aussi.'),
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+    expect(bubble, findsNothing);
+  });
+}

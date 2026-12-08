@@ -56,6 +56,10 @@ class TrackerGrid extends StatelessWidget {
   final void Function(int month)? onMonthTap;
   final String Function(int month)? monthTapLabel;
 
+  /// The month whose column is lit under its dots (tip 5: « éclairée comme
+  /// une cible de pincement », the zoom path's own light); null: none.
+  final int? litMonth;
+
   /// A day in words for a screen reader (its date, legend and comment):
   /// each day is then a button that does what its touch does. Null: the
   /// cells say nothing.
@@ -81,6 +85,7 @@ class TrackerGrid extends StatelessWidget {
     this.onMonthTap,
     this.monthTapLabel,
     this.dayLabel,
+    this.litMonth,
     this.today,
   });
 
@@ -209,6 +214,30 @@ class TrackerGrid extends StatelessWidget {
           height: gridH,
           child: Stack(
             children: [
+              // Tip 5's light, under the dots: the column 2 pt wider on each
+              // side, kept inside the grid (December's right stroke shows).
+              if (litMonth != null)
+                Positioned(
+                  key: const Key('grid.lit'),
+                  left: math.max(0.0, labelColWidth + cellSize * (litMonth! - 1) - 2),
+                  top: 0,
+                  width: math.min(gridW, labelColWidth + cellSize * litMonth! + 2) - math.max(0.0, labelColWidth + cellSize * (litMonth! - 1) - 2),
+                  height: gridH,
+                  child: IgnorePointer(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: AppMotion.of(context, AppMotion.quick),
+                      builder: (_, v, child) => Opacity(opacity: v, child: child),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.accentSoft,
+                          border: Border.all(color: AppColors.accent, width: 1.5),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               // The dots. The header row and the label column are blank
               // here, drawn by the chrome layer above; a repaint boundary so
               // a fading label or a pop never repaints the 372 cells.

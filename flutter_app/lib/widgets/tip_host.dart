@@ -77,6 +77,12 @@ class TipHost extends StatefulWidget {
 
   /// Room kept at the bottom (the ad banner): the bubble stays above it.
   final double reserveBottom;
+
+  /// Notified on an action that brings [promptIds] at once (lot 2: entering
+  /// a Month or Week view brings tips 6 and 7), once no finger is down and
+  /// the screen is calm — never past the path's order.
+  final Listenable? prompt;
+  final Set<TipId> promptIds;
   final Widget child;
 
   const TipHost({
@@ -88,6 +94,8 @@ class TipHost extends StatefulWidget {
     this.arrived,
     this.immediate = false,
     this.reserveBottom = 0,
+    this.prompt,
+    this.promptIds = const {},
   });
 
   @override
@@ -116,6 +124,10 @@ class _TipHostState extends State<TipHost> {
   /// once clear, the full 1.5 s starts again (final review, I5).
   bool _blocked = false;
 
+  /// A prompt came: the next try is at once, for its tips only — cleared
+  /// when that try runs, or by a touch (after a touch, the full wait).
+  bool _prompted = false;
+
   TipShowing? get _showing => _journal?.showing;
   bool get _mine => _showing != null && identical(_showing!.owner, this);
   bool get _arrived => widget.arrived?.value ?? true;
@@ -133,7 +145,8 @@ class _TipHostState extends State<TipHost> {
     _journal = Provider.of<TipJournal?>(context, listen: false);
     if (_journal == null) return;
     _journal!.addListener(_journalChanged);
-    widget.arrived?.addListener(_restartIdle);
+    widget.arrived?.addListener(_arrivedChanged);
+    widget.prompt?.addListener(_onPrompt);
     _journalChanged();
   }
 
@@ -142,8 +155,12 @@ class _TipHostState extends State<TipHost> {
     super.didUpdateWidget(old);
     if (_journal == null) return;
     if (old.arrived != widget.arrived) {
-      old.arrived?.removeListener(_restartIdle);
-      widget.arrived?.addListener(_restartIdle);
+      old.arrived?.removeListener(_arrivedChanged);
+      widget.arrived?.addListener(_arrivedChanged);
+    }
+    if (old.prompt != widget.prompt) {
+      old.prompt?.removeListener(_onPrompt);
+      widget.prompt?.addListener(_onPrompt);
     }
     if (_showing == null && _pointers == 0) _restartIdle(_still);
   }
@@ -153,7 +170,8 @@ class _TipHostState extends State<TipHost> {
     _idle?.cancel();
     _poll?.cancel();
     _released?.cancel();
-    widget.arrived?.removeListener(_restartIdle);
+    widget.arrived?.removeListener(_arrivedChanged);
+    widget.prompt?.removeListener(_onPrompt);
     final journal = _journal;
     if (journal != null) {
       journal.removeListener(_journalChanged);
@@ -191,17 +209,32 @@ class _TipHostState extends State<TipHost> {
     setState(() {});
   }
 
+  /// Calm or not: the tip on screen is drawn only when calm (no path, no
+  /// fold, no arrival under way), and the wait starts again.
+  void _arrivedChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _restartIdle();
+  }
+
+  void _onPrompt() {
+    _prompted = true;
+    _restartIdle();
+  }
+
   void _restartIdle([Duration? after]) {
     _idle?.cancel();
     final journal = _journal;
     // A finger down: the wait starts again when it lifts (_up).
     if (journal == null || !mounted || !_arrived || journal.showing != null || _pointers > 0) return;
-    _idle = Timer(after ?? (widget.immediate ? Duration.zero : _still), _try);
+    // A prompt waiting: at once (a blocked try still waits its retry).
+    final wait = _prompted && after != _retry ? Duration.zero : after ?? (widget.immediate ? Duration.zero : _still);
+    _idle = Timer(wait, _try);
   }
 
   void _try() {
     final journal = _journal;
-    if (journal == null || !mounted || journal.showing != null) return;
+    if (journal == null || !mounted || journal.showing != null || !_arrived) return;
     if (_typing || !_routeCurrent || !journal.ready || !journal.mayShow()) {
       _blocked = true;
       _restartIdle(_retry);
@@ -214,11 +247,20 @@ class _TipHostState extends State<TipHost> {
       _restartIdle(widget.immediate ? Duration.zero : _still);
       return;
     }
+    final prompted = _prompted;
+    _prompted = false;
     // Nothing can come (this opening had its tip): no facts computed (M10).
     if (!journal.mayPropose) return;
     final facts = widget.facts();
     if (facts == null) return;
-    journal.propose(facts, owner: this, canShow: (id) => widget.ids.contains(id) && widget.target(id) != null);
+    final id = journal.propose(
+      facts,
+      owner: this,
+      canShow: (id) => widget.ids.contains(id) && widget.target(id) != null,
+      only: prompted ? widget.promptIds.contains : null,
+    );
+    // The prompt's tips did not come: the others have their 1.5 s.
+    if (id == null && prompted) _restartIdle(_still);
   }
 
   /// Every 300 ms while the tip is this screen's: re-measured, and the
@@ -247,6 +289,7 @@ class _TipHostState extends State<TipHost> {
 
   void _down(PointerDownEvent e) {
     _pointers++;
+    _prompted = false;
     _idle?.cancel();
     final journal = _journal;
     if (journal == null || !_mine || _showing!.success || _armed) return;
@@ -286,6 +329,7 @@ class _TipHostState extends State<TipHost> {
   TipFinger? _localFinger(TipFinger f) {
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return null;
+    if (f.pinch) return TipFinger.pinch(centre: box.globalToLocal(f.centre));
     return TipFinger.swipe(from: box.globalToLocal(f.from), to: box.globalToLocal(f.to));
   }
 
@@ -302,16 +346,21 @@ class _TipHostState extends State<TipHost> {
     final s = _showing;
     Widget? overlay;
     // Hidden, not gone, while the person types (tip 4's comment).
-    if (s != null && _mine && !_armed && _routeCurrent && !_typing) {
+    // Over moving content (a path, a fold, a page settling): not drawn.
+    if (s != null && _mine && !_armed && _arrived && _routeCurrent && !_typing) {
       final target = widget.target(s.id);
       final rects = target == null ? null : (s.success ? target.successRects ?? target.rects : target.rects).map(_local).toList();
+      final around = target?.placeAround?.map(_local).toList();
+      // Something to place the bubble by, all of it laid out (a frameless
+      // tip has only its place).
+      final placed = rects != null && rects.every((r) => r != null) && (around == null ? rects.isNotEmpty : around.isNotEmpty && around.every((r) => r != null));
       if (target == null && s.success) {
         // Its success has nowhere to show (the brush's days all done — M3): it ends.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _mine && _showing!.success) _journal?.finished();
         });
       }
-      if (target != null && rects != null && rects.every((r) => r != null)) {
+      if (target != null && rects != null && placed) {
         WidgetsBinding.instance.addPostFrameCallback((_) => _journal?.drawn()); // tip.shown, once (M8)
         if (s.success && !_successPlayed) {
           _successPlayed = true;
@@ -326,7 +375,7 @@ class _TipHostState extends State<TipHost> {
             key: ValueKey('tip.${s.id.wire}.${target.step}'),
             bubbleKey: _bubbleKey,
             targets: [for (final r in rects) r!],
-            placeAround: target.placeAround == null ? null : [for (final r in target.placeAround!.map(_local)) ?r],
+            placeAround: around == null ? null : [for (final r in around) r!],
             targetRadius: target.radius,
             side: target.side,
             title: t('tip.title', 'TIP'),

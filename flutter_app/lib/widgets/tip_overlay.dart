@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui show lerpDouble;
 import 'dart:ui' show PathMetric;
 
 import 'package:flutter/foundation.dart';
@@ -85,11 +86,19 @@ BubblePlacement placeBubble({
 }
 
 
-/// A ghost finger replaying a one-finger swipe from [from] to [to] (the
-/// notebook's date swipe and back edge; the pinch is lot 2).
+/// A ghost replaying a gesture: one finger swiping from [from] to [to] (the
+/// date swipe, the back edge, tips 6 and 7), or two fingers spreading on
+/// the diagonal about [centre] (tip 5's pinch).
 class TipFinger {
   final Offset from, to;
-  const TipFinger.swipe({required this.from, required this.to});
+  final bool pinch;
+  const TipFinger.swipe({required this.from, required this.to}) : pinch = false;
+  const TipFinger.pinch({required Offset centre})
+      : from = centre,
+        to = centre,
+        pinch = true;
+
+  Offset get centre => from;
 }
 
 /// A tip drawn above a screen: the frames around [targets], the bubble on
@@ -354,7 +363,65 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
     );
   }
 
-  Widget _ghost(TipFinger f, bool reduced) => IgnorePointer(
+  /// A finger: a disc of 32 pt, the accent at 38 %, a ring of the background.
+  Widget _disc(Key key, Offset at, double shown) => Positioned(
+        left: at.dx - 16,
+        top: at.dy - 16,
+        child: Opacity(
+          opacity: shown,
+          child: Container(
+            key: key,
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.accent.withValues(alpha: 0.38),
+              border: Border.all(color: AppColors.bg.withValues(alpha: 0.85), width: 2),
+            ),
+          ),
+        ),
+      );
+
+  /// The pinch, as the mock-ups: hidden, in, spreading 12 → 46 pt off the
+  /// centre on each axis, held, out. Each axis keeps its fingers on screen
+  /// (December's column is ~28 pt from a phone's edge); the middle stays, as
+  /// the stage opens the month under it.
+  Widget _pinch(TipFinger f, bool reduced) => IgnorePointer(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final safe = MediaQuery.paddingOf(context);
+            final c = f.centre;
+            double reach(double room) => math.min(46, math.max(12, room - 16));
+            final rx = reach(math.min(c.dx - safe.left, box.maxWidth - safe.right - c.dx));
+            final ry = reach(math.min(c.dy - safe.top, box.maxHeight - safe.bottom - c.dy));
+            return AnimatedBuilder(
+              animation: _finger,
+              builder: (_, _) {
+                final t = reduced ? 0.5 : _finger.value;
+                final move = reduced ? 0.5 : AppMotion.enter.transform(((t - 0.12) / 0.58).clamp(0.0, 1.0));
+                final shown = reduced
+                    ? 1.0
+                    : t < 0.12
+                        ? 0.0
+                        : t < 0.22
+                            ? (t - 0.12) / 0.1
+                            : t < 0.70
+                                ? 1.0
+                                : t < 0.85
+                                    ? 1 - (t - 0.70) / 0.15
+                                    : 0.0;
+                final o = Offset(ui.lerpDouble(12, rx, move)!, ui.lerpDouble(12, ry, move)!);
+                return Stack(children: [
+                  _disc(const Key('tip.finger.a'), c + Offset(-o.dx, o.dy), shown),
+                  _disc(const Key('tip.finger.b'), c + Offset(o.dx, -o.dy), shown),
+                ]);
+              },
+            );
+          },
+        ),
+      );
+
+  Widget _ghost(TipFinger f, bool reduced) => f.pinch ? _pinch(f, reduced) : IgnorePointer(
         child: AnimatedBuilder(
           animation: _finger,
           builder: (_, _) {
@@ -374,24 +441,8 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
                                 : 0.0;
             final at = Offset.lerp(f.from, f.to, move)!;
             return Stack(children: [
-              Positioned.fill(child: CustomPaint(painter: _TrailPainter(from: f.from, to: at, color: AppColors.accent.withValues(alpha: 0.45 * shown)))),
-              Positioned(
-                left: at.dx - 16,
-                top: at.dy - 16,
-                child: Opacity(
-                  opacity: shown,
-                  child: Container(
-                    key: const Key('tip.finger'),
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.accent.withValues(alpha: 0.38),
-                      border: Border.all(color: AppColors.bg.withValues(alpha: 0.85), width: 2),
-                    ),
-                  ),
-                ),
-              ),
+              Positioned.fill(key: const Key('tip.trail'), child: CustomPaint(painter: _TrailPainter(from: f.from, to: at, color: AppColors.accent.withValues(alpha: 0.45 * shown)))),
+              _disc(const Key('tip.finger'), at, shown),
             ]);
           },
         ),
