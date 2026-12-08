@@ -73,7 +73,7 @@ class ZoomController extends ChangeNotifier {
 
   /// A finger has moved past 9 px in this sequence, a second one has
   /// landed, or the sequence began while [busy]: no tap on a day or a
-  /// letter until the next first finger. Always while [busy].
+  /// letter until all its fingers are up. Always while [busy].
   bool _tapsBlocked = false;
   bool get tapsBlocked => _tapsBlocked || busy;
 
@@ -452,6 +452,13 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
     if (_fingers.isEmpty) {
       _ignored = false;
       _touch = _Touch.none;
+      // The sequence's own taps fire during this up's dispatch (the arena's
+      // sweep, after this listener): once they have, a tap from a screen
+      // reader or switch access — no finger — goes through again.
+      final c = widget.controller;
+      scheduleMicrotask(() {
+        if (_fingers.isEmpty) c._tapsBlocked = false;
+      });
     }
   }
 

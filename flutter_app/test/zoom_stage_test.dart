@@ -460,10 +460,25 @@ void main() {
         await tester.pumpAndSettle();
         expect(days, isEmpty);
         expect(changes, hasLength(1), reason: 'the drag begun during the path turned nothing');
-        expect(c.tapsBlocked, isTrue, reason: 'until the next first finger');
+        expect(c.tapsBlocked, isFalse, reason: 'all fingers up: the sequence\'s own taps are past');
         await tester.tap(find.byKey(const Key('week.row.2')));
         expect(days, [DateTime.utc(2026, 11, 25)]);
         expect(c.tapsBlocked, isFalse);
+      });
+
+      testWidgets('after a swipe, a screen reader\'s tap on a day still goes through', (tester) async {
+        final semantics = tester.ensureSemantics();
+        final c = await start(tester, ZoomPeriod.month(2026, 11));
+        tester.semantics.tap(find.semantics.byLabel(RegExp(r'^jeudi 12 novembre')));
+        expect(days, [DateTime.utc(2026, 11, 12)]);
+        final g = await touch(tester, centre);
+        await dragBy(tester, g, const Offset(-200, 0), ms: 400);
+        await g.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect([c.period, c.busy], [ZoomPeriod.month(2026, 12), false]);
+        tester.semantics.tap(find.semantics.byLabel(RegExp(r'^samedi 12 décembre')));
+        expect(days, [DateTime.utc(2026, 11, 12), DateTime.utc(2026, 12, 12)]);
+        semantics.dispose();
       });
 
       testWidgets('a cancelled swipe acquires nothing', (tester) async {
