@@ -5,6 +5,7 @@ import { db } from '../db/index.js';
 import { events, users } from '../db/schema.js';
 import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
+import { loggableError } from '../lib/pgError.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -41,7 +42,7 @@ router.post('/', validate(eventSchema), async (req, res) => {
     await db.insert(events).values({ userId: req.userId!, name, platform: platform ?? null, appVersion: appVersion ?? null });
     res.status(204).end();
   } catch (err) {
-    console.error('Event error:', err);
+    console.error('Event error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });

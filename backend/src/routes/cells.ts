@@ -10,6 +10,7 @@ import { eq, and } from 'drizzle-orm';
 import { daysInMonth } from '../lib/dates.js';
 import { lockedPageIds } from '../lib/premium.js';
 import { cellKey, nextRev, touchPageContent, trace } from '../lib/revs.js';
+import { loggableError } from '../lib/pgError.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -58,7 +59,7 @@ router.get('/:pageId', async (req, res) => {
       .where(and(eq(cells.pageId, pageId), eq(cells.year, year)));
     res.json(result);
   } catch (err) {
-    console.error('Get cells error:', err);
+    console.error('Get cells error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -112,7 +113,7 @@ router.put('/:pageId', validate(upsertCellSchema), async (req, res) => {
     notifySync(req.userId!);
     res.json(cell);
   } catch (err) {
-    console.error('Upsert cell error:', err);
+    console.error('Upsert cell error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -155,7 +156,7 @@ router.delete('/:pageId', validate(deleteCellSchema), async (req, res) => {
     notifySync(req.userId!);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Delete cell error:', err);
+    console.error('Delete cell error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -195,7 +196,7 @@ router.patch('/:pageId/recolor', validate(recolorSchema), async (req, res) => {
     notifySync(req.userId!);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Recolor cells error:', err);
+    console.error('Recolor cells error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -226,7 +227,7 @@ router.delete('/:pageId/all', async (req, res) => {
     notifySync(req.userId!);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Reset cells error:', err);
+    console.error('Reset cells error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });

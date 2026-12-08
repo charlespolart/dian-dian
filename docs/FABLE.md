@@ -654,8 +654,8 @@ documentation de Google établit, les treize choix et leur relecture).
 - `RESTORE_KEYS_INVISIBLE=off` sur le serveur
   (`./set-prod-env.sh RESTORE_KEYS_INVISIBLE=off`) : le repli de la ligne
   du dessus, sans nouvelle version de l'app. Un compte sans identité n'est
-  plus prévenu, ne garde ni ne fait de clé, et une clé qu'il avait faite
-  n'ouvre plus rien (`/restore` répond « pas ici » : la copie devient un
+  plus prévenu et ne fait plus de clé ; une clé qu'il avait faite reste
+  gardée avec sa session mais n'ouvre rien tant que le réglage est éteint (`/restore` répond « pas ici » : la copie devient un
   compte provisoire, cas 85) ; compté `refus_sans_compte_coupe` dans
   `backend/scripts/prod-accounts.sql`. Les comptes avec une identité
   gardent leur clé. Le démarrage du serveur le dit dans son journal.

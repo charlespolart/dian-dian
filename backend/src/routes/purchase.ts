@@ -11,7 +11,7 @@ import { deletedAccounts, subscriptions, subscriptionEvents, users } from '../db
 import { requireAuth } from '../middleware/auth.js';
 import { env } from '../lib/env.js';
 import { entitlingSubscription } from '../lib/premium.js';
-import { refusesTheRow } from '../lib/pgError.js';
+import { loggableError, refusesTheRow } from '../lib/pgError.js';
 import { lockAccounts } from '../lib/joinAccounts.js';
 import { countAccount } from '../lib/accountCounts.js';
 import { announcePremium, boughtElsewhere, rememberBuyerSession, holdPurchase, invisibleAmong, learnRcId, PremiumWatch, reconcile, relinkCarriers, takeBackPremium, type Announce } from '../lib/purchases.js';
@@ -38,7 +38,7 @@ router.get('/status', requireAuth, async (req, res) => {
     }
     res.json({ premium: true, productId: sub.productId, expiresAt: sub.expiresAt });
   } catch (err) {
-    console.error('Purchase status error:', err);
+    console.error('Purchase status error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -70,7 +70,7 @@ router.post('/verify', requireAuth, verifyLimiter, async (req, res) => {
     return;
   }
   const userId = req.userId!;
-  touchLastSeen(userId, { sessionId: req.sessionId, device: deviceOf(req) }).catch((err) => console.error('Last seen failed:', err)); // a contact of the app (case 61)
+  touchLastSeen(userId, { sessionId: req.sessionId, device: deviceOf(req) }).catch((err) => console.error('Last seen failed:', loggableError(err))); // a contact of the app (case 61)
   try {
     const result = await reconcile(userId, { path: path as 'purchase' | 'restore' | 'arrival', sessionId: req.sessionId ?? null });
     if (!result.checked) {
@@ -95,7 +95,7 @@ router.post('/verify', requireAuth, verifyLimiter, async (req, res) => {
     }
     res.json({ checked: true, premium: result.premium, found: result.found, ended: result.ended, double: result.double, takeBack, offer });
   } catch (err) {
-    console.error('Purchase verify error:', err);
+    console.error('Purchase verify error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -111,7 +111,7 @@ router.get('/offer', requireAuth, async (req, res) => {
     const userId = req.userId!;
     res.json({ available: await offerSummary(db, userId), movedToAccount: await originMoved(db, userId) });
   } catch (err) {
-    console.error('Offer error:', err);
+    console.error('Offer error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -121,7 +121,7 @@ router.post('/offer/decline', requireAuth, async (req, res) => {
     await declineOffers(req.userId!);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Offer decline error:', err);
+    console.error('Offer decline error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -131,7 +131,7 @@ router.post('/offer/moved/seen', requireAuth, async (req, res) => {
     await forgetMovedOffers(req.userId!);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Offer moved error:', err);
+    console.error('Offer moved error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -154,7 +154,7 @@ router.post('/take-back', requireAuth, async (req, res) => {
     }
     res.json({ taken: result.taken });
   } catch (err) {
-    console.error('Take back error:', err);
+    console.error('Take back error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -182,7 +182,7 @@ router.post('/take-back-premium', requireAuth, verifyLimiter, async (req, res) =
     const taken = await takeBackPremium(me, row);
     res.json(taken.ok ? taken : { ok: false, code: 'fallback', store: row.store });
   } catch (err) {
-    console.error('Take back Premium error:', err);
+    console.error('Take back Premium error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -257,7 +257,7 @@ router.post('/webhook', async (req, res) => {
     }
     res.json({ ok: true });
   } catch (err) {
-    console.error('RC webhook error:', err);
+    console.error('RC webhook error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -335,7 +335,7 @@ async function keepAndApply(event: RcEvent, apply: (handle: Db) => Promise<Annou
     });
   } catch (err) {
     if (!(err instanceof EventNotKept)) throw err;
-    console.error('RC webhook: event not recorded:', err.cause);
+    console.error('RC webhook: event not recorded:', loggableError(err));
     return apply(db);
   }
 }
@@ -417,7 +417,7 @@ async function afterEvent(action: EntitlementAction, userId: string | null): Pro
     }
     if (action.kind === 'upsert' || action.kind === 'deactivate') await learnRcId(action.txId, action.latestTxId);
   } catch (err) {
-    console.error('RC webhook: asking RevenueCat after the event failed:', err);
+    console.error('RC webhook: asking RevenueCat after the event failed:', loggableError(err));
   }
 }
 

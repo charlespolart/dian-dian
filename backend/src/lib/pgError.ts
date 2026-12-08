@@ -1,3 +1,5 @@
+import { DrizzleQueryError } from 'drizzle-orm';
+
 /**
  * Reading a failed database write: was it the row, or the moment?
  *
@@ -33,4 +35,36 @@ const PASSING = (state: string) => ['08', '40', '53', '57'].includes(state.slice
 export function refusesTheRow(err: unknown): boolean {
   const state = sqlState(err);
   return state !== null && !PASSING(state);
+}
+
+type PgFields = { code?: unknown; severity?: unknown; table_name?: unknown; column_name?: unknown; constraint_name?: unknown };
+
+/** PostgreSQL's own answer (postgres-js's PostgresError): it has a severity. */
+const fromPostgres = (x: unknown): x is PgFields => typeof x === 'object' && x !== null && typeof (x as PgFields).severity === 'string';
+
+/** What names a database failure: its SQLSTATE and the names it concerns — never its message or detail, which may quote a value. */
+function databaseFailure(pg: PgFields | null): string {
+  const named = (label: string, value: unknown) => (typeof value === 'string' && value !== '' ? [`${label} ${value}`] : []);
+  const parts = pg === null ? [] : [...named('SQLSTATE', pg.code), ...named('table', pg.table_name), ...named('column', pg.column_name), ...named('constraint', pg.constraint_name)];
+  return `database error (${parts.length > 0 ? parts.join(', ') : 'no SQLSTATE'})`;
+}
+
+/**
+ * What the server's log may say of an error (final review of the open
+ * points, I1). A failed query's own message is the whole statement with
+ * every value (drizzle's « params: … »), and PostgreSQL's may quote a value
+ * or a row (its `detail`): a tracker's days — a Cycle's among them — would
+ * then sit in the journal for months. Of a database error: its SQLSTATE,
+ * table, column and constraint, and where it was thrown; of any other
+ * error: its message and where; of what is not an error: its type.
+ */
+export function loggableError(err: unknown): string {
+  if (!(err instanceof Error)) return `not an Error (${err === null ? 'null' : typeof err})`;
+  const frames = (err.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line)).slice(0, 10);
+  const cause = (err as { cause?: unknown }).cause;
+  const head = err instanceof DrizzleQueryError ? databaseFailure(fromPostgres(cause) ? cause : null)
+    : fromPostgres(err) ? databaseFailure(err)
+    : fromPostgres(cause) ? `${err.name}: ${err.message} — ${databaseFailure(cause)}`
+    : `${err.name}: ${err.message}`;
+  return [head, ...frames].join('\n');
 }

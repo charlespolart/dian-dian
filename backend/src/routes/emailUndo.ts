@@ -8,6 +8,7 @@ import { undoPage } from '../lib/emailTexts.js';
 import { hashToken } from '../lib/jwt.js';
 import { maskEmail } from '../lib/maskEmail.js';
 import { detectLang, fromThisSite, layout, type Lang } from './legal.js';
+import { loggableError } from '../lib/pgError.js';
 
 /**
  * The link sent to the old address of an account whose address changed
@@ -50,7 +51,7 @@ router.get('/account/email-undo', async (req: Request, res: Response) => {
       <button type="submit" style="padding:12px 28px;background:#d8e8c8;border:2px solid #b0c8a0;border-radius:10px;color:#708060;font:inherit;font-weight:600;cursor:pointer;">${escape(undoPage.button[lang])}</button>
     </form>`);
   } catch (err) {
-    console.error('Address undo page error:', err);
+    console.error('Address undo page error:', loggableError(err));
     res.status(500).type('text').send('Server error');
   }
 });
@@ -89,7 +90,7 @@ router.post('/account/email-undo', express.urlencoded({ extended: false, limit: 
     outcome.afterCommit();
     page(res, lang, said(undoPage.done[lang]));
   } catch (err) {
-    console.error('Address undo error:', err);
+    console.error('Address undo error:', loggableError(err));
     res.status(500).type('text').send('Server error');
   }
 });

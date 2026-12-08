@@ -277,7 +277,7 @@ async function purgeExpiredTokens() {
     await db.delete(accountNotices).where(lt(accountNotices.createdAt, new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000))); // notices, 90 days
     await db.delete(emailChanges).where(lt(emailChanges.expiresAt, now)); // undo links over: their old addresses free again
   } catch (err) {
-    console.error('Token purge failed:', err);
+    console.error('Token purge failed:', loggableError(err));
   }
 }
 purgeExpiredTokens();
@@ -301,7 +301,7 @@ setInterval(() => { void runInvisibleErasures(new Date()); }, 24 * 60 * 60 * 100
 setTimeout(() => {
   recognizeExisting()
     .then((r) => { if (r) console.log(`Trackers recognised from their templates: ${r.recognized}`); })
-    .catch((err) => console.error('Recognising trackers failed:', err));
+    .catch((err) => console.error('Recognising trackers failed:', loggableError(err)));
 }, 5 * 1000).unref();
 
 // Readiness — actually proves the DB is reachable. /api/health returning 200
@@ -312,7 +312,7 @@ app.get('/api/ready', async (_req, res) => {
     await db.execute(sql`SELECT 1`);
     res.json({ ok: true, db: 'up', version: VERSION });
   } catch (err) {
-    console.error('Readiness check failed:', err);
+    console.error('Readiness check failed:', loggableError(err));
     res.status(503).json({ ok: false, db: 'down' });
   }
 });
@@ -320,6 +320,7 @@ app.get('/api/ready', async (_req, res) => {
 // Contact form
 import { sendEmail } from './lib/email.js';
 import { recognizeExisting } from './lib/recognize.js';
+import { loggableError } from './lib/pgError.js';
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -343,7 +344,7 @@ app.post('/api/contact', contactLimiter, async (req, res) => {
     });
     res.json({ ok: true });
   } catch (err) {
-    console.error('Contact form error:', err);
+    console.error('Contact form error:', loggableError(err));
     res.status(500).json({ error: 'Failed to send message' });
   }
 });

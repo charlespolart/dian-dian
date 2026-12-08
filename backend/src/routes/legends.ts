@@ -8,6 +8,7 @@ import { validate } from '../middleware/validate.js';
 import { broadcast, notifySync } from '../lib/ws.js';
 import { nextRev, touchPageContent, trace } from '../lib/revs.js';
 import { eq, and, asc } from 'drizzle-orm';
+import { loggableError } from '../lib/pgError.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -27,7 +28,7 @@ router.get('/:pageId', async (req, res) => {
       .orderBy(asc(legends.position));
     res.json(result);
   } catch (err) {
-    console.error('Get legends error:', err);
+    console.error('Get legends error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -67,7 +68,7 @@ router.post('/:pageId', validate(createLegendSchema), async (req, res) => {
     notifySync(req.userId!);
     res.status(201).json(legend);
   } catch (err) {
-    console.error('Create legend error:', err);
+    console.error('Create legend error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -104,7 +105,7 @@ router.put('/:pageId/reorder', validate(reorderSchema), async (req, res) => {
     notifySync(req.userId!);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Reorder legends error:', err);
+    console.error('Reorder legends error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -138,7 +139,7 @@ router.patch('/:pageId/recolor', validate(recolorLegendSchema), async (req, res)
     notifySync(req.userId!);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Recolor legends error:', err);
+    console.error('Recolor legends error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -177,7 +178,7 @@ router.patch('/:id', validate(updateLegendSchema), async (req, res) => {
     notifySync(req.userId!);
     res.json(updated);
   } catch (err) {
-    console.error('Update legend error:', err);
+    console.error('Update legend error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -210,7 +211,7 @@ router.delete('/:id', async (req, res) => {
     notifySync(req.userId!);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Delete legend error:', err);
+    console.error('Delete legend error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });

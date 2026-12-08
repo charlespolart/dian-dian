@@ -1308,7 +1308,7 @@ async function main() {
     const b = await newInvisible();
     const phoneSport = await addTracker(b.id, 'Sport', [[2, '#BBBBBB', 'dur'], [1, '#AAAAAA', '']]); // identical, in another order, '' for no comment
     // …answered on the phone (chantier 5), never on the account: the account's twin takes its settings.
-    await sql`update pages set cadence = 'occasional', scale = false, reminder = 'none', health_consent_at = '2026-11-30T08:15:00Z' where id = ${phoneSport}`;
+    await sql`update pages set cadence = 'occasional', scale = false, reminder = 'none', health_consent_at = '2026-12-02T08:15:00Z' where id = ${phoneSport}`;
     await sql`update legends set in_scale = false where page_id = ${phoneSport} and label = 'Non'`;
     await addTracker(b.id, 'Lecture', [[5, '#AAAAAA', 'roman']]);
     await addTracker(b.id, 'Humeur', [[4, '#BBBBBB', null]]); // the same name, not the same tracker
@@ -1334,7 +1334,7 @@ async function main() {
     assert.deepEqual([...titles].sort(), ['Humeur', 'Humeur', 'Lecture', 'Sport', 'Vide'], 'three added, the identical one not twice');
     const [twin] = await sql`select cadence, scale, reminder from pages where id = ${sportBefore.id}`;
     assert.deepEqual({ ...twin }, { cadence: 'occasional', scale: false, reminder: 'none' }, 'the twin takes the phone\'s settings');
-    assert.equal(new Date((await sql`select health_consent_at from pages where id = ${sportBefore.id}`)[0].health_consent_at).toISOString(), '2026-11-30T08:15:00.000Z', 'and the consent that came with them (open points)');
+    assert.equal(new Date((await sql`select health_consent_at from pages where id = ${sportBefore.id}`)[0].health_consent_at).toISOString(), '2026-12-02T08:15:00.000Z', 'and the consent that came with them (open points)');
     assert.deepEqual((await sql`select label, in_scale from legends where page_id = ${sportBefore.id} order by position`).map((r) => [r.label, r.in_scale]), [['Oui', true], ['Non', false]]);
     assert.equal((await sql`select count(*)::int as n from pages where user_id = ${a.userId} and keep_free`)[0].n, 0, 'the join chooses nothing');
     const [lecture] = await sql`select c.comment from cells c join pages p on p.id = c.page_id where p.user_id = ${a.userId} and p.title = 'Lecture'`;
@@ -1939,20 +1939,24 @@ async function main() {
         "Un compte sans adresse ne s'ouvre ainsi que sur un téléphone qui en garde la copie", 'Données de santé (tracker Cycle)', 'votre consentement explicite, demandé avant de créer le tracker',
         'la date de ce consentement', "un tracker Cycle n'est jamais compté dans nos statistiques", 'disparaissent de nos sauvegardes 30 jours plus tard',
         "Cette suppression n'atteint pas une copie du tracker qu'un autre compte détient", 'Si vous avez moins de 15 ans, demandez à un parent avant d\'accepter',
-        'Pour garder un tracker Cycle</strong> (votre consentement explicite, article 9, paragraphe 2, a) du RGPD)', "et un tracker Cycle n'y est jamais compté"],
+        'Pour garder un tracker Cycle</strong> (votre consentement explicite, article 9, paragraphe 2, a) du RGPD)', "et un tracker Cycle n'y est jamais compté",
+        "sauf une vérification technique, sans le compte, qu'aucun n'a été créé sans votre consentement"],
       ['en', 'when you are signed in to an account', 'so that the app opens there already in your account, with or without an address', 'or that session going unused for 18 months',
         'An account without an address is opened this way only on a phone that holds its copy', 'Health data (Cycle tracker)', 'your explicit consent, asked before the tracker is made',
         'the date of that consent', 'a Cycle tracker is never counted in our statistics', 'gone from our backups 30 days later',
         'That deletion does not reach a copy of the tracker another account holds', 'If you are under 15, ask a parent before accepting',
-        'To keep a Cycle tracker</strong> (your explicit consent, Article 9(2)(a) GDPR)', 'and a Cycle tracker is never counted in them'],
+        'To keep a Cycle tracker</strong> (your explicit consent, Article 9(2)(a) GDPR)', 'and a Cycle tracker is never counted in them',
+        'except a technical check, without the account, that none was made without your consent'],
       ['zh-CN', '当您已登录账户时', '无论该账户是否有邮箱', '或该会话连续 18 个月未被使用后', '无邮箱的账户只会在保存着它的副本的手机上通过这种方式打开',
         '健康数据（「生理期」追踪器）', '我们只在您明确同意后才保存这些数据', '并将同意的日期与追踪器一起保存', '「生理期」追踪器也绝不会计入我们的统计',
         '30 天后也会从我们的备份中消失', '该删除不会影响其他账户持有的该追踪器副本', '如果您未满 15 岁，请在同意前先询问父母',
-        '保存「生理期」追踪器</strong>（您的明确同意，GDPR 第 9 条第 2 款 (a) 项）', '也绝不计入「生理期」追踪器'],
+        '保存「生理期」追踪器</strong>（您的明确同意，GDPR 第 9 条第 2 款 (a) 项）', '也绝不计入「生理期」追踪器',
+        '唯一的例外是一项不关联账户的技术检查，用于确认没有追踪器在未经您同意的情况下被创建'],
       ['zh-TW', '當您已登入帳戶時', '無論該帳戶是否有電子郵件', '或該工作階段連續 18 個月未使用後', '無電子郵件的帳戶只會在保存著它的副本的手機上以這種方式開啟',
         '健康資料（「生理期」追蹤器）', '我們只在您明確同意後才儲存這些資料', '並將同意的日期與追蹤器一起儲存', '「生理期」追蹤器也絕不會計入我們的統計',
         '30 天後也會從我們的備份中消失', '該刪除不會影響其他帳戶持有的該追蹤器副本', '如果您未滿 15 歲，請在同意前先詢問父母',
-        '儲存「生理期」追蹤器</strong>（您的明確同意，GDPR 第 9 條第 2 項 (a) 款）', '也絕不計入「生理期」追蹤器'],
+        '儲存「生理期」追蹤器</strong>（您的明確同意，GDPR 第 9 條第 2 項 (a) 款）', '也絕不計入「生理期」追蹤器',
+        '唯一的例外是一項不關聯帳戶的技術檢查，用於確認沒有追蹤器在未經您同意的情況下被建立'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       assert.ok(!policy.includes(gone), `the ${lang} policy no longer says: ${gone}`);
@@ -3184,7 +3188,7 @@ async function main() {
 
     // Chantier 5: a tracker's settings come with it.
     await sql`update pages set cadence = 'occasional', scale = true, reminder = 'none', template = 'reading', template_form = 'old', estimate = true,
-      health_consent_at = '2026-11-30T08:15:00Z' where user_id = ${o.id} and title = 'Lecture'`;
+      health_consent_at = '2026-12-02T08:15:00Z' where user_id = ${o.id} and title = 'Lecture'`;
     await sql`update legends set in_scale = false, nothing = true, template_slot = 3 where page_id = (select id from pages where user_id = ${o.id} and title = 'Lecture')`;
 
     // « Reprendre mes trackers » (case 38): a copy after the account's own, once; both sides told once (case 40).
@@ -3198,7 +3202,7 @@ async function main() {
     assert.equal(copy.points, 1, 'with its points');
     const [kept] = await sql`select cadence, scale, reminder, template, template_form, estimate from pages where id = ${copy.id}`;
     assert.deepEqual({ ...kept }, { cadence: 'occasional', scale: true, reminder: 'none', template: 'reading', template_form: 'old', estimate: true }, 'and its settings (chantier 5)');
-    assert.equal(new Date((await sql`select health_consent_at from pages where id = ${copy.id}`)[0].health_consent_at).toISOString(), '2026-11-30T08:15:00.000Z', 'and a consent (open points)');
+    assert.equal(new Date((await sql`select health_consent_at from pages where id = ${copy.id}`)[0].health_consent_at).toISOString(), '2026-12-02T08:15:00.000Z', 'and a consent (open points)');
     const keptLegends = await sql`select in_scale, nothing, template_slot from legends where page_id = ${copy.id}`;
     assert.ok(keptLegends.length > 0 && keptLegends.every((l) => !l.in_scale && l.nothing && l.template_slot === 3), 'and its legends\' settings');
     assert.equal((await sql`select 1 from pages where id = ${copy.id} and user_id = ${o.id}`).length, 0, 'a copy, under new ids');
@@ -4786,14 +4790,14 @@ async function main() {
       const sentAgain = randomUUID();
       const t0 = Date.now();
       assert.equal((await send('page.create', { id: fresh, title: 'Cycle', template: 'cycle', templateForm: 'new', healthConsent: true })).status, 'applied');
-      assert.equal((await send('page.create', { id: sentAgain, title: 'Cycle', template: 'cycle', templateForm: 'new', healthConsent: true, healthConsentAt: '2026-11-30T08:15:00.000Z' })).status, 'rejected', 'a free account full');
+      assert.equal((await send('page.create', { id: sentAgain, title: 'Cycle', template: 'cycle', templateForm: 'new', healthConsent: true, healthConsentAt: '2026-12-02T08:15:00.000Z' })).status, 'rejected', 'a free account full');
       const pulled = (await ownerCall('GET', '/api/sync?since=0')).json.pages.find((p: Json) => p.id === fresh);
       const at = Date.parse(pulled.healthConsentAt);
       assert.ok(at >= t0 - 5_000 && at <= Date.now() + 5_000, `the server's clock: ${pulled.healthConsentAt}`);
       if (sql) {
         await sql`delete from pages where id = ${fresh}`;
-        assert.equal((await send('page.create', { id: sentAgain, title: 'Cycle', template: 'cycle', templateForm: 'new', healthConsent: true, healthConsentAt: '2026-11-30T08:15:00.000Z' })).status, 'applied');
-        assert.equal(new Date((await sql`select health_consent_at from pages where id = ${sentAgain}`)[0].health_consent_at).toISOString(), '2026-11-30T08:15:00.000Z', 'the date it already held');
+        assert.equal((await send('page.create', { id: sentAgain, title: 'Cycle', template: 'cycle', templateForm: 'new', healthConsent: true, healthConsentAt: '2026-12-02T08:15:00.000Z' })).status, 'applied');
+        assert.equal(new Date((await sql`select health_consent_at from pages where id = ${sentAgain}`)[0].health_consent_at).toISOString(), '2026-12-02T08:15:00.000Z', 'the date it already held');
         await sql`delete from pages where id = ${sentAgain}`;
         assert.equal(await countOf('tracker.cycle_without_consent'), withoutConsentBefore + 1, 'neither counted as without consent');
       }
@@ -4840,7 +4844,7 @@ async function main() {
         id: randomUUID(), key: randomBytes(32).toString('base64url'), origin: randomUUID(),
         pages: [{
           id: copyPage, title: 'Cycle', cadence: 'occasional', scale: true, reminder: 'none', template: 'cycle', templateForm: 'new', estimate: true, fillConfirmed: true,
-          healthConsent: true, healthConsentAt: '2026-11-30T08:15:00.000Z',
+          healthConsent: true, healthConsentAt: '2026-12-02T08:15:00.000Z',
           legends: [{ id: randomUUID(), color: '#A61E4D', label: 'Abondantes', inScale: true, nothing: false, templateSlot: 0 },
             { id: randomUUID(), color: '#AAAAAA', label: 'Spotting', inScale: false }],
           cells: [],
@@ -4850,7 +4854,7 @@ async function main() {
       const got = await fetch(`${BASE}/api/sync?since=0`, { headers: { Authorization: `Bearer ${copied.json.accessToken}` } }).then((r) => r.json()) as Json;
       const cp = got.pages.find((p: Json) => p.id === copyPage);
       assert.deepEqual([cp.cadence, cp.scale, cp.reminder, cp.template, cp.templateForm, cp.estimate, cp.fillConfirmedAt !== null], ['occasional', true, 'none', 'cycle', 'new', true, true]);
-      assert.equal(new Date(cp.healthConsentAt).toISOString(), '2026-11-30T08:15:00.000Z', 'its consent, at the date the phone held');
+      assert.equal(new Date(cp.healthConsentAt).toISOString(), '2026-12-02T08:15:00.000Z', 'its consent, at the date the phone held');
       assert.deepEqual(got.legends.map((l: Json) => [l.label, l.inScale, l.nothing, l.templateSlot]), [['Abondantes', true, false, 0], ['Spotting', false, false, null]]);
       if (sql) await sql`delete from users where id = ${copied.json.userId}`;
     }
@@ -4995,9 +4999,9 @@ async function main() {
 
   // --- open points, 2026-12-08: a server started with RESTORE_KEYS_INVISIBLE=off ---
   // (not the server under test: give its address in SMOKE_RESTORE_INVISIBLE_OFF_BASE;
-  // the same database.) An account without an identity is told nothing, keeps no key
-  // and is not opened by one — answered « not here », counted apart; an attached
-  // account goes on as before.
+  // the same database.) An account without an identity is told nothing, makes no new
+  // key, and one it made before opens nothing — answered « not here », counted apart;
+  // an attached account goes on as before.
   if (process.env.SMOKE_RESTORE_INVISIBLE_OFF_BASE && sql) {
     const off = process.env.SMOKE_RESTORE_INVISIBLE_OFF_BASE;
     const post = async (path: string, body: unknown, headers: Record<string, string> = {}) => {

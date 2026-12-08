@@ -10,6 +10,7 @@ import { eq, and, asc, count, inArray } from 'drizzle-orm';
 import { isUnlimited, maxFreeTrackers } from '../lib/premium.js';
 import { nextRev, trace } from '../lib/revs.js';
 import { applyRecognition } from '../lib/recognize.js';
+import { loggableError } from '../lib/pgError.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -23,7 +24,7 @@ router.get('/', async (req, res) => {
       .orderBy(asc(pages.position));
     res.json(result.map(p => ({ ...p, palette: p.palette ? JSON.parse(p.palette) : null })));
   } catch (err) {
-    console.error('Get pages error:', err);
+    console.error('Get pages error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -152,7 +153,7 @@ router.post('/', validate(createPageSchema), async (req, res) => {
     notifySync(userId);
     res.status(201).json(body);
   } catch (err) {
-    console.error('Create page error:', err);
+    console.error('Create page error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -182,7 +183,7 @@ router.put('/keep', validate(keepSchema), async (req, res) => {
     notifySync(userId);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Keep pages error:', err);
+    console.error('Keep pages error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -211,7 +212,7 @@ router.put('/reorder', validate(reorderPagesSchema), async (req, res) => {
     notifySync(req.userId!);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Reorder pages error:', err);
+    console.error('Reorder pages error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -253,7 +254,7 @@ router.patch('/:id', validate(updatePageSchema), async (req, res) => {
     notifySync(req.userId!);
     res.json(parsed);
   } catch (err) {
-    console.error('Update page error:', err);
+    console.error('Update page error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -273,7 +274,7 @@ router.delete('/:id', async (req, res) => {
     notifySync(req.userId!);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Delete page error:', err);
+    console.error('Delete page error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });

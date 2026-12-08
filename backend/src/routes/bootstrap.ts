@@ -4,6 +4,7 @@ import { pages, cells, legends } from '../db/schema.js';
 import { requireAuth } from '../middleware/auth.js';
 import { eq, and, asc, sql } from 'drizzle-orm';
 import { pageActivity } from '../lib/premium.js';
+import { loggableError } from '../lib/pgError.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -112,7 +113,7 @@ router.get('/', async (req, res) => {
       cells: cellsByPage,
     });
   } catch (err) {
-    console.error('Bootstrap error:', err);
+    console.error('Bootstrap error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });

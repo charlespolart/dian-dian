@@ -64,6 +64,26 @@ void main() {
     expect(find.text('Health data'), findsNothing);
   });
 
+  // Final review, M6: the smallest screen, in each language — the question and both answers in
+  // view, the body scrolling above them, nothing overflowing.
+  for (final language in Language.values) {
+    testWidgets('on a 320 × 568 screen in ${language.name}: the question and both answers in view, nothing overflows', (tester) async {
+      tester.view.physicalSize = const Size(320, 568) * 2;
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await ask(tester, language);
+      expect(tester.takeException(), isNull);
+      const screen = Rect.fromLTWH(0, 0, 320, 568);
+      final question = tester.getRect(find.byKey(const Key('healthConsent.question')));
+      for (final key in ['healthConsent.question', 'healthConsent.cancel', 'healthConsent.accept']) {
+        final rect = tester.getRect(find.byKey(Key(key)));
+        expect(screen.contains(rect.topLeft) && screen.contains(rect.bottomRight - const Offset(0.01, 0.01)), isTrue, reason: '$key at $rect');
+      }
+      expect(question.bottom, lessThan(tester.getRect(find.byKey(const Key('healthConsent.accept'))).top + 60), reason: 'the question with its answers');
+      expect(find.ancestor(of: find.byKey(const Key('healthConsent.body')), matching: find.byType(Scrollable)), findsWidgets, reason: 'the body scrolls');
+    });
+  }
+
   testWidgets('the four languages say it', (tester) async {
     const keys = ['healthConsent.title', 'healthConsent.body', 'healthConsent.question', 'healthConsent.policy', 'healthConsent.accept'];
     for (final l in Language.values) {

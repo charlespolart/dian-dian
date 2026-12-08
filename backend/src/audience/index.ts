@@ -22,6 +22,7 @@ import { createIpRanges, type BotCheck } from './ipRanges.js';
 import { KNOWN_ORIGINS, originOf } from './origin.js';
 import { keepFresh } from './schedule.js';
 import { createVisitors } from './visitors.js';
+import { loggableError } from '../lib/pgError.js';
 
 export type AudienceConfig = {
   /** The site's own host: part of the visitor fingerprint, and never an origin. */
@@ -148,7 +149,7 @@ export function startAudience(config: AudienceConfig & { downloads: boolean }, d
   const countries = createCountries({ fetch, now });
 
   const every = (ms: number, task: () => Promise<void>) => {
-    const run = () => { task().catch((err) => console.error('Audience: background task failed:', err instanceof Error ? err.message.slice(0, 160) : err)); };
+    const run = () => { task().catch((err) => console.error('Audience: background task failed:', loggableError(err))); };
     setInterval(run, ms).unref();
     return run;
   };

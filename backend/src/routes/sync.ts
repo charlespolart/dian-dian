@@ -27,6 +27,7 @@ import { recordSyncBatch } from '../lib/syncStats.js';
 import { applyMutation, type Outgoing } from '../sync/apply.js';
 import { parseMutation, type MutationResult } from '../sync/mutations.js';
 import { refusedForGood } from '../sync/poison.js';
+import { loggableError } from '../lib/pgError.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -78,7 +79,7 @@ router.post('/mutations', async (req, res) => {
         if (gone) throw new AccountGone(gone);
         if (!refusedForGood(err)) throw err; // a failure of the moment: the phone sends the batch again
         // One change that cannot be applied never holds the queue back.
-        console.error(`Sync: ${m.kind} ${m.id} refused, it cannot be applied:`, err);
+        console.error(`Sync: ${m.kind} ${m.id} refused, it cannot be applied:`, loggableError(err));
         const result: MutationResult = { id: m.id, status: 'rejected', reason: 'invalid' };
         await db.insert(syncMutations).values({ id: m.id, userId, result }).onConflictDoNothing();
         outcome = { result, events: [] };
@@ -91,11 +92,11 @@ router.post('/mutations', async (req, res) => {
     for (const [event, data] of events) broadcast(userId, event, data);
     // Every applied change, a setting included (it has no event of its own).
     if (results.some((r) => r.status === 'applied')) notifySync(userId, rev);
-    recordSyncBatch(new Date(), waited, results).catch((err) => console.error('Sync stats failed:', err));
+    recordSyncBatch(new Date(), waited, results).catch((err) => console.error('Sync stats failed:', loggableError(err)));
     res.json({ results, rev });
   } catch (err) {
     if (err instanceof AccountGone) { res.status(401).json({ error: 'Session ended', code: err.reason }); return; }
-    console.error('Sync mutations error:', err);
+    console.error('Sync mutations error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -110,7 +111,7 @@ type CompactCell = [number, number, number, string, string | null, number, numbe
 router.get('/', async (req, res) => {
   const userId = req.userId!;
   // Its last contact, and this session's with the device it names (chantier 9).
-  touchLastSeen(userId, { sessionId: req.sessionId, device: deviceOf(req) }).catch((err) => console.error('Last seen failed:', err));
+  touchLastSeen(userId, { sessionId: req.sessionId, device: deviceOf(req) }).catch((err) => console.error('Last seen failed:', loggableError(err)));
   const asked = Number(req.query.since);
   try {
     const [account] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
@@ -186,7 +187,7 @@ router.get('/', async (req, res) => {
         .map((n) => ({ kind: n.kind, count: n.count, ...(n.data === null ? {} : { data: n.data }) })),
     });
   } catch (err) {
-    console.error('Sync error:', err);
+    console.error('Sync error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });

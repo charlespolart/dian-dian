@@ -3,6 +3,7 @@ import { db } from '../db/index.js';
 import { pages, cells } from '../db/schema.js';
 import { requireAuth } from '../middleware/auth.js';
 import { eq, asc } from 'drizzle-orm';
+import { loggableError } from '../lib/pgError.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -32,7 +33,7 @@ router.get('/days', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json(byPage);
   } catch (err) {
-    console.error('Stats days error:', err);
+    console.error('Stats days error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });

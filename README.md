@@ -206,7 +206,7 @@ Listed in `backend/.env.example`. Required:
 | `REVENUECAT_API_KEY` | Optional. RevenueCat secret API key (v2, « Customer information: Read & write »): the server asks RevenueCat who holds which purchase. Without it, purchases follow the webhook alone |
 | `REVENUECAT_PROJECT_ID` | Optional. RevenueCat project id (default `projf19b75b4`) |
 | `RESTORE_KEYS` | Optional. `off` switches the Android restore key off on the server (no key kept, none honoured, the app no longer told to make one). Default: on |
-| `RESTORE_KEYS_INVISIBLE` | Optional. `off` switches it off for accounts without an identity only (told nothing, no key kept, none honoured: a new Android makes a provisional account of the phone's copy). Default: on |
+| `RESTORE_KEYS_INVISIBLE` | Optional. `off` switches it off for accounts without an identity only (told nothing, no new key made, the keys made before kept but none honoured while off: a new Android makes a provisional account of the phone's copy). Default: on |
 | `ANDROID_CERT_SHA256` | Optional. Comma-separated SHA-256 fingerprints of the certificates the Android app is signed with, as the Play Console shows them (`AB:CD:…`). Empty: every Android app's origin is accepted for a restore key; set: only these |
 | `RESTORE_KEY_RP_ID` | Never set in production: the name restore keys are made under (default `diandian.overridedev.com`). A key made under one name is refused under another |
 | `REVENUECAT_STUB` | Test suites only. `on`: RevenueCat is a stub in memory, set through `/api/test/revenuecat`; the server refuses to start with it in production |

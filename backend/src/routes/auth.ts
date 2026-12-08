@@ -12,7 +12,7 @@ import { isNull } from 'drizzle-orm';
 import { isHeldAddress, isRelayAddress, proofsFor, type ProofKind } from '../lib/addressChange.js';
 import { siteOrigin } from '../lib/siteOrigin.js';
 import { accountKind } from '../lib/accountKind.js';
-import { sqlState } from '../lib/pgError.js';
+import { loggableError, sqlState } from '../lib/pgError.js';
 import { goneReason, newSession, touchLastSeen, type EndReason } from '../lib/sessions.js';
 import { deviceOf, type Device } from '../lib/device.js';
 import { absorbedInto, holdCodesOf, joinAccounts, lockAccounts, replaceable, summarize } from '../lib/joinAccounts.js';
@@ -265,7 +265,7 @@ router.post('/invisible', validate(keySchema), async (req, res) => {
     }
     res.status(201).json(await issueSession(res, created));
   } catch (err) {
-    console.error('Invisible account error:', err);
+    console.error('Invisible account error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -310,7 +310,7 @@ router.post('/key', validate(keySchema.extend({ found: z.enum(['device', 'synced
       await refuseKeyNow(res, id, key);
     }
   } catch (err) {
-    console.error('Key session error:', err);
+    console.error('Key session error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -339,7 +339,7 @@ router.post('/keys/peek', validate(z.object({ keys: z.array(keySchema).min(1).ma
     }
     res.json({ keys: answers });
   } catch (err) {
-    console.error('Keys peek error:', err);
+    console.error('Keys peek error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -360,7 +360,7 @@ router.post('/copy/status', validate(z.object({ id: z.guid(), copy: z.boolean().
     if (fate.state === 'deleted' && req.body.copy === true) await countAccount(db, 'account.copy.refused_deleted');
     res.json(fate.state === 'deleted' ? { state: 'deleted', at: fate.at.toISOString() } : fate);
   } catch (err) {
-    console.error('Copy status error:', err);
+    console.error('Copy status error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -436,7 +436,7 @@ router.post('/copy', async (req, res) => {
     }
     res.status(201).json({ ...(await issueSession(res, made.user)), provisional: provisional(made.fate) });
   } catch (err) {
-    console.error('Copy error:', err);
+    console.error('Copy error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -471,13 +471,13 @@ router.post('/email/code', validate(emailSchema), async (req, res) => {
       await sendCodeEmail(address, issued.code, askedLang(req) ?? 'en');
     } catch (err) {
       // A button that did nothing says so (principle 2) — the same for any address.
-      console.error('Code e-mail failed:', err);
+      console.error('Code e-mail failed:', loggableError(err));
       res.status(503).json({ error: 'The code could not be sent', code: 'send_failed' });
       return;
     }
     res.json({ ok: true });
   } catch (err) {
-    console.error('E-mail code error:', err);
+    console.error('E-mail code error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -562,7 +562,7 @@ router.post('/email/verify', validate(emailSchema.extend({
     // was being checked: the transaction is undone — the code is not spent —
     // and the person asks again.
     if (err instanceof SessionNotOpened) { tryAgain(res); return; }
-    console.error('E-mail verify error:', err);
+    console.error('E-mail verify error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -599,7 +599,7 @@ router.post('/login', validate(loginSchema), async (req, res) => {
       res.status(401).json({ error: 'Invalid email or password', code: 'wrong_password' });
     }
   } catch (err) {
-    console.error('Login error:', err);
+    console.error('Login error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -664,7 +664,7 @@ router.post('/proof', requireAuth, validate(z.object({
     await db.update(sessions).set({ provedAt: new Date(), provedBy }).where(eq(sessions.id, req.sessionId));
     res.json({ proved: provedBy });
   } catch (err) {
-    console.error('Proof error:', err);
+    console.error('Proof error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -703,7 +703,7 @@ router.post('/password', requireAuth, validate(z.object({ password: text({ max: 
     closing?.afterCommit();
     res.json(await profileOf(updated));
   } catch (err) {
-    console.error('Password error:', err);
+    console.error('Password error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -739,7 +739,7 @@ async function claimsOf(res: Response, provider: Provider, identityToken: string
     if (err instanceof ProviderTokenExpired) {
       res.status(401).json({ error: 'The provider token has expired', code: 'provider_token_expired' });
     } else {
-      console.error(`${provider} token verification failed:`, err);
+      console.error(`${provider} token verification failed:`, loggableError(err));
       res.status(401).json({ error: 'Invalid identity token' });
     }
     return null;
@@ -783,7 +783,7 @@ router.post('/oauth', validate(oauthSchema), async (req, res) => {
         try {
           await sendCodeEmail(address, issued.code, askedLang(req) ?? 'en');
         } catch (err) {
-          console.error('Link code e-mail failed:', err);
+          console.error('Link code e-mail failed:', loggableError(err));
           res.status(503).json({ error: 'The code could not be sent', code: 'send_failed' });
           return;
         }
@@ -825,7 +825,7 @@ router.post('/oauth', validate(oauthSchema), async (req, res) => {
     }
     res.status(201).json(await issueSession(res, created, 'provider'));
   } catch (err) {
-    console.error('OAuth error:', err);
+    console.error('OAuth error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -879,7 +879,7 @@ router.post('/oauth/link', validate(z.object({
     // The link moved, or the address, while the session was being opened:
     // everything is undone — the code is not spent — and the person asks again.
     if (err instanceof SessionNotOpened) { tryAgain(res); return; }
-    console.error('OAuth link error:', err);
+    console.error('OAuth link error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -981,7 +981,7 @@ router.post('/email/change', requireAuth, validate(z.object({
       try {
         await sendEmailChangedEmail(old, maskEmail(newAddress), `${siteOrigin()}/account/email-undo?token=${token}&lang=${lang}`, lang);
       } catch (err) {
-        console.error('Address change e-mail failed:', err);
+        console.error('Address change e-mail failed:', loggableError(err));
         throw new SendFailed();
       }
       return { updated, replaced };
@@ -1000,7 +1000,7 @@ router.post('/email/change', requireAuth, validate(z.object({
     }
     res.json({ ...(await profileOf(outcome.updated!)), ...(replaced ? { replaced: true } : {}) });
   } catch (err) {
-    console.error('E-mail change error:', err);
+    console.error('E-mail change error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1170,7 +1170,7 @@ router.post('/identity/prove', optionalAuth, validate(proveSchema), async (req, 
       try {
         await sendCodeEmail(address, issued.code, askedLang(req) ?? 'en');
       } catch (err) {
-        console.error('Identity code e-mail failed:', err);
+        console.error('Identity code e-mail failed:', loggableError(err));
         res.status(503).json({ error: 'The code could not be sent', code: 'send_failed' });
         return;
       }
@@ -1179,7 +1179,7 @@ router.post('/identity/prove', optionalAuth, validate(proveSchema), async (req, 
     }
     res.json(outcome);
   } catch (err) {
-    console.error('Identity proof error:', err);
+    console.error('Identity proof error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1270,7 +1270,7 @@ router.post('/attach', requireAuth, validate(z.object({ token: z.string().min(20
     const [user] = await db.select().from(users).where(eq(users.id, me)).limit(1);
     res.json(await profileOf(user));
   } catch (err) {
-    console.error('Attach error:', err);
+    console.error('Attach error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1337,7 +1337,7 @@ router.post('/join/preview', requireAuth, validate(tokenSchema.extend(copyFlag))
     const merge = proof.kind === 'merge';
     res.json({ ...(merge ? await summarize(db, proof.targetUserId, req.userId!) : await summarize(db, req.userId!, proof.targetUserId, { copy: req.body.copy === true })), merge });
   } catch (err) {
-    console.error('Join preview error:', err);
+    console.error('Join preview error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1456,7 +1456,7 @@ router.post('/join', optionalAuth, validate(z.object({
     setRefreshCookie(res, outcome.opened.refreshToken);
     res.json({ accessToken: outcome.opened.accessToken, refreshToken: outcome.opened.refreshToken, ...(await withRestoreKey(req, null, user)), added: outcome.added, ...said });
   } catch (err) {
-    console.error('Join error:', err);
+    console.error('Join error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1472,7 +1472,7 @@ router.post('/keys/preview', requireAuth, validate(keySchema.extend(copyFlag)), 
     if (verdict.userId === req.userId) { res.status(409).json({ error: 'This is the same account', code: 'same' }); return; }
     res.json(await summarize(db, req.userId!, verdict.userId, { copy: req.body.copy === true }));
   } catch (err) {
-    console.error('Keys preview error:', err);
+    console.error('Keys preview error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1568,7 +1568,7 @@ router.post('/keys/join', validate(z.object({ from: keySchema, into: keySchema, 
     await db.update(syncMutations).set({ result: sql`${syncMutations.result} || ${JSON.stringify(said)}::jsonb` }).where(answered);
     await answer(outcome.opened, { added: outcome.added, ...said });
   } catch (err) {
-    console.error('Keys join error:', err);
+    console.error('Keys join error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1609,7 +1609,7 @@ router.post('/merge', requireAuth, validate(tokenSchema.extend({ requestId: z.gu
         try {
           await sendEmailMergedEmail(old, maskEmail(proof.address!), resolveLang(askedLang(req), user.language));
         } catch (err) {
-          console.error('Merge e-mail failed:', err);
+          console.error('Merge e-mail failed:', loggableError(err));
           throw new SendFailed();
         }
       }
@@ -1634,7 +1634,7 @@ router.post('/merge', requireAuth, validate(tokenSchema.extend({ requestId: z.gu
     const said = await afterJoin(outcome.proofId, outcome.absorbed, me, outcome.carried);
     res.json({ ...(await profileOf(outcome.updated)), added: outcome.joined.added, ...said });
   } catch (err) {
-    console.error('Merge error:', err);
+    console.error('Merge error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1648,7 +1648,7 @@ router.post('/invitation', requireAuth, validate(z.object({ threshold: z.union([
       .where(and(eq(users.id, req.userId!), lt(users.invitationsShown, req.body.threshold))).returning({ id: users.id });
     res.json({ claimed: !!claimed });
   } catch (err) {
-    console.error('Invitation error:', err);
+    console.error('Invitation error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1660,7 +1660,7 @@ router.post('/absorbed', requireAuth, validate(z.object({ ids: z.array(z.guid())
   try {
     res.json({ ids: await absorbedInto(db, req.body.ids, req.userId!) });
   } catch (err) {
-    console.error('Absorbed error:', err);
+    console.error('Absorbed error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1685,7 +1685,7 @@ router.post('/identity/disown', requireAuth, validate(z.object({ token: z.string
     outcome.afterCommit();
     res.json({ ok: true });
   } catch (err) {
-    console.error('Disown error:', err);
+    console.error('Disown error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1701,11 +1701,11 @@ router.post('/forgot-password', validate(emailSchema), async (req, res) => {
     const issued = await issueEmailCode(address);
     const user = await findUserByEmail(db, address);
     if (user && issued.ok) {
-      sendCodeEmail(address, issued.code, askedLang(req) ?? 'en').catch((err) => console.error('Forgot password e-mail failed:', err));
+      sendCodeEmail(address, issued.code, askedLang(req) ?? 'en').catch((err) => console.error('Forgot password e-mail failed:', loggableError(err)));
     }
     res.json({ ok: true });
   } catch (err) {
-    console.error('Forgot password error:', err);
+    console.error('Forgot password error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1742,7 +1742,7 @@ router.post('/reset-password', validate(emailSchema.extend({
     outcome.closing.afterCommit();
     res.json({ ok: true });
   } catch (err) {
-    console.error('Reset password error:', err);
+    console.error('Reset password error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1778,12 +1778,12 @@ router.delete('/account', requireAuth, async (req, res) => {
     res.clearCookie('refreshToken', { path: '/api/auth' });
 
     if (user?.email) {
-      sendAccountDeletedEmail(user.email, resolveLang(askedLang(req), user.language)).catch(err => console.error('Email send error:', err));
+      sendAccountDeletedEmail(user.email, resolveLang(askedLang(req), user.language)).catch(err => console.error('Email send error:', loggableError(err)));
     }
 
     res.json({ ok: true });
   } catch (err) {
-    console.error('Delete account error:', err);
+    console.error('Delete account error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1834,7 +1834,7 @@ router.post('/refresh', async (req, res) => {
     setRefreshCookie(res, next.token);
     res.json({ accessToken, refreshToken: next.token, ...(await withRestoreKey(req, stored.sessionId, user)) });
   } catch (err) {
-    console.error('Refresh error:', err);
+    console.error('Refresh error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1847,7 +1847,7 @@ router.get('/me', requireAuth, async (req, res) => {
     // `id` as before; the profile adds `kind` and `methods` (chantier 9).
     res.json({ id: user.id, ...(await profileOf(user)) });
   } catch (err) {
-    console.error('Get me error:', err);
+    console.error('Get me error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1861,7 +1861,7 @@ router.get('/devices', requireAuth, async (req, res) => {
       .where(eq(sessions.userId, req.userId!)).orderBy(desc(sessions.lastSeenAt), desc(sessions.createdAt));
     res.json({ devices: rows.map((s) => ({ current: s.id === req.sessionId, device: s.device, lastSeenAt: s.lastSeenAt.toISOString() })) });
   } catch (err) {
-    console.error('Devices error:', err);
+    console.error('Devices error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1901,7 +1901,7 @@ router.patch('/settings', requireAuth, validate(settingsSchema), async (req, res
     notifySync(req.userId!); // the account's other phones take the setting live
     res.json({ ok: true });
   } catch (err) {
-    console.error('Update settings error:', err);
+    console.error('Update settings error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1916,7 +1916,7 @@ router.post('/sessions/close-others', requireAuth, async (req, res) => {
     closing.afterCommit();
     res.json({ closed: closing.closed.length });
   } catch (err) {
-    console.error('Close other sessions error:', err);
+    console.error('Close other sessions error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -1953,7 +1953,7 @@ router.post('/restore-key/options', requireAuth, async (req, res) => {
     if (!env.RESTORE_KEYS_INVISIBLE && await isInvisible(db, req.userId!)) { restoreOff(res); return; }
     res.json({ options: creationOptions(await newChallenge(db, req.sessionId), env.RESTORE_KEY_RP_ID) });
   } catch (err) {
-    console.error('Restore key options error:', err);
+    console.error('Restore key options error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -2009,7 +2009,7 @@ router.post('/restore-key', requireAuth, validate(z.object({ response: z.record(
     sayOrigin(checked.origin);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Restore key error:', err);
+    console.error('Restore key error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -2020,7 +2020,7 @@ router.post('/restore/options', async (_req, res) => {
     if (!env.RESTORE_KEYS) { restoreOff(res); return; }
     res.json({ options: requestOptions(await newChallenge(db, null), env.RESTORE_KEY_RP_ID) });
   } catch (err) {
-    console.error('Restore options error:', err);
+    console.error('Restore options error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -2111,7 +2111,7 @@ router.post('/restore', validate(z.object({
       ...(await withRestoreKey(req, null, outcome.user)),
     });
   } catch (err) {
-    console.error('Restore error:', err);
+    console.error('Restore error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -2144,7 +2144,7 @@ router.post('/logout', optionalAuth, async (req, res) => {
     res.clearCookie('refreshToken', { path: '/api/auth' });
     res.json({ ok: true });
   } catch (err) {
-    console.error('Logout error:', err);
+    console.error('Logout error:', loggableError(err));
     res.status(500).json({ error: 'Server error' });
   }
 });
