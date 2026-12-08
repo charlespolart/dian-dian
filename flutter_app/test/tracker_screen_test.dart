@@ -29,6 +29,11 @@ import 'package:dian_dian/widgets/press_scale.dart';
 import 'package:dian_dian/widgets/swipe_nav.dart';
 import 'package:dian_dian/widgets/tracker_grid.dart';
 import 'package:dian_dian/services/tip_journal.dart';
+import 'package:dian_dian/data/tips.dart';
+import 'package:dian_dian/data/zoom.dart';
+import 'package:dian_dian/widgets/day_lists.dart';
+import 'package:dian_dian/widgets/tip_host.dart';
+import 'package:dian_dian/widgets/zoom_stage.dart';
 
 import 'helpers.dart';
 
@@ -42,6 +47,10 @@ class TrackerHarness {
   /// The tips' journal, when asked for (chantier 8), and its events.
   TipJournal? journal;
   final tipEvents = <String>[];
+
+  /// The usages noted, when asked for: a journal with no session, so no tip
+  /// shows (chantier 7).
+  List<String> get noted => (journal as UsageLog).noted;
 
   TrackerHarness({
     TrackerEntrance entrance = TrackerEntrance.none,
@@ -57,6 +66,8 @@ class TrackerHarness {
     ValueNotifier<int>? openToday,
     bool tips = false,
     List<Map<String, dynamic>> morePages = const [],
+    bool usages = false,
+    ValueChanged<int>? onYearChanged,
   }) {
     final client = MockClient((req) async => http.Response('{"error":"x"}', 404));
     final api = ApiService.custom(client: client, tokens: FakeTokens());
@@ -82,6 +93,8 @@ class TrackerHarness {
         },
         clock: now ?? DateTime.now,
       );
+    } else if (usages) {
+      journal = UsageLog(cells: cells, pages: pages);
     }
     if (days == null) {
       cells.applyBootstrap(2026, {'p0': <dynamic>[]});
@@ -113,10 +126,22 @@ class TrackerHarness {
         home: ValueListenableBuilder<int>(
           valueListenable: openToday ?? ValueNotifier(0),
           builder: (_, tap, _) => TrackerScreen(
-              anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now, openToday: tap),
+              anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now, openToday: tap, onYearChanged: onYearChanged),
         ),
       ),
     );
+  }
+}
+
+/// A journal with no session (no tip ever shows) that keeps what is noted.
+class UsageLog extends TipJournal {
+  final noted = <String>[];
+  UsageLog({required super.cells, required super.pages}) : super(fullCopy: () => true);
+
+  @override
+  void note(String usage) {
+    noted.add(usage);
+    super.note(usage);
   }
 }
 
@@ -696,6 +721,19 @@ void main() {
       expect(look(tester, 12, 20), DayLook.faded);
     });
 
+    testWidgets('it stays in the month, its days plain there and the others faded; the tips\' dot targets go (chantier 7)', (tester) async {
+      await fromStats(tester);
+      TipTarget? otherDay() => tester.widget<TipHost>(find.byType(TipHost)).target(TipId.otherDay);
+      expect(otherDay(), isNotNull, reason: 'at the year, a day of the grid');
+      await tester.tap(find.byKey(const Key('grid.month.1')));
+      await tester.pumpAndSettle();
+      expect(find.text(banner), findsOneWidget, reason: 'only its × closes it (amendment 4)');
+      final list = tester.widget<MonthList>(find.byType(MonthList));
+      expect(list.dayLook?.call(DateTime.utc(2026, 1, 3)), DayLook.plain);
+      expect(list.dayLook?.call(DateTime.utc(2026, 1, 15)), DayLook.faded);
+      expect(otherDay(), isNull, reason: 'no year grid, no dot to point at');
+    });
+
     testWidgets('it goes when the tracker is left', (tester) async {
       final h = await fromStats(tester);
       await tester.pumpWidget(const SizedBox());
@@ -776,6 +814,142 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(ringed(tester, 4, 9), isNull, reason: 'counted back, the 50 days make the rhythm irregular');
+    });
+  });
+  group('the zoom in the tracker (chantier 7, task 9)', () {
+    setUp(ZoomController.debugForget);
+    final now = DateTime(2026, 11, 24, 12);
+    ZoomController zoom(WidgetTester tester) => tester.widget<ZoomStage>(find.byType(ZoomStage)).controller;
+    MonthList month(WidgetTester tester) => tester.widget<MonthList>(find.byType(MonthList));
+    CellModel cell(int year, int month, int day) => CellModel(pageId: 'p0', year: year, month: month, day: day, color: '#FFEC99', updatedAt: '');
+
+    testWidgets('a month letter opens its month, with its sound and its usages', (tester) async {
+      tabletPortrait(tester);
+      final rec = await recordingAudio();
+      final h = TrackerHarness(audio: rec.service, usages: true, now: () => now);
+      await tester.pumpWidget(h.widget);
+      await tester.tap(find.byKey(const Key('grid.month.2')));
+      await tester.pumpAndSettle();
+      expect([month(tester).year, month(tester).month], [2026, 2]);
+      expect(rec.players.played, [SoundCue.panelOpen]);
+      expect(h.noted, containsAll([Usage.zoomLetter, Usage.viewZoomed]));
+    });
+
+    testWidgets('a finger moved past 9 px opens nothing: no day, no letter (amendment 9)', (tester) async {
+      tabletPortrait(tester);
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      final today = find.byKey(const Key('grid.today')); // a day's cell, under its ring
+      Future<void> moved(Finder target) async {
+        final g = await tester.startGesture(tester.getCenter(target));
+        await g.moveBy(const Offset(0, 6));
+        await g.moveBy(const Offset(0, 6));
+        await g.up();
+        await tester.pumpAndSettle();
+      }
+
+      await moved(today);
+      expect(find.text('24 Nov 2026'), findsNothing, reason: 'no editor');
+      await moved(find.byKey(const Key('grid.month.2')));
+      expect(find.byType(MonthList), findsNothing, reason: 'no month');
+      await tester.tap(today);
+      await tester.pumpAndSettle();
+      expect(find.text('24 Nov 2026'), findsOneWidget, reason: 'the same day, touched still, opens its editor');
+    });
+
+    testWidgets('the arrows turn the months, and the year follows into January', (tester) async {
+      tabletPortrait(tester);
+      final rec = await recordingAudio();
+      final years = <int>[];
+      final h = TrackerHarness(audio: rec.service, usages: true, now: () => now, days: {2026: [], 2027: []}, onYearChanged: years.add);
+      await tester.pumpWidget(h.widget);
+      await tester.tap(find.byKey(const Key('grid.month.12')));
+      await tester.pumpAndSettle();
+      tester.widget<SwipeNav>(find.byType(SwipeNav).first).onNext();
+      await tester.pumpAndSettle();
+      expect([month(tester).year, month(tester).month], [2027, 1]);
+      expect(years, [2027]);
+      expect(h.cells.currentYear, 2027);
+      expect(rec.players.played, [SoundCue.panelOpen, SoundCue.stepNext]);
+      expect(h.noted, contains(Usage.pageArrows));
+    });
+
+    testWidgets('in the month, a row coloured with the brush, the editor on a row without', (tester) async {
+      tabletPortrait(tester);
+      final h = TrackerHarness(usages: true, now: () => now);
+      await tester.pumpWidget(h.widget);
+      await tester.tap(find.byKey(const Key('grid.month.11')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sport').first);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('month.row.12')));
+      await tester.pump();
+      expect(h.cells.getCell(11, 12)?.color, '#FFEC99');
+      expect(h.noted, contains(Usage.fillBrush));
+      await tester.tap(find.text('Sport').first); // the brush put down
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('month.row.13')));
+      await tester.pumpAndSettle();
+      expect(find.text('13 Nov 2026'), findsOneWidget);
+    });
+
+    testWidgets('the week of 28 December: the 1st of January is 2027\'s, and it pops there', (tester) async {
+      tabletPortrait(tester);
+      final h = TrackerHarness(now: () => now, days: {2026: [], 2027: []});
+      await tester.pumpWidget(h.widget);
+      await tester.tap(find.byKey(const Key('grid.month.12')));
+      await tester.pumpAndSettle();
+      zoom(tester).zoomTo(ZoomLevel.week); // December is not today's month: the week of its 1st
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 4; i++) {
+        tester.widget<SwipeNav>(find.byType(SwipeNav).first).onNext();
+        await tester.pumpAndSettle();
+      }
+      expect(tester.widget<WeekList>(find.byType(WeekList)).monday, DateTime.utc(2026, 12, 28));
+      await tester.tap(find.text('Sport').first);
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('week.row.4')));
+      await tester.pump();
+      expect(h.cells.cellsFor('p0', 2027)!.get(1, 1)?.color, '#FFEC99');
+      expect(h.cells.cellsFor('p0', 2026)!.values, isEmpty);
+      expect(h.cells.currentYear, 2026, reason: 'the week is its Thursday\'s: 2026');
+      expect(find.descendant(of: find.byType(WeekList), matching: find.byType(DotPop)), findsOneWidget, reason: 'the pop by page, not by the year shown (amendment 8)');
+    });
+
+    testWidgets('Aujourd\'hui from March 2025 goes to November 2026 and opens today', (tester) async {
+      tabletPortrait(tester);
+      final years = <int>[];
+      final h = TrackerHarness(now: () => now, year: 2025, days: {2025: [], 2026: []}, onYearChanged: years.add);
+      await tester.pumpWidget(h.widget);
+      await tester.tap(find.byKey(const Key('grid.month.3')));
+      await tester.pumpAndSettle();
+      expect([month(tester).year, month(tester).month], [2025, 3]);
+      await tester.tap(find.text('Today').first);
+      await tester.pumpAndSettle();
+      expect([month(tester).year, month(tester).month], [2026, 11]);
+      expect(find.text('24 Nov 2026'), findsOneWidget);
+      expect(years, [2026]);
+      expect(h.cells.currentYear, 2026);
+    });
+
+    testWidgets('today is the screen\'s clock: the grid\'s ring and Aujourd\'hui\'s dot (amendment 5)', (tester) async {
+      tabletPortrait(tester);
+      await tester.pumpWidget(TrackerHarness(now: () => now, days: {2026: [cell(2026, 11, 24)]}).widget);
+      final today = tester.widget<TrackerGrid>(find.byType(TrackerGrid)).today!;
+      expect([today.year, today.month, today.day], [2026, 11, 24]);
+      expect(find.byIcon(Icons.add), findsNothing, reason: 'today coloured: the dot wears its colour');
+    });
+
+    testWidgets('closing from the month: no grid anchored, so the close fades (amendment 16)', (tester) async {
+      tabletPortrait(tester);
+      final anchors = MorphAnchors();
+      await tester.pumpWidget(TrackerHarness(anchors: anchors, now: () => now).widget);
+      expect(anchors.gridGeometry, isNotNull);
+      await tester.tap(find.byKey(const Key('grid.month.11')));
+      await tester.pumpAndSettle();
+      expect(anchors.gridGeometry, isNull);
+      zoom(tester).zoomTo(ZoomLevel.year);
+      await tester.pumpAndSettle();
+      expect(anchors.gridGeometry, isNotNull);
     });
   });
 }

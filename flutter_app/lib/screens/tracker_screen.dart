@@ -45,6 +45,11 @@ import '../widgets/grid_geometry.dart';
 import '../widgets/tip_host.dart';
 import '../widgets/tip_overlay.dart';
 import '../models/tracker_settings.dart';
+import '../data/zoom.dart';
+import '../models/legend_model.dart';
+import '../models/year_cells.dart';
+import '../widgets/day_lists.dart';
+import '../widgets/zoom_stage.dart';
 
 /// How the tracker arrives: by the open morph — its chrome (labels, sidebar,
 /// bar) then reveals itself once the stage hands over — or any other way,
@@ -92,7 +97,7 @@ class TrackerScreen extends StatefulWidget {
   State<TrackerScreen> createState() => _TrackerScreenState();
 }
 
-class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProviderStateMixin {
+class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateMixin {
   /// Width the landscape title's pencil can take beside the text (gap + the
   /// largest pencil): the font fit leaves it out of the text's width.
   static const double _pencilRoom = 28;
@@ -116,9 +121,11 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
 
   String? _brush;
   late TextEditingController _titleController;
-  late int _year;
-  // Sign of the last year change: the grid and the label slide that way.
-  int _yearDirection = 0;
+
+  /// The period shown (chantier 7): the year, a month or a week. The year
+  /// shown is its year — « l'année suit ».
+  late final ZoomController _zoom;
+  int get _year => _zoom.period.year;
 
   /// A card's days put forward in the grid (« Voir ces jours dans la
   /// grille › », chantier 5): kept from one year to the other, gone at its ×
@@ -195,7 +202,9 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
-    _year = widget.initialYear;
+    _zoom = ZoomController(ZoomPeriod.year(widget.initialYear), pageId: widget.pageId, now: widget.now)
+      ..onChanged = _onZoom
+      ..onHalf = _onHalf;
     final pages = context.read<PagesProvider>().pages;
     final page = pages.firstWhere((p) => p.id == widget.pageId);
     _titleController = TextEditingController(text: page.title);
@@ -245,27 +254,70 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
     return (days: days, color: color);
   }
 
-  void _changeYear(int delta) {
-    context.read<AudioService?>()?.play(delta > 0 ? SoundCue.stepNext : SoundCue.stepPrev);
-    final newYear = _year + delta;
-    setState(() {
-      _yearDirection = delta.sign;
-      _year = newYear;
+  /// The period changed (an acquired one: the selector, a letter, an
+  /// arrow, Aujourd'hui, a pinch or a swipe let go past its end): its
+  /// sound, its usages, and the year that follows.
+  void _onZoom(ZoomChange c) {
+    final deeper = c.to.level.depth - c.from.level.depth;
+    context.read<AudioService?>()?.play(switch (deeper) {
+      > 0 => SoundCue.panelOpen,
+      < 0 => SoundCue.panelClose,
+      _ => pageDirection(c.from, c.to) < 0 ? SoundCue.stepPrev : SoundCue.stepNext,
     });
-    // Synchronous pointer move; the grid paints from the store at once: every
-    // year is on the phone once it has its full copy.
-    context.read<CellsProvider>().setYear(newYear);
-    context.read<SyncService>().ensureYear(newYear);
-    widget.onYearChanged?.call(newYear);
+    final usage = switch (c.cause) {
+      ZoomCause.pinch => Usage.zoomPinch,
+      ZoomCause.selector => Usage.zoomSelector,
+      ZoomCause.letter => Usage.zoomLetter,
+      ZoomCause.swipe => Usage.pageSwipe,
+      ZoomCause.arrows => Usage.pageArrows,
+      ZoomCause.today => null, // the button notes its own
+    };
+    if (usage != null) _note(usage);
+    if (c.to.level != ZoomLevel.year) _note(Usage.viewZoomed);
+    setState(() {});
+    if (c.to.year == c.from.year) return;
+    // The year follows. The page paints from the store at once: every year
+    // is on the phone once it has its full copy; before it, ensureYear fills
+    // it in.
+    context.read<CellsProvider>().setYear(c.to.year);
+    unawaited(context.read<SyncService>().ensureYear(c.to.year));
+    widget.onYearChanged?.call(c.to.year);
   }
 
-  /// "Today": the cell editor on today's date, from any year. When the
-  /// phone has no full copy yet, the first sync is awaited first so the
-  /// editor shows today's real cell, not an empty one.
+  /// A pinch passed half its path.
+  void _onHalf() => context.read<AudioService?>()?.feel(Haptic.light);
+
+  /// A day touched — in the year's grid, a month's rows or a week's: the
+  /// brush colours an empty one, else the editor opens on it, in its own
+  /// year (a week across New Year). Nothing once the fingers did something
+  /// else in this touch, or while a path plays.
+  void _onDay(DateTime day, Offset at) {
+    if (_zoom.tapsBlocked) return;
+    final cells = context.read<CellsProvider>();
+    final brush = _selectedLegendId;
+    if (brush != null && cells.getCell(day.month, day.day, year: day.year) == null) {
+      final legend = context.read<LegendsProvider>().legends.where((l) => l.id == brush).firstOrNull;
+      if (legend == null) {
+        // The legend was deleted: put the brush down.
+        setState(() => _selectedLegendId = null);
+        return;
+      }
+      cells.setCell(day.month, day.day, legend.color, year: day.year);
+      _note(Usage.fillBrush);
+      return;
+    }
+    CellEditorDialog.show(context, month: day.month, day: day.day, year: day.year, origin: at, fromDay: true);
+  }
+
+  /// "Today": the cell editor on today's date, from any period: the view
+  /// goes to today's at its level first. When the phone has no full copy
+  /// yet, the first sync is awaited first so the editor shows today's real
+  /// cell, not an empty one.
   Future<void> _openToday() async {
-    final today = DateTime.now();
-    if (_year != today.year) {
-      _changeYear(today.year - _year);
+    final today = widget.now();
+    final target = todayPeriod(_zoom.period.level, today);
+    if (target != _zoom.period) {
+      _zoom.goTo(target);
       await context.read<SyncService>().ensureYear(today.year);
       if (!mounted) return;
     }
@@ -301,6 +353,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   @override
   void dispose() {
     TrackerScreen.brushing.value = false;
+    _zoom.dispose();
     _reveal.dispose();
     _tipsArrived.dispose();
     _titleController.dispose();
@@ -822,65 +875,75 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   }
 
   Widget _buildGrid(CellsProvider cellsProv, List legends) {
+    // The pop of a change on this tracker, whatever year it is of: a week
+    // across New Year shows the 1st of January (amendment 8).
     final change = cellsProv.lastChange;
-    final pop = change != null && change.pageId == _page.id && change.year == _year ? change : null;
+    final pop = change != null && change.pageId == _page.id ? change : null;
     final highlight = _highlight;
-    final year = _year;
     final window = _estimateWindow(cellsProv, context.watch<PremiumProvider>().isPremium);
     return Expanded(
       child: Column(
         children: [
           if (highlight != null) _highlightBanner(highlight),
-          Expanded(child: _gridArea(cellsProv, legends, pop, highlight, year, window)),
+          Expanded(child: _gridArea(cellsProv, legends.cast<LegendModel>(), pop, highlight, window)),
         ],
       ),
     );
   }
 
-  Widget _gridArea(CellsProvider cellsProv, List legends, CellChange? pop, GridHighlight? highlight, int year, ({Set<DateTime> days, Color? color}) window) {
+  /// The stage (chantier 7): the year's grid, a month's rows or a week's,
+  /// and the paths between them.
+  Widget _gridArea(CellsProvider cellsProv, List<LegendModel> legends, CellChange? pop, GridHighlight? highlight, ({Set<DateTime> days, Color? color}) window) {
+    final pageId = _page.id;
+    final lang = context.read<LanguageProvider>();
+    final today = widget.now();
+    DayInfo read(DateTime day) {
+      final c = cellsProv.cellsFor(pageId, day.year)?.get(day.month, day.day);
+      if (c == null) return (color: null, label: null, comment: null);
+      final comment = c.comment;
+      return (color: c.color, label: legendOfColor(legends, c.color)?.label, comment: comment == null || comment.isEmpty ? null : comment);
+    }
+
+    final lit = highlight?.days;
+    final ringed = window.days;
     return Padding(
-        padding: const EdgeInsets.all(6),
-        child: Center(
-          child: SlideSwitcher(
-            direction: _yearDirection,
-            child: KeyedSubtree(
-              key: ValueKey(_year),
-              child: TrackerGrid(
-                anchors: widget.anchors,
-                chrome: _revealGrid,
-                year: _year,
-                pop: pop,
-                onBox: (box, geometry) => _gridBox = (box, geometry, _year),
-                dayLook: highlight == null ? null : (month, day) => highlight.days.contains(DateTime.utc(year, month, day)) ? DayLook.plain : DayLook.faded,
-                outlined: window.days.isEmpty ? null : (month, day) => window.days.contains(DateTime.utc(year, month, day)),
-                outlineColor: window.color,
-                getCellColor: (month, day) => cellsProv.getCellColor(month, day),
-                hasComment: (month, day) => (cellsProv.getCell(month, day)?.comment ?? '').isNotEmpty,
-                onCellPress: (month, day, at) {
-                  final existingCell = cellsProv.getCell(month, day);
-                  if (existingCell != null) {
-                    // Cell is filled → open dialog to view/edit comment
-                    CellEditorDialog.show(context, month: month, day: day, year: _year, origin: at, fromDay: true);
-                  } else if (_selectedLegendId != null) {
-                    // Legend selected as brush → fill directly
-                    try {
-                      final legend = legends.firstWhere((l) => l.id == _selectedLegendId);
-                      cellsProv.setCell(month, day, legend.color);
-                      _note(Usage.fillBrush);
-                    } catch (_) {
-                      // Legend was deleted, deselect
-                      setState(() => _selectedLegendId = null);
-                    }
-                  } else {
-                    // No brush selected → open dialog
-                    CellEditorDialog.show(context, month: month, day: day, year: _year, origin: at, fromDay: true);
+      padding: const EdgeInsets.all(6),
+      child: ZoomStage(
+        controller: _zoom,
+        read: read,
+        onDay: _onDay,
+        labelStyle: (size) => AppFonts.pixel(fontSize: size, color: AppColors.textMuted),
+        pop: pop,
+        chrome: _revealGrid,
+        dayLook: lit == null ? null : (day) => lit.contains(day) ? DayLook.plain : DayLook.faded,
+        outlined: ringed.isEmpty ? null : ringed.contains,
+        outlineColor: window.color,
+        yearView: (context, year, live) {
+          YearCells? days() => cellsProv.cellsFor(pageId, year);
+          return TrackerGrid(
+            anchors: live ? widget.anchors : null,
+            chrome: live ? _revealGrid : null,
+            year: year,
+            today: today,
+            pop: live ? pop : null,
+            onBox: live ? (box, geometry) => _gridBox = (box, geometry, year) : null,
+            dayLook: lit == null ? null : (month, day) => lit.contains(DateTime.utc(year, month, day)) ? DayLook.plain : DayLook.faded,
+            outlined: ringed.isEmpty ? null : (month, day) => ringed.contains(DateTime.utc(year, month, day)),
+            outlineColor: window.color,
+            getCellColor: (month, day) => days()?.get(month, day)?.color,
+            hasComment: (month, day) => (days()?.get(month, day)?.comment ?? '').isNotEmpty,
+            onCellPress: (month, day, at) => _onDay(DateTime.utc(year, month, day), at),
+            // A letter opens its month, through the same guard as a day.
+            onMonthTap: live
+                ? (month) {
+                    if (!_zoom.tapsBlocked) _zoom.zoomTo(ZoomLevel.month, cause: ZoomCause.letter, month: month);
                   }
-                },
-              ),
-            ),
-          ),
-        ),
-      );
+                : null,
+            monthTapLabel: (month) => lang.t('zoom.openMonth').replaceAll('{month}', monthName(lang.lang, month)),
+          );
+        },
+      ),
+    );
   }
 
   Widget _buildBookShell({
@@ -1293,10 +1356,10 @@ FadeTransition(opacity: _revealActions, child:                         Row(
                 arrowSize: 11,
                 arrowColor: AppColors.accent,
                 arrowPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                onPrev: () => _changeYear(-1),
-                onNext: () => _changeYear(1),
+                onPrev: () => _zoom.shift(-1),
+                onNext: () => _zoom.shift(1),
                 center: SlideSwitcher(
-                  direction: _yearDirection,
+                  direction: _zoom.arrowDirection,
                   distance: 12,
                   child: Text(
                     '$_year',
@@ -1309,7 +1372,7 @@ FadeTransition(opacity: _revealActions, child:                         Row(
               RotatedBox(
                 quarterTurns: 3,
                 child: SlideSwitcher(
-                  direction: _yearDirection,
+                  direction: _zoom.arrowDirection,
                   distance: 12,
                   child: Text(
                     '$_year',
@@ -1555,7 +1618,7 @@ FadeTransition(opacity: _revealActions, child:                         Row(
     required double fontSize,
     required double dotSize,
   }) {
-    final today = DateTime.now();
+    final today = widget.now();
     final color = context
         .read<CellsProvider>()
         .cellsFor(_page.id, today.year)
