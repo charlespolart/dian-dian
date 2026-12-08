@@ -74,7 +74,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 | 2 | Refonte du paywall et du mur des 3 trackers (un seul écran par mur, essai affiché selon l'éligibilité), événements du parcours d'achat ; dans la même version de l'app, le correctif des jours invalides de l'éditeur de jour (`docs/CONFIRMATION.md`, point 27) | `docs/PRICING.md` | les prix en stores (Charles, 1er décembre) | construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-paywall.md`) ; essais en bac à sable à la fin de la release |
 | 3 | Outillage Android : AGP 9.1.1, Gradle 9.3.1, Kotlin 2.4.0, `compileSdk = 37` écrit à la main, R8 déjà actif (Dart ≥ 3.12 est acquis : Flutter 3.47.5, Dart 3.13.4) ; fait tôt et testé sur appareil avant d'empiler le reste (plus de release dédiée, voir « Une seule release ») | `ANDROID_RELEASE_PLAN.md` §8 | rien | fait le 2026-11-26 (plan `docs/superpowers/plans/2026-11-26-android-tooling.md`) ; R8 était déjà actif ; fusionné le 2026-11-27 ; essai sur appareil à la fin de la release |
 | 4 | Rappels (notifications locales, matin et soir, section Rappels, écran de demande) | `2026-11-23-reminders-design.md` | 3 (le plugin le plus récent exige AGP 9) ; 5, lot 1 (le remplissage et le moment du rappel se règlent à la création et dans les réglages du tracker) ; la date de création du compte dans le bootstrap (backend, avant l'app) | construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-reminders.md`) ; essais sur appareil à la fin de la release |
-| 5 | Stats plus utiles, en trois lots : réglages et création, avec le chargement de l'année précédente (lot 1), page Stats (lot 2), estimation et liens (lot 3) | `2026-11-24-stats-design.md` | lot 1 : rien ; lots 2 et 3 : le lot 1 | lot 1 construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-stats-lot1.md`) ; l'année précédente n'a pas eu besoin d'un chargement à part (la copie du téléphone tient toutes les années, chantier 10) ; lot 2 (page Stats) construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-08-stats-lot2.md`, sa section « Après la relecture des choix » prévaut) ; lot 3 à estimer ; « stats prêtes » note son jour (`WindowDays.note('stats_ready')`) : pas d'astuce ce jour-là (chantier 8) |
+| 5 | Stats plus utiles, en trois lots : réglages et création, avec le chargement de l'année précédente (lot 1), page Stats (lot 2), estimation et liens (lot 3) | `2026-11-24-stats-design.md` | lot 1 : rien ; lots 2 et 3 : le lot 1 | lot 1 construit le 2026-12-07 (plan `docs/superpowers/plans/2026-12-07-stats-lot1.md`) ; l'année précédente n'a pas eu besoin d'un chargement à part (la copie du téléphone tient toutes les années, chantier 10) ; lot 2 (page Stats) construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-08-stats-lot2.md`, sa section « Après la relecture des choix » prévaut) ; lot 3 (estimation, liens entre trackers, phrase du jour de la semaine, bande des 60 jours, fenêtre dans la grille) construit le 2026-12-08 (plan `docs/superpowers/plans/2026-12-08-stats-lot3.md`, sa section « Après la relecture des choix » prévaut) ; « stats prêtes » note son jour (`WindowDays.note('stats_ready')`) : pas d'astuce ce jour-là (chantier 8) |
 | 6 | Pop-up premium occasionnelle | `2026-11-23-premium-popup-design.md` | 4 (passe après l'écran des rappels), 5 lot 2 (`stats_ready` dévoile une stat Premium prête) et lot 3 (`link_found`) | à estimer ; la pop-up note son jour (`WindowDays.note('premium_popup')`) : pas d'astuce ce jour-là (chantier 8) |
 | 7 | Voir un tracker par mois et par semaine (zoom), et plier la barre d'un glissement | `2026-11-25-tracker-zoom-design.md` ; page d'essai https://claude.ai/artifact/TonXNPhgKSxYvDwVet948j (version 2) | la fusion de `feat/comment-badge` (même fichier, `tracker_grid.dart`) ; après la pop-up (6), *mon choix* du 2026-11-25 | à estimer |
 | 8 | Astuces : les fonctions cachées montrées une à une, carnet d'astuces, événements | `2026-11-25-feature-tips-design.md` ; maquettes https://claude.ai/artifact/3HsujtgXLrre5FbtaViGmE | lot 1 : construit le 2026-12-07 sans champ du serveur (le téléphone a la copie complète depuis le chantier 10 ; plan `docs/superpowers/plans/2026-12-07-feature-tips-lot1.md`) ; 5 lot 1 si déjà là (la roue des réglages pour l'astuce 8) ; lot 2 (astuces du zoom) : 7 ; les événements avec le registre RGPD ; le lot 1 juste après les rappels (4), *mon choix* du 2026-11-25 | à estimer |
@@ -594,6 +594,28 @@ La liste à faire à la fin :
     vide ;
   - la page en paysage et sur iPad ; un tracker supprimé ailleurs, ou la
     session fermée, pendant que la page est ouverte : elle se ferme.
+- chantier 5, lot 3 (estimation, liens), sur un iPhone et un Android, en
+  français et en chinois, en thème clair et en Noir :
+  - un Cycle à estimation : « Prochaines règles, probablement » en tête, la
+    fenêtre (« Entre le … et le … », « Dans … à … jours », puis « D'ici … »
+    et « Aujourd'hui, au plus tard » en changeant la date du téléphone),
+    jamais « en retard » une fois passée ; la mention ; la bande « Les 60
+    derniers jours et la suite » dans la carte du rythme ; la fenêtre en
+    pointillé dans la grille (Premium seulement), dans l'anneau
+    d'aujourd'hui et sous le badge d'un commentaire, aussi en janvier
+    quand elle passe le Nouvel An ; « Le compter » puis retour au tracker :
+    la fenêtre suit ;
+  - un « seulement quand » sans estimation (Migraine) : « Estimation
+    désactivée. » après le rythme, son interrupteur l'active, la carte passe
+    en tête ; un rythme irrégulier le dit sans fenêtre ;
+  - deux trackers liés (Sommeil et Humeur, quelques semaines) : compte
+    gratuit, « Un lien apparaît entre Sommeil et Humeur » sans compte ni
+    sens, et la liste nommée ; Premium, les deux phrases du lien et « Voir
+    ces jours » ; sous les seuils, la progression et l'exemple ; un compte
+    gratuit au-delà de sa limite ne nomme jamais un tracker verrouillé ;
+  - la phrase du jour de la semaine au-dessus de son graphique ; le « jour
+    préféré » d'Émotions dans « Chaque couleur » ; le paywall montre
+    d'abord l'exemple d'un lien.
 
 ## Le repli du trousseau synchronisé (chantier 9, lot 5)
 

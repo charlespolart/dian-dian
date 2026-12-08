@@ -729,6 +729,16 @@ lot 3 sont gardées : la carte d'estimation en haut, la section des liens,
 la bande des 60 jours dans la carte du rythme, la phrase du jour de la
 semaine et le « jour préféré » de « Chaque couleur ».
 
+**Lot 3 construit le 2026-12-08** (plan
+`docs/superpowers/plans/2026-12-08-stats-lot3.md`, et sa section « Après la
+relecture des choix », qui prévaut : Fisher sur le tableau que dit la
+phrase, Benjamini-Hochberg sur toutes les paires du compte, trackers
+verrouillés compris mais jamais nommés, |φ| ≥ 0,2, un lien par paire de
+trackers, des phrases sans verbe ; la carte d'estimation en tête seulement
+quand elle est activée ; la bande plafonnée à 30 jours après aujourd'hui ;
+la fenêtre dans la grille pour Premium seulement ; la carte du jour de la
+semaine juste après Tendance pour « tous les jours · du plus au moins »).
+
 **Reste au lot 2, à construire avec lui** (ce que le lot 1 a laissé) :
 
 - l'encadré « Ses stats : … » des fiches des modèles ;

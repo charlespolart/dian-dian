@@ -1890,6 +1890,17 @@ async function main() {
       assert.ok(policy.includes(events), `the ${lang} policy names the Stats page among the events`);
       assert.ok(policy.includes(rhythm), `the ${lang} policy names the rhythm's colour among a tracker's settings`);
     }
+    // Chantier 5, lot 3: the Cycle's days also enter its links with the other
+    // trackers, on the phone — in the four languages.
+    for (const [lang, links] of [
+      ['en', 'to compute the Stats pages (its own, and its links with your other trackers) and the estimate of your next periods'],
+      ['fr', 'à calculer les pages Stats (la sienne, et ses liens avec vos autres trackers) et l\'estimation de vos prochaines règles'],
+      ['zh-CN', '在您的手机上计算统计页面（它自己的，以及它与您其他追踪器之间的关联）和对下次经期的估算'],
+      ['zh-TW', '在您的手機上計算統計頁面（它自己的，以及它與您其他追蹤器之間的關聯）和對下次經期的估算'],
+    ]) {
+      const policy = await (await site(`/privacy?lang=${lang}`)).text();
+      assert.ok(policy.includes(links), `the ${lang} policy says the Cycle's days enter its links with the other trackers`);
+    }
     // Chantier 9, lot 4: the server asks RevenueCat; the memory of the accounts
     // that carried a purchase, and taking trackers back; the erasures at 12
     // months and 30 days; RevenueCat's customer deleted — in the four languages,
