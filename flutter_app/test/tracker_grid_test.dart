@@ -283,6 +283,28 @@ void main() {
     expect(ringColor(22), Color.lerp(const Color(0xFF0000FF), backdrop, TrackerGrid.fade));
   });
 
+  testWidgets('a faded, commented today: the badge drawn again over its ring is faded like the dot\'s own', (tester) async {
+    final now = DateTime.now();
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: 260,
+          height: 560,
+          child: TrackerGrid(
+            year: now.year,
+            getCellColor: (m, d) => m == now.month && d == now.day ? '#FF0000' : null,
+            hasComment: (m, d) => m == now.month && d == now.day,
+            onCellPress: (_, _, _) {},
+            dayLook: (m, d) => DayLook.faded,
+          ),
+        ),
+      ),
+    ));
+    final faded = Color.lerp(const Color(0xFFFF0000), AppColors.backdrop, TrackerGrid.fade)!;
+    final decoration = tester.widget<Container>(find.byKey(const Key('today.comment'))).decoration! as BoxDecoration;
+    expect(decoration.color, CommentBadge.fill(faded, AppColors.backdrop));
+  });
+
   group('what the zoom takes from the grid (chantier 7, task 4)', () {
     Widget sized(Widget grid, {double w = 360, double h = 600}) => MaterialApp(home: Center(child: SizedBox(width: w, height: h, child: Center(child: grid))));
 

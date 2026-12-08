@@ -189,7 +189,12 @@ class TrackerGrid extends StatelessWidget {
         // Today's ring would cut through the badge of a commented today: the
         // chrome draws that badge again, over the ring (as the pop does).
         final todayHex = showToday ? getCellColor(today.month, today.day) : null;
-        final todayBadge = todayHex != null && hasComment(today.month, today.day) ? _parseColor(todayHex) : null;
+        // Faded like the dot's own badge under it, when « Voir ces jours »
+        // fades today.
+        final todayFaded = showToday && dayLook?.call(today.month, today.day) == DayLook.faded;
+        final todayBadge = todayHex != null && hasComment(today.month, today.day)
+            ? (todayFaded ? Color.lerp(_parseColor(todayHex), backdrop, fade)! : _parseColor(todayHex))
+            : null;
 
         final anchors = this.anchors;
         final box = SizedBox(
