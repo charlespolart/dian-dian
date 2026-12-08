@@ -831,17 +831,12 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   recommande »).
 - **Avant la sortie de la release** (points ouverts, 2026-12-08 ; le
   serveur garde maintenant des données de santé) :
-  - **Vultr, avenant de traitement (DPA)** : ouvrir un ticket depuis le
-    compte Vultr (Support → Open ticket, catégorie Billing ou General),
-    en anglais, par exemple : « Subject: Data Processing Addendum —
-    Hello, we run a production server in your Paris location on this
-    account and process personal data of users in the European Union,
-    including health data. Please send us your Data Processing Addendum
-    (GDPR Article 28) to sign, and tell us which transfer mechanism covers
-    personal data reaching Vultr Holdings LLC (standard contractual
-    clauses or the Data Privacy Framework). Thank you. » Puis donner à
-    Fable la date et ce qui a été signé, pour `docs/REGISTRE.md`
-    (« Sous-traitants et destinataires »).
+  - **Vultr, avenant de traitement (DPA)** : ticket envoyé le 2026-12-08 ;
+    Vultr le fait signer par DocuSign (signataire : Charles Polart,
+    président d'OVERRIDE, contact@diandian.overridedev.com ; réponse
+    envoyée, avec la question du mécanisme de transfert). Reste : signer le
+    DocuSign, puis donner à Fable la date et le mécanisme confirmé, pour
+    `docs/REGISTRE.md` (« Sous-traitants » et « Écarts connus »).
   - **FAIT par Charles le 2026-12-08** (détail dans `docs/REGISTRE.md`,
     « Déclarations aux stores ») : Play « Applis de santé » (Suivi des
     règles, Gestion du sommeil, Activité et remise en forme) et « Sécurité
@@ -866,16 +861,17 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
     registre).
   - **Play Console, l'offre d'essai de l'abonnement annuel** : l'éligibilité
     « Acquisition de nouveaux clients » est vérifiée (capture du
-    2026-12-08) ; reste à vérifier que ses tags ne contiennent pas
-    `rc-ignore-offer` (sinon RevenueCat l'ignore et l'essai n'est pas
-    proposé).
+    2026-12-08) et ses tags ne contiennent pas `rc-ignore-offer` (vérifié
+    par Charles le 2026-12-08).
 - Au déploiement de la release : les sauvegardes passent à 30 jours et
   les journaux à 6 mois au plus, sans rien faire de plus
   (`deploy-prod.sh` installe le réglage de journald et reconstruit le
   conteneur de la base) ; le conteneur Caddy est recréé une fois (ses
   journaux changent de place), le site coupe quelques secondes.
-- Registre, à relever et à donner à Fable : les sauvegardes automatiques
-  et les instantanés de Vultr sont-ils activés pour le serveur.
+- Sauvegardes de Vultr : relevées et coupées le 2026-12-08 (registre,
+  fiche 11) ; les secrets du serveur sont dans le gestionnaire de mots de
+  passe. Ne pas les réactiver : ce serait une copie de plus de la base, non
+  chiffrée par nous.
 - Registre : les données de santé (fiche 3) sont tranchées le 2026-12-08
   (consentement explicite avant un tracker Cycle, analyse d'impact courte,
   le texte libre et les autres modèles en risque accepté). Un avis de
