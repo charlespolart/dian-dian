@@ -34,13 +34,16 @@ abstract final class Usage {
 }
 
 /// The tips of the path, in its order, then the four gestures off the path
-/// (shown only from the notebook). Lot 2 adds `open_month`, `page_swipe` and
-/// `sidebar_swipe` between `comment` and `tracker_settings`.
+/// (shown only from the notebook). Lot 2 (the zoom) put `open_month`,
+/// `page_swipe` and `sidebar_swipe` between `comment` and `tracker_settings`.
 enum TipId {
   otherDay('other_day', [Usage.fillGrid, Usage.fillBrush]),
   todayButton('today_button', [Usage.fillToday]),
   brush('brush', [Usage.fillBrush]),
   comment('comment', [Usage.commentAdd]),
+  openMonth('open_month', [Usage.zoomPinch]),
+  pageSwipe('page_swipe', [Usage.pageSwipe]),
+  sidebarSwipe('sidebar_swipe', [Usage.sidebarSwipe]),
   trackerSettings('tracker_settings', [Usage.trackerSettings]),
   secondTracker('second_tracker', [Usage.trackerCreate]),
   dateSwipe('date_swipe', [Usage.dateSwipe]),
@@ -56,7 +59,7 @@ enum TipId {
   /// A usage among these ends the tip (in success while it shows).
   final List<String> finalUsages;
 
-  static const path = [otherDay, todayButton, brush, comment, trackerSettings, secondTracker];
+  static const path = [otherDay, todayButton, brush, comment, openMonth, pageSwipe, sidebarSwipe, trackerSettings, secondTracker];
   static const gestures = [dateSwipe, reorder, rename, backEdge];
 
   static TipId? ofWire(String wire) => values.where((t) => t.wire == wire).firstOrNull;
@@ -201,10 +204,28 @@ class TipRecord {
 /// Where a tip may show.
 enum TipScreen { list, tracker, dayWindow }
 
+/// The tracker's view (the zoom, chantier 7): this file stays free of it.
+enum TipView { year, month, week }
+
 /// What the screen and the account say, for the rules. A tracker's facts
 /// read every year of the phone's full copy.
 class TipFacts {
   final TipScreen screen;
+
+  /// The tracker's view, and whether it shows this year (the Year view).
+  final TipView view;
+  final bool currentYear;
+
+  /// This tracker's coloured days of today's month, and whether one of them
+  /// has a comment (tip 5: the Month view has something to show).
+  final int monthColoured;
+  final bool monthComment;
+
+  /// A comment preview is cut on screen (tip 7: the bar's room is wanted).
+  final bool commentsCut;
+
+  /// The bar is unfolded.
+  final bool barUnfolded;
 
   /// The tracker is « tous les jours » (or its habit was never asked).
   final bool daily;
@@ -245,6 +266,12 @@ class TipFacts {
     this.cellsTotal = 0,
     this.hasComment = false,
     this.trackers = 0,
+    this.view = TipView.year,
+    this.currentYear = true,
+    this.monthColoured = 0,
+    this.monthComment = false,
+    this.commentsCut = false,
+    this.barUnfolded = true,
   });
 }
 
@@ -280,17 +307,23 @@ bool _holds(TipId id, TipFacts f, TipRecord r) => switch (id) {
       TipId.todayButton => f.screen == TipScreen.tracker && f.daily && f.hasLegend && r.usageDays >= 2 && f.todayEmpty,
       TipId.brush => f.screen == TipScreen.tracker && f.daily && f.lastColour != null && (f.brushDays.length >= 2 || r.count(Usage.fillGrid) >= 3),
       TipId.comment => f.screen == TipScreen.dayWindow && f.cellsTotal >= 5 && !f.hasComment,
+      TipId.openMonth => f.screen == TipScreen.tracker && f.view == TipView.year && f.currentYear && (f.monthColoured >= 7 || f.monthComment),
+      TipId.pageSwipe => f.screen == TipScreen.tracker && f.view != TipView.year && r.count(Usage.pageArrows) >= 2,
+      TipId.sidebarSwipe =>
+        f.screen == TipScreen.tracker && f.view != TipView.year && f.barUnfolded && f.commentsCut && r.count(Usage.viewZoomed) >= 3,
       TipId.trackerSettings => f.screen == TipScreen.tracker && f.colouredDays >= 10 && r.usageDays >= 4,
       TipId.secondTracker => f.screen == TipScreen.list && r.usageDays >= 3 && f.cellsTotal >= 5 && f.trackers == 1,
       _ => false,
     };
 
-/// Where the notebook's « Montrer » plays a tip (spec, « Le carnet »).
-enum TipPlace { tracker, list, todayWindow }
+/// Where the notebook's « Montrer » plays a tip (spec, « Le carnet »): the
+/// tracker on this year, today's window, the list, or this month's Month view.
+enum TipPlace { tracker, list, todayWindow, month }
 
 TipPlace placeOf(TipId id) => switch (id) {
       TipId.comment || TipId.dateSwipe => TipPlace.todayWindow,
       TipId.secondTracker || TipId.reorder => TipPlace.list,
+      TipId.pageSwipe || TipId.sidebarSwipe => TipPlace.month,
       _ => TipPlace.tracker,
     };
 

@@ -60,7 +60,8 @@ TipRecord used(Map<String, int> counts, {int usageDays = 1}) {
 void main() {
   group('the path, in its order', () {
     test('wire names and the usages that end each tip', () {
-      expect(TipId.path.map((t) => t.wire), ['other_day', 'today_button', 'brush', 'comment', 'tracker_settings', 'second_tracker']);
+      expect(TipId.path.map((t) => t.wire),
+          ['other_day', 'today_button', 'brush', 'comment', 'open_month', 'page_swipe', 'sidebar_swipe', 'tracker_settings', 'second_tracker']);
       expect(TipId.gestures.map((t) => t.wire), ['date_swipe', 'reorder', 'rename', 'back_edge']);
       expect(TipId.otherDay.finalUsages, [Usage.fillGrid, Usage.fillBrush]);
       expect(TipId.trackerSettings.finalUsages, [Usage.trackerSettings]);
@@ -230,11 +231,104 @@ void main() {
     }
   });
 
+  group('the zoom\'s tips (lot 2)', () {
+    // Tips 1 to 3 off (an occasional tracker): the zoom's three come first.
+    TipFacts zoomed({
+      TipView view = TipView.year,
+      bool currentYear = true,
+      int monthColoured = 0,
+      bool monthComment = false,
+      bool commentsCut = false,
+      bool barUnfolded = true,
+    }) =>
+        TipFacts(
+          screen: TipScreen.tracker,
+          daily: false,
+          view: view,
+          currentYear: currentYear,
+          monthColoured: monthColoured,
+          monthComment: monthComment,
+          commentsCut: commentsCut,
+          barUnfolded: barUnfolded,
+        );
+
+    test('the path has nine tips, the zoom\'s three after comment, ended by their own gesture', () {
+      expect(TipId.path.indexOf(TipId.openMonth), TipId.path.indexOf(TipId.comment) + 1);
+      expect([TipId.openMonth, TipId.pageSwipe, TipId.sidebarSwipe].map((t) => t.finalUsages), [
+        [Usage.zoomPinch],
+        [Usage.pageSwipe],
+        [Usage.sidebarSwipe],
+      ]);
+      expect(TipId.ofWire('open_month'), TipId.openMonth);
+      expect(TipId.ofWire('sidebar_swipe'), TipId.sidebarSwipe);
+    });
+
+    test('tip 5: the Year view of this year, seven days this month or a comment', () {
+      expect(next(zoomed(monthColoured: 7)), TipId.openMonth);
+      expect(next(zoomed(monthColoured: 6)), isNull);
+      expect(next(zoomed(monthComment: true)), TipId.openMonth);
+      expect(next(zoomed(monthColoured: 7, currentYear: false)), isNull);
+      expect(next(zoomed(monthColoured: 7, view: TipView.month)), isNull);
+      expect(next(zoomed(monthColoured: 7), record: used({Usage.zoomPinch: 1})), isNull);
+      expect(next(zoomed(monthColoured: 7), record: used({Usage.zoomLetter: 4})), TipId.openMonth, reason: 'the letter is not the pinch');
+    });
+
+    test('tip 6: a Month or Week view after two uses of the arrows', () {
+      expect(next(zoomed(view: TipView.month), record: used({Usage.pageArrows: 2})), TipId.pageSwipe);
+      expect(next(zoomed(view: TipView.week), record: used({Usage.pageArrows: 3})), TipId.pageSwipe);
+      expect(next(zoomed(view: TipView.month), record: used({Usage.pageArrows: 1})), isNull);
+      expect(next(zoomed(), record: used({Usage.pageArrows: 2})), isNull);
+      expect(next(zoomed(view: TipView.month), record: used({Usage.pageArrows: 2, Usage.pageSwipe: 1})), isNull);
+    });
+
+    test('tip 7: a cut comment, three zoomed views, the bar unfolded', () {
+      final known = {Usage.pageSwipe: 1};
+      expect(next(zoomed(view: TipView.week, commentsCut: true), record: used({...known, Usage.viewZoomed: 3})), TipId.sidebarSwipe);
+      expect(next(zoomed(view: TipView.month, commentsCut: true), record: used({...known, Usage.viewZoomed: 3})), TipId.sidebarSwipe);
+      expect(next(zoomed(view: TipView.week), record: used({...known, Usage.viewZoomed: 3})), isNull);
+      expect(next(zoomed(view: TipView.week, commentsCut: true, barUnfolded: false), record: used({...known, Usage.viewZoomed: 3})), isNull);
+      expect(next(zoomed(view: TipView.week, commentsCut: true), record: used({...known, Usage.viewZoomed: 2})), isNull);
+      expect(next(zoomed(commentsCut: true), record: used({...known, Usage.viewZoomed: 3})), isNull, reason: 'not on the Year view');
+      expect(next(zoomed(view: TipView.week, commentsCut: true), record: used({...known, Usage.viewZoomed: 3, Usage.sidebarSwipe: 1})), isNull);
+    });
+
+    test('tip 6 before tip 7 when both hold (the path\'s order)', () {
+      expect(next(zoomed(view: TipView.month, commentsCut: true), record: used({Usage.pageArrows: 2, Usage.viewZoomed: 3})), TipId.pageSwipe);
+    });
+
+    test('the old-accounts rule never holds the zoom tips known', () {
+      final r = TipRecord().seed(cellsTotal: 500, hasComment: true, trackers: 3);
+      expect([TipId.openMonth, TipId.pageSwipe, TipId.sidebarSwipe].map(r.known), [false, false, false]);
+    });
+
+    test('the zoom tips\' words in four languages, French with its no-break space', () {
+      const keys = ['tip.openMonth', 'tip.openMonth.faster', 'tip.pageSwipe.month', 'tip.pageSwipe.week', 'tip.sidebarSwipe', 'tip.sidebarSwipe.chevron',
+          'tips.name.open_month', 'tips.name.page_swipe', 'tips.name.sidebar_swipe'];
+      for (final lang in Language.values) {
+        for (final k in keys) {
+          final text = LanguageProvider.textOf(lang, k);
+          expect(text, isNotNull, reason: '$k in ${lang.name}');
+          expect(text, isNotEmpty, reason: '$k in ${lang.name}');
+          expect(text, isNot(contains('您')), reason: '$k in ${lang.name}');
+        }
+      }
+      final fr = {for (final k in keys) k: LanguageProvider.textOf(Language.fr, k)};
+      expect(fr['tip.openMonth'], "Écartez deux doigts sur un mois pour l'ouvrir. Ou touchez sa lettre.");
+      expect(fr['tip.pageSwipe.week'], 'Glissez vers la gauche ou la droite pour changer de semaine.');
+      for (final k in ['tip.openMonth.faster', 'tip.sidebarSwipe', 'tip.sidebarSwipe.chevron']) {
+        expect(fr[k], contains('\u00A0:'), reason: k);
+        expect(fr[k], isNot(contains(' :')), reason: k);
+      }
+      expect(fr['tips.name.open_month'], 'Ouvrir un mois');
+    });
+  });
+
   group('the notebook\'s « Montrer »', () {
     test('where each tip plays', () {
       expect({for (final t in TipId.values) t.wire: placeOf(t).name}, {
         'other_day': 'tracker', 'today_button': 'tracker', 'brush': 'tracker', 'comment': 'todayWindow', 'tracker_settings': 'tracker',
         'second_tracker': 'list', 'date_swipe': 'todayWindow', 'reorder': 'list', 'rename': 'tracker', 'back_edge': 'tracker',
+        'open_month': 'tracker', 'page_swipe': 'month', 'sidebar_swipe': 'month',
       });
     });
 
