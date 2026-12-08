@@ -41,7 +41,7 @@ void main() {
   tearDown(() => PaywallDialog.track = PaywallDialog.defaultTrack);
 
   bool? result;
-  Future<bool?> open(WidgetTester tester, Wall wall, {Size size = const Size(390, 844), bool web = false, Widget? header}) async {
+  Future<bool?> open(WidgetTester tester, Wall wall, {Size size = const Size(390, 844), bool web = false, Widget? header, List<Widget>? examples}) async {
     tester.view.physicalSize = size * 3;
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -59,7 +59,7 @@ void main() {
       child: MaterialApp(
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () async => result = await PaywallDialog.show(context, wall: wall, web: web, header: header),
+            onPressed: () async => result = await PaywallDialog.show(context, wall: wall, web: web, header: header, examples: examples),
             child: const Text('wall'),
           ),
         ),
@@ -193,6 +193,41 @@ void main() {
       }
     });
   }
+
+  List<Widget> examples() => [for (var i = 0; i < 3; i++) Container(key: Key('ex$i'), height: 80, color: Colors.grey)];
+
+  for (final (name, size) in [('a small Android', const Size(360, 640)), ('a tall phone', const Size(390, 844))]) {
+    testWidgets('$name, the stats wall with example cards (chantier 5, lot 2): in the benefits\' place, the yearly card in view without scrolling', (tester) async {
+      await open(tester, Wall.stats, size: size, examples: examples());
+      final strip = find.byKey(const Key('paywall.examples'));
+      expect(strip, findsOneWidget);
+      final prices = find.text('14,99 \$ par an');
+      expect(prices, findsNWidgets(2));
+      final viewport = tester.getRect(find.ancestor(of: prices.first, matching: find.byType(SingleChildScrollView)).first);
+      expect(viewport.contains(tester.getCenter(find.byKey(const Key('ex0')))), isTrue);
+      expect(viewport.contains(tester.getCenter(prices.first)), isTrue, reason: 'the yearly card, above the button');
+      expect(find.text('Tous les thèmes'), findsNothing, reason: 'the examples say what Premium adds here');
+    });
+  }
+
+  for (final (name, size) in [('an iPhone SE (1st)', const Size(320, 568)), ('a tall phone', const Size(390, 844))]) {
+    testWidgets('$name: an example card taller than the strip is shown whole, made smaller — never cut', (tester) async {
+      await open(tester, Wall.stats, size: size, examples: [Container(key: const Key('tall'), height: 220, color: Colors.grey)]);
+      final strip = tester.getRect(find.byKey(const Key('paywall.examples')));
+      final card = tester.getRect(find.byKey(const Key('tall')));
+      expect(card.top, greaterThanOrEqualTo(strip.top - 0.01));
+      expect(card.bottom, lessThanOrEqualTo(strip.bottom + 0.01));
+    });
+  }
+
+  testWidgets('an iPhone SE (1st), the stats wall with example cards: the price billed pinned by the button, the examples a scroll away', (tester) async {
+    const size = Size(320, 568);
+    await open(tester, Wall.stats, size: size, examples: examples());
+    expect((Offset.zero & size).contains(tester.getCenter(find.text('14,99 \$ par an').last)), isTrue, reason: 'pinned by the button');
+    await tester.ensureVisible(find.byKey(const Key('ex0')));
+    await tester.pumpAndSettle();
+    expect((Offset.zero & size).contains(tester.getCenter(find.byKey(const Key('ex0')))), isTrue, reason: 'its scroll area is under 100 px: the examples are reached by scrolling');
+  });
 
   testWidgets('a double tap starts one purchase (review I-2)', (tester) async {
     sdk.purchaseGate = Completer<void>();

@@ -59,12 +59,17 @@ enum Wall {
 /// formula is chosen, `purchase.<wall>.<plan>.start`, then `.done`,
 /// `.cancel`, `.pending`, `.owned` or `.error`.
 class PaywallDialog extends StatefulWidget {
-  const PaywallDialog({super.key, required this.wall, this.web = kIsWeb, this.header});
+  const PaywallDialog({super.key, required this.wall, this.web = kIsWeb, this.header, this.examples});
 
   final Wall wall;
 
   /// Shown above the benefits: room for what a pop-up adds (chantier 6).
   final Widget? header;
+
+  /// Example cards (the stats wall opened from the Stats page, chantier 5,
+  /// lot 2): a strip swiped sideways under the title, in the benefits'
+  /// place, low enough to leave the yearly card in view.
+  final List<Widget>? examples;
 
   /// The web build: no store here — the two store buttons instead.
   final bool web;
@@ -75,10 +80,10 @@ class PaywallDialog extends StatefulWidget {
   static Future<void> defaultTrack(String name) => EventsService().track(name);
 
   /// Shows the [wall]: true when the person is Premium as it closes.
-  static Future<bool> show(BuildContext context, {required Wall wall, bool web = kIsWeb, Widget? header}) async {
+  static Future<bool> show(BuildContext context, {required Wall wall, bool web = kIsWeb, Widget? header, List<Widget>? examples}) async {
     final result = await showAppDialog<bool>(
       context: context,
-      builder: (_) => PaywallDialog(wall: wall, web: web, header: header),
+      builder: (_) => PaywallDialog(wall: wall, web: web, header: header, examples: examples),
     );
     return result ?? false;
   }
@@ -284,6 +289,38 @@ class _PaywallDialogState extends State<PaywallDialog> {
     showInAppWebPage(context, uri: localizedDianDianUri(base, lang.lang), title: title);
   }
 
+  /// The example cards, one page each, the next one peeking.
+  Widget _examples(List<Widget> examples, {required bool short}) => SizedBox(
+        key: const Key('paywall.examples'),
+        height: short ? 92 : 120,
+        child: PageView(
+          controller: _examplesPage,
+          padEnds: false,
+          children: [
+            for (final e in examples)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                // A card taller than the strip is made smaller, never cut.
+                child: LayoutBuilder(
+                  builder: (context, box) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.topCenter,
+                    child: SizedBox(width: box.maxWidth, child: e),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  final _examplesPage = PageController(viewportFraction: 0.9);
+
+  @override
+  void dispose() {
+    _examplesPage.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final lang = context.read<LanguageProvider>();
@@ -333,8 +370,14 @@ class _PaywallDialogState extends State<PaywallDialog> {
                         style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted), textAlign: TextAlign.center),
                   ],
                   SizedBox(height: short ? 8 : 14),
-                  _benefits(lang, short: short),
-                  SizedBox(height: short ? 8 : 14),
+                  if (widget.examples case final examples? when examples.isNotEmpty) ...[
+                    _examples(examples, short: short),
+                    SizedBox(height: short ? 8 : 14),
+                  ],
+                  if (widget.examples?.isEmpty ?? true) ...[
+                    _benefits(lang, short: short),
+                    SizedBox(height: short ? 8 : 14),
+                  ],
                   ..._offers(lang),
                   if (widget.wall == Wall.lockedTracker) _keepTrackersLink(lang),
                 ],

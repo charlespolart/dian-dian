@@ -257,6 +257,14 @@ void main() {
       expect([for (final m in monthByMonth(occ, year: 2026)) m.month.month], [3, 4]);
     });
 
+    test('… a template with values: each month\'s average in its unit (Sommeil\'s nights), and the nearest level', () {
+      final t = of(sleepPage(), sleep, [...run(d(2026, 1, 1), 4, '#S1'), ...run(d(2026, 1, 5), 4, '#S3'), ...run(d(2026, 2, 1), 3, '#S2')], d(2026, 2, 10));
+      final mm = monthByMonth(t, year: 2026);
+      expect([for (final m in mm) [m.minutes, m.nearest?.id]], [[420, 's2'], [420, 's2']]);
+      final own = of(tracker(), five, [...run(d(2026, 1, 1), 4, '#A1')], d(2026, 1, 10));
+      expect([monthByMonth(own, year: 2026).single.minutes, monthByMonth(own, year: 2026).single.nearest?.id], [null, 'l0']);
+    });
+
     test('Jour de la semaine: the colours of each weekday over the last 12 months', () {
       final t = of(tracker(scale: false), five.take(2).toList(), [(d(2026, 3, 1), '#A1'), (d(2026, 3, 8), '#A1'), (d(2026, 3, 9), '#A2'), (d(2024, 3, 2), '#A1')], d(2026, 3, 20));
       final w = weekday(t, year: 2026);

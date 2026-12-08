@@ -63,6 +63,15 @@ class StatsWords {
         _ => '${d.month}月${d.day}日',
       };
 
+  /// A date, with its year when not [today]'s.
+  String dateIn(DateTime d, DateTime today) => d.year == today.year
+      ? date(d)
+      : switch (lang) {
+          Language.fr => '${date(d)} ${d.year}',
+          Language.en => '${month(d)} ${d.day}, ${d.year}',
+          _ => '${d.year}年${date(d)}',
+        };
+
   /// « A ou B », « A or B », « A或B ».
   String _or(List<String> items) => items.join(t('statsPage.or'));
 
@@ -100,6 +109,18 @@ class StatsWords {
           },
         _ => title(id.name),
       };
+
+  /// What Premium adds, named in the free list on the person's own days:
+  /// [id]'s title (Sommeil's month by month as its nights in hours), then
+  /// its progress under its threshold, or since when a card without
+  /// threshold counts the days (« Mois par mois — depuis le 1er janvier »).
+  String freeItem(TrackerDays d, CardId id, {required int year}) {
+    final title = id == CardId.monthByMonth && nightsInHours(d, monthByMonth(d, year: year)) ? t('statsPage.nightsAverage') : cardTitle(d, id);
+    if (readiness(d, id, year: year, legendId: d.occasional ? d.page.rhythmLegendId : null) case final p?) return '$title — ${progressLine(d, id, p)}';
+    if (!const [CardId.monthByMonth, CardId.weekday, CardId.colours, CardId.counts].contains(id)) return title;
+    final from = countedFrom(d, year: year, yearShown: id == CardId.monthByMonth);
+    return from == null ? title : '$title — ${_fill('statsPage.since.from', {'date': dateIn(from, d.today)})}';
+  }
 
   /// Where [id] stands under its threshold, in its unit: « 4 / 7 nuits ».
   String progressLine(TrackerDays d, CardId id, Progress p) => progress(p, switch (id) {

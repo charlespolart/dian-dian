@@ -1,0 +1,521 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../data/legend_colors.dart';
+import '../data/rhythm.dart';
+import '../data/stats.dart';
+import '../data/stats_cards.dart';
+import '../data/stats_phrases.dart';
+import '../models/legend_model.dart';
+import '../theme/app_theme.dart';
+import 'press_scale.dart';
+import 'tracker_setting_choices.dart';
+
+/// A card of the Stats page (chantier 5, lot 2, task 6b): its title in the
+/// tracker's words, its sentences, its chart, or where it stands under its
+/// threshold. [example]: the same card on the example's fictive days, marked
+/// « Exemple », without any action. Null when the card has nothing to say
+/// (no colour yet, no day at all for « l'an dernier »). [compact]: for the
+/// paywall's strip, without the big charts — Mois par mois and Jour de la
+/// semaine say nothing there; a level's shares and the rhythm's last times
+/// are left out, Chaque couleur keeps its first two colours.
+///
+/// [counted]: the starts whose set-aside gap the person counted back (« Le
+/// compter », [onCount]); [onSubject]: the rhythm's subject chosen
+/// (« Rythme de … », only when), null for the whole tracker.
+Widget? statsCard({
+  required TrackerDays t,
+  required int year,
+  required CardId id,
+  required StatsWords words,
+  bool example = false,
+  bool compact = false,
+  Set<DateTime> counted = const {},
+  ValueChanged<DateTime>? onCount,
+  ValueChanged<String?>? onSubject,
+}) {
+  final lines = <Widget>[];
+  void say(String s) => lines.add(Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(s, style: AppFonts.dot(fontSize: 14, color: AppColors.text))));
+  void aside(String s) => lines.add(Padding(padding: const EdgeInsets.only(top: 4), child: Text(s, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted))));
+  void stands(Progress p) => lines.add(_ProgressLine(key: Key('stats.progress.${id.name}'), text: words.progressLine(t, id, p), progress: p, color: _firstColor(t)));
+  void current(Progress? p) {
+    if (p == null) return;
+    aside(words.t('statsPage.month.current').replaceAll('{have}', '${p.have}').replaceAll('{need}', '${p.need}').replaceAll('{unit}', words.unitWord(p.need, _nights(t) ? 'night' : 'day')));
+  }
+
+  switch (id) {
+    case CardId.figures:
+      say(words.figures(t, figures(t, year: year)));
+    case CardId.sinceLast:
+      final all = sinceLast(t);
+      if (all.isEmpty) return null;
+      for (final s in all) {
+        say(words.sinceLast(s));
+      }
+    case CardId.monthVsLast:
+      final m = monthVsLast(t, year: year);
+      if (m == null) return null;
+      m.progress != null ? stands(m.progress!) : say(words.monthVsLast(t, m));
+      current(m.current);
+    case CardId.lastYear:
+      final y = lastYear(t);
+      if (y == null) return null;
+      say(words.lastYear(t, y));
+    case CardId.monthLevel:
+      final l = monthLevel(t, year: year);
+      if (l == null) return null;
+      if (l.progress != null) {
+        stands(l.progress!);
+      } else {
+        say(words.monthLevel(t, l));
+        if (!compact) lines.add(Padding(padding: const EdgeInsets.only(top: 8), child: _Shares(key: const Key('stats.shares'), legends: t.levels, counts: l.distribution)));
+      }
+      current(l.current);
+    case CardId.trend:
+      final tr = trend(t: t, year: year);
+      if (tr == null) return null;
+      tr.progress != null ? stands(tr.progress!) : say(words.trend(t, tr));
+    case CardId.howMany:
+      final h = howMany(t, year: year);
+      if (h == null) return null;
+      if (h.progress != null) {
+        stands(h.progress!);
+      } else {
+        say(words.howMany(t, h));
+        if (words.usual(t, h) case final u?) aside(u);
+      }
+      current(h.current);
+    case CardId.special:
+      final s = special(t, year: year);
+      if (s == null) return null;
+      s.progress != null ? stands(s.progress!) : say(words.special(t, s));
+    case CardId.monthByMonth:
+      final bars = monthByMonth(t, year: year);
+      if (bars.isEmpty || compact) return null;
+      final hours = nightsInHours(t, bars);
+      if (hours) aside(words.t('statsPage.nightsAverage'));
+      lines.add(Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: _MonthBars(key: const Key('stats.monthBars'), t: t, bars: bars, hours: hours, names: words.t('statsPage.months').split(',')),
+      ));
+      if (!t.occasional && !hours) lines.add(Padding(padding: const EdgeInsets.only(top: 6), child: _Key(legends: _shown(t), notNoted: words.t('statsPage.notNoted'))));
+    case CardId.weekday:
+      final w = weekday(t, year: year);
+      if (w.values.every((m) => m.isEmpty) || compact) return null;
+      lines.add(_Weekdays(key: const Key('stats.weekdays'), t: t, counts: w, names: words.t('statsPage.weekdays').split(',')));
+    case CardId.rhythm:
+      final subject = t.occasional ? t.page.rhythmLegendId : null;
+      final r = rhythmCard(t, year: year, legendId: subject, counted: counted);
+      if (r == null) return null;
+      if (t.occasional && !example && onSubject != null) lines.add(_SubjectPicker(t: t, words: words, onSubject: onSubject));
+      if (t.occasional && t.scale) {
+        // Its header: since the last time, how many times and at what level.
+        final since = [for (final s in sinceLast(t)) if (r.subject.contains(s.legend) && s.daysAgo != null) s.daysAgo!];
+        if (since.isNotEmpty) say(words.sinceLast(SinceLast(_subjectAsLegend(t, r), since.reduce(math.min))));
+      }
+      r.progress != null ? stands(r.progress!) : say(words.rhythm(t, r));
+      if (t.occasional && t.scale) {
+        if (howMany(t, year: year) case final h? when h.progress == null) {
+          say(words.howMany(t, h));
+          if (words.usual(t, h) case final u?) aside(u);
+        }
+      }
+      if (r.duration != null && r.unit == RhythmUnit.times) aside(words.t('statsPage.rhythm.duration').replaceAll('{d}', words.count(r.duration!, 'day')));
+      if (r.longestWithout != null) aside(words.t('statsPage.rhythm.without').replaceAll('{n}', words.count(r.longestWithout!, 'day')));
+      if (r.recent.isNotEmpty && !compact) lines.add(_Recent(t: t, words: words, recent: r.recent, onCount: example ? null : onCount));
+    case CardId.colours:
+      for (final l in t.legends) {
+        if (compact && lines.length == 2) break; // read once fitted to the strip
+        if (l.nothing || !identical(legendOfColor(t.legends, l.color), l)) continue;
+        final r = rhythmCard(t, year: year, legendId: l.id);
+        if (r == null) continue;
+        lines.add(_Labelled(legend: l, text: r.progress != null ? words.progressLine(t, CardId.rhythm, r.progress!) : words.rhythm(t, r)));
+      }
+      if (lines.isEmpty) return null;
+    case CardId.counts:
+      final all = colourCounts(t, year: year);
+      if (all.isEmpty) return null;
+      lines.add(_Shares(key: const Key('stats.counts'), legends: [for (final (l, _) in all) l], counts: {for (final (l, n) in all) l.id: n}));
+  }
+  return Container(
+    key: Key(example ? 'stats.example.${id.name}' : 'stats.card.${id.name}'),
+    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+    decoration: BoxDecoration(
+      color: AppColors.shell,
+      border: Border.all(color: AppColors.shellBorder),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(words.cardTitle(t, id).toUpperCase(), style: AppFonts.pixel(fontSize: 10, color: AppColors.textMuted))),
+            if (example)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(border: Border.all(color: AppColors.textMuted), borderRadius: BorderRadius.circular(4)),
+                child: Text(words.t('statsPage.example').toUpperCase(), style: AppFonts.pixel(fontSize: 8, color: AppColors.textMuted)),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ...lines,
+      ],
+    ),
+  );
+}
+
+bool _nights(TrackerDays t) => t.page.template == 'sleep' && t.scale;
+
+Color _colorOf(String hex) => LegendPreview.colorOf(hex);
+
+Color _firstColor(TrackerDays t) => t.legends.isEmpty ? AppColors.accent : _colorOf(t.legends.first.color);
+
+/// The legends a chart draws: the first of each colour.
+List<LegendModel> _shown(TrackerDays t) => [for (final l in t.legends) if (identical(legendOfColor(t.legends, l.color), l)) l];
+
+/// The rhythm's subject in a sentence: its one colour, or the tracker.
+LegendModel _subjectAsLegend(TrackerDays t, RhythmCard r) => r.subject.length == 1
+    ? r.subject.single
+    : LegendModel(id: '', pageId: t.page.id, color: '', label: t.page.title, position: 0, createdAt: '');
+
+/// « 4 / 7 nuits » and a bar in the tracker's first colour.
+class _ProgressLine extends StatelessWidget {
+  final String text;
+  final Progress progress;
+  final Color color;
+  const _ProgressLine({super.key, required this.text, required this.progress, required this.color});
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(text, style: AppFonts.dot(fontSize: 14, color: AppColors.text)),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: Container(
+              height: 6,
+              color: AppColors.dotEmpty,
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: progress.need == 0 ? 0 : (progress.have / progress.need).clamp(0.0, 1.0),
+                child: Container(color: color),
+              ),
+            ),
+          ),
+        ],
+      );
+}
+
+/// A colour's dot and its label before a sentence.
+class _Labelled extends StatelessWidget {
+  final LegendModel legend;
+  final String text;
+  const _Labelled({required this.legend, required this.text});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(padding: const EdgeInsets.only(top: 3), child: _Dot(color: _colorOf(legend.color))),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: '${legend.label}  ', style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+                  TextSpan(text: text, style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted)),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _Dot extends StatelessWidget {
+  final Color color;
+  final double size;
+  final Border? border;
+  const _Dot({required this.color, this.size = 10, this.border});
+
+  @override
+  Widget build(BuildContext context) => Container(width: size, height: size, decoration: BoxDecoration(color: color, shape: BoxShape.circle, border: border));
+}
+
+/// « Pas noté » as the grid draws its empty dots, outlined: on a card the
+/// fill alone can be the card's own colour (dark themes).
+BoxDecoration get _notNotedLook => BoxDecoration(color: AppColors.dotEmpty, border: Border.all(color: AppColors.dotBorder));
+
+/// Each colour's share in one bar, then each colour with its count.
+class _Shares extends StatelessWidget {
+  final List<LegendModel> legends;
+  final Map<String, int> counts;
+  const _Shares({super.key, required this.legends, required this.counts});
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = [for (final l in legends) if ((counts[l.id] ?? 0) > 0) l];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (shown.isNotEmpty)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: SizedBox(
+              height: 10,
+              child: Row(children: [for (final l in shown) Expanded(flex: counts[l.id]!, child: Container(color: _colorOf(l.color)))]),
+            ),
+          ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          children: [
+            for (final l in legends)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _Dot(color: _colorOf(l.color), size: 8),
+                  const SizedBox(width: 4),
+                  Text('${l.label} ${counts[l.id] ?? 0}', style: AppFonts.dot(fontSize: 12, color: AppColors.text)),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The colours of a chart, and « pas noté » drawn as the empty dots.
+class _Key extends StatelessWidget {
+  final List<LegendModel> legends;
+  final String notNoted;
+  const _Key({required this.legends, required this.notNoted});
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+        spacing: 10,
+        runSpacing: 4,
+        children: [
+          for (final (color, label, border) in [
+            for (final l in legends) (_colorOf(l.color), l.label, null),
+            (AppColors.dotEmpty, notNoted, _notNotedLook.border as Border?),
+          ])
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [_Dot(color: color, size: 8, border: border), const SizedBox(width: 4), Text(label, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted))],
+            ),
+        ],
+      );
+}
+
+/// « Mois par mois »: a bar per month, each colour's share of its days and
+/// (every day) the days not noted; with values, the month's average (0 to
+/// 10 h) in its nearest level's colour.
+class _MonthBars extends StatelessWidget {
+  final TrackerDays t;
+  final List<MonthBars> bars;
+  final bool hours;
+  final List<String> names;
+  const _MonthBars({super.key, required this.t, required this.bars, required this.hours, required this.names});
+
+  static const _height = 72.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = _shown(t);
+    final most = bars.fold<int>(1, (n, b) => math.max(n, b.counts.values.fold<int>(0, (a, c) => a + c) + b.notNoted));
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (final b in bars)
+          Expanded(
+            child: Column(
+              children: [
+                SizedBox(
+                  height: _height,
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.62,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: hours
+                            ? Container(
+                                height: _height * ((b.minutes ?? 0) / 600).clamp(0.0, 1.0),
+                                color: b.nearest == null ? AppColors.dotEmpty : _colorOf(b.nearest!.color),
+                              )
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (b.notNoted > 0) Container(height: _height * b.notNoted / most, decoration: _notNotedLook),
+                                  for (final l in shown.reversed)
+                                    if ((b.counts[l.id] ?? 0) > 0) Container(height: _height * b.counts[l.id]! / most, color: _colorOf(l.color)),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(names[b.month.month - 1], style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// « Jour de la semaine »: each weekday's colours over the 12 months.
+class _Weekdays extends StatelessWidget {
+  final TrackerDays t;
+  final Map<int, Map<String, int>> counts;
+  final List<String> names;
+  const _Weekdays({super.key, required this.t, required this.counts, required this.names});
+
+  static const _height = 64.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = _shown(t);
+    final most = counts.values.fold<int>(1, (n, m) => math.max(n, m.values.fold<int>(0, (a, c) => a + c)));
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var d = 1; d <= 7; d++)
+          Expanded(
+            child: Column(
+              children: [
+                SizedBox(
+                  height: _height,
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.55,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final l in shown.reversed)
+                              if ((counts[d]![l.id] ?? 0) > 0) Container(height: _height * counts[d]![l.id]! / most, color: _colorOf(l.color)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(names[d - 1], style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// « Rythme de … » (only when): the whole tracker or one of its colours,
+/// never its « rien » colour.
+class _SubjectPicker extends StatelessWidget {
+  final TrackerDays t;
+  final StatsWords words;
+  final ValueChanged<String?> onSubject;
+  const _SubjectPicker({required this.t, required this.words, required this.onSubject});
+
+  @override
+  Widget build(BuildContext context) {
+    final choices = [for (final l in _shown(t)) if (!l.nothing) l];
+    final current = choices.where((l) => l.id == t.page.rhythmLegendId).firstOrNull;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: PopupMenuButton<String>(
+        key: const Key('stats.subject'),
+        onSelected: (id) => onSubject(id.isEmpty ? null : id),
+        color: AppColors.shell,
+        itemBuilder: (_) => [
+          PopupMenuItem(value: '', child: Text(words.t('statsPage.rhythm.all'), style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
+          for (final l in choices)
+            PopupMenuItem(
+              value: l.id,
+              child: Row(children: [_Dot(color: _colorOf(l.color)), const SizedBox(width: 8), Text(l.label, style: AppFonts.dot(fontSize: 13, color: AppColors.text))]),
+            ),
+        ],
+        child: Row(
+          children: [
+            Flexible(
+              child: Text(
+                current == null ? words.t('statsPage.rhythm.all') : words.t('statsPage.rhythm.of').replaceAll('{label}', current.label),
+                style: AppFonts.dot(fontSize: 13, color: AppColors.accent),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Icon(Icons.arrow_drop_down, size: 18, color: AppColors.accent),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// « Les dernières fois »: date, intensity, the gap before, the first, the one
+/// going on; a gap set aside greyed, with « Le compter ».
+class _Recent extends StatelessWidget {
+  final TrackerDays t;
+  final StatsWords words;
+  final List<EpisodeLine> recent;
+  final ValueChanged<DateTime>? onCount;
+  const _Recent({required this.t, required this.words, required this.recent, required this.onCount});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(words.t('statsPage.rhythm.recent'), style: AppFonts.pixel(fontSize: 9, color: AppColors.textMuted)),
+            const SizedBox(height: 4),
+            for (final e in recent.reversed)
+              Padding(
+                key: Key('stats.recent.${e.start.toIso8601String().substring(0, 10)}'),
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    SizedBox(width: 74, child: Text(words.date(e.start), style: AppFonts.dot(fontSize: 12, color: AppColors.text))),
+                    if (e.intensity != null) ...[_Dot(color: _colorOf(e.intensity!.color), size: 8), const SizedBox(width: 4)],
+                    Expanded(
+                      child: Text(
+                        [
+                          if (e.intensity != null) e.intensity!.label,
+                          if (e.first) words.t('statsPage.rhythm.first') else if (e.gapBefore != null) words.t('statsPage.rhythm.after').replaceAll('{n}', '${e.gapBefore}'),
+                          if (e.ongoing) words.t('statsPage.rhythm.ongoing'),
+                          if (e.ignored) words.t('statsPage.rhythm.ignored'),
+                        ].join(' · '),
+                        style: AppFonts.dot(fontSize: 12, color: e.ignored ? Color.lerp(AppColors.textMuted, AppColors.shell, 0.45) : AppColors.textMuted),
+                      ),
+                    ),
+                    if (e.ignored && onCount != null)
+                      PressScale(
+                        key: Key('stats.count.${e.start.toIso8601String().substring(0, 10)}'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onCount!(e.start),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: Text(words.t('statsPage.rhythm.count'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+}

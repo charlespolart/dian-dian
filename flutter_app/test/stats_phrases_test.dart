@@ -208,4 +208,25 @@ void main() {
       expect(LanguageProvider.keysOf(l).where((k) => k.startsWith('statsPage.')).toSet(), keys, reason: l.name);
     }
   });
+
+  test('the free list: what Premium adds on one\'s own days — its progress, or since when it counts them (spec: « …, depuis le 24 août »)', () {
+    final fr = StatsWords(Language.fr), en = StatsWords(Language.en), zh = StatsWords(Language.zhCN);
+    final young = of(tracker(createdAt: '2025-08-24T09:00:00.000Z'), five, [...run(d(2026, 3, 1), 4, '#A2')], d(2026, 3, 20));
+    expect(fr.freeItem(young, CardId.trend, year: 2026), 'Tendance — 0 / 2 mois');
+    expect(fr.freeItem(young, CardId.monthByMonth, year: 2026), 'Mois par mois — depuis le 1er janvier', reason: 'the year shown');
+    expect(fr.freeItem(young, CardId.weekday, year: 2026), 'Jour de la semaine — depuis le 24 août 2025', reason: 'the 12 months, from its start');
+    expect(en.freeItem(young, CardId.weekday, year: 2026), 'Day of the week — since August 24, 2025');
+    expect(zh.freeItem(young, CardId.weekday, year: 2026), endsWith('自2025年8月24日起'));
+    final old = of(tracker(createdAt: '2023-01-01T09:00:00.000Z'), five, [...run(d(2026, 3, 1), 4, '#A2')], d(2026, 3, 20));
+    expect(fr.freeItem(old, CardId.weekday, year: 2026), 'Jour de la semaine — depuis le 21 mars 2025', reason: 'the 12 months');
+    final ready = of(tracker(), five, [...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
+    expect(fr.freeItem(ready, CardId.monthLevel, year: 2026), 'Niveau du mois', reason: 'ready: its title alone');
+    final nights = of(tracker(template: 'sleep', createdAt: '2026-03-01T09:00:00.000Z'), sleep, [...run(d(2026, 3, 1), 8, '#S1')], d(2026, 3, 20));
+    expect(fr.freeItem(nights, CardId.monthByMonth, year: 2026), 'Votre nuit moyenne, mois par mois · en heures — depuis le 1er mars');
+    final reading = [for (var i = 0; i < 4; i++) LegendModel(id: 'r$i', pageId: 'p', color: '#R$i', label: ['1 h et +', '30 min', '15 min', 'Rien'][i], position: i, createdAt: '', templateSlot: i, nothing: i == 3)];
+    final read = of(tracker(template: 'reading', createdAt: '2026-03-01T09:00:00.000Z'), reading, [...run(d(2026, 3, 1), 8, '#R1')], d(2026, 3, 20));
+    expect(fr.freeItem(read, CardId.monthByMonth, year: 2026), 'Mois par mois — depuis le 1er mars', reason: 'minutes, not nights');
+    final unknown = of(tracker(createdAt: ''), five, const [], d(2026, 3, 20));
+    expect(fr.freeItem(unknown, CardId.weekday, year: 2026), 'Jour de la semaine', reason: 'no start known, no date made up');
+  });
 }

@@ -443,6 +443,21 @@ MonthLevel? monthLevel(TrackerDays t, {required int year}) {
 
 bool _inWindow(DateTime d, ({DateTime from, DateTime to}) w) => !d.isBefore(w.from) && !d.isAfter(w.to);
 
+/// From when a background card counts the person's days (« depuis le … »
+/// in the free list): its tracker's start, or the first day of what the
+/// card covers when older — [yearShown]: the year shown (« Mois par mois »),
+/// else the 12 months.
+DateTime? countedFrom(TrackerDays t, {required int year, bool yearShown = false}) {
+  final start = t.start;
+  if (start == null) return null;
+  final from = yearShown ? DateTime.utc(year) : _window(t, year).from;
+  return start.isBefore(from) ? from : start;
+}
+
+/// « Mois par mois » in hours: Sommeil with its shape only (« votre nuit
+/// moyenne »); Lecture and Études, in minutes, keep their colours.
+bool nightsInHours(TrackerDays t, List<MonthBars> bars) => t.page.template == 'sleep' && bars.any((b) => b.minutes != null);
+
 enum TrendKind { changed, stable, ends }
 
 /// « Tendance »: [from] and [to] months, their nearest labels and values.
@@ -615,7 +630,12 @@ class MonthBars {
   final DateTime month;
   final Map<String, int> counts;
   final int notNoted;
-  const MonthBars(this.month, this.counts, this.notNoted);
+
+  /// A scale: the month's nearest level, and its average in the template's
+  /// unit when its colours have values (Sommeil: « votre nuit moyenne »).
+  final LegendModel? nearest;
+  final int? minutes;
+  const MonthBars(this.month, this.counts, this.notNoted, {this.nearest, this.minutes});
 }
 
 List<MonthBars> monthByMonth(TrackerDays t, {required int year}) {
@@ -629,10 +649,13 @@ List<MonthBars> monthByMonth(TrackerDays t, {required int year}) {
           final firstDay = start != null && start.isAfter(m) ? start : m;
           final lastDay = _inMonth(t.today, m) ? t.today : DateTime.utc(m.year, m.month, _daysInMonth(m.year, m.month));
           final noted = t.notedIn(m);
+          final avg = t.scale ? _average(t, t.days.where((d) => _inMonth(d, m))) : null;
           return MonthBars(
             m,
             {for (final l in t.legends) if (identical(legendOfColor(t.legends, l.color), l)) l.id: t.days.where((d) => _inMonth(d, m) && identical(t.legendOn(d), l)).length},
             t.occasional ? 0 : math.max(0, _between(firstDay, lastDay) + 1 - noted),
+            nearest: avg?.nearest,
+            minutes: avg?.minutes,
           );
         }(),
   ];
