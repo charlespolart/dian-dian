@@ -611,4 +611,71 @@ void main() {
       expect(band(t).last.day, DateTime.utc(2026, 10, 10), reason: 'without an estimate: the 60 days');
     });
   });
+
+  group('the weekday note (lot 3)', () {
+    // 12 weeks, Monday 5 January to Sunday 29 March 2026, every day noted.
+    final today = d(2026, 3, 29);
+
+    /// Each weekday's days in the top (L1) out of its 12, the others L4.
+    Iterable<(DateTime, String)> weeks(Map<int, int> topOf, {Set<DateTime> skip = const {}}) sync* {
+      for (var i = 0; i < 84; i++) {
+        final day = DateTime(2026, 1, 5 + i);
+        if (skip.contains(day)) continue;
+        final week = i ~/ 7;
+        yield (day, week < (topOf[day.weekday] ?? 6) ? '#A1' : '#A4');
+      }
+    }
+
+    test('a day above the others, past Benjamini-Hochberg over the 7 (p ≈ 0.0002): that day and the lowest one', () {
+      final t = of(tracker(), five, weeks({DateTime.sunday: 12, DateTime.friday: 1}), today);
+      final n = weekdayNote(t, year: 2026)!;
+      expect([n.weekday, n.said, n.all], [DateTime.sunday, 12, 12]);
+      expect([n.lowDay, n.lowSaid, n.lowAll], [DateTime.friday, 1, 12]);
+      expect(n.days.length, 12);
+      expect(n.days.every((x) => x.weekday == DateTime.sunday), isTrue);
+    });
+
+    test('a day under 10 noted is not tested', () {
+      final sundays = {for (var w = 0; w < 3; w++) DateTime(2026, 1, 11 + 7 * w)};
+      expect(weekdayNote(of(tracker(), five, weeks({DateTime.sunday: 12, DateTime.friday: 1}, skip: sundays), today), year: 2026), isNull);
+    });
+
+    test('under 30 days noted: nothing', () {
+      final few = weeks({DateTime.sunday: 12}).where((e) => e.$1.weekday == DateTime.sunday || e.$1.weekday == DateTime.monday).take(29);
+      expect(weekdayNote(of(tracker(), five, few, today), year: 2026), isNull);
+    });
+
+    test('a day only below the others says nothing; a uniform tracker neither', () {
+      expect(weekdayNote(of(tracker(), five, weeks({DateTime.friday: 1}), today), year: 2026), isNull);
+      expect(weekdayNote(of(tracker(), five, weeks(const {}), today), year: 2026), isNull);
+    });
+
+    test('only when: its subject\'s days against every other day since its start (a colour no legend has is neither)', () {
+      final page = tracker(cadence: Cadence.occasional, createdAt: '2026-01-05T08:00:00Z');
+      final coloured = [
+        for (var i = 0; i < 84; i++)
+          if (DateTime(2026, 1, 5 + i).weekday == DateTime.sunday ? i ~/ 7 < 10 : i % 12 == 3) (DateTime(2026, 1, 5 + i), '#A2'),
+        (DateTime(2026, 3, 22), '#ZZ'),
+      ];
+      final n = weekdayNote(of(page, five, coloured, today), year: 2026)!;
+      expect([n.weekday, n.said, n.all], [DateTime.sunday, 10, 11], reason: 'the Sunday in a colour no legend has is out');
+      expect([n.lowDay, n.lowSaid, n.lowAll], [DateTime.monday, 1, 12], reason: 'one day of each other weekday; the first of the lowest');
+    });
+
+    test('10 days of the subject at least (9 Sundays alone: nothing; 10: Sunday)', () {
+      final page = tracker(cadence: Cadence.occasional, createdAt: '2026-01-05T08:00:00Z');
+      Iterable<(DateTime, String)> sundays(int n) => [for (var w = 0; w < n; w++) (DateTime(2026, 1, 11 + 7 * w), '#A2')];
+      expect(weekdayNote(of(page, five, sundays(9), today), year: 2026), isNull);
+      expect(weekdayNote(of(page, five, sundays(10), today), year: 2026)!.weekday, DateTime.sunday);
+    });
+
+    test('one colour (« jour préféré »): that colour\'s days against the other noted days', () {
+      final kinds = [colour('#K1', 0, label: 'Course'), colour('#K2', 1, label: 'Muscu')];
+      final days = [for (var i = 0; i < 84; i++) (DateTime(2026, 1, 5 + i), DateTime(2026, 1, 5 + i).weekday == DateTime.sunday ? '#K1' : (i % 9 == 0 ? '#K1' : '#K2'))];
+      final t = of(tracker(scale: false), kinds, days, today);
+      final n = weekdayNote(t, year: 2026, colour: kinds[0])!;
+      expect([n.weekday, n.said, n.all], [DateTime.sunday, 12, 12]);
+      expect(weekdayNote(t, year: 2026), isNull, reason: 'a kinds tracker has no subject of its own');
+    });
+  });
 }

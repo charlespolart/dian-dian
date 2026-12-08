@@ -6,6 +6,7 @@ import '../models/tracker_settings.dart';
 import '../models/year_cells.dart';
 import 'legend_colors.dart';
 import 'rhythm.dart';
+import 'stats_tests.dart';
 import 'tracker_catalogue.dart';
 import 'tracker_shape.dart';
 
@@ -1018,4 +1019,104 @@ List<BandDay> band(TrackerDays t, {Estimate? estimate}) {
     for (var d = _plus(t.today, -59); !d.isAfter(end); d = _plus(d, 1))
       BandDay(d, r.subject.contains(t.legendOn(d)) ? t.legendOn(d) : null, window.contains(d)),
   ];
+}
+
+// ---------------------------------------------------------------------------
+// A subject's days: the weekday note and the links (lot 3)
+// ---------------------------------------------------------------------------
+
+/// The days a sentence counts over [w], and among them its subject's.
+class SubjectDays {
+  final Set<DateTime> noted, on;
+  const SubjectDays(this.noted, this.on);
+}
+
+/// [t]'s subject over [w]: [colour]'s days, or the tracker's own — the days
+/// « avec » (every day with a « rien » colour: a level that is not « rien »,
+/// against « rien »), the top of its scale (two levels at least), the default
+/// subject of a tracker « seulement quand » (neither « rien » nor apart).
+/// Noted: every day since its start for « seulement quand » (an empty day,
+/// a « rien » or a colour apart is « off »), its days in a legend for « tous
+/// les jours » (in the scale, for the top and the days « avec »); a day in a
+/// colour no legend has is neither. Null: no subject of its own (« tous les
+/// jours », kinds without « rien »; a scale of one level).
+SubjectDays? subjectDays(TrackerDays t, ({DateTime from, DateTime to}) w, {LegendModel? colour}) {
+  bool inW(DateTime d) => !d.isBefore(w.from) && !d.isAfter(w.to);
+  final nothing = t.nothing;
+  if (t.occasional) {
+    final start = t.start;
+    if (start == null) return null;
+    bool isOn(LegendModel? l) => l != null && (colour != null ? identical(l, colour) : (l.inScale && !l.nothing));
+    final noted = <DateTime>{}, on = <DateTime>{};
+    for (var d = start.isAfter(w.from) ? start : w.from; !d.isAfter(w.to); d = _plus(d, 1)) {
+      final l = t.legendOn(d);
+      final colouredAs = t._coloured[d];
+      // A colour no legend has (not the « rien » the stats leave out): neither.
+      if (l == null && colouredAs != null && legendOfColor(t.legends, colouredAs) == null) continue;
+      noted.add(d);
+      if (isOn(l)) on.add(d);
+    }
+    return SubjectDays(noted, on);
+  }
+  final days = t.days.where(inW);
+  if (colour != null) return SubjectDays(days.toSet(), {for (final d in days) if (identical(t.legendOn(d), colour)) d});
+  if (nothing != null) {
+    final noted = {for (final d in days) if (t.legendOn(d)!.inScale) d};
+    return SubjectDays(noted, {for (final d in noted) if (!t.legendOn(d)!.nothing) d});
+  }
+  if (!t.scale || t.levels.length < 2) return null;
+  final noted = {for (final d in days) if (t.levels.contains(t.legendOn(d))) d};
+  return SubjectDays(noted, {for (final d in noted) if (t.top.contains(t.legendOn(d))) d});
+}
+
+/// « Énergie, le dimanche : Haute ou Bonne 11 dimanches sur 12. Le vendredi :
+/// 1 sur 11. » — the day found and the lowest one ([lowDay] null: no other
+/// weekday of 10 days noted). Weekdays 1 (Monday) to 7.
+class WeekdayNote {
+  final int weekday, said, all;
+  final int? lowDay;
+  final int lowSaid, lowAll;
+
+  /// The day found's days of the subject (« Voir ces jours dans la grille »).
+  final Set<DateTime> days;
+  const WeekdayNote({required this.weekday, required this.said, required this.all, this.lowDay, this.lowSaid = 0, this.lowAll = 0, required this.days});
+}
+
+/// The weekday sentence over the 12 months (spec « Les liens »: the same
+/// thresholds — 30 days noted, 10 of the subject and 10 without, 10 of the
+/// weekday tested — one day against the others, Fisher's test corrected over
+/// the 7 days, only a day above the others, |φ| ≥ 0.2); [colour]: one
+/// colour's « jour préféré ». Null when nothing passes.
+WeekdayNote? weekdayNote(TrackerDays t, {required int year, LegendModel? colour}) {
+  final s = subjectDays(t, _window(t, year), colour: colour);
+  if (s == null || s.noted.length < 30) return null;
+  final on = s.on.length, off = s.noted.length - on;
+  if (on < 10 || off < 10) return null;
+  final said = [for (var w = 1; w <= 7; w++) s.on.where((d) => d.weekday == w).length];
+  final all = [for (var w = 1; w <= 7; w++) s.noted.where((d) => d.weekday == w).length];
+  final p = [
+    for (var i = 0; i < 7; i++) all[i] < 10 ? 1.0 : fisherTwoSided(said[i], all[i] - said[i], on - said[i], off - (all[i] - said[i])),
+  ];
+  final kept = benjaminiHochberg(p);
+  int? found;
+  for (final i in kept) {
+    if (phi(said[i], all[i] - said[i], on - said[i], off - (all[i] - said[i])) < 0.2) continue;
+    if (found == null || p[i] < p[found] || (p[i] == p[found] && said[i] * all[found] > said[found] * all[i]) || (p[i] == p[found] && said[i] * all[found] == said[found] * all[i] && i < found)) found = i;
+  }
+  if (found == null) return null;
+  int? low;
+  for (var i = 0; i < 7; i++) {
+    if (i == found || all[i] < 10) continue;
+    if (low == null || said[i] * all[low] < said[low] * all[i]) low = i;
+  }
+  final day = found + 1;
+  return WeekdayNote(
+    weekday: day,
+    said: said[found],
+    all: all[found],
+    lowDay: low == null ? null : low + 1,
+    lowSaid: low == null ? 0 : said[low],
+    lowAll: low == null ? 0 : all[low],
+    days: {for (final d in s.on) if (d.weekday == day) d},
+  );
 }
