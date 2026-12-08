@@ -851,8 +851,12 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
     forme ; rien sous « Medical », ni Nutrition, ni Gestion du stress)
     ([l'aide](https://support.google.com/googleplay/android-developer/answer/14738291)).
   - **Play Console → Data safety** : ajouter, catégorie « Health and
-    fitness », « Health info » et « Fitness info » : collectées, pas
-    partagées, facultatives, pour « App functionality », chiffrées en
+    fitness », « Health info » et « Fitness info » (Infos sur la santé,
+    Infos sur l'activité physique) : collectées, pas partagées (Vultr
+    héberge pour nous : une exception), facultatives, pour « App
+    functionality » et « Analytics » (les scripts prod comptent Humeur,
+    Sommeil, Sport et leurs jours, jamais Cycle — section 7 de la
+    politique), chiffrées en
     transit, effaçables sur demande, pas traitées de manière éphémère
     ([l'aide](https://support.google.com/googleplay/android-developer/answer/10787469)).
   - **Play Console → Data safety, à la publication de la release (pas
@@ -863,8 +867,9 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
     chantier 9) ; garder « OAuth ». Les URL de suppression ne changent pas
     (`/delete-account`, corrigée le 2026-12-08 pour un compte sans adresse).
   - **App Store Connect → App Privacy** : ajouter « Health » et
-    « Fitness », liées à l'utilisateur, pour « App Functionality », pas
-    utilisées pour le suivi (tracking).
+    « Fitness », liées à l'utilisateur, pour « App Functionality » et
+    « Analytics » (même raison que pour Play), pas utilisées pour le suivi
+    (tracking).
   - **App Store Connect → Age Rating** : répondre à nouveau à la question
     « Health or Wellness Topics » (le suivi des règles, du sommeil et de
     l'humeur en relève ; rien de médical ni de traitement)
