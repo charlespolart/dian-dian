@@ -842,15 +842,26 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
     clauses or the Data Privacy Framework). Thank you. » Puis donner à
     Fable la date et ce qui a été signé, pour `docs/REGISTRE.md`
     (« Sous-traitants et destinataires »).
-  - **Play Console → Policy and programs → App content → Health apps** :
-    cocher, sous « Health and fitness », « Period Tracking », « Sleep
-    Management » et « Activity and Fitness » (rien sous « Medical »)
+  - **Play Console → Policy and programs → App content → Health apps**
+    (console en français : Surveiller et améliorer → Règles et programmes
+    → Contenu de l'application → Applis de santé) : décocher « Mon appli ne
+    propose aucune fonctionnalité de santé », cocher, sous « Health and
+    fitness », « Period Tracking », « Sleep Management » et « Activity and
+    Fitness » (Suivi des règles, Gestion du sommeil, Activité et remise en
+    forme ; rien sous « Medical », ni Nutrition, ni Gestion du stress)
     ([l'aide](https://support.google.com/googleplay/android-developer/answer/14738291)).
   - **Play Console → Data safety** : ajouter, catégorie « Health and
     fitness », « Health info » et « Fitness info » : collectées, pas
     partagées, facultatives, pour « App functionality », chiffrées en
-    transit, effaçables sur demande
+    transit, effaçables sur demande, pas traitées de manière éphémère
     ([l'aide](https://support.google.com/googleplay/android-developer/answer/10787469)).
+  - **Play Console → Data safety, à la publication de la release (pas
+    avant)** : « Collecte des données et sécurité », méthodes de création
+    de compte : cocher « Nom d'utilisateur, mot de passe et autres méthodes
+    d'authentification » à la place de « Nom d'utilisateur et mot de
+    passe » (le code par e-mail ouvre ou crée un compte sans mot de passe,
+    chantier 9) ; garder « OAuth ». Les URL de suppression ne changent pas
+    (`/delete-account`, corrigée le 2026-12-08 pour un compte sans adresse).
   - **App Store Connect → App Privacy** : ajouter « Health » et
     « Fitness », liées à l'utilisateur, pour « App Functionality », pas
     utilisées pour le suivi (tracking).

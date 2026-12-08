@@ -978,8 +978,8 @@ const deleteAccount: Record<Lang, string> = {
     <p>You can permanently delete your account and all associated data directly in the app:</p>
     <ul>
       <li>Open <strong>Settings</strong> (the gear icon at the top-right of the home screen).</li>
-      <li>Tap <strong>Delete account</strong>.</li>
-      <li>Confirm by typing your email address.</li>
+      <li>Under <strong>Account</strong>, tap <strong>Delete my data</strong> — or <strong>Delete my account and my data</strong> when your account has an email address or an Apple or Google sign-in.</li>
+      <li>Confirm by typing what the app asks: your email address, or DELETE.</li>
     </ul>
     <p>Deletion is immediate and permanent.</p>
     <p><strong>Deleting your account does not cancel a subscription.</strong> Cancel it first in your App Store or Google Play subscription settings, or it will keep renewing.</p>
@@ -992,7 +992,7 @@ const deleteAccount: Record<Lang, string> = {
     <h2>3. What is deleted</h2>
     <p>Deleting your account <strong>immediately and permanently</strong> removes:</p>
     <ul>
-      <li>Your account and email address</li>
+      <li>Your account, and its email address if it has one</li>
       <li>All of your trackers, day cells, colors, legends and comments</li>
       <li>Your subscription records stored on our servers</li>
     </ul>
@@ -1006,7 +1006,8 @@ const deleteAccount: Record<Lang, string> = {
       <li><strong>Emails:</strong> the emails we sent you (reset codes, the deletion confirmation) stay 30 days with Resend, our email service.</li>
     </ul>
     <h2>5. Need help?</h2>
-    <p>If you cannot access the app, contact <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a> and we will delete your account for you.</p>`,
+    <p>If you cannot access the app, contact <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a> and we will delete your account for you.</p>
+    <p>An account without an email address or an Apple or Google sign-in names no one we could find: delete it from the app, on a device that holds it. Unused, it is erased on its own after 12 months (after 30 days if not a single day was coloured).</p>`,
   fr: `
     <h1>Supprimer votre compte et vos données</h1>
     <p class="subtitle">Dian Dian (点点) — édité par OVERRIDE</p>
@@ -1014,8 +1015,8 @@ const deleteAccount: Record<Lang, string> = {
     <p>Vous pouvez supprimer définitivement votre compte et toutes les données associées directement dans l'application :</p>
     <ul>
       <li>Ouvrez les <strong>Réglages</strong> (icône engrenage, en haut à droite de l'écran d'accueil).</li>
-      <li>Touchez <strong>Supprimer le compte</strong>.</li>
-      <li>Confirmez en saisissant votre adresse e-mail.</li>
+      <li>Dans <strong>Compte</strong>, touchez <strong>Supprimer mes données</strong> — ou <strong>Supprimer mon compte et mes données</strong> si votre compte a une adresse e-mail ou une connexion Apple ou Google.</li>
+      <li>Confirmez en tapant ce que l'application demande : votre adresse e-mail, ou DELETE.</li>
     </ul>
     <p>La suppression est immédiate et définitive.</p>
     <p><strong>Supprimer votre compte n'annule pas un abonnement.</strong> Annulez-le d'abord dans les réglages d'abonnement de l'App Store ou de Google Play, sinon il continuera de se renouveler.</p>
@@ -1028,7 +1029,7 @@ const deleteAccount: Record<Lang, string> = {
     <h2>3. Ce qui est supprimé</h2>
     <p>La suppression de votre compte efface <strong>immédiatement et définitivement</strong> :</p>
     <ul>
-      <li>Votre compte et votre adresse e-mail</li>
+      <li>Votre compte, et son adresse e-mail s'il en a une</li>
       <li>Tous vos trackers, cellules, couleurs, légendes et commentaires</li>
       <li>Vos enregistrements d'abonnement stockés sur nos serveurs</li>
     </ul>
@@ -1042,7 +1043,8 @@ const deleteAccount: Record<Lang, string> = {
       <li><strong>E-mails :</strong> les e-mails que nous vous avons envoyés (codes de réinitialisation, confirmation de suppression) restent 30 jours chez Resend, notre service d'envoi.</li>
     </ul>
     <h2>5. Besoin d'aide ?</h2>
-    <p>Si vous ne pouvez pas accéder à l'application, contactez <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a> et nous supprimerons votre compte pour vous.</p>`,
+    <p>Si vous ne pouvez pas accéder à l'application, contactez <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a> et nous supprimerons votre compte pour vous.</p>
+    <p>Un compte sans adresse e-mail ni connexion Apple ou Google ne nomme personne que nous pourrions retrouver : supprimez-le depuis l'application, sur un appareil qui l'a. Inutilisé, il est effacé de lui-même au bout de 12 mois (au bout de 30 jours si aucun jour n'a été colorié).</p>`,
   'zh-CN': `
     <h1>删除您的账户和数据</h1>
     <p class="subtitle">点点 (Dian Dian) — 由 OVERRIDE 发布</p>
@@ -1050,8 +1052,8 @@ const deleteAccount: Record<Lang, string> = {
     <p>您可以直接在应用中永久删除您的账户及所有相关数据：</p>
     <ul>
       <li>打开<strong>设置</strong>（主屏幕右上角的齿轮图标）。</li>
-      <li>点击<strong>删除账户</strong>。</li>
-      <li>输入您的电子邮箱以确认。</li>
+      <li>在<strong>账户</strong>中点击<strong>删除我的数据</strong>；如果您的账户有电子邮箱或 Apple、Google 登录方式，则点击<strong>删除我的账号和数据</strong>。</li>
+      <li>按应用的要求输入您的电子邮箱或 DELETE 以确认。</li>
     </ul>
     <p>删除是即时且永久的。</p>
     <p><strong>删除账户不会取消订阅。</strong>请先在 App Store 或 Google Play 的订阅设置中取消，否则订阅会继续续订。</p>
@@ -1064,7 +1066,7 @@ const deleteAccount: Record<Lang, string> = {
     <h2>3. 删除的内容</h2>
     <p>删除账户会<strong>即时且永久</strong>移除：</p>
     <ul>
-      <li>您的账户和电子邮箱</li>
+      <li>您的账户及其电子邮箱（如有）</li>
       <li>您所有的追踪器、格子、颜色、图例和备注</li>
       <li>存储在我们服务器上的订阅记录</li>
     </ul>
@@ -1078,7 +1080,8 @@ const deleteAccount: Record<Lang, string> = {
       <li><strong>电子邮件：</strong>我们发给您的电子邮件（重置验证码、删除确认）会在我们的邮件服务 Resend 处保留 30 天。</li>
     </ul>
     <h2>5. 需要帮助？</h2>
-    <p>如果您无法访问应用，请联系 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>，我们将为您删除账户。</p>`,
+    <p>如果您无法访问应用，请联系 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>，我们将为您删除账户。</p>
+    <p>没有电子邮箱、也没有 Apple 或 Google 登录方式的账户不指向任何我们能找到的人：请在持有该账户的设备上通过应用删除它。如果未被使用，它会在 12 个月后自动清除（如果一个着色的日子都没有，则在 30 天后清除）。</p>`,
   'zh-TW': `
     <h1>刪除您的帳戶和資料</h1>
     <p class="subtitle">點點 (Dian Dian) — 由 OVERRIDE 發布</p>
@@ -1086,8 +1089,8 @@ const deleteAccount: Record<Lang, string> = {
     <p>您可以直接在應用程式中永久刪除您的帳戶及所有相關資料：</p>
     <ul>
       <li>開啟<strong>設定</strong>（主畫面右上角的齒輪圖示）。</li>
-      <li>點擊<strong>刪除帳戶</strong>。</li>
-      <li>輸入您的電子郵件以確認。</li>
+      <li>在<strong>帳戶</strong>中點擊<strong>刪除我的資料</strong>；如果您的帳戶有電子郵件或 Apple、Google 登入方式，則點擊<strong>刪除我的帳號和資料</strong>。</li>
+      <li>按應用程式的要求輸入您的電子郵件或 DELETE 以確認。</li>
     </ul>
     <p>刪除是即時且永久的。</p>
     <p><strong>刪除帳戶不會取消訂閱。</strong>請先在 App Store 或 Google Play 的訂閱設定中取消，否則訂閱會繼續續訂。</p>
@@ -1100,7 +1103,7 @@ const deleteAccount: Record<Lang, string> = {
     <h2>3. 刪除的內容</h2>
     <p>刪除帳戶會<strong>即時且永久</strong>移除：</p>
     <ul>
-      <li>您的帳戶和電子郵件</li>
+      <li>您的帳戶及其電子郵件（如有）</li>
       <li>您所有的追蹤器、格子、顏色、圖例和備註</li>
       <li>儲存在我們伺服器上的訂閱紀錄</li>
     </ul>
@@ -1114,7 +1117,8 @@ const deleteAccount: Record<Lang, string> = {
       <li><strong>電子郵件：</strong>我們寄給您的電子郵件（重設驗證碼、刪除確認）會在我們的郵件服務 Resend 處保留 30 天。</li>
     </ul>
     <h2>5. 需要協助？</h2>
-    <p>如果您無法存取應用程式，請聯繫 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>，我們將為您刪除帳戶。</p>`,
+    <p>如果您無法存取應用程式，請聯繫 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>，我們將為您刪除帳戶。</p>
+    <p>沒有電子郵件、也沒有 Apple 或 Google 登入方式的帳戶不指向任何我們能找到的人：請在持有該帳戶的裝置上透過應用程式刪除它。如果未被使用，它會在 12 個月後自動清除（如果一個著色的日子都沒有，則在 30 天後清除）。</p>`,
 };
 
 router.get('/delete-account', (req, res) => {

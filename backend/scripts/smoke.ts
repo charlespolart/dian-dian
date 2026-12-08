@@ -2085,6 +2085,18 @@ async function main() {
     for (const [lang, oldClaim] of [['en', 'no personal data'], ['fr', 'aucune donnée personnelle'], ['zh-CN', '不保留任何个人数据'], ['zh-TW', '不保留任何個人資料']]) {
       const page = await (await site(`/delete-account?lang=${lang}`)).text();
       deleteSections[lang] = sections(page);
+      // The steps say the app's own buttons, the DELETE an account without an
+      // address types, and what becomes of such an account (2026-12-08, Data
+      // safety form): no step that only an account with an address can follow.
+      const steps = {
+        en: ['Delete my data', 'Delete my account and my data', 'or DELETE', 'An account without an email address'],
+        fr: ['Supprimer mes données', 'Supprimer mon compte et mes données', 'ou DELETE', 'Un compte sans adresse e-mail'],
+        'zh-CN': ['删除我的数据', '删除我的账号和数据', '或 DELETE', '没有电子邮箱'],
+        'zh-TW': ['刪除我的資料', '刪除我的帳號和資料', '或 DELETE', '沒有電子郵件'],
+      }[lang]!;
+      for (const phrase of steps) assert.ok(page.includes(phrase), `the ${lang} deletion page says: ${phrase}`);
+      const oldStep = { en: 'Confirm by typing your email address.', fr: 'Confirmez en saisissant votre adresse e-mail.', 'zh-CN': '输入您的电子邮箱以确认。', 'zh-TW': '輸入您的電子郵件以確認。' }[lang]!;
+      assert.ok(!page.includes(oldStep), `the ${lang} deletion page no longer asks every account for an email address`);
       assert.ok(page.includes('RevenueCat'), `the ${lang} deletion page names RevenueCat`);
       const backups = { en: 'kept 30 days', fr: 'gardées 30 jours', 'zh-CN': '保留 30 天', 'zh-TW': '保留 30 天' }[lang]!;
       assert.ok(page.includes(backups), `the ${lang} deletion page says the backups last 30 days`);
