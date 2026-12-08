@@ -1,0 +1,193 @@
+import '../models/legend_model.dart';
+import '../providers/language_provider.dart';
+import 'rhythm.dart';
+import 'stats.dart';
+import 'tracker_catalogue.dart';
+import 'tracker_shape.dart';
+
+/// The words of the Stats page (chantier 5, lot 2, task 5), in four
+/// languages: one's own tracker's labels stay as written — never agreed in
+/// gender or number, never elided (« L1 ou L2 : 8 jours sur 8 ») — and a
+/// template with its shape speaks in its own words (Sommeil in nights and
+/// hours).
+class StatsWords {
+  final Language lang;
+  StatsWords(this.lang);
+
+  String t(String key) => LanguageProvider.textOf(lang, key) ?? key;
+  String _fill(String key, Map<String, Object> values) {
+    var s = t(key);
+    for (final e in values.entries) {
+      s = s.replaceAll('{${e.key}}', '${e.value}');
+    }
+    return s;
+  }
+
+  /// [n] with its noun, one or other: « 1 jour », « 8 nuits ».
+  String count(int n, String unit) => '$n ${unitWord(n, unit)}';
+  String unitWord(int n, String unit) => t('statsPage.unit.$unit.${n == 1 ? 'one' : 'other'}');
+
+  /// Minutes as each language writes a duration.
+  String duration(int minutes) {
+    final h = minutes ~/ 60, m = minutes % 60;
+    final mm = m.toString().padLeft(2, '0');
+    return switch (lang) {
+      Language.fr => h == 0 ? '$m min' : (m == 0 ? '$h h' : '$h h $mm'),
+      Language.en => h == 0 ? '${m}m' : (m == 0 ? '${h}h' : '${h}h ${m}m'),
+      Language.zhCN => h == 0 ? '$m分钟' : (m == 0 ? '$h小时' : '$h小时$m分'),
+      Language.zhTW => h == 0 ? '$m分鐘' : (m == 0 ? '$h小時' : '$h小時$m分'),
+    };
+  }
+
+  String decimal(double x) {
+    final s = x.toStringAsFixed(1);
+    return lang == Language.fr ? s.replaceAll('.', ',') : s;
+  }
+
+  /// A whole number bare (« 3 »), else one decimal (« 2,6 »).
+  String number(double x) => x == x.roundToDouble() ? '${x.round()}' : decimal(x);
+
+  /// The day of a month as a sentence says it: « 1er », « 1st », « 23rd ».
+  String dayOfMonth(int n) => switch (lang) {
+        Language.fr => n == 1 ? '1er' : '$n',
+        Language.en => '$n${n % 100 >= 11 && n % 100 <= 13 ? 'th' : const {1: 'st', 2: 'nd', 3: 'rd'}[n % 10] ?? 'th'}',
+        _ => '$n',
+      };
+
+  String month(DateTime m) => t('date.month.${m.month}');
+  String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+  String date(DateTime d) => switch (lang) {
+        Language.fr => '${dayOfMonth(d.day)} ${month(d)}',
+        Language.en => '${month(d)} ${d.day}',
+        _ => '${d.month}月${d.day}日',
+      };
+
+  /// « A ou B », « A or B », « A或B ».
+  String _or(List<String> items) => items.join(t('statsPage.or'));
+
+  /// The noun a tracker counts in: nights for Sommeil with its shape, else days.
+  String _unitOf(TrackerDays d) => _template(d)?.id == 'sleep' ? 'night' : 'day';
+
+  TrackerTemplate? _template(TrackerDays d) {
+    final shape = shapeOf(d.page, d.legends);
+    return shape.badge == ShapeBadge.template ? shape.template : null;
+  }
+
+  String badge(TrackerDays d) {
+    final shape = shapeOf(d.page, d.legends);
+    return switch (shape.badge) {
+      ShapeBadge.template => _fill('statsPage.badge.template', {'name': shape.template!.title(lang)}),
+      ShapeBadge.left => _fill('statsPage.badge.left', {'name': shape.template!.title(lang)}),
+      ShapeBadge.custom => t('statsPage.badge.custom'),
+    };
+  }
+
+  String title(String card) => t('statsPage.title.$card');
+
+  String figures(TrackerDays d, Figures f) {
+    if (d.occasional) {
+      final c = count(f.count, f.unit == RhythmUnit.times ? 'time' : 'day');
+      return f.since == null ? c : _fill('statsPage.figures.occasional', {'count': c, 'since': f.since!});
+    }
+    final noted = _fill('statsPage.noted.${f.noted == 1 ? 'one' : 'other'}', {'n': f.noted});
+    return _fill('statsPage.figures.daily', {'noted': noted, 'streak': f.streak, 'best': f.best, 'percent': f.percent});
+  }
+
+  String sinceLast(SinceLast s) {
+    final label = s.legend.label;
+    if (s.daysAgo == null) return _fill('statsPage.since.never', {'label': label});
+    if (s.daysAgo == 0) return _fill('statsPage.since.today', {'label': label});
+    return _fill('statsPage.since.ago.${s.daysAgo == 1 ? 'one' : 'other'}', {'label': label, 'n': s.daysAgo!});
+  }
+
+  String monthVsLast(TrackerDays d, MonthVsLast c) {
+    final m = month(c.month), p = c.previous == null ? '' : month(c.previous!);
+    if (d.occasional) {
+      final unit = c.unit == RhythmUnit.times ? 'time' : 'day';
+      final until = c.until == null ? '' : _fill('statsPage.month.until', {'d': dayOfMonth(c.until!)});
+      final prev = c.previous ?? DateTime.utc(c.month.year, c.month.month - 1);
+      return _fill('statsPage.month.occasional', {
+        'Month': _cap(m), 'month': m, 'until': until, 'count': count(c.count, unit), 'Prev': _cap(month(prev)), 'prev': month(prev), 'pcount': c.previousCount,
+      });
+    }
+    if (d.scale) {
+      final top = _or([for (final l in d.top) l.label]);
+      final unit = unitWord(c.top, _unitOf(d));
+      if (c.previous == null) return _fill('statsPage.month.scale', {'top': top, 'a': c.top, 'b': c.inScale, 'unit': unit, 'month': m});
+      return _fill('statsPage.month.scaleAgainst', {'top': top, 'a': c.top, 'b': c.inScale, 'unit': unit, 'month': m, 'c': c.previousTop, 'd': c.previousInScale, 'prev': p});
+    }
+    String list(Map<String, int> counts) => [for (final l in d.legends) if (counts.containsKey(l.id)) '${l.label} ${counts[l.id]}'].join(', ');
+    if (c.previous == null) return _fill('statsPage.month.kinds', {'month': m, 'list': list(c.counts)});
+    return _fill('statsPage.month.kindsAgainst', {'month': m, 'list': list(c.counts), 'prev': p, 'plist': list(c.previousCounts)});
+  }
+
+  String lastYear(TrackerDays d, LastYear y) {
+    if (y.daysLeft != null) return _fill('statsPage.lastYear.wait', {'n': count(y.daysLeft!, 'day')});
+    final at = date(y.date);
+    if (!y.noted) return _fill(d.occasional ? 'statsPage.lastYear.nothing' : 'statsPage.lastYear.notNoted', {'date': at});
+    return _fill('statsPage.lastYear.day', {'date': at, 'label': y.legend?.label ?? '—'});
+  }
+
+  String monthLevel(TrackerDays d, MonthLevel l) {
+    final m = month(l.month);
+    final over = count(l.inScale, _unitOf(d));
+    if (l.minutes != null) {
+      final value = '${l.about ? t('statsPage.about') : ''}${duration(l.minutes!)}';
+      return _fill(_unitOf(d) == 'night' ? 'statsPage.level.perNight' : 'statsPage.level.perDay', {'Month': _cap(m), 'month': m, 'value': value, 'count': over});
+    }
+    if (identical(l.above, l.below)) return _fill('statsPage.level.on', {'Month': _cap(m), 'month': m, 'n': l.nearest.label, 'count': over});
+    return _fill('statsPage.level.between', {'Month': _cap(m), 'month': m, 'a': l.above!.label, 'b': l.below!.label, 'n': l.nearest.label, 'count': over});
+  }
+
+  String trend(TrackerDays d, Trend tr) {
+    final from = month(tr.from!), to = month(tr.to!);
+    if (tr.fromMinutes != null && tr.toMinutes != null && tr.kind == TrendKind.changed && _template(d)?.id == 'sleep') {
+      final delta = (tr.toMinutes! - tr.fromMinutes!).abs();
+      return _fill(tr.toMinutes! > tr.fromMinutes! ? 'statsPage.trend.gained' : 'statsPage.trend.lost', {'from': from, 'delta': duration(delta)});
+    }
+    String said(LegendModel l, int? minutes) => minutes == null ? l.label : duration(minutes);
+    final a = said(tr.fromNearest!, tr.fromMinutes), b = said(tr.toNearest!, tr.toMinutes);
+    return switch (tr.kind) {
+      TrendKind.changed => _fill('statsPage.trend.changed', {'from': from, 'to': to, 'a': a, 'b': b}),
+      TrendKind.stable => _fill('statsPage.trend.stable', {'from': from, 'a': a}),
+      TrendKind.ends => _fill('statsPage.trend.ends', {'From': _cap(from), 'from': from, 'To': _cap(to), 'to': to, 'a': a, 'b': b, 'n': count(tr.fromDays, _unitOf(d)), 'm': count(tr.toDays, _unitOf(d))}),
+    };
+  }
+
+  String _levels(List<(LegendModel, int)> levels) =>
+      [for (final (l, n) in levels.take(2)) _fill('statsPage.timesOf', {'label': l.label, 'n': count(n, 'time')})].join(t('statsPage.then'));
+
+  String howMany(TrackerDays d, HowMany h) {
+    final m = month(h.month);
+    if (d.occasional) {
+      final base = _fill('statsPage.howMany.occasional', {'count': count(h.count, h.unit == RhythmUnit.times ? 'time' : 'day'), 'month': m, 'days': count(h.days, 'day')});
+      return h.levels.isEmpty ? base : '$base · ${_fill('statsPage.howMany.mostOften', {'list': _levels(h.levels)})}';
+    }
+    final id = _template(d)?.id;
+    final noun = const {'exercise', 'reading', 'study', 'habits', 'spending'}.contains(id)
+        ? t('statsPage.with.$id')
+        : _fill('statsPage.with.other', {'label': d.nothing?.label ?? ''});
+    return _fill('statsPage.howMany.daily', {'noun': noun, 'count': h.count, 'days': h.days, 'month': m, 'rate': number(h.perWeek ?? 0)});
+  }
+
+  String? usual(TrackerDays d, HowMany h) {
+    if (h.usual == null) return null;
+    final list = [for (final l in d.levels) if ((h.usualCounts[l.id] ?? 0) > 0) '${l.label} ${h.usualCounts[l.id]}'].join(', ');
+    return _fill('statsPage.howMany.usual', {'label': h.usual!.label, 'list': list});
+  }
+
+  String special(TrackerDays d, Special s) => switch (s.kind) {
+        SpecialKind.shortNights => _fill('statsPage.special.shortNights', {'label': d.levels.last.label, 'n': count(s.count, 'night'), 'm': s.of}),
+        SpecialKind.longestWithoutRest => _fill('statsPage.special.longestWithoutRest', {'label': d.nothing?.label ?? '', 'n': count(s.count, 'day')}),
+        SpecialKind.noSpendDays => _fill('statsPage.special.noSpendDays', {'label': d.nothing?.label ?? '', 'n': count(s.count, 'day'), 'm': s.of, 'month': month(s.month!)}),
+      };
+
+  String rhythm(TrackerDays d, RhythmCard r) {
+    if (r.habitual == null) return progress(r.progress!, 'gap');
+    final gap = number(r.habitual!), n = count(r.gaps, 'gap');
+    if (r.shortest == r.longest) return _fill('statsPage.rhythm.habitualSame', {'gap': gap, 'n': n});
+    return _fill('statsPage.rhythm.habitual', {'gap': gap, 'range': _fill('statsPage.range', {'a': r.shortest, 'b': count(r.longest, 'day')}), 'n': n});
+  }
+
+  String progress(Progress p, String unit) => _fill('statsPage.progress', {'have': p.have, 'need': p.need, 'unit': unitWord(p.need, unit)});
+}

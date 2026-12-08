@@ -1,0 +1,184 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:dian_dian/data/stats.dart';
+import 'package:dian_dian/data/stats_phrases.dart';
+import 'package:dian_dian/models/legend_model.dart';
+import 'package:dian_dian/models/tracker_settings.dart';
+import 'package:dian_dian/providers/language_provider.dart';
+
+import 'stats_test.dart' show colour, d, five, of, run, tracker;
+
+// Chantier 5, lot 2, task 5: the sentences of the Stats page, four languages.
+
+void main() {
+  final sleep = [for (var i = 0; i < 5; i++) LegendModel(id: 's$i', pageId: 'p', color: '#S$i', label: ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'][i], position: i, createdAt: '', templateSlot: i)];
+
+  test('the badge under the title: a template with its shape, one\'s own, one that left its template', () {
+    final fr = StatsWords(Language.fr);
+    expect(fr.badge(of(tracker(template: 'sleep'), sleep, const [], d(2026, 3, 1))), 'Modèle Sommeil · phrases écrites pour lui');
+    expect(fr.badge(of(tracker(), five, const [], d(2026, 3, 1))), 'Tracker perso · phrases avec ses libellés');
+    expect(fr.badge(of(tracker(template: 'sleep'), [...sleep, colour('#Z', 9)], const [], d(2026, 3, 1))), 'Tracker perso, depuis le modèle Sommeil');
+  });
+
+  test('a label stays as written, never agreed: « L1 ou L2 : 8 jours sur 8 en mars »', () {
+    final t = of(tracker(), five, [...run(d(2026, 3, 1), 8, '#A2')], d(2026, 3, 20));
+    final c = monthVsLast(t, year: 2026)!;
+    expect(StatsWords(Language.fr).monthVsLast(t, c), 'L1 ou L2 : 8 jours sur 8 en mars');
+    expect(StatsWords(Language.en).monthVsLast(t, c), 'L1 or L2: 8 days of 8 in March');
+  });
+
+  test('… against the month before, and a template\'s nights', () {
+    final t = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 2, 1), 10, '#S0'), ...run(d(2026, 2, 11), 4, '#S3'), ...run(d(2026, 3, 1), 8, '#S1')], d(2026, 3, 9));
+    final c = monthVsLast(t, year: 2026)!;
+    expect(StatsWords(Language.fr).monthVsLast(t, c), '9 h et + ou 8 h : 8 nuits sur 8 en mars, contre 10 sur 14 en février');
+  });
+
+  test('one and other: « 1 jour noté », « 2 jours notés »', () {
+    final fr = StatsWords(Language.fr);
+    final one = of(tracker(), five, [(d(2026, 3, 1), '#A1')], d(2026, 3, 1));
+    expect(fr.figures(one, figures(one, year: 2026)), startsWith('1 jour noté · '));
+    final two = of(tracker(), five, [(d(2026, 3, 1), '#A1'), (d(2026, 3, 2), '#A1')], d(2026, 3, 2));
+    expect(fr.figures(two, figures(two, year: 2026)), startsWith('2 jours notés · '));
+  });
+
+  test('a duration in each language; a decimal in each language', () {
+    expect(StatsWords(Language.fr).duration(490), '8 h 10');
+    expect(StatsWords(Language.fr).duration(45), '45 min');
+    expect(StatsWords(Language.en).duration(490), '8h 10m');
+    expect(StatsWords(Language.zhCN).duration(490), '8小时10分');
+    expect(StatsWords(Language.zhTW).duration(490), '8小時10分');
+    expect(StatsWords(Language.fr).decimal(2.6), '2,6');
+    expect(StatsWords(Language.en).decimal(2.6), '2.6');
+  });
+
+  test('Niveau du mois: between two labels; Sommeil in hours, « environ » when a bound counts', () {
+    final t = of(tracker(), five, [...run(d(2026, 3, 1), 6, '#A2'), ...run(d(2026, 3, 7), 4, '#A3')], d(2026, 3, 20));
+    expect(StatsWords(Language.fr).monthLevel(t, monthLevel(t, year: 2026)!), 'Mars : entre L2 et L3, plus près de L2 · sur 10 jours');
+    final s = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 3, 1), 6, '#S1'), (d(2026, 3, 7), '#S0')], d(2026, 3, 20));
+    expect(StatsWords(Language.fr).monthLevel(s, monthLevel(s, year: 2026)!), 'Mars : environ 8 h 10 par nuit en moyenne · sur 7 nuits');
+    final on = of(tracker(), five, [...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
+    expect(StatsWords(Language.fr).monthLevel(on, monthLevel(on, year: 2026)!), 'Mars : L2 · sur 10 jours');
+  });
+
+  test('Ce jour-là, l\'an dernier: its label, « pas noté » or « rien » that day, the wait', () {
+    final fr = StatsWords(Language.fr);
+    final t = of(tracker(), five, [(d(2025, 3, 9), '#A2')], d(2026, 3, 9));
+    expect(fr.lastYear(t, lastYear(t)!), '9 mars l\'an dernier : L2');
+    final empty = of(tracker(), five, [(d(2025, 3, 1), '#A1')], d(2026, 3, 9));
+    expect(fr.lastYear(empty, lastYear(empty)!), '9 mars l\'an dernier : pas noté ce jour-là');
+    final occ = of(tracker(cadence: Cadence.occasional), five, [(d(2025, 3, 1), '#A1')], d(2026, 3, 9));
+    expect(fr.lastYear(occ, lastYear(occ)!), '9 mars l\'an dernier : rien ce jour-là');
+    final young = of(tracker(createdAt: '2026-03-01T00:00:00Z'), five, [(d(2026, 3, 2), '#A1')], d(2026, 3, 9));
+    expect(fr.lastYear(young, lastYear(young)!), 'Dans 357 jours');
+  });
+
+  test('the rhythm: usually every N days, its range and gaps', () {
+    final t = of(tracker(cadence: Cadence.occasional, createdAt: '2025-01-01T00:00:00Z'), five,
+        [for (final day in [1, 3, 6, 8, 12, 14, 20, 23, 25]) (d(2026, 1, day), '#A1')], d(2026, 2, 20));
+    expect(StatsWords(Language.fr).rhythm(t, rhythmCard(t, year: 2026)!), 'En général tous les 2,5 jours (de 2 à 6 jours, 8 écarts)');
+  });
+
+  test('Depuis la dernière fois: not yet, today, one day, days', () {
+    final t = of(tracker(), five.take(4).toList(), [(d(2026, 3, 1), '#A1'), (d(2026, 3, 9), '#A2'), (d(2026, 3, 10), '#A3')], d(2026, 3, 10));
+    expect([for (final s in sinceLast(t)) StatsWords(Language.fr).sinceLast(s)], ['L1 : il y a 9 jours', 'L2 : il y a 1 jour', "L3 : aujourd'hui", 'L4 : pas encore']);
+    expect(StatsWords(Language.en).sinceLast(sinceLast(t)[1]), 'L2: 1 day ago');
+  });
+
+  test('… kinds: each colour\'s count, month against month; only when: the month so far against the month before', () {
+    final fr = StatsWords(Language.fr);
+    final kinds = of(tracker(scale: false), five.take(2).toList(), [...run(d(2026, 2, 1), 7, '#A1'), ...run(d(2026, 3, 1), 4, '#A1'), ...run(d(2026, 3, 5), 3, '#A2')], d(2026, 3, 9));
+    expect(fr.monthVsLast(kinds, monthVsLast(kinds, year: 2026)!), 'En mars : L1 4, L2 3. En février : L1 7, L2 0');
+    final occ = of(tracker(cadence: Cadence.occasional), five, [(d(2026, 2, 3), '#A1'), (d(2026, 3, 2), '#A1'), (d(2026, 3, 6), '#A1')], d(2026, 3, 9));
+    expect(fr.monthVsLast(occ, monthVsLast(occ, year: 2026)!), "Mars (jusqu'au 9) : 2 jours. Février : 1");
+    expect(StatsWords(Language.en).monthVsLast(occ, monthVsLast(occ, year: 2026)!), 'March (to the 9th): 2 days. February: 1');
+    final first = of(tracker(cadence: Cadence.occasional), five, [(d(2026, 2, 3), '#A1'), (d(2026, 3, 1), '#A1')], d(2026, 3, 1));
+    expect(StatsWords(Language.en).monthVsLast(first, monthVsLast(first, year: 2026)!), startsWith('March (to the 1st)'));
+    expect(fr.figures(occ, figures(occ, year: 2026)), '3 jours · depuis 3 j');
+  });
+
+  test('English days of the month: 1st, 2nd, 3rd, 4th, 11th to 13th, 21st, 22nd, 23rd', () {
+    final en = StatsWords(Language.en);
+    expect([for (final n in [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31]) en.dayOfMonth(n)], ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '31st']);
+    expect(StatsWords(Language.fr).dayOfMonth(1), '1er');
+    expect(StatsWords(Language.fr).dayOfMonth(2), '2');
+  });
+
+  test('Ce jour-là on the 1st of a month: « 1er mars »; one day left: « Dans 1 jour »', () {
+    final fr = StatsWords(Language.fr);
+    final t = of(tracker(), five, [(d(2025, 3, 1), '#A1')], d(2026, 3, 1));
+    expect(fr.lastYear(t, lastYear(t)!), "1er mars l'an dernier : L1");
+    final young = of(tracker(createdAt: '2025-03-10T00:00:00Z'), five, [(d(2025, 3, 10), '#A1')], d(2026, 3, 9));
+    expect(fr.lastYear(young, lastYear(young)!), 'Dans 1 jour');
+    expect(StatsWords(Language.en).lastYear(young, lastYear(young)!), 'In 1 day');
+  });
+
+  test('Tendance: from one label to another, steady, both ends; Sommeil in hours gained or lost', () {
+    final fr = StatsWords(Language.fr);
+    final up = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A4'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
+    expect(fr.trend(up, trend(t: up, year: 2026)!), 'De janvier à mars : de L4 à L2');
+    final flat = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A2'), ...run(d(2026, 2, 1), 10, '#A2'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
+    expect(fr.trend(flat, trend(t: flat, year: 2026)!), 'Depuis janvier : stable, autour de L2');
+    final dip = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A2'), ...run(d(2026, 2, 1), 10, '#A5'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
+    expect(fr.trend(dip, trend(t: dip, year: 2026)!), 'Janvier : L2 (10 jours) ; mars : L2 (10 jours)');
+    final gained = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 1, 1), 10, '#S3'), ...run(d(2026, 3, 1), 10, '#S1')], d(2026, 3, 20));
+    expect(fr.trend(gained, trend(t: gained, year: 2026)!), 'Depuis janvier, vos nuits ont pris 2 h');
+    final lost = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 1, 1), 10, '#S1'), ...run(d(2026, 3, 1), 10, '#S3')], d(2026, 3, 20));
+    expect(StatsWords(Language.en).trend(lost, trend(t: lost, year: 2026)!), 'Since January, your nights have lost 2h');
+    expect(StatsWords(Language.zhCN).duration(480), '8小时');
+  });
+
+  final sport = [
+    for (final (i, label) in [(0, 'Séance'), (1, 'Un peu'), (2, 'Repos'), (3, 'Malade')])
+      LegendModel(id: 'e$i', pageId: 'p', color: '#E$i', label: label, position: i, createdAt: '', inScale: i < 2, nothing: i == 2, templateSlot: i),
+  ];
+
+  test('Combien de fois: the count in its unit, the most frequent levels, the usual intensity; Sport per week, a whole number bare', () {
+    final fr = StatsWords(Language.fr);
+    final t = of(tracker(cadence: Cadence.occasional, createdAt: '2026-01-01T09:00:00Z'), five.take(3).toList(),
+        [(d(2026, 3, 2), '#A3'), (d(2026, 3, 4), '#A3'), (d(2026, 3, 9), '#A2'), (d(2026, 2, 1), '#A1')], d(2026, 3, 20));
+    final h = howMany(t, year: 2026)!;
+    expect(fr.howMany(t, h), '3 jours en mars, sur 20 jours · le plus souvent L3 (2 fois), puis L2 (1 fois)');
+    expect(fr.usual(t, h), 'Intensité habituelle : L3 (L1 1, L2 1, L3 2)');
+    final unused = of(tracker(cadence: Cadence.occasional, createdAt: '2026-01-01T09:00:00Z'), five,
+        [(d(2026, 3, 2), '#A3'), (d(2026, 3, 4), '#A3'), (d(2026, 3, 9), '#A1')], d(2026, 3, 20));
+    expect(fr.usual(unused, howMany(unused, year: 2026)!), 'Intensité habituelle : L3 (L1 1, L3 2)', reason: 'a level never used is not listed');
+    final s = of(tracker(template: 'exercise'), sport, [for (var i = 0; i < 28; i++) (d(2026, 2, 1 + i), i % 7 < 3 ? '#E0' : '#E2')], d(2026, 3, 1));
+    expect(fr.howMany(s, howMany(s, year: 2026)!), 'Jours de sport : 12 sur 28 notés en février · 3 par semaine');
+    final own = of(tracker(), [colour('#O', 0, label: 'Oui'), colour('#N', 1, inScale: false, nothing: true, label: 'Non')],
+        [for (var i = 0; i < 28; i++) (d(2026, 2, 1 + i), i % 7 < 3 ? '#O' : '#N')], d(2026, 3, 1));
+    expect(fr.howMany(own, howMany(own, year: 2026)!), 'Jours sans « Non » : 12 sur 28 notés en février · 3 par semaine');
+  });
+
+  test('a template\'s own card: its words, one or other; Dépenses in the month shown', () {
+    final fr = StatsWords(Language.fr);
+    final s = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 3, 1), 6, '#S1'), ...run(d(2026, 3, 7), 2, '#S4')], d(2026, 3, 20));
+    expect(fr.special(s, special(s, year: 2026)!), '« 5 h et − » : 2 nuits sur 8 en 12 mois');
+    final one = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 3, 1), 7, '#S1'), (d(2026, 3, 8), '#S4')], d(2026, 3, 20));
+    expect(fr.special(one, special(one, year: 2026)!), '« 5 h et − » : 1 nuit sur 8 en 12 mois');
+    final r = of(tracker(template: 'exercise'), sport,
+        [...run(d(2026, 3, 1), 5, '#E0'), (d(2026, 3, 6), '#E2'), ...run(d(2026, 3, 7), 6, '#E1'), (d(2026, 3, 13), '#E2'), ...run(d(2026, 3, 14), 2, '#E0')], d(2026, 3, 20));
+    expect(fr.special(r, special(r, year: 2026)!), 'Plus longue suite sans « Repos » : 6 jours');
+    final spend = [
+      for (var i = 0; i < 5; i++)
+        LegendModel(id: 'm$i', pageId: 'p', color: '#M$i', label: ['100 € et +', '30–99 €', '10–29 €', '1–9 €', '0 €'][i], position: i, createdAt: '', nothing: i == 4, templateSlot: i),
+    ];
+    final m = of(tracker(template: 'spending'), spend, [...run(d(2025, 12, 1), 5, '#M2'), ...run(d(2025, 12, 6), 3, '#M4')], d(2026, 3, 20));
+    expect(fr.special(m, special(m, year: 2025)!), '« 0 € » : 3 jours sur 8 en décembre');
+  });
+
+  test('the rhythm\'s range collapses when every gap is the same; a progress says where it stands', () {
+    final t = of(tracker(cadence: Cadence.occasional, createdAt: '2025-01-01T00:00:00Z'), five,
+        [for (final day in [1, 8, 15, 22, 29]) (d(2026, 1, day), '#A1')], d(2026, 2, 20));
+    expect(StatsWords(Language.fr).rhythm(t, rhythmCard(t, year: 2026)!), 'En général tous les 7 jours (4 écarts)');
+    final few = of(tracker(cadence: Cadence.occasional, createdAt: '2025-01-01T00:00:00Z'), five, [(d(2026, 1, 1), '#A1'), (d(2026, 1, 8), '#A1')], d(2026, 2, 20));
+    expect(StatsWords(Language.fr).rhythm(few, rhythmCard(few, year: 2026)!), '1 / 3 écarts');
+  });
+
+  test('every « statsPage. » text exists in the four languages', () {
+    final keys = LanguageProvider.keysOf(Language.fr).where((k) => k.startsWith('statsPage.')).toSet();
+    expect(keys.length, greaterThan(40));
+    for (final l in Language.values) {
+      expect(LanguageProvider.keysOf(l).where((k) => k.startsWith('statsPage.')).toSet(), keys, reason: l.name);
+    }
+  });
+}

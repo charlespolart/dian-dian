@@ -658,7 +658,10 @@ class Special {
   final SpecialKind kind;
   final int count, of;
   final Progress? progress;
-  const Special(this.kind, {this.count = 0, this.of = 0, this.progress});
+
+  /// Dépenses: the month counted (the month shown, as the other month cards).
+  final DateTime? month;
+  const Special(this.kind, {this.count = 0, this.of = 0, this.progress, this.month});
 }
 
 Special? special(TrackerDays t, {required int year}) {
@@ -688,8 +691,8 @@ Special? special(TrackerDays t, {required int year}) {
       final month = _monthShown(t, year);
       if (month == null) return null;
       final noted = t.notedIn(month);
-      if (noted < _monthNeed) return Special(SpecialKind.noSpendDays, progress: Progress(noted, _monthNeed));
-      return Special(SpecialKind.noSpendDays, count: t.days.where((d) => _inMonth(d, month) && (t.legendOn(d)?.nothing ?? false)).length, of: noted);
+      if (noted < _monthNeed) return Special(SpecialKind.noSpendDays, progress: Progress(noted, _monthNeed), month: month);
+      return Special(SpecialKind.noSpendDays, count: t.days.where((d) => _inMonth(d, month) && (t.legendOn(d)?.nothing ?? false)).length, of: noted, month: month);
     default:
       return null;
   }

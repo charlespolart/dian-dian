@@ -283,6 +283,16 @@ void main() {
       expect(special(of(sleepPage(), [...sleep, colour('#ZZ', 9)], [...run(d(2026, 3, 1), 8, '#S1')], d(2026, 3, 20)), year: 2026), isNull,
           reason: 'its shape lost: no card of its own');
     });
+
+    test('Dépenses: the « 0 € » days of the month shown, and the card says which month (a past year: its December)', () {
+      final spend = [
+        for (var i = 0; i < 5; i++)
+          LegendModel(id: 'm$i', pageId: pageId, color: '#M$i', label: ['100 € et +', '30–99 €', '10–29 €', '1–9 €', '0 €'][i], position: i, createdAt: '', nothing: i == 4, templateSlot: i),
+      ];
+      final t = of(tracker(template: 'spending'), spend, [...run(d(2025, 12, 1), 5, '#M2'), ...run(d(2025, 12, 6), 3, '#M4')], d(2026, 3, 20));
+      final s = special(t, year: 2025)!;
+      expect([s.kind, s.count, s.of, s.month], [SpecialKind.noSpendDays, 3, 8, DateTime.utc(2025, 12)]);
+    });
   });
 
   group('the rhythm card', () {
