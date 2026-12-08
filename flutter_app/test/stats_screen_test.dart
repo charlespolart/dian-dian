@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:dian_dian/data/network_gate.dart';
+import 'package:dian_dian/data/stats_cards.dart';
 import 'package:dian_dian/models/cell_model.dart';
 import 'package:dian_dian/models/year_cells.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
@@ -32,6 +33,9 @@ class StatsHarness {
   late final PremiumProvider premium;
   late final LanguageProvider lang;
 
+  /// What the page handed back when it closed (« Voir ces jours »).
+  GridHighlight? highlight;
+
   StatsHarness({Map<String, dynamic> page = const {}, List<(DateTime, String)> days = const [], List<Map<String, dynamic>> morePages = const [], List<Map<String, dynamic>>? legendRows}) {
     pages = PagesProvider()..applyBootstrap([{...pageJson('p0', title: 'Énergie', createdAt: '2025-01-01T09:00:00Z'), 'cadence': 'daily', 'scale': true, ...page}, ...morePages]);
     final legends = LegendsProvider()
@@ -58,7 +62,7 @@ class StatsHarness {
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () => StatsScreen.open(context, pageId: 'p0', year: 2026, now: () => DateTime(2026, 3, 20, 12)),
+              onPressed: () async => highlight = await StatsScreen.open(context, pageId: 'p0', year: 2026, now: () => DateTime(2026, 3, 20, 12)),
               child: const Text('open'),
             ),
           ),
@@ -176,6 +180,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StatsScreen), findsNothing);
     expect(find.text('a window'), findsOneWidget, reason: 'only the page leaves');
+  });
+
+  // Task 7: « Voir ces jours dans la grille › ».
+
+  testWidgets('« Voir ces jours dans la grille › » under each ready sentence, never under a chart: the page closes, handing its days back', (tester) async {
+    final h = await open(tester, StatsHarness(days: history), premium: true);
+    for (final id in ['figures', 'monthLevel', 'trend', 'sinceLast', 'monthVsLast']) {
+      expect(find.descendant(of: find.byKey(Key('stats.card.$id')), matching: find.byKey(Key('stats.seeDays.$id'))), findsOneWidget, reason: id);
+    }
+    for (final id in ['monthByMonth', 'weekday', 'lastYear']) {
+      expect(find.byKey(Key('stats.seeDays.$id')), findsNothing, reason: '$id: a chart, or no day');
+    }
+    expect(find.descendant(of: find.byKey(const Key('stats.seeDays.figures')), matching: find.text('Voir ces jours dans la grille ›')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('stats.seeDays.monthLevel')));
+    await tester.pumpAndSettle();
+    expect(find.byType(StatsScreen), findsNothing);
+    expect(h.highlight!.days, {for (var i = 0; i < 10; i++) DateTime.utc(2026, 3, 1 + i)});
+    expect(h.highlight!.title, 'Niveau du mois');
+  });
+
+  testWidgets('… not under a card still on its way, nor on its example; free cards have it too', (tester) async {
+    await open(tester, StatsHarness(days: [...run(DateTime(2026, 3, 1), 4, '#A2')]), premium: true);
+    expect(find.byKey(const Key('stats.seeDays.monthLevel')), findsNothing);
+    expect(find.descendant(of: find.byKey(const Key('stats.example.monthLevel')), matching: find.text('Voir ces jours dans la grille ›')), findsNothing);
+    expect(find.byKey(const Key('stats.seeDays.figures')), findsOneWidget);
+  });
+
+  testWidgets('… on the free page too, under the free cards', (tester) async {
+    await open(tester, StatsHarness(days: history));
+    expect(find.byKey(const Key('stats.seeDays.figures')), findsOneWidget);
+    expect(find.byKey(const Key('stats.seeDays.monthVsLast')), findsOneWidget);
   });
 
   // Task 6b: the cards' contents, the examples, the rhythm's actions.
@@ -304,6 +339,13 @@ void main() {
     expect(h.pages.pages.single.rhythmLegendId, 'l1');
     expect(find.descendant(of: find.byKey(const Key('stats.card.rhythm')), matching: find.text('RYTHME DE L2')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('stats.card.rhythm')), matching: find.text('2 / 3 écarts')), findsOneWidget, reason: 'L2 alone: three times');
+    await tester.tap(find.byKey(const Key('stats.seeDays.figures')));
+    await tester.pumpAndSettle();
+    expect(h.highlight!.days.length, 6, reason: 'Chiffres: every time this year');
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final hRhythm = find.byKey(const Key('stats.seeDays.rhythm'));
+    expect(hRhythm, findsNothing, reason: 'L2 alone is under its threshold');
   });
 
   testWidgets('« Le compter »: a gap set aside counts back, kept on the phone for the tracker', (tester) async {

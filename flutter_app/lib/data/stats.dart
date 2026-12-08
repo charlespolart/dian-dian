@@ -443,6 +443,9 @@ MonthLevel? monthLevel(TrackerDays t, {required int year}) {
 
 bool _inWindow(DateTime d, ({DateTime from, DateTime to}) w) => !d.isBefore(w.from) && !d.isAfter(w.to);
 
+/// The 12 months the background cards cover (the grid's « Voir ces jours »).
+({DateTime from, DateTime to}) windowOf(TrackerDays t, {required int year}) => _window(t, year);
+
 /// From when a background card counts the person's days (« depuis le … »
 /// in the free list): its tracker's start, or the first day of what the
 /// card covers when older — [yearShown]: the year shown (« Mois par mois »),
@@ -684,7 +687,10 @@ class Special {
 
   /// Dépenses: the month counted (the month shown, as the other month cards).
   final DateTime? month;
-  const Special(this.kind, {this.count = 0, this.of = 0, this.progress, this.month});
+
+  /// Sport, Habitudes: the last day of the longest run without rest.
+  final DateTime? runEnd;
+  const Special(this.kind, {this.count = 0, this.of = 0, this.progress, this.month, this.runEnd});
 }
 
 Special? special(TrackerDays t, {required int year}) {
@@ -701,15 +707,15 @@ Special? special(TrackerDays t, {required int year}) {
     case 'habits':
       if (yearDays.length < 14) return Special(SpecialKind.longestWithoutRest, progress: Progress(yearDays.length, 14));
       var best = 0, run = 0;
-      DateTime? prev;
+      DateTime? prev, bestEnd;
       for (final d in yearDays) {
         final rest = t.legendOn(d)?.nothing ?? false;
         // A day not noted breaks the run, as a rest day does.
         run = rest ? 0 : (prev != null && _between(prev, d) == 1 ? run + 1 : 1);
-        best = math.max(best, run);
+        if (run >= best) (best, bestEnd) = (run, d); // as long: the latest
         prev = d;
       }
-      return Special(SpecialKind.longestWithoutRest, count: best, of: yearDays.length);
+      return Special(SpecialKind.longestWithoutRest, count: best, of: yearDays.length, runEnd: bestEnd);
     case 'spending':
       final month = _monthShown(t, year);
       if (month == null) return null;

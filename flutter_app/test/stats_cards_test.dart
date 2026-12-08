@@ -90,4 +90,58 @@ void main() {
     final occLevel = of(tracker(cadence: Cadence.occasional, createdAt: '2025-12-01T09:00:00Z'), five, [...run(d(2026, 3, 1), 8, '#A2')], today);
     expect(firstPremiumReady(occLevel, year: 2026), CardId.howMany, reason: 'only when: no Niveau du mois card, whatever the engine could say');
   });
+
+  group('the days a ready card speaks of, put forward in the grid (task 7)', () {
+    Set<DateTime> utc(int y, int m, int day, int n) => {for (var i = 0; i < n; i++) DateTime.utc(y, m, day + i)};
+
+    test('Chiffres: the year shown\'s days; Depuis la dernière fois: each colour\'s last day; Ce jour-là: its day, when noted', () {
+      final t = of(tracker(), five, [...run(d(2025, 12, 1), 10, '#A1'), ...run(d(2026, 3, 1), 8, '#A2')], today);
+      expect(daysOf(t, CardId.figures, year: 2026), utc(2026, 3, 1, 8));
+      expect(daysOf(t, CardId.figures, year: 2025), utc(2025, 12, 1, 10));
+      expect(daysOf(t, CardId.sinceLast, year: 2026), {DateTime.utc(2025, 12, 10), DateTime.utc(2026, 3, 8)});
+      expect(daysOf(of(tracker(), five, [(d(2025, 3, 20), '#A3')], today), CardId.lastYear, year: 2026), {DateTime.utc(2025, 3, 20)});
+      expect(daysOf(of(tracker(), five, [(d(2025, 3, 19), '#A3')], today), CardId.lastYear, year: 2026), isNull, reason: 'not noted that day');
+    });
+
+    test('Ce mois-ci comparé au mois dernier: the top days of both months, across the New Year', () {
+      final t = of(tracker(), five, [...run(d(2025, 12, 1), 10, '#A1'), ...run(d(2025, 12, 11), 5, '#A4'), ...run(d(2026, 1, 1), 8, '#A2')], d(2026, 1, 20));
+      expect(daysOf(t, CardId.monthVsLast, year: 2026), {...utc(2025, 12, 1, 10), ...utc(2026, 1, 1, 8)});
+    });
+
+    test('Niveau du mois: its month\'s days in the scale; Tendance: its months from the first to the last', () {
+      final t = of(tracker(), five, [...run(d(2025, 12, 1), 10, '#A4'), ...run(d(2026, 1, 1), 10, '#A3'), ...run(d(2026, 3, 1), 10, '#A2'), (d(2026, 3, 15), '#A9')], today);
+      expect(daysOf(t, CardId.monthLevel, year: 2026), utc(2026, 3, 1, 10), reason: 'a colour no legend has is not a level');
+      expect(daysOf(t, CardId.trend, year: 2026), {...utc(2025, 12, 1, 10), ...utc(2026, 1, 1, 10), ...utc(2026, 3, 1, 10)});
+    });
+
+    test('Combien de fois: the month\'s days « avec »; the rhythm: its subject\'s days over the 12 months', () {
+      final withNothing = [colour('#A1', 0), colour('#A2', 1), colour('#A0', 2, nothing: true), colour('#A7', 3, inScale: false)];
+      final t = of(tracker(), withNothing, [...run(d(2026, 3, 1), 8, '#A1'), ...run(d(2026, 3, 9), 4, '#A0'), (d(2026, 3, 13), '#A7')], today);
+      expect(daysOf(t, CardId.howMany, year: 2026), utc(2026, 3, 1, 8), reason: 'neither « rien » nor a colour apart');
+      final weekly = [for (var i = 0; i < 6; i++) (d(2026, 1, 1 + 7 * i), i.isEven ? '#A1' : '#A2'), (d(2025, 1, 5), '#A1')];
+      final o = of(tracker(cadence: Cadence.occasional), five, weekly, d(2026, 2, 20));
+      expect(daysOf(o, CardId.rhythm, year: 2026), {for (var i = 0; i < 6; i++) DateTime.utc(2026, 1, 1 + 7 * i)}, reason: 'the 12 months only');
+    });
+
+    test('the template\'s card: Sommeil\'s short nights, Sport\'s longest run without rest, Dépenses\' days at 0 €', () {
+      final nights = of(tracker(template: 'sleep'), sleep, [(d(2025, 1, 10), '#S4'), ...run(d(2026, 3, 1), 6, '#S1'), ...run(d(2026, 3, 7), 2, '#S4')], today);
+      expect(daysOf(nights, CardId.special, year: 2026), utc(2026, 3, 7, 2), reason: 'the 12 months only');
+      final runs = of(tracker(template: 'exercise'), sport, [...run(d(2026, 3, 1), 5, '#E0'), (d(2026, 3, 6), '#E2'), ...run(d(2026, 3, 7), 9, '#E1')], today);
+      expect(daysOf(runs, CardId.special, year: 2026), utc(2026, 3, 7, 9));
+      final tied = of(tracker(template: 'exercise'), sport, [...run(d(2026, 3, 1), 7, '#E0'), (d(2026, 3, 8), '#E2'), ...run(d(2026, 3, 9), 7, '#E1')], today);
+      expect(daysOf(tied, CardId.special, year: 2026), utc(2026, 3, 9, 7), reason: 'two runs as long: the latest');
+      final spend = [for (var i = 0; i < 5; i++) LegendModel(id: 'm$i', pageId: 'p', color: '#M$i', label: 'M$i', position: i, createdAt: '', nothing: i == 4, templateSlot: i)];
+      final zero = of(tracker(template: 'spending'), spend, [(d(2026, 2, 27), '#M4'), ...run(d(2026, 3, 1), 5, '#M2'), ...run(d(2026, 3, 6), 3, '#M4')], today);
+      expect(daysOf(zero, CardId.special, year: 2026), utc(2026, 3, 6, 3), reason: 'its month only');
+    });
+
+    test('no link: a chart, a card under its threshold, a tracker without a day', () {
+      final t = of(tracker(), five, [...run(d(2026, 3, 1), 4, '#A2')], today);
+      expect(daysOf(t, CardId.monthLevel, year: 2026), isNull, reason: 'under its threshold');
+      for (final chart in [CardId.monthByMonth, CardId.weekday, CardId.counts, CardId.colours]) {
+        expect(daysOf(t, chart, year: 2026), isNull, reason: chart.name);
+      }
+      expect(daysOf(of(tracker(), five, const [], today), CardId.figures, year: 2026), isNull);
+    });
+  });
 }

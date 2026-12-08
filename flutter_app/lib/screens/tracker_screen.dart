@@ -18,6 +18,9 @@ import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../widgets/cell_editor_dialog.dart';
 import 'stats_screen.dart';
+import '../data/stats_cards.dart';
+import '../models/cell_change.dart';
+import '../data/stats_phrases.dart';
 import '../widgets/export_image_builder.dart';
 import '../widgets/marquee_text.dart';
 import '../widgets/dashed_border.dart';
@@ -103,6 +106,11 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   late int _year;
   // Sign of the last year change: the grid and the label slide that way.
   int _yearDirection = 0;
+
+  /// A card's days put forward in the grid (« Voir ces jours dans la
+  /// grille › », chantier 5): kept from one year to the other, gone at its ×
+  /// or when the tracker is left.
+  GridHighlight? _highlight;
 
   // The reveal after the open morph: one clock for the screen, three slices
   // — the grid's chrome, then the sidebar, then the bar — each a short
@@ -469,7 +477,42 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
 
   /// The Stats page, for everyone (chantier 5, lot 2): the free cards and
   /// what Premium adds, or every card.
-  void _showDetailedStats() => unawaited(StatsScreen.open(context, pageId: widget.pageId, year: _year, now: widget.now));
+  void _showDetailedStats() => unawaited(_openStats());
+
+  Future<void> _openStats() async {
+    final highlight = await StatsScreen.open(context, pageId: widget.pageId, year: _year, now: widget.now);
+    if (highlight != null && mounted) setState(() => _highlight = highlight);
+  }
+
+  /// The banner over the grid: the card's days, this year's and the others'.
+  Widget _highlightBanner(GridHighlight h) {
+    final words = StatsWords(context.watch<LanguageProvider>().lang);
+    return Container(
+      key: const Key('grid.highlight'),
+      margin: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+      padding: const EdgeInsets.fromLTRB(10, 4, 2, 4),
+      decoration: BoxDecoration(
+        color: AppColors.shell,
+        border: Border.all(color: AppColors.shellBorder),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Expanded(child: Text(words.gridBanner(h, year: _year), style: AppFonts.dot(fontSize: 11, color: AppColors.text))),
+          Semantics(
+            button: true,
+            label: words.t('statsPage.grid.close'),
+            child: PressScale(
+              key: const Key('grid.highlight.close'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _highlight = null),
+              child: Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.close, size: 16, color: AppColors.textMuted)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _exportImage(BuildContext buttonContext) async {
     // iPad requires sharePositionOrigin to anchor the share popover —
@@ -724,8 +767,20 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
   Widget _buildGrid(CellsProvider cellsProv, List legends) {
     final change = cellsProv.lastChange;
     final pop = change != null && change.pageId == _page.id && change.year == _year ? change : null;
+    final highlight = _highlight;
+    final year = _year;
     return Expanded(
-      child: Padding(
+      child: Column(
+        children: [
+          if (highlight != null) _highlightBanner(highlight),
+          Expanded(child: _gridArea(cellsProv, legends, pop, highlight, year)),
+        ],
+      ),
+    );
+  }
+
+  Widget _gridArea(CellsProvider cellsProv, List legends, CellChange? pop, GridHighlight? highlight, int year) {
+    return Padding(
         padding: const EdgeInsets.all(6),
         child: Center(
           child: SlideSwitcher(
@@ -738,6 +793,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
                 year: _year,
                 pop: pop,
                 onBox: (box, geometry) => _gridBox = (box, geometry, _year),
+                dayLook: highlight == null ? null : (month, day) => highlight.days.contains(DateTime.utc(year, month, day)) ? DayLook.plain : DayLook.faded,
                 getCellColor: (month, day) => cellsProv.getCellColor(month, day),
                 hasComment: (month, day) => (cellsProv.getCell(month, day)?.comment ?? '').isNotEmpty,
                 onCellPress: (month, day, at) {
@@ -764,8 +820,7 @@ class _TrackerScreenState extends State<TrackerScreen> with SingleTickerProvider
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 
   Widget _buildBookShell({

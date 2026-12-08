@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dian_dian/models/cell_change.dart';
 import 'package:dian_dian/theme/app_theme.dart';
+import 'package:dian_dian/widgets/grid_geometry.dart';
 import 'package:dian_dian/widgets/tracker_grid.dart';
 
 void main() {
@@ -213,5 +214,34 @@ void main() {
     await tester.pumpWidget(host((_, _) => null));
     await tester.pump();
     expect(find.byType(DotPop), findsNothing);
+  });
+
+  testWidgets('a look per day (chantier 5, task 7): a faded day mixes toward the grid\'s backdrop, coloured or empty, and still takes its tap', (tester) async {
+    final calls = <(int, int)>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: 260,
+          height: 640,
+          child: TrackerGrid(
+            year: 2026,
+            getCellColor: (m, d) => d <= 2 && m == 1 ? '#FF0000' : null,
+            onCellPress: (m, d, _) => calls.add((m, d)),
+            dayLook: (m, d) => m == 1 && d == 1 ? DayLook.plain : DayLook.faded,
+            hasComment: (m, d) => m == 1 && d == 2,
+          ),
+        ),
+      ),
+    ));
+    BoxDecoration dot(int month, int day) => (tester.widget<Container>(find.descendant(of: find.byType(GestureDetector).at((day - 1) * 12 + month - 1), matching: find.byType(Container)).first).decoration! as BoxDecoration);
+    final backdrop = Color.alphaBlend(AppColors.screen, AppColors.shell);
+    expect(dot(1, 1).color, const Color(0xFFFF0000), reason: 'put forward: as it is');
+    expect(dot(1, 2).color, Color.lerp(const Color(0xFFFF0000), backdrop, 0.7), reason: 'faded, toward the backdrop — never white or black');
+    expect(dot(2, 1).color, Color.lerp(AppColors.dotEmpty, backdrop, 0.7));
+    expect(dot(2, 1).border, Border.all(color: Color.lerp(AppColors.dotBorder, backdrop, 0.7)!, width: 0.5), reason: 'an empty dot\'s outline too');
+    final badge = tester.widget<Container>(find.byKey(const Key('dot.comment'))).decoration! as BoxDecoration;
+    expect(badge.color, CommentBadge.fill(Color.lerp(const Color(0xFFFF0000), backdrop, 0.7)!, backdrop), reason: 'its comment badge fades with it');
+    await tester.tap(find.byType(GestureDetector).at(1)); // February 1st, faded
+    expect(calls, [(2, 1)]);
   });
 }

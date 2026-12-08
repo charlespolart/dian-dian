@@ -10,6 +10,11 @@ import 'morph_anchors.dart';
 ///
 /// Fills all available space, using the constraining axis (width or height)
 /// to determine the cell size.
+/// How a day's dot is drawn beyond its colour (chantier 5): put forward or
+/// faded while a card's days are shown (« Voir ces jours dans la grille »);
+/// lot 3 adds the estimate's outline.
+enum DayLook { plain, faded }
+
 class TrackerGrid extends StatelessWidget {
   final int year;
   final String? Function(int month, int day) getCellColor;
@@ -35,6 +40,9 @@ class TrackerGrid extends StatelessWidget {
   /// together while the year slides.
   final void Function(BuildContext box, TrackerGridGeometry geometry)? onBox;
 
+  /// Each day's look (null: every day plain). A faded day still takes its tap.
+  final DayLook Function(int month, int day)? dayLook;
+
   const TrackerGrid({
     super.key,
     required this.year,
@@ -45,7 +53,11 @@ class TrackerGrid extends StatelessWidget {
     this.anchors,
     this.chrome,
     this.onBox,
+    this.dayLook,
   });
+
+  /// How far a faded dot mixes toward the grid's backdrop.
+  static const fade = 0.7;
 
   static bool _never(int month, int day) => false;
 
@@ -172,6 +184,8 @@ class TrackerGrid extends StatelessWidget {
                               final valid = day <= maxDays;
                               final hex = valid ? getCellColor(month, day) : null;
                               final color = hex != null ? _parseColor(hex) : null;
+                              final faded = dayLook?.call(month, day) == DayLook.faded;
+                              Color look(Color c) => faded ? Color.lerp(c, backdrop, fade)! : c;
                               return SizedBox(
                                 width: cellSize,
                                 child: Center(
@@ -183,13 +197,13 @@ class TrackerGrid extends StatelessWidget {
                                             height: dotSize,
                                             decoration: BoxDecoration(
                                               shape: BoxShape.circle,
-                                              color: color ?? AppColors.dotEmpty,
+                                              color: look(color ?? AppColors.dotEmpty),
                                               border: color == null
-                                                  ? Border.all(color: AppColors.dotBorder, width: 0.5)
+                                                  ? Border.all(color: look(AppColors.dotBorder), width: 0.5)
                                                   : null,
                                             ),
                                             child: color != null && hasComment(month, day)
-                                                ? _commentBadge(dotSize, color, backdrop)
+                                                ? _commentBadge(dotSize, look(color), backdrop)
                                                 : null,
                                           )
                                         : SizedBox(width: dotSize, height: dotSize),

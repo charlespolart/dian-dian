@@ -48,8 +48,10 @@ class StatsScreen extends StatefulWidget {
   static Future<void> Function(String name) track = defaultTrack;
   static Future<void> defaultTrack(String name) => EventsService().track(name);
 
-  static Future<void> open(BuildContext context, {required String pageId, required int year, DateTime Function() now = DateTime.now}) =>
-      Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => StatsScreen(pageId: pageId, year: year, now: now)));
+  /// Opens the page; it closes with the days a card hands to the grid
+  /// (« Voir ces jours dans la grille › »), or with nothing.
+  static Future<GridHighlight?> open(BuildContext context, {required String pageId, required int year, DateTime Function() now = DateTime.now}) =>
+      Navigator.of(context).push<GridHighlight>(MaterialPageRoute<GridHighlight>(builder: (_) => StatsScreen(pageId: pageId, year: year, now: now)));
 
   @override
   State<StatsScreen> createState() => _StatsScreenState();
@@ -66,7 +68,10 @@ class _Computed {
   final TrackerDays days;
   final List<CardId> cards;
   final List<CardId> premiumList;
-  _Computed(this.page, this.legends, this.years, this.today, this.year, this.premium, this.days, this.cards, this.premiumList);
+
+  /// The days each ready card speaks of (« Voir ces jours »).
+  final Map<CardId, Set<DateTime>> seeDays;
+  _Computed(this.page, this.legends, this.years, this.today, this.year, this.premium, this.days, this.cards, this.premiumList, this.seeDays);
 
   bool same(PageModel p, List<LegendModel> l, List<YearCells> y, DateTime t, int yr, bool pr) =>
       identical(p, page) &&
@@ -107,8 +112,11 @@ class _StatsScreenState extends State<StatsScreen> {
     final c = _computed;
     if (c != null && c.same(page, legends, years, today, widget.year, premium)) return c;
     final days = TrackerDays.of(page: page, legends: legends, cellsByYear: byYear, today: now);
-    return _computed = _Computed(page, legends, years, today, widget.year, premium, days, pageCards(days, year: widget.year, premium: premium),
-        premiumCards(days, year: widget.year));
+    final cards = pageCards(days, year: widget.year, premium: premium);
+    final subject = days.occasional ? page.rhythmLegendId : null;
+    return _computed = _Computed(page, legends, years, today, widget.year, premium, days, cards, premiumCards(days, year: widget.year), {
+      for (final id in cards) id: ?daysOf(days, id, year: widget.year, legendId: subject),
+    });
   }
 
   @override
@@ -161,6 +169,10 @@ class _StatsScreenState extends State<StatsScreen> {
       counted: _counted,
       onCount: _count,
       onSubject: (legendId) => unawaited(context.read<PagesProvider>().setRhythmSubject(c.page.id, legendId)),
+      onSeeDays: switch (c.seeDays[id]) {
+        final days? => () => Navigator.of(context).pop(words.highlightOf(c.days, id, days)),
+        null => null,
+      },
     );
     if (card == null || freeCards.contains(id)) return card;
     final legendId = c.days.occasional ? c.page.rhythmLegendId : null;

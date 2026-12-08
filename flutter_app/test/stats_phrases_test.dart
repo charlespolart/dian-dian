@@ -229,4 +229,19 @@ void main() {
     final unknown = of(tracker(createdAt: ''), five, const [], d(2026, 3, 20));
     expect(fr.freeItem(unknown, CardId.weekday, year: 2026), 'Jour de la semaine', reason: 'no start known, no date made up');
   });
+
+  test('the grid\'s banner (task 7): the card, its days in the year shown, then in the other years', () {
+    final fr = StatsWords(Language.fr);
+    final h = GridHighlight(days: {DateTime.utc(2025, 12, 30), DateTime.utc(2025, 12, 31), DateTime.utc(2026, 1, 2)}, title: 'Ce mois-ci comparé au mois dernier');
+    expect(fr.gridBanner(h, year: 2026), 'Ce mois-ci comparé au mois dernier : 1 jour en 2026 · 2 jours en 2025');
+    expect(fr.gridBanner(h, year: 2025), 'Ce mois-ci comparé au mois dernier : 2 jours en 2025 · 1 jour en 2026');
+    expect(fr.gridBanner(h, year: 2024), 'Ce mois-ci comparé au mois dernier : 0 jours en 2024 · 2 jours en 2025 · 1 jour en 2026');
+    expect(StatsWords(Language.en).gridBanner(h, year: 2026), 'Ce mois-ci comparé au mois dernier: 1 day in 2026 · 2 days in 2025');
+    final spread = GridHighlight(days: {DateTime.utc(2025, 5, 1), DateTime.utc(2024, 5, 1)}, title: 'T');
+    expect(fr.gridBanner(spread, year: 2026), 'T : 0 jours en 2026 · 1 jour en 2024 · 1 jour en 2025', reason: 'the other years in order');
+    expect(StatsWords(Language.zhTW).gridBanner(h, year: 2026), startsWith('Ce mois-ci comparé au mois dernier：2026年'));
+    final nights = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 3, 1), 6, '#S1'), ...run(d(2026, 3, 7), 2, '#S4')], d(2026, 3, 20));
+    final n = fr.highlightOf(nights, CardId.special, daysOf(nights, CardId.special, year: 2026)!);
+    expect(fr.gridBanner(n, year: 2026), 'Les nuits courtes : 2 nuits en 2026');
+  });
 }

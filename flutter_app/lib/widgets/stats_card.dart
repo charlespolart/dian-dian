@@ -34,6 +34,7 @@ Widget? statsCard({
   Set<DateTime> counted = const {},
   ValueChanged<DateTime>? onCount,
   ValueChanged<String?>? onSubject,
+  VoidCallback? onSeeDays,
 }) {
   final lines = <Widget>[];
   void say(String s) => lines.add(Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(s, style: AppFonts.dot(fontSize: 14, color: AppColors.text))));
@@ -163,6 +164,20 @@ Widget? statsCard({
         ),
         const SizedBox(height: 8),
         ...lines,
+        // « Voir ces jours dans la grille › » (never given to an example).
+        if (onSeeDays != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: PressScale(
+              key: Key('stats.seeDays.${id.name}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onSeeDays,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(words.t('statsPage.seeDays'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+              ),
+            ),
+          ),
       ],
     ),
   );

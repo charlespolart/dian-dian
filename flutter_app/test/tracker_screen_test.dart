@@ -608,4 +608,66 @@ void main() {
     expect(find.byType(PaywallDialog), findsNothing);
     expect(events, ['stats.opened.free']);
   });
+
+  group('« Voir ces jours dans la grille › » (chantier 5, lot 2, task 7)', () {
+    Map<int, List<CellModel>> twoYears() => {
+          2025: [for (var i = 1; i <= 10; i++) CellModel(pageId: 'p0', year: 2025, month: 12, day: i, color: '#FFEC99', updatedAt: '')],
+          2026: [for (var i = 1; i <= 8; i++) CellModel(pageId: 'p0', year: 2026, month: 1, day: i, color: '#FFEC99', updatedAt: '')],
+        };
+
+    /// From the tracker, the Stats page, then « Ce mois-ci comparé au mois dernier »'s days.
+    Future<TrackerHarness> fromStats(WidgetTester tester) async {
+      StatsScreen.track = (e) async {};
+      addTearDown(() => StatsScreen.track = StatsScreen.defaultTrack);
+      tabletPortrait(tester);
+      final h = TrackerHarness(days: twoYears(), now: () => DateTime(2026, 1, 20, 12));
+      await tester.pumpWidget(h.widget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byIcon(Icons.bar_chart).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const Key('stats.seeDays.monthVsLast')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      return h;
+    }
+
+    DayLook? look(WidgetTester tester, int month, int day) => tester.widget<TrackerGrid>(find.byType(TrackerGrid).last).dayLook?.call(month, day);
+    const banner = 'This month against last month: 8 days in 2026 · 10 days in 2025'; // the harness speaks English
+
+    testWidgets('the page closes; the grid fades every other day; the banner says how many, and how many in the other year', (tester) async {
+      await fromStats(tester);
+      expect(find.byType(StatsScreen), findsNothing);
+      expect(find.text(banner), findsOneWidget);
+      expect(look(tester, 1, 3), DayLook.plain);
+      expect(look(tester, 1, 15), DayLook.faded);
+    });
+
+    testWidgets('its × takes it away', (tester) async {
+      await fromStats(tester);
+      await tester.tap(find.byKey(const Key('grid.highlight.close')));
+      await tester.pump();
+      expect(find.byKey(const Key('grid.highlight')), findsNothing);
+      expect(look(tester, 1, 15), isNull);
+    });
+
+    testWidgets('it holds from one year to the other, the banner saying the year shown first', (tester) async {
+      await fromStats(tester);
+      tester.widget<SwipeNav>(find.byType(SwipeNav).first).onPrev();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('This month against last month: 10 days in 2025 · 8 days in 2026'), findsOneWidget);
+      expect(look(tester, 12, 5), DayLook.plain);
+      expect(look(tester, 12, 20), DayLook.faded);
+    });
+
+    testWidgets('it goes when the tracker is left', (tester) async {
+      final h = await fromStats(tester);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(h.widget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('grid.highlight')), findsNothing);
+      expect(look(tester, 1, 15), isNull);
+    });
+  });
 }

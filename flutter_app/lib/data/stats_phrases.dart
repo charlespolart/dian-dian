@@ -122,6 +122,20 @@ class StatsWords {
     return from == null ? title : '$title — ${_fill('statsPage.since.from', {'date': dateIn(from, d.today)})}';
   }
 
+  /// [id]'s [days] for the grid, with its title and noun.
+  GridHighlight highlightOf(TrackerDays d, CardId id, Set<DateTime> days) => GridHighlight(days: days, title: cardTitle(d, id), nights: _unitOf(d) == 'night');
+
+  /// The grid's banner: the card, its days in the year shown, then in the
+  /// other years (« … : 8 jours en 2026 · 10 jours en 2025 »).
+  String gridBanner(GridHighlight h, {required int year}) {
+    final others = {for (final d in h.days) d.year}..remove(year);
+    final list = [
+      for (final y in [year, ...others.toList()..sort()])
+        _fill('statsPage.grid.in', {'n': count(h.days.where((d) => d.year == y).length, h.nights ? 'night' : 'day'), 'year': '$y'}),
+    ].join(' · ');
+    return _fill('statsPage.grid.banner', {'title': h.title, 'list': list});
+  }
+
   /// Where [id] stands under its threshold, in its unit: « 4 / 7 nuits ».
   String progressLine(TrackerDays d, CardId id, Progress p) => progress(p, switch (id) {
         CardId.trend => 'month',

@@ -1,3 +1,4 @@
+import '../models/legend_model.dart';
 import 'stats.dart';
 
 /// The cards of the Stats page (chantier 5, lot 2, task 6a).
@@ -76,6 +77,75 @@ Progress? readiness(TrackerDays t, CardId id, {required int year, String? legend
       CardId.rhythm => rhythmCard(t, year: year, legendId: legendId)?.progress,
       _ => null,
     };
+
+/// A card's days put forward in the grid (task 7): the days (any year),
+/// the card's title, its noun — nights for Sommeil, else days.
+class GridHighlight {
+  final Set<DateTime> days;
+  final String title;
+  final bool nights;
+  const GridHighlight({required this.days, required this.title, this.nights = false});
+}
+
+/// The days a ready card's sentence speaks of, put forward in the grid
+/// (« Voir ces jours dans la grille › », task 7); null: no link — a chart
+/// (Mois par mois, Jour de la semaine, the counts, each colour's lines), a
+/// card under its threshold, no day. [legendId]: the rhythm's subject.
+Set<DateTime>? daysOf(TrackerDays t, CardId id, {required int year, String? legendId}) {
+  if (readiness(t, id, year: year, legendId: legendId) != null) return null;
+  final w = windowOf(t, year: year);
+  bool inMonth(DateTime d, DateTime m) => d.year == m.year && d.month == m.month;
+  bool inWindow(DateTime d) => !d.isBefore(w.from) && !d.isAfter(w.to);
+  bool inScale(DateTime d) => t.levels.contains(t.legendOn(d));
+  Set<DateTime> where(bool Function(DateTime d) keep) => {for (final d in t.days) if (keep(d)) d};
+  // Only when: the rhythm's default subject (neither « rien » nor apart).
+  final subject = t.occasional ? (rhythmCard(t, year: year)?.subject ?? const <LegendModel>[]) : const <LegendModel>[];
+  bool counted(DateTime d) => t.occasional ? subject.contains(t.legendOn(d)) : (t.scale ? t.top.contains(t.legendOn(d)) : t.legendOn(d) != null);
+  final days = switch (id) {
+    CardId.figures => where((d) => d.year == year),
+    CardId.sinceLast => {
+        for (final s in sinceLast(t))
+          if (s.daysAgo case final ago?) DateTime.utc(t.today.year, t.today.month, t.today.day - ago),
+      },
+    CardId.monthVsLast => switch (monthVsLast(t, year: year)) {
+        final c? => where((d) => (inMonth(d, c.month) || (c.previous != null && inMonth(d, c.previous!))) && counted(d)),
+        null => null,
+      },
+    CardId.lastYear => switch (lastYear(t)) {
+        final l? when l.noted => {l.date},
+        _ => null,
+      },
+    CardId.monthLevel => switch (monthLevel(t, year: year)) {
+        final l? => where((d) => inMonth(d, l.month) && inScale(d)),
+        null => null,
+      },
+    CardId.trend => switch (trend(t: t, year: year)) {
+        Trend(:final from?, :final to?) => where((d) => !d.isBefore(from) && d.isBefore(DateTime.utc(to.year, to.month + 1)) && inScale(d)),
+        _ => null,
+      },
+    CardId.howMany => switch (howMany(t, year: year)) {
+        final h? => where((d) => inMonth(d, h.month) && (t.occasional ? subject.contains(t.legendOn(d)) : _avec(t.legendOn(d)))),
+        null => null,
+      },
+    CardId.special => switch (special(t, year: year)) {
+        Special(kind: SpecialKind.shortNights) => where((d) => inWindow(d) && identical(t.legendOn(d), t.levels.last)),
+        Special(kind: SpecialKind.longestWithoutRest, :final runEnd?, :final count) => {
+            for (var i = 0; i < count; i++) DateTime.utc(runEnd.year, runEnd.month, runEnd.day - i),
+          },
+        Special(kind: SpecialKind.noSpendDays, :final month?) => where((d) => inMonth(d, month) && (t.legendOn(d)?.nothing ?? false)),
+        _ => null,
+      },
+    CardId.rhythm => switch (rhythmCard(t, year: year, legendId: legendId)) {
+        final r? => where((d) => inWindow(d) && r.subject.contains(t.legendOn(d))),
+        null => null,
+      },
+    _ => null,
+  };
+  return days == null || days.isEmpty ? null : days;
+}
+
+/// A day « avec » (every day with a « rien » colour): a level, not « rien ».
+bool _avec(LegendModel? l) => l != null && !l.nothing && l.inScale;
 
 bool _levelReady(TrackerDays t, int year) {
   final l = monthLevel(t, year: year);
