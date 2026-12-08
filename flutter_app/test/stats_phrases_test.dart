@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dian_dian/data/stats.dart';
 import 'package:dian_dian/data/stats_cards.dart';
 import 'package:dian_dian/data/stats_phrases.dart';
+import 'package:dian_dian/data/stats_questions.dart';
 import 'package:dian_dian/models/legend_model.dart';
 import 'package:dian_dian/models/tracker_settings.dart';
 import 'package:dian_dian/providers/language_provider.dart';
@@ -243,5 +244,20 @@ void main() {
     final nights = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 3, 1), 6, '#S1'), ...run(d(2026, 3, 7), 2, '#S4')], d(2026, 3, 20));
     final n = fr.highlightOf(nights, CardId.special, daysOf(nights, CardId.special, year: 2026)!);
     expect(fr.gridBanner(n, year: 2026), 'Les nuits courtes : 2 nuits en 2026');
+  });
+
+  test('the questions at the top (task 8): the safety net\'s sentence and its « rien » in the template\'s words; the existing trackers\' question', () {
+    final fr = StatsWords(Language.fr), en = StatsWords(Language.en);
+    final reading = [for (var i = 0; i < 4; i++) LegendModel(id: 'r$i', pageId: 'p', color: '#R$i', label: ['1 h et +', '30 min', '15 min', 'Rien'][i], position: i, createdAt: '', templateSlot: i, nothing: i == 3)];
+    final lecture = tracker(template: 'reading').copyWith(title: 'Lecture');
+    final humeur = tracker().copyWith(title: 'Humeur');
+    expect(fr.netQuestion(lecture, SafetyNet(humeur, 9)), 'Lecture reste vide certains jours où vous coloriez Humeur (9 jours en 3 semaines). Une case vide sur Lecture, ça veut dire…');
+    expect(en.netQuestion(lecture, SafetyNet(humeur, 9)), 'Lecture stays empty on some days you color Humeur (9 days in 3 weeks). An empty day on Lecture means…');
+    expect(fr.netNothing(lecture, reading), 'Pas lu ce jour-là');
+    expect(en.netNothing(lecture, reading), 'No reading that day');
+    expect(fr.netNothing(lecture, [...reading, colour('#Z', 9)]), 'Rien ce jour-là', reason: 'its shape left: the general words');
+    expect(fr.netNothing(humeur, five), 'Rien ce jour-là');
+    expect(fr.formQuestion(tracker(cadence: null).copyWith(title: 'Pilule')), 'Comment coloriez-vous Pilule ?');
+    expect(en.formQuestion(tracker(cadence: null).copyWith(title: 'Pilule')), 'How do you color Pilule?');
   });
 }

@@ -3,9 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dian_dian/data/change_sink.dart';
 import 'package:dian_dian/data/network_gate.dart';
 import 'package:dian_dian/data/stats_cards.dart';
 import 'package:dian_dian/models/cell_model.dart';
+import 'package:dian_dian/models/tracker_settings.dart';
 import 'package:dian_dian/models/year_cells.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
 import 'package:dian_dian/providers/language_provider.dart';
@@ -16,7 +18,9 @@ import 'package:dian_dian/screens/stats_screen.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/purchase_service.dart';
 import 'package:dian_dian/theme/app_theme.dart';
+import 'package:dian_dian/widgets/legend_editor_dialog.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
+import 'package:dian_dian/widgets/tracker_settings_sheet.dart';
 
 import 'fake_rc_sdk.dart';
 import 'helpers.dart';
@@ -36,18 +40,28 @@ class StatsHarness {
   /// What the page handed back when it closed (« Voir ces jours »).
   GridHighlight? highlight;
 
-  StatsHarness({Map<String, dynamic> page = const {}, List<(DateTime, String)> days = const [], List<Map<String, dynamic>> morePages = const [], List<Map<String, dynamic>>? legendRows}) {
-    pages = PagesProvider()..applyBootstrap([{...pageJson('p0', title: 'Énergie', createdAt: '2025-01-01T09:00:00Z'), 'cadence': 'daily', 'scale': true, ...page}, ...morePages]);
+  StatsHarness({
+    Map<String, dynamic> page = const {},
+    List<(DateTime, String)> days = const [],
+    List<Map<String, dynamic>> morePages = const [],
+    List<Map<String, dynamic>>? legendRows,
+    Map<String, List<(DateTime, String)>> otherDays = const {},
+    ChangeSink? sink,
+  }) {
+    pages = PagesProvider(sink: sink)..applyBootstrap([{...pageJson('p0', title: 'Énergie', createdAt: '2025-01-01T09:00:00Z'), 'cadence': 'daily', 'scale': true, ...page}, ...morePages]);
     final legends = LegendsProvider()
       ..applyBootstrap({
         'p0': legendRows ?? [for (var i = 0; i < 5; i++) {...legendJson('l$i', 'p0', '#A${i + 1}', i, label: 'L${i + 1}'), 'inScale': true}],
       });
     cells = CellsProvider(audio: AudioService.silent());
-    final byYear = <int, List<CellModel>>{};
-    for (final (d, color) in days) {
-      (byYear[d.year] ??= []).add(CellModel(pageId: 'p0', year: d.year, month: d.month, day: d.day, color: color, updatedAt: ''));
+    Map<int, YearCells> yearsOf(String id, List<(DateTime, String)> days) {
+      final byYear = <int, List<CellModel>>{};
+      for (final (d, color) in days) {
+        (byYear[d.year] ??= []).add(CellModel(pageId: id, year: d.year, month: d.month, day: d.day, color: color, updatedAt: ''));
+      }
+      return {for (final e in byYear.entries) e.key: YearCells.fromList(id, e.key, e.value)};
     }
-    cells.applyCopy({'p0': {for (final e in byYear.entries) e.key: YearCells.fromList('p0', e.key, e.value)}});
+    cells.applyCopy({'p0': yearsOf('p0', days), for (final e in otherDays.entries) e.key: yearsOf(e.key, e.value)});
     premium = PremiumProvider(purchases: PurchaseService.custom(sdk: FakeSdk(), apiKeyAvailable: true), verify: (_) async => const {}, retryEvery: null);
     lang = LanguageProvider();
     widget = MultiProvider(
@@ -180,6 +194,130 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StatsScreen), findsNothing);
     expect(find.text('a window'), findsOneWidget, reason: 'only the page leaves');
+  });
+
+  // Task 8: the questions at the top.
+
+  testWidgets('never asked: « Pour des stats justes » at the top with the creation\'s two answers and « Plus tard »; an answer sets the filling, then the order follows on the same card', (tester) async {
+    final h = await open(tester, StatsHarness(page: {'cadence': null, 'scale': null, 'reminder': 'evening'}, days: history), premium: true);
+    final form = find.byKey(const Key('stats.form'));
+    expect(form, findsOneWidget);
+    expect(tester.getTopLeft(form).dy, lessThan(top(tester, 'figures')));
+    expect(find.descendant(of: form, matching: find.text('POUR DES STATS JUSTES')), findsOneWidget);
+    expect(find.descendant(of: form, matching: find.text('Comment coloriez-vous Énergie ?')), findsOneWidget);
+    expect(find.descendant(of: form, matching: find.text('Plus tard')), findsOneWidget);
+    await tester.tap(find.descendant(of: form, matching: find.text('Seulement quand ça arrive')));
+    await tester.pumpAndSettle();
+    final p = h.pages.pages.single;
+    expect([p.cadence, p.reminder, p.fillConfirmedAt != null], [Cadence.occasional, Reminder.none, true]);
+    expect(events, contains('stats.form_answered'));
+    expect(find.descendant(of: form, matching: find.text('L1, L2 : ces couleurs vont…')), findsOneWidget);
+    await tester.tap(find.descendant(of: form, matching: find.text('Des sortes différentes')));
+    await tester.pumpAndSettle();
+    expect(h.pages.pages.single.scale, isFalse);
+    expect(events, contains('tracker.order_answered.kinds'));
+    expect(form, findsNothing);
+  });
+
+  testWidgets('« Tous les jours » keeps the reminder', (tester) async {
+    final h = await open(tester, StatsHarness(page: {'cadence': null, 'reminder': 'evening'}, days: history));
+    await tester.tap(find.text('Tous les jours'));
+    await tester.pumpAndSettle();
+    expect([h.pages.pages.single.cadence, h.pages.pages.single.reminder], [Cadence.daily, Reminder.evening]);
+  });
+
+  testWidgets('the order: « Du plus au moins » on a tracker with days opens its legend to check the order', (tester) async {
+    await open(tester, StatsHarness(page: {'scale': null}, days: history), premium: true);
+    await tester.tap(find.descendant(of: find.byKey(const Key('stats.form')), matching: find.text('Du plus au moins')));
+    await tester.pumpAndSettle();
+    expect(events, contains('tracker.order_answered.scale'));
+    expect(tester.widget<LegendEditorDialog>(find.byType(LegendEditorDialog)).verifyOrder, isTrue);
+  });
+
+  testWidgets('one colour: no order to ask', (tester) async {
+    await open(tester, StatsHarness(page: {'scale': null}, legendRows: [{...legendJson('l0', 'p0', '#A1', 0, label: 'Prise'), 'inScale': true}], days: [...run(DateTime(2026, 3, 1), 3, '#A1')]));
+    expect(find.byKey(const Key('stats.form')), findsNothing);
+  });
+
+  testWidgets('« Plus tard »: kept on the phone for the tracker', (tester) async {
+    await open(tester, StatsHarness(page: {'cadence': null}, days: history));
+    await tester.tap(find.text('Plus tard'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stats.form')), findsNothing);
+    final prefs = await tester.runAsync(SharedPreferences.getInstance);
+    expect(prefs!.getString('stats_later_p0'), '2026-03-20');
+  });
+
+  for (final (days, shown) in [(6, false), (7, true)]) {
+    testWidgets('« Plus tard » $days days ago: ${shown ? 'back' : 'still away'}', (tester) async {
+      SharedPreferences.setMockInitialValues({'app_language': 'fr', 'stats_later_p0': DateTime(2026, 3, 20 - days).toIso8601String().substring(0, 10)});
+      await open(tester, StatsHarness(page: {'cadence': null}, days: history));
+      expect(find.byKey(const Key('stats.form')), shown ? findsOneWidget : findsNothing);
+    });
+  }
+
+  testWidgets('the order has its own « Plus tard »', (tester) async {
+    SharedPreferences.setMockInitialValues({'app_language': 'fr', 'stats_later_p0': '2026-03-19'});
+    await open(tester, StatsHarness(page: {'scale': null}, days: history));
+    expect(find.byKey(const Key('stats.form')), findsOneWidget, reason: 'the filling\'s later is not the order\'s');
+    await tester.tap(find.text('Plus tard'));
+    await tester.pumpAndSettle();
+    final prefs = await tester.runAsync(SharedPreferences.getInstance);
+    expect(prefs!.getString('stats_later_order_p0'), '2026-03-20');
+    expect(find.byKey(const Key('stats.form')), findsNothing);
+  });
+
+  testWidgets('hidden while the phone cannot write (before its full copy)', (tester) async {
+    await open(tester, StatsHarness(page: {'cadence': null}, days: history, sink: RecordingSink()..canWrite = false));
+    expect(find.byKey(const Key('stats.form')), findsNothing);
+  });
+
+  StatsHarness netHarness() => StatsHarness(
+        page: {'reminder': 'evening'},
+        days: [...run(DateTime(2026, 3, 1), 3, '#A2')],
+        morePages: [pageJson('p1', title: 'Humeur', position: 1)],
+        otherDays: {'p1': [...run(DateTime(2026, 3, 4), 9, '#B1')]},
+      );
+
+  testWidgets('the safety net: « Une question, une fois », its sentence, its two answers, no « Plus tard »', (tester) async {
+    await open(tester, netHarness());
+    final net = find.byKey(const Key('stats.net'));
+    expect(net, findsOneWidget);
+    expect(tester.getTopLeft(net).dy, lessThan(top(tester, 'figures')));
+    for (final text in [
+      'UNE QUESTION, UNE FOIS',
+      'Énergie reste vide certains jours où vous coloriez Humeur (9 jours en 3 semaines). Une case vide sur Énergie, ça veut dire…',
+      'Pas encore noté',
+      'Je remplirai plus tard : ces jours ne comptent pas',
+      'Rien ce jour-là',
+      'Les stats comptent les fois',
+      'Modifiable à tout moment dans les réglages du tracker.',
+    ]) {
+      expect(find.descendant(of: net, matching: find.text(text)), findsOneWidget, reason: text);
+    }
+    expect(find.text('Plus tard'), findsNothing);
+  });
+
+  testWidgets('… « Pas encore noté » changes nothing but confirms; the settings do not open', (tester) async {
+    final h = await open(tester, netHarness());
+    await tester.tap(find.text('Pas encore noté'));
+    await tester.pumpAndSettle();
+    final p = h.pages.pages.first;
+    expect([p.cadence, p.reminder, p.fillConfirmedAt != null], [Cadence.daily, Reminder.evening, true]);
+    expect(events, contains('stats.safety_net.daily'));
+    expect(find.byKey(const Key('stats.net')), findsNothing);
+    expect(find.byType(TrackerSettingsSheet), findsNothing);
+  });
+
+  testWidgets('… « Rien ce jour-là » makes it only when, its reminder No, and opens the settings with both rows in highlight', (tester) async {
+    final h = await open(tester, netHarness());
+    await tester.tap(find.text('Rien ce jour-là'));
+    await tester.pumpAndSettle();
+    final p = h.pages.pages.first;
+    expect([p.cadence, p.reminder, p.fillConfirmedAt != null], [Cadence.occasional, Reminder.none, true]);
+    expect(events, contains('stats.safety_net.occasional'));
+    final sheet = tester.widget<TrackerSettingsSheet>(find.byType(TrackerSettingsSheet));
+    expect([sheet.pageId, sheet.highlight, sheet.reminderBefore], ['p0', true, Reminder.evening]);
   });
 
   // Task 7: « Voir ces jours dans la grille › ».

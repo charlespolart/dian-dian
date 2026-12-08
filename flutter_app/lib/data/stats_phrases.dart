@@ -1,8 +1,10 @@
 import '../models/legend_model.dart';
+import '../models/page_model.dart';
 import '../providers/language_provider.dart';
 import 'rhythm.dart';
 import 'stats.dart';
 import 'stats_cards.dart';
+import 'stats_questions.dart';
 import 'tracker_catalogue.dart';
 import 'tracker_shape.dart';
 
@@ -135,6 +137,22 @@ class StatsWords {
     ].join(' · ');
     return _fill('statsPage.grid.banner', {'title': h.title, 'list': list});
   }
+
+  /// The safety net's sentence: « Lecture reste vide certains jours où vous
+  /// coloriez Humeur (9 jours en 3 semaines). Une case vide sur Lecture, ça
+  /// veut dire… ».
+  String netQuestion(PageModel page, SafetyNet n) => _fill('statsPage.net.question', {'name': page.title, 'other': n.other.title, 'n': count(n.days, 'day')});
+
+  /// « Rien ce jour-là », in its template's words while its legend keeps the
+  /// template's shape (Lecture: « Pas lu ce jour-là »).
+  String netNothing(PageModel page, List<LegendModel> legends) {
+    final shape = shapeOf(page, legends);
+    final own = shape.badge == ShapeBadge.template ? LanguageProvider.textOf(lang, 'statsPage.net.nothing.${shape.template!.id}') : null;
+    return own ?? t('statsPage.net.nothing');
+  }
+
+  /// The existing trackers' question: « Comment coloriez-vous Pilule ? ».
+  String formQuestion(PageModel page) => _fill('statsPage.form.question', {'name': page.title});
 
   /// Where [id] stands under its threshold, in its unit: « 4 / 7 nuits ».
   String progressLine(TrackerDays d, CardId id, Progress p) => progress(p, switch (id) {

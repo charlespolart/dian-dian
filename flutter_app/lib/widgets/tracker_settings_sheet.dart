@@ -31,10 +31,20 @@ class TrackerSettingsSheet extends StatefulWidget {
   /// Records a product event (tests); by default, EventsService.
   final void Function(String event)? track;
 
-  const TrackerSettingsSheet({super.key, required this.pageId, this.track});
+  /// Opened right after the Stats page's safety net (chantier 5, lot 2): the
+  /// filling and the reminder in highlight, and [reminderBefore] — the
+  /// reminder the answer put to No — one gesture away.
+  final bool highlight;
+  final Reminder? reminderBefore;
 
-  static Future<void> show(BuildContext context, {required String pageId, Offset? origin, void Function(String event)? track}) =>
-      showAppDialog(context: context, origin: origin, builder: (_) => TrackerSettingsSheet(pageId: pageId, track: track));
+  const TrackerSettingsSheet({super.key, required this.pageId, this.track, this.highlight = false, this.reminderBefore});
+
+  static Future<void> show(BuildContext context, {required String pageId, Offset? origin, void Function(String event)? track, bool highlight = false, Reminder? reminderBefore}) =>
+      showAppDialog(
+        context: context,
+        origin: origin,
+        builder: (_) => TrackerSettingsSheet(pageId: pageId, track: track, highlight: highlight, reminderBefore: reminderBefore),
+      );
 
   @override
   State<TrackerSettingsSheet> createState() => _TrackerSettingsSheetState();
@@ -50,7 +60,16 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
   void initState() {
     super.initState();
     _name.text = _pageOf(context.read<PagesProvider>())?.title ?? '';
+    _reminderBefore = widget.reminderBefore;
   }
+
+  /// A group of rows, in highlight when the panel was opened for them.
+  Widget _group(String key, List<Widget> rows) => Container(
+        key: widget.highlight ? Key(key) : null,
+        padding: widget.highlight ? const EdgeInsets.all(6) : EdgeInsets.zero,
+        decoration: widget.highlight ? BoxDecoration(color: Color.lerp(AppColors.accent, AppColors.shell, 0.86), borderRadius: BorderRadius.circular(8)) : null,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows),
+      );
 
   @override
   void dispose() {
@@ -160,19 +179,21 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
             const SizedBox(height: 12),
             _legendRow(legends, lang),
             const SizedBox(height: 14),
-            SettingTitle(lang.t('sheet.colorIt')),
-            SettingChoice(
-              title: lang.t('trackerSettings.daily'),
-              hint: lang.t('trackerSettings.dailyHint'),
-              selected: page.cadence == Cadence.daily,
-              onTap: () => _setCadence(page, Cadence.daily),
-            ),
-            SettingChoice(
-              title: lang.t('trackerSettings.occasional'),
-              hint: lang.t('trackerSettings.occasionalHint'),
-              selected: page.cadence == Cadence.occasional,
-              onTap: () => _setCadence(page, Cadence.occasional),
-            ),
+            _group('settings.highlight.fill', [
+              SettingTitle(lang.t('sheet.colorIt')),
+              SettingChoice(
+                title: lang.t('trackerSettings.daily'),
+                hint: lang.t('trackerSettings.dailyHint'),
+                selected: page.cadence == Cadence.daily,
+                onTap: () => _setCadence(page, Cadence.daily),
+              ),
+              SettingChoice(
+                title: lang.t('trackerSettings.occasional'),
+                hint: lang.t('trackerSettings.occasionalHint'),
+                selected: page.cadence == Cadence.occasional,
+                onTap: () => _setCadence(page, Cadence.occasional),
+              ),
+            ]),
             if (legends.length >= 2) ...[
               const SizedBox(height: 10),
               SettingTitle(lang.t('trackerSettings.colorsGo')),
@@ -190,24 +211,26 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
               ),
             ],
             const SizedBox(height: 10),
-            SettingTitle(lang.t('reminder.title')),
-            ReminderChoices(value: page.reminder, lang: lang, onChanged: (r) => _setReminder(page, r)),
-            if (_reminderBefore != null) ...[
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(child: Text(lang.t('trackerSettings.reminderOff'), style: AppFonts.dot(fontSize: 11, color: AppColors.text))),
-                  PressScale(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _undoReminder,
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Text(lang.t('trackerSettings.undo'), style: AppFonts.pixel(fontSize: 11, color: AppColors.accent)),
+            _group('settings.highlight.reminder', [
+              SettingTitle(lang.t('reminder.title')),
+              ReminderChoices(value: page.reminder, lang: lang, onChanged: (r) => _setReminder(page, r)),
+              if (_reminderBefore != null) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(child: Text(lang.t('trackerSettings.reminderOff'), style: AppFonts.dot(fontSize: 11, color: AppColors.text))),
+                    PressScale(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _undoReminder,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Text(lang.t('trackerSettings.undo'), style: AppFonts.pixel(fontSize: 11, color: AppColors.accent)),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ]),
             if (page.cadence == Cadence.occasional) ...[
               const SizedBox(height: 8),
               Row(

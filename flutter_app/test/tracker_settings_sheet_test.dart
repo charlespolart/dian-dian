@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dian_dian/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,7 +25,7 @@ class SettingsHarness {
   late final LegendsProvider legends;
   late final Widget widget;
 
-  SettingsHarness({Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool days = true}) {
+  SettingsHarness({Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool days = true, bool highlight = false, Reminder? reminderBefore}) {
     pages = PagesProvider(audio: AudioService.silent(), sink: sink)..applyBootstrap([{...pageJson('p', title: 'Reading'), ...page}]);
     this.legends = LegendsProvider(audio: AudioService.silent(), sink: sink)
       ..applyBootstrap({'p': legends ?? [legendJson('l1', 'p', '#FA5252', 0, label: '1 h'), legendJson('l2', 'p', '#FFC9C9', 1, label: 'None')]})
@@ -42,7 +43,7 @@ class SettingsHarness {
       child: MaterialApp(
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () => TrackerSettingsSheet.show(context, pageId: 'p', track: events.add),
+            onPressed: () => TrackerSettingsSheet.show(context, pageId: 'p', track: events.add, highlight: highlight, reminderBefore: reminderBefore),
             child: const Text('open'),
           ),
         ),
@@ -56,11 +57,11 @@ class SettingsHarness {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<SettingsHarness> open(WidgetTester tester, {Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool days = true}) async {
+  Future<SettingsHarness> open(WidgetTester tester, {Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool days = true, bool highlight = false, Reminder? reminderBefore}) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    final h = SettingsHarness(page: page, legends: legends, days: days);
+    final h = SettingsHarness(page: page, legends: legends, days: days, highlight: highlight, reminderBefore: reminderBefore);
     await tester.pumpWidget(h.widget);
     await tester.pump();
     await tester.tap(find.text('open'));
@@ -202,5 +203,23 @@ void main() {
     await open(tester);
     await tapText(tester, 'Edit the legend ›');
     expect(find.text('Legend'), findsOneWidget);
+  });
+
+  testWidgets('opened after the safety net\'s « Nothing that day » (chantier 5, lot 2): the filling and the reminder in highlight, the reminder before one gesture away', (tester) async {
+    final h = await open(tester, page: {'cadence': 'occasional', 'reminder': 'none'}, highlight: true, reminderBefore: Reminder.evening);
+    for (final row in ['settings.highlight.fill', 'settings.highlight.reminder']) {
+      final box = tester.widget<Container>(find.byKey(Key(row)));
+      expect((box.decoration! as BoxDecoration).color, isNot(AppColors.shell), reason: row);
+    }
+    expect(find.descendant(of: find.byKey(const Key('settings.highlight.fill')), matching: find.text('Only when it happens')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('settings.highlight.reminder')), matching: find.text('Reminder set to No: it would ring on the days without.')), findsOneWidget);
+    await tapText(tester, 'UNDO');
+    expect(h.settings, {'id': 'p', 'reminder': 'evening'});
+  });
+
+  testWidgets('opened as usual: nothing in highlight', (tester) async {
+    await open(tester, page: {'cadence': 'daily'});
+    expect(find.byKey(const Key('settings.highlight.fill')), findsNothing);
+    expect(find.byKey(const Key('settings.highlight.reminder')), findsNothing);
   });
 }

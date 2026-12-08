@@ -82,6 +82,10 @@ class PagesProvider extends ChangeNotifier {
 
   /// True, after telling the user, when the phone cannot write yet (no full
   /// copy of the account, H15): the change is not made.
+  /// Whether a change can be made now: false before the phone has its full
+  /// copy (the Stats page's questions wait for it, chantier 5).
+  bool get canWrite => _sink?.canWrite ?? true;
+
   bool _refused() {
     final sink = _sink;
     if (sink == null || sink.canWrite) return false;

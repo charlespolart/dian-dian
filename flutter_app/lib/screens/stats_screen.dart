@@ -8,8 +8,10 @@ import '../data/stats.dart';
 import '../data/stats_cards.dart';
 import '../data/stats_examples.dart';
 import '../data/stats_phrases.dart';
+import '../data/stats_questions.dart';
 import '../models/legend_model.dart';
 import '../models/page_model.dart';
+import '../models/tracker_settings.dart';
 import '../models/year_cells.dart';
 import '../providers/auth_provider.dart';
 import '../providers/cells_provider.dart';
@@ -20,8 +22,11 @@ import '../providers/premium_provider.dart';
 import '../services/events_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/paywall_dialog.dart';
+import '../widgets/legend_editor_dialog.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/stats_card.dart';
+import '../widgets/tracker_setting_choices.dart';
+import '../widgets/tracker_settings_sheet.dart';
 
 /// The Stats page of a tracker (chantier 5, lot 2; spec
 /// `docs/superpowers/specs/2026-11-24-stats-design.md`), for everyone.
@@ -91,7 +96,7 @@ class _StatsScreenState extends State<StatsScreen> {
   void initState() {
     super.initState();
     unawaited(StatsScreen.track('stats.opened.${context.read<PremiumProvider>().isPremium ? 'premium' : 'free'}'));
-    unawaited(_loadCounted());
+    unawaited(_loadPrefs());
   }
 
   /// Leaves the page — only this route, whatever is over it.
@@ -149,6 +154,7 @@ class _StatsScreenState extends State<StatsScreen> {
           children: [
             Text(words.badge(c.days), key: const Key('stats.badge'), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
             const SizedBox(height: 10),
+            if (_topCard(c, words, lang, pages, cells) case final top?) ...[top, const SizedBox(height: 10)],
             for (final id in c.cards)
               if (_card(c, words, id) case final card?) ...[card, const SizedBox(height: 10)],
             if (!c.premium) _freeList(c, words, lang),
@@ -187,11 +193,167 @@ class _StatsScreenState extends State<StatsScreen> {
   Set<DateTime> _counted = const {};
   String get _countedKey => 'stats_counted_${widget.pageId}';
 
-  Future<void> _loadCounted() async {
+  // « Plus tard » on the questions at the top, kept on the phone per tracker
+  // (`stats_later_<id>`, and `stats_later_order_<id>` for the order: the day
+  // it was said); back 7 days later. The questions wait for them.
+  DateTime? _later, _laterOrder;
+  bool _prefsRead = false;
+
+  Future<void> _loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getStringList(_countedKey) ?? const [];
+    DateTime? day(String? s) => switch (DateTime.tryParse(s ?? '')) {
+          final d? => DateTime.utc(d.year, d.month, d.day),
+          null => null,
+        };
     if (!mounted) return;
-    setState(() => _counted = {for (final s in saved) if (DateTime.tryParse(s) case final d?) DateTime.utc(d.year, d.month, d.day)});
+    setState(() {
+      _counted = {for (final s in saved) ?day(s)};
+      _later = day(prefs.getString('stats_later_${widget.pageId}'));
+      _laterOrder = day(prefs.getString('stats_later_order_${widget.pageId}'));
+      _prefsRead = true;
+    });
+  }
+
+  DateTime get _today {
+    final now = widget.now();
+    return DateTime.utc(now.year, now.month, now.day);
+  }
+
+  /// « Plus tard » said less than 7 days ago.
+  bool _away(DateTime? said) => said != null && _today.difference(said).inDays < 7;
+
+  void _sayLater(String key, void Function(DateTime day) keep) {
+    final today = _today;
+    setState(() => keep(today));
+    unawaited(SharedPreferences.getInstance().then((p) => p.setString(key, today.toIso8601String().substring(0, 10))));
+  }
+
+  /// The card at the top, one at a time (spec « La page Stats »): a tracker
+  /// never asked — its filling, then the order of its colours — or else the
+  /// safety net; none before the phone can write (its full copy).
+  Widget? _topCard(_Computed c, StatsWords words, LanguageProvider lang, PagesProvider pages, CellsProvider cells) {
+    if (!_prefsRead || !pages.canWrite) return null;
+    final page = c.page;
+    if (neverAsked(page)) {
+      if (_away(_later)) return null;
+      return _question(
+        key: 'stats.form',
+        words: words,
+        title: words.t('statsPage.form.title'),
+        question: words.formQuestion(page),
+        answers: [
+          (lang.t('trackerSettings.daily'), lang.t('trackerSettings.dailyHint'), () => _answerFill(page, Cadence.daily)),
+          (lang.t('trackerSettings.occasional'), lang.t('trackerSettings.occasionalHint'), () => _answerFill(page, Cadence.occasional)),
+        ],
+        later: () => _sayLater('stats_later_${page.id}', (d) => _later = d),
+      );
+    }
+    final legends = [...c.legends]..sort((a, b) => a.position.compareTo(b.position));
+    if (page.scale == null && legends.length >= 2) {
+      if (_away(_laterOrder)) return null;
+      return _question(
+        key: 'stats.form',
+        words: words,
+        title: words.t('statsPage.form.title'),
+        question: lang.t('legend.order.question').replaceAll('{a}', legends[0].label).replaceAll('{b}', legends[1].label),
+        answers: [
+          (lang.t('legend.order.scale'), lang.t('legend.order.scaleHint'), () => _answerOrder(page, true)),
+          (lang.t('legend.order.kinds'), lang.t('legend.order.kindsHint'), () => _answerOrder(page, false)),
+        ],
+        later: () => _sayLater('stats_later_order_${page.id}', (d) => _laterOrder = d),
+      );
+    }
+    final net = safetyNet(page: page, pages: pages.pages, daysOf: cells.allDays, today: widget.now());
+    if (net == null) return null;
+    return _question(
+      key: 'stats.net',
+      words: words,
+      title: words.t('statsPage.net.title'),
+      question: words.netQuestion(page, net),
+      answers: [
+        (words.t('statsPage.net.notYet'), words.t('statsPage.net.notYetHint'), () => _answerNet(page, Cadence.daily)),
+        (words.netNothing(page, c.legends), words.t('statsPage.net.nothingHint'), () => _answerNet(page, Cadence.occasional)),
+      ],
+      note: lang.t('tracker.changeAnytime'),
+    );
+  }
+
+  Widget _question({
+    required String key,
+    required StatsWords words,
+    required String title,
+    required String question,
+    required List<(String, String, VoidCallback)> answers,
+    VoidCallback? later,
+    String? note,
+  }) =>
+      Container(
+        key: Key(key),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        decoration: BoxDecoration(
+          color: AppColors.shell,
+          border: Border.all(color: AppColors.accent),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title.toUpperCase(), style: AppFonts.pixel(fontSize: 10, color: AppColors.accent)),
+            const SizedBox(height: 8),
+            Text(question, style: AppFonts.dot(fontSize: 14, color: AppColors.text)),
+            const SizedBox(height: 6),
+            for (final (answer, hint, onTap) in answers) SettingChoice(title: answer, hint: hint, selected: false, onTap: onTap),
+            if (note != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(note, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted))),
+            if (later != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: PressScale(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: later,
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Text(words.t('statsPage.form.later'), style: AppFonts.pixel(fontSize: 11, color: AppColors.accent)),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  /// The filling answered (« Seulement quand » puts the reminder to No).
+  Future<void> _answerFill(PageModel page, Cadence cadence) async {
+    final silence = cadence == Cadence.occasional && page.reminder != Reminder.none;
+    unawaited(StatsScreen.track('stats.form_answered'));
+    await context.read<PagesProvider>().updateSettings(page.id, cadence: cadence, reminder: silence ? Reminder.none : null, confirmFill: true);
+  }
+
+  /// The order answered; « Du plus au moins » on a tracker with days opens
+  /// its legend to check the order (spec « Les trackers déjà créés », 4).
+  Future<void> _answerOrder(PageModel page, bool scale) async {
+    final hasDays = context.read<CellsProvider>().allDays(page.id).isNotEmpty;
+    unawaited(StatsScreen.track('tracker.order_answered.${scale ? 'scale' : 'kinds'}'));
+    await context.read<PagesProvider>().updateSettings(page.id, scale: scale);
+    if (!mounted || !scale || !hasDays) return;
+    await LegendEditorDialog.show(context, pageId: page.id, verifyOrder: true);
+  }
+
+  /// The safety net answered: « Pas encore noté » changes nothing but says
+  /// it was answered; « Rien ce jour-là » makes the tracker only when, its
+  /// reminder No, then opens its settings with both rows in highlight and
+  /// the reminder before one gesture away.
+  Future<void> _answerNet(PageModel page, Cadence cadence) async {
+    final before = page.reminder;
+    final silence = cadence == Cadence.occasional && before != Reminder.none;
+    unawaited(StatsScreen.track('stats.safety_net.${cadence.name}'));
+    await context.read<PagesProvider>().updateSettings(
+          page.id,
+          cadence: cadence == page.cadence ? null : cadence,
+          reminder: silence ? Reminder.none : null,
+          confirmFill: true,
+        );
+    if (!mounted || cadence != Cadence.occasional) return;
+    await TrackerSettingsSheet.show(context, pageId: page.id, highlight: true, reminderBefore: silence ? before : null);
   }
 
   void _count(DateTime start) {
