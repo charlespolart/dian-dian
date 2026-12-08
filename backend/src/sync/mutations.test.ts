@@ -124,6 +124,12 @@ test('a later change of settings: what it may change, never the template, never 
   assert.notEqual(parseMutation(raw('page.settings', { id: ID2, rhythmLegendId: null })), null);
   assert.equal(parseMutation(raw('page.settings', { id: ID2, rhythmLegendId: 'red' })), null);
   assert.notEqual(parseMutation(raw('page.create', { id: ID2, title: 'X', rhythmLegendId: LEGEND })), null);
+  // The consent of a Cycle tracker (open points, 2026-12-08): a flag, and the date a phone already holds.
+  assert.notEqual(parseMutation(raw('page.create', { id: ID2, title: 'Cycle', template: 'cycle', templateForm: 'new', healthConsent: true })), null);
+  assert.notEqual(parseMutation(raw('page.create', { id: ID2, title: 'Cycle', healthConsent: true, healthConsentAt: '2026-11-30T08:15:00.000Z' })), null);
+  assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'Cycle', healthConsent: false })), null);
+  assert.equal(parseMutation(raw('page.create', { id: ID2, title: 'Cycle', healthConsent: true, healthConsentAt: 'hier' })), null);
+  assert.equal(parseMutation(raw('page.settings', { id: ID2, healthConsent: true })), null, 'only at its creation');
   assert.notEqual(parseMutation(raw('legend.settings', { id: ID2, inScale: false })), null);
   assert.equal(parseMutation(raw('legend.settings', { id: ID2, templateSlot: 2 })), null, 'a colour\'s place is set at creation only');
 });

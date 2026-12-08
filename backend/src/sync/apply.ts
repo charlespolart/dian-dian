@@ -17,6 +17,7 @@ import { daysInMonth } from '../lib/dates.js';
 import { isUnlimited, lockedPageIds, maxFreeTrackers } from '../lib/premium.js';
 import { cellKey, nextRev, touchPageContent, trace, type Tx } from '../lib/revs.js';
 import { countAccount } from '../lib/accountCounts.js';
+import { consentDate } from '../lib/consent.js';
 import { dayNumber, judge, mergeOrder, type ElementState, type Mutation, type MutationResult } from './mutations.js';
 
 /** An event for the account's other devices: [name, data]. */
@@ -116,6 +117,8 @@ export async function applyMutation(tx: Tx, userId: string, m: Mutation): Promis
         ...(d.estimate !== undefined ? { estimate: d.estimate } : {}),
         // The rhythm's subject: one of the legends sent with it.
         rhythmLegendId: ownSubject(d.rhythmLegendId, ((d.legends ?? []) as { id: string }[]).map((l) => l.id)),
+        // A Cycle tracker's consent (open points, 2026-12-08).
+        healthConsentAt: consentDate(d.healthConsent, d.healthConsentAt, new Date()),
       }).returning();
       const inputs = (d.legends ?? []) as { id: string; color: string; label: string; inScale?: boolean; nothing?: boolean; templateSlot?: number }[];
       const created = inputs.length === 0 ? [] : await tx.insert(legends)
@@ -124,9 +127,12 @@ export async function applyMutation(tx: Tx, userId: string, m: Mutation): Promis
           inScale: l.inScale ?? true, nothing: l.nothing ?? false, templateSlot: l.templateSlot ?? null,
         })))
         .returning();
-      // Which templates are used, counted without the account: a template's
-      // name may say something of a person's health (Cycle).
-      if (d.template !== undefined) await countAccount(tx, `tracker.created.template.${d.template}`);
+      // Which templates are used, counted without the account — never Cycle:
+      // its health data serve the person alone (open points, 2026-12-08).
+      // Only a Cycle without its consent is counted, so that a path that
+      // forgot it shows in the numbers.
+      if (d.template !== undefined && d.template !== 'cycle') await countAccount(tx, `tracker.created.template.${d.template}`);
+      if (d.template === 'cycle' && d.healthConsent !== true) await countAccount(tx, 'tracker.cycle_without_consent');
       return applied({ element: rev, content: rev, account: rev }, [
         ['page:created', { ...pageBody(page), legends: created }],
         ...created.map((l): Outgoing => ['legend:created', l]),

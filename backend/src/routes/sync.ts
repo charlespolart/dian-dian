@@ -159,6 +159,7 @@ router.get('/', async (req, res) => {
         // Its settings (chantier 5).
         cadence: p.cadence, scale: p.scale, reminder: p.reminder, template: p.template, templateForm: p.templateForm,
         estimate: p.estimate, fillConfirmedAt: p.fillConfirmedAt, rhythmLegendId: p.rhythmLegendId,
+        healthConsentAt: p.healthConsentAt,
       })),
       legends: legendRows.map((l) => ({
         id: l.id, pageId: l.pageId, color: l.color, label: l.label, position: l.position, rev: l.rev, editRev: l.editRev,

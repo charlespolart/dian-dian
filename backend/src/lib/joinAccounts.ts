@@ -54,6 +54,8 @@ export type TrackerSettings = {
   estimate: boolean;
   fillConfirmedAt: Date | null;
   rhythmLegendId?: string | null;
+  /** A Cycle tracker's consent (open points, 2026-12-08): it goes wherever the tracker goes. */
+  healthConsentAt?: Date | null;
 };
 
 /** `originId`: in an account made from a copy, the tracker of the original this one copies (lot 5). */
@@ -120,6 +122,7 @@ export async function trackersOf(ex: Executor, userId: string): Promise<Tracker[
     // Its settings (chantier 5): a take-back copies them with it.
     cadence: pages.cadence, scale: pages.scale, reminder: pages.reminder, template: pages.template, templateForm: pages.templateForm,
     estimate: pages.estimate, fillConfirmedAt: pages.fillConfirmedAt, rhythmLegendId: pages.rhythmLegendId,
+    healthConsentAt: pages.healthConsentAt,
   }).from(pages).where(eq(pages.userId, userId)).orderBy(asc(pages.position), asc(pages.createdAt));
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
@@ -291,6 +294,8 @@ export async function joinAccounts(
     await tx.update(pages).set({
       cadence: t.cadence, scale: t.scale, reminder: t.reminder, template: t.template, templateForm: t.templateForm,
       estimate: t.estimate, fillConfirmedAt: t.fillConfirmedAt,
+      // The consent comes with the template it was given for.
+      healthConsentAt: t.healthConsentAt ?? null,
     }).where(eq(pages.id, twin.id));
     // Identical legends, in the same order: each colour takes its own.
     const theirs = [...t.legends].sort((a, b) => a.position - b.position);

@@ -138,7 +138,7 @@ export async function takeBackTrackers(me: string, requestId: string, sessionId:
           userId: me, title: t.title, palette: t.palette, position: last + 1 + i,
           rev, editRev: rev, contentRev: rev, legendsOrderRev: rev, keepFree: false,
           cadence: t.cadence, scale: t.scale, reminder: t.reminder, template: t.template, templateForm: t.templateForm,
-          estimate: t.estimate, fillConfirmedAt: t.fillConfirmedAt,
+          estimate: t.estimate, fillConfirmedAt: t.fillConfirmedAt, healthConsentAt: t.healthConsentAt ?? null,
         }).returning({ id: pages.id });
         if (t.legends.length > 0) {
           const made = await tx.insert(legends).values(t.legends.map((l) => ({

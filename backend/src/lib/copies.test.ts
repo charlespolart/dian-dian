@@ -67,3 +67,10 @@ test('a copy carries its trackers\' settings and their colours\' (chantier 5)', 
   assert.ok(!parseCopy(body({ pages: [page(10, { cadence: 'weekly' })] })).ok);
 });
 
+test('a copy carries a Cycle tracker\'s consent and its date (open points, 2026-12-08)', () => {
+  const read = parseCopy(body({ pages: [page(10, { template: 'cycle', templateForm: 'new', healthConsent: true, healthConsentAt: '2026-11-30T08:15:00.000Z' })] }));
+  assert.ok(read.ok);
+  assert.deepEqual(read.ok && [read.copy.pages[0].healthConsent, read.copy.pages[0].healthConsentAt], [true, '2026-11-30T08:15:00.000Z']);
+  assert.ok(!parseCopy(body({ pages: [page(10, { healthConsent: true, healthConsentAt: 'hier' })] })).ok);
+});
+

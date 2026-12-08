@@ -40,6 +40,10 @@ export const mutationData = {
     templateForm: z.enum(['new', 'old']).optional(),
     estimate: z.boolean().optional(),
     rhythmLegendId: id.nullable().optional(),
+    // A Cycle tracker's consent (open points, 2026-12-08): the flag, and the
+    // date a phone already holds (a tracker sent again).
+    healthConsent: z.literal(true).optional(),
+    healthConsentAt: z.iso.datetime({ offset: true }).optional(),
     legends: z.array(z.object({
       id, color: hex, label: text({ min: 1, max: 30 }),
       inScale: z.boolean().optional(), nothing: z.boolean().optional(), templateSlot: z.number().int().min(0).max(11).optional(),

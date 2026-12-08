@@ -20,6 +20,7 @@ import type { db as database } from '../db/index.js';
 import { accountKeys, cells, deletedAccounts, legends, oauthAccounts, pages, users } from '../db/schema.js';
 import { date, hex, id, palette } from '../sync/mutations.js';
 import { accountKind } from './accountKind.js';
+import { consentDate } from './consent.js';
 import { daysInMonth } from './dates.js';
 import { hashToken } from './jwt.js';
 import { maxFreeTrackers } from './premium.js';
@@ -100,6 +101,9 @@ const copyPage = z.object({
   estimate: z.boolean().optional(),
   fillConfirmed: z.boolean().optional(),
   rhythmLegendId: id.nullable().optional(),
+  // A Cycle tracker's consent and its date (open points, 2026-12-08).
+  healthConsent: z.literal(true).optional(),
+  healthConsentAt: z.iso.datetime({ offset: true }).optional(),
   legends: z.array(z.object({
     id, color: hex, label: text({ min: 1, max: 30 }),
     inScale: z.boolean().optional(), nothing: z.boolean().optional(), templateSlot: z.number().int().min(0).max(11).optional(),
@@ -177,6 +181,7 @@ export async function receiveCopy(tx: Tx, copy: Copy, { copyOf }: { copyOf: stri
     keepFree: p.keepFree === true, originId: copyOf === null ? null : p.origin ?? null, rev: 1, editRev: 1, contentRev: 1,
     cadence: p.cadence ?? null, scale: p.scale ?? null, reminder: p.reminder ?? 'evening', template: p.template ?? null,
     templateForm: p.templateForm ?? null, estimate: p.estimate ?? false, fillConfirmedAt: p.fillConfirmed ? now : null,
+    healthConsentAt: consentDate(p.healthConsent, p.healthConsentAt, now),
     rhythmLegendId: ownSubject(p.rhythmLegendId, p.legends.map((l) => l.id)),
   })));
   const legendRows = copy.pages.flatMap((p) => p.legends.map((l, position) => ({

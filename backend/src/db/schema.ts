@@ -421,6 +421,9 @@ export const pages = pgTable('pages', {
   templateForm: text('template_form'),
   estimate: boolean('estimate').notNull().default(false),
   fillConfirmedAt: timestamp('fill_confirmed_at', { withTimezone: true }),
+  // A Cycle tracker: when the person consented to keeping its health data
+  // (open points, 2026-12-08; register, fiche 3). Null for every other.
+  healthConsentAt: timestamp('health_consent_at', { withTimezone: true }),
   // The rhythm's chosen subject (chantier 5, lot 2): one of its legends;
   // null = the default subject. Emptied when that legend is deleted.
   rhythmLegendId: uuid('rhythm_legend_id'),
