@@ -17,6 +17,7 @@
  * above both counters (R), stamped on every page, legend and day that
  * moved: its other phones read them at their next sync.
  */
+import { legendAtSamePlace } from './rhythmLegend.js';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { db as database } from '../db/index.js';
 import {
@@ -39,7 +40,7 @@ export type TrackerContent = {
   title: string;
   palette: string | null;
   /** A legend's settings (chantier 5) are there when read from the base. */
-  legends: { color: string; label: string; position: number; inScale?: boolean; nothing?: boolean; templateSlot?: number | null }[];
+  legends: { id?: string; color: string; label: string; position: number; inScale?: boolean; nothing?: boolean; templateSlot?: number | null }[];
   cells: { year: number; month: number; day: number; color: string; comment: string | null }[];
 };
 
@@ -52,6 +53,7 @@ export type TrackerSettings = {
   templateForm: string | null;
   estimate: boolean;
   fillConfirmedAt: Date | null;
+  rhythmLegendId?: string | null;
 };
 
 /** `originId`: in an account made from a copy, the tracker of the original this one copies (lot 5). */
@@ -117,13 +119,13 @@ export async function trackersOf(ex: Executor, userId: string): Promise<Tracker[
     id: pages.id, title: pages.title, palette: pages.palette, position: pages.position, originId: pages.originId,
     // Its settings (chantier 5): a take-back copies them with it.
     cadence: pages.cadence, scale: pages.scale, reminder: pages.reminder, template: pages.template, templateForm: pages.templateForm,
-    estimate: pages.estimate, fillConfirmedAt: pages.fillConfirmedAt,
+    estimate: pages.estimate, fillConfirmedAt: pages.fillConfirmedAt, rhythmLegendId: pages.rhythmLegendId,
   }).from(pages).where(eq(pages.userId, userId)).orderBy(asc(pages.position), asc(pages.createdAt));
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const [legendRows, cellRows] = await Promise.all([
     ex.select({
-      pageId: legends.pageId, color: legends.color, label: legends.label, position: legends.position,
+      id: legends.id, pageId: legends.pageId, color: legends.color, label: legends.label, position: legends.position,
       inScale: legends.inScale, nothing: legends.nothing, templateSlot: legends.templateSlot,
     }).from(legends).where(inArray(legends.pageId, ids)),
     ex.select({ pageId: cells.pageId, year: cells.year, month: cells.month, day: cells.day, color: cells.color, comment: cells.comment })
@@ -298,6 +300,10 @@ export async function joinAccounts(
       if (!l) break;
       await tx.update(legends).set({ inScale: l.inScale ?? true, nothing: l.nothing ?? false, templateSlot: l.templateSlot ?? null, rev }).where(eq(legends.id, row.id));
     }
+    // The rhythm's subject: the twin's legend at the same place (chantier 5, lot 2).
+    const subject = legendAtSamePlace(t.rhythmLegendId ?? null,
+      theirs.map((l, i) => ({ id: l.id ?? '', position: i })), mine.map((l, i) => ({ id: l.id, position: i })));
+    await tx.update(pages).set({ rhythmLegendId: subject }).where(eq(pages.id, twin.id));
   }
 
   if (added.length > 0) {

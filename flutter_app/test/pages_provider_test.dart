@@ -283,4 +283,16 @@ void main() {
     await p.createFirstTracker(title: 'Humeur', legends: const [], replaces: 'a');
     expect(sink.judged, ['page.delete'], reason: 'a day another phone just put in it keeps it');
   });
+
+  test('lot 2: the rhythm\'s subject, set and set back to the default, at once and written as such', () async {
+    final p = withPages([pageJson('a')]);
+    await p.setRhythmSubject('a', 'l2');
+    expect(p.pages.single.rhythmLegendId, 'l2');
+    await p.setRhythmSubject('a', null);
+    expect(p.pages.single.rhythmLegendId, isNull);
+    expect(sink.log, [
+      ['page.settings', {'id': 'a', 'rhythmLegendId': 'l2'}],
+      ['page.settings', {'id': 'a', 'rhythmLegendId': null}],
+    ]);
+  });
 }

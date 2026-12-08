@@ -57,8 +57,9 @@ class Rhythm {
     required Map<int, YearCells> cellsByYear,
     required DateTime today,
     DateTime? until,
+    String? subjectLegendId,
   }) {
-    final subject = _subjectOf(page, legends);
+    final subject = _subjectOf(page, legends, subjectLegendId ?? page.rhythmLegendId);
     final days = <DateTime>[
       for (final year in cellsByYear.values)
         for (final c in year.values)
@@ -96,7 +97,11 @@ class Rhythm {
   /// colours apart when its colours go from more to less. A colour two
   /// legends share is the first one's; a day in a colour no legend has is
   /// not the subject's.
-  static Set<String> _subjectOf(PageModel page, List<LegendModel> legends) {
+  static Set<String> _subjectOf(PageModel page, List<LegendModel> legends, String? chosen) {
+    // A chosen subject (lot 2, `rhythm_legend_id`): that colour alone; a
+    // legend no longer there: the default.
+    final picked = chosen == null ? null : legends.where((l) => l.id == chosen).firstOrNull;
+    if (picked != null) return {legendOfColor(legends, picked.color)!.color.toUpperCase()};
     final subject = <String>{};
     for (final l in legends) {
       final first = legendOfColor(legends, l.color)!;

@@ -87,6 +87,11 @@ List<CopyGesture> copyDiff({
     ];
     if (order.join(',') != left.join(',')) gestures.add((kind: 'legends.reorder', data: {'pageId': o, 'ids': order}));
 
+    // The rhythm's subject (lot 2), on the original's legend — after the
+    // legends, so that a legend made since exists when it is named.
+    final subject = page.rhythmLegendId == null ? null : legends[page.rhythmLegendId] ?? page.rhythmLegendId;
+    if (subject != was.rhythmLegendId) gestures.add((kind: 'page.settings', data: {'id': o, 'rhythmLegendId': subject}));
+
     // Its days.
     final cellsNow = {for (final year in (provisional.cells[page.id] ?? const {}).values) for (final c in year.values) _day(c): c};
     final cellsBefore = {for (final year in (origin.cells[o] ?? const {}).values) for (final c in year.values) _day(c): c};

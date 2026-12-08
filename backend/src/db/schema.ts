@@ -421,6 +421,9 @@ export const pages = pgTable('pages', {
   templateForm: text('template_form'),
   estimate: boolean('estimate').notNull().default(false),
   fillConfirmedAt: timestamp('fill_confirmed_at', { withTimezone: true }),
+  // The rhythm's chosen subject (chantier 5, lot 2): one of its legends;
+  // null = the default subject. Emptied when that legend is deleted.
+  rhythmLegendId: uuid('rhythm_legend_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   index('pages_user_id_idx').on(t.userId),

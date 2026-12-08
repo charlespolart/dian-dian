@@ -10,6 +10,7 @@
  * Charles: losing entries would cost more than the rule earns); one made
  * online keeps today's checks.
  */
+import { ownSubject } from '../lib/rhythmLegend.js';
 import { and, asc, count, eq, inArray, max, ne, sql } from 'drizzle-orm';
 import { cells, deletions, legends, pages, users } from '../db/schema.js';
 import { daysInMonth } from '../lib/dates.js';
@@ -113,6 +114,8 @@ export async function applyMutation(tx: Tx, userId: string, m: Mutation): Promis
         ...(d.reminder !== undefined ? { reminder: d.reminder } : {}),
         ...(d.template !== undefined ? { template: d.template, templateForm: d.templateForm } : {}),
         ...(d.estimate !== undefined ? { estimate: d.estimate } : {}),
+        // The rhythm's subject: one of the legends sent with it.
+        rhythmLegendId: ownSubject(d.rhythmLegendId, ((d.legends ?? []) as { id: string }[]).map((l) => l.id)),
       }).returning();
       const inputs = (d.legends ?? []) as { id: string; color: string; label: string; inScale?: boolean; nothing?: boolean; templateSlot?: number }[];
       const created = inputs.length === 0 ? [] : await tx.insert(legends)
@@ -164,6 +167,11 @@ export async function applyMutation(tx: Tx, userId: string, m: Mutation): Promis
       const set: Record<string, unknown> = { rev, editRev: rev };
       for (const key of ['cadence', 'scale', 'reminder', 'estimate'] as const) if (d[key] !== undefined) set[key] = d[key];
       if (d.fillConfirmed === true && page!.fillConfirmedAt === null) set.fillConfirmedAt = new Date();
+      if (d.rhythmLegendId !== undefined) {
+        // One of its own legends, else the default subject (deleted meanwhile elsewhere).
+        const own = await tx.select({ id: legends.id }).from(legends).where(eq(legends.pageId, d.id));
+        set.rhythmLegendId = ownSubject(d.rhythmLegendId, own.map((l) => l.id));
+      }
       const [row] = await tx.update(pages).set(set).where(eq(pages.id, d.id)).returning();
       return applied({ element: rev, account: rev }, [['page:updated', pageBody(row)]]);
     }
@@ -236,6 +244,8 @@ export async function applyMutation(tx: Tx, userId: string, m: Mutation): Promis
       const rev = await nextRev(tx, userId);
       if (m.kind === 'legend.delete') {
         await tx.delete(legends).where(eq(legends.id, d.id));
+        // The rhythm's subject it was: back to the default (each phone does the same).
+        await tx.update(pages).set({ rhythmLegendId: null }).where(and(eq(pages.id, legend!.pageId), eq(pages.rhythmLegendId, d.id)));
         await trace(tx, [{ userId, kind: 'legend', key: d.id, pageId: legend!.pageId, rev }]);
         await touchPageContent(tx, legend!.pageId, rev);
         return applied({ element: rev, content: rev, account: rev }, [['legend:deleted', { id: d.id, pageId: legend!.pageId }]]);

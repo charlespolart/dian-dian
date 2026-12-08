@@ -1,0 +1,1 @@
+ALTER TABLE "pages" ADD COLUMN "rhythm_legend_id" uuid;

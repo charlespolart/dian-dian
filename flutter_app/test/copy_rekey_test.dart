@@ -63,4 +63,14 @@ void main() {
     final ids = CopyIds(pages: {p1: 'P1'}, legends: {l1: 'L1'});
     expect(ids.origins(), {'pages': {'P1': p1}, 'legends': {'L1': l1}});
   });
+
+  test('lot 2: the rhythm\'s subject takes its legend\'s new id, in the copy and in a queued change', () {
+    final ids = CopyIds(pages: {p1: 'P1', p2: 'P2'}, legends: {l1: 'L1', l2: 'L2'});
+    final withSubject = body();
+    ((withSubject['pages'] as List).first as Map)['rhythmLegendId'] = l1;
+    expect(((ids.rekeyBody(withSubject)['pages'] as List).first as Map)['rhythmLegendId'], 'L1');
+    expect(ids.rekey('page.settings', {'id': p1, 'rhythmLegendId': l2}), {'id': 'P1', 'rhythmLegendId': 'L2'});
+    expect(ids.rekey('page.settings', {'id': p1, 'rhythmLegendId': null}), {'id': 'P1', 'rhythmLegendId': null});
+    expect(ids.rekey('page.create', {'id': 'made', 'title': 'N', 'rhythmLegendId': l1})['rhythmLegendId'], 'L1');
+  });
 }

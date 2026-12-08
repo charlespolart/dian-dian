@@ -58,7 +58,7 @@ class LocalStore {
   bool _closed = false;
 
   /// 2: the settings of a tracker and of its colours (chantier 5).
-  static const _schemaVersion = 2;
+  static const _schemaVersion = 3; // 3: the rhythm's subject (chantier 5, lot 2)
   static const _uuid = Uuid();
   static const _activityDays = 90;
 
@@ -164,6 +164,7 @@ class LocalStore {
     'template_form': 'template_form TEXT',
     'estimate': 'estimate INTEGER NOT NULL DEFAULT 0',
     'fill_confirmed_at': 'fill_confirmed_at TEXT',
+    'rhythm_legend_id': 'rhythm_legend_id TEXT',
   };
   static const _legendSettingColumns = {
     'in_scale': 'in_scale INTEGER NOT NULL DEFAULT 1',
@@ -218,6 +219,7 @@ class LocalStore {
           templateForm: TemplateForm.parse(r['template_form']),
           estimate: r['estimate'] == 1,
           fillConfirmedAt: r['fill_confirmed_at'] as String?,
+          rhythmLegendId: r['rhythm_legend_id'] as String?,
         ),
     ];
     final legends = <String, List<LegendModel>>{};
@@ -816,6 +818,7 @@ class LocalStore {
         }, where: 'id = ?', whereArgs: [id]);
       case 'legend.delete':
         await txn.delete('legends', where: 'id = ?', whereArgs: [_req<String>(d, 'id')]);
+        await _forgetSubject(txn, _req<String>(d, 'id'));
       case 'legends.reorder':
         final pageId = _req<String>(d, 'pageId');
         final existing = [
@@ -1078,6 +1081,7 @@ class LocalStore {
           final ofCreated = creatingPages.contains(r['page_id']);
           if (!serverLegends.contains(id) && !creatingLegends.contains(id) && !ofCreated && !waiting.contains('legend:$id')) {
             await txn.delete('legends', where: 'id = ?', whereArgs: [id]);
+            await _forgetSubject(txn, id);
           }
         }
         final serverCells = {
@@ -1159,7 +1163,10 @@ class LocalStore {
           case 'page':
             if (!creatingPages.contains(key)) await _dropPage(txn, key);
           case 'legend':
-            if (!waiting.contains('legend:$key')) await txn.delete('legends', where: 'id = ?', whereArgs: [key]);
+            if (!waiting.contains('legend:$key')) {
+              await txn.delete('legends', where: 'id = ?', whereArgs: [key]);
+              await _forgetSubject(txn, key);
+            }
           case 'cell':
             if (waiting.contains('cell:$key')) continue;
             final pageId = t['pageId'] as String;
@@ -1258,6 +1265,7 @@ class LocalStore {
         if (r['reminder'] != null && r['reminder'] != 'evening') 'reminder': r['reminder'],
         if (r['template'] != null && r['template_form'] != null) ...{'template': r['template'], 'templateForm': r['template_form']},
         if (r['estimate'] == 1) 'estimate': true,
+        if (r['rhythm_legend_id'] != null) 'rhythmLegendId': r['rhythm_legend_id'],
       };
 
   /// A colour's settings as sent: only those that are not the defaults.
@@ -1279,7 +1287,13 @@ class LocalStore {
         if (d.containsKey('templateForm')) 'template_form': d['templateForm'],
         if (d['estimate'] is bool) 'estimate': d['estimate'] == true ? 1 : 0,
         if (fillConfirmedAt && d.containsKey('fillConfirmedAt')) 'fill_confirmed_at': d['fillConfirmedAt'],
+        if (d.containsKey('rhythmLegendId')) 'rhythm_legend_id': d['rhythmLegendId'],
       };
+
+  /// A legend gone: the rhythm whose subject it was goes back to its default
+  /// (the server does the same).
+  static Future<void> _forgetSubject(Transaction txn, String legendId) =>
+      txn.update('pages', {'rhythm_legend_id': null}, where: 'rhythm_legend_id = ?', whereArgs: [legendId]);
 
   /// The columns of a colour's settings named in [d].
   static Map<String, Object?> _legendSettingsRow(Map<String, dynamic> d) => {

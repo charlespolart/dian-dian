@@ -15,6 +15,7 @@
  * copy. An origin that got an identity opens only through its account now
  * (principle 7): its offer says so once and proposes nothing.
  */
+import { legendAtSamePlace } from './rhythmLegend.js';
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { accountNotices, cells, legends, pages, purchaseOffers, syncMutations } from '../db/schema.js';
@@ -140,10 +141,13 @@ export async function takeBackTrackers(me: string, requestId: string, sessionId:
           estimate: t.estimate, fillConfirmedAt: t.fillConfirmedAt,
         }).returning({ id: pages.id });
         if (t.legends.length > 0) {
-          await tx.insert(legends).values(t.legends.map((l) => ({
+          const made = await tx.insert(legends).values(t.legends.map((l) => ({
             pageId: page.id, color: l.color, label: l.label, position: l.position, rev, editRev: rev,
             inScale: l.inScale ?? true, nothing: l.nothing ?? false, templateSlot: l.templateSlot ?? null,
-          })));
+          }))).returning({ id: legends.id, position: legends.position });
+          // The rhythm's subject: the new legend at its place (chantier 5, lot 2).
+          const subject = legendAtSamePlace(t.rhythmLegendId ?? null, t.legends.map((l) => ({ id: l.id ?? '', position: l.position })), made);
+          if (subject !== null) await tx.update(pages).set({ rhythmLegendId: subject }).where(eq(pages.id, page.id));
         }
         if (t.cells.length > 0) {
           await tx.insert(cells).values(t.cells.map((c) => ({ pageId: page.id, year: c.year, month: c.month, day: c.day, color: c.color, comment: c.comment, rev, editRev: rev })));

@@ -255,6 +255,7 @@ class PagesProvider extends ChangeNotifier {
       templateForm: page.templateForm,
       estimate: page.estimate,
       fillConfirmedAt: page.fillConfirmedAt,
+      rhythmLegendId: page.rhythmLegendId,
     );
     _pages = [..._pages]..[index] = updated;
     notifyListeners();
@@ -289,6 +290,16 @@ class PagesProvider extends ChangeNotifier {
       'estimate': ?estimate,
       if (confirmFill) 'fillConfirmed': true,
     });
+  }
+
+  /// The rhythm's subject (lot 2, « Rythme de … »): one of the tracker's
+  /// legends, or null for the default; at once, then written.
+  Future<void> setRhythmSubject(String id, String? legendId) async {
+    final index = _pages.indexWhere((p) => p.id == id);
+    if (index == -1 || _refused()) return;
+    _pages = [..._pages]..[index] = _pages[index].withRhythmSubject(legendId);
+    notifyListeners();
+    await _record('page.settings', {'id': id, 'rhythmLegendId': legendId});
   }
 
   Future<void> reorderPages(List<String> ids) async {

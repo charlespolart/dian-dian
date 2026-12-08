@@ -50,6 +50,8 @@ class CopyIds {
               ...page.cast<String, dynamic>(),
               'id': _page(page['id']),
               'origin': page['id'],
+              // The rhythm's subject: its legend's new id (lot 2).
+              if (page['rhythmLegendId'] != null) 'rhythmLegendId': _legend(page['rhythmLegendId']),
               'legends': [
                 for (final legend in (page['legends'] as List? ?? const []).cast<Map>()) {...legend.cast<String, dynamic>(), 'id': _legend(legend['id'])},
               ],
@@ -88,6 +90,8 @@ class CopyIds {
         d['pageId'] = _page(d['pageId']);
         d['ids'] = [for (final id in d['ids'] as List) _legend(id)];
     }
+    // The rhythm's subject names a legend (lot 2): its new id too.
+    if ((kind == 'page.create' || kind == 'page.settings') && d['rhythmLegendId'] is String) d['rhythmLegendId'] = _legend(d['rhythmLegendId']);
     return d;
   }
 

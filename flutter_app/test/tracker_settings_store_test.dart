@@ -282,5 +282,27 @@ void main() {
     await again.applyServer(SyncDelta.fromJson(shared(first: '#CCCCCC')..['full'] = false));
     expect((await again.load()).cells[p1]![2026]!.get(3, 2)!.color, '#CCCCCC', reason: 'the first recoloured elsewhere: the day waiting here follows it');
   });
-}
 
+  test('lot 2: the rhythm\'s subject lands, changes, goes out in the copy, and is emptied with its legend, here or elsewhere', () async {
+    final s = await memory();
+    await s.applyServer(SyncDelta.fromJson(cycleJson(page: {'rhythmLegendId': l2})));
+    expect((await s.load()).pages.single.rhythmLegendId, l2);
+    await s.record('page.settings', {'id': p1, 'rhythmLegendId': l1}, offline: false);
+    expect((await s.load()).pages.single.rhythmLegendId, l1);
+    await s.record('page.settings', {'id': p1, 'rhythmLegendId': null}, offline: false);
+    expect((await s.load()).pages.single.rhythmLegendId, isNull);
+    expect((await s.pending()).single.data, {'id': p1, 'rhythmLegendId': null}, reason: 'two not sent become one, a null kept');
+    await s.record('page.settings', {'id': p1, 'rhythmLegendId': l2}, offline: false);
+    expect(((await s.exportCopy()).body['pages'] as List).single['rhythmLegendId'], l2, reason: 'in the copy');
+    await s.record('legend.delete', {'id': l2}, offline: false);
+    expect((await s.load()).pages.single.rhythmLegendId, isNull, reason: 'its legend gone here');
+
+    final other = await memory();
+    await other.applyServer(SyncDelta.fromJson(cycleJson(page: {'rhythmLegendId': l2})));
+    await other.applyServer(SyncDelta.fromJson(cycleJson(page: {'rhythmLegendId': l2})
+      ..['full'] = false
+      ..['legends'] = [(cycleJson()['legends'] as List).first]
+      ..['deletions'] = [{'kind': 'legend', 'key': l2, 'rev': 20, 'pageId': p1}]));
+    expect((await other.load()).pages.single.rhythmLegendId, isNull, reason: 'its legend deleted elsewhere');
+  });
+}

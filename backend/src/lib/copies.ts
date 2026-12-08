@@ -12,6 +12,7 @@
  * revived; erased by the server, or never known → the account comes back,
  * under its id and key when the phone still has them.
  */
+import { ownSubject } from './rhythmLegend.js';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { text } from './textLength.js';
@@ -98,6 +99,7 @@ const copyPage = z.object({
   templateForm: z.enum(['new', 'old']).optional(),
   estimate: z.boolean().optional(),
   fillConfirmed: z.boolean().optional(),
+  rhythmLegendId: id.nullable().optional(),
   legends: z.array(z.object({
     id, color: hex, label: text({ min: 1, max: 30 }),
     inScale: z.boolean().optional(), nothing: z.boolean().optional(), templateSlot: z.number().int().min(0).max(11).optional(),
@@ -175,6 +177,7 @@ export async function receiveCopy(tx: Tx, copy: Copy, { copyOf }: { copyOf: stri
     keepFree: p.keepFree === true, originId: copyOf === null ? null : p.origin ?? null, rev: 1, editRev: 1, contentRev: 1,
     cadence: p.cadence ?? null, scale: p.scale ?? null, reminder: p.reminder ?? 'evening', template: p.template ?? null,
     templateForm: p.templateForm ?? null, estimate: p.estimate ?? false, fillConfirmedAt: p.fillConfirmed ? now : null,
+    rhythmLegendId: ownSubject(p.rhythmLegendId, p.legends.map((l) => l.id)),
   })));
   const legendRows = copy.pages.flatMap((p) => p.legends.map((l, position) => ({
     id: l.id, pageId: p.id, color: l.color, label: l.label, position, rev: 1, editRev: 1,

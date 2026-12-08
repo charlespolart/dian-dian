@@ -165,5 +165,14 @@ void main() {
     final s = occasionalStats(page: tracker(), legends: [colour('#A61E4D', 0)], cellsByYear: const {}, year: 2026, today: d(2026, 3, 1));
     expect([s.count, s.unit, s.since], [0, RhythmUnit.days, null]);
   });
-}
 
+  test('lot 2: a chosen subject (`rhythm_legend_id`) — that colour alone; a legend no longer there: the default subject', () {
+    final legends = [colour('#AA0000', 0), colour('#FFAAAA', 1)];
+    final cells = days([(d(2026, 3, 1), '#AA0000'), (d(2026, 3, 2), '#FFAAAA'), (d(2026, 3, 9), '#FFAAAA')]);
+    final chosen = Rhythm.of(page: tracker(scale: true), legends: legends, cellsByYear: cells, today: d(2026, 3, 20), subjectLegendId: 'l1');
+    expect(chosen.subjectColors, {'#FFAAAA'});
+    expect(chosen.countIn(2026), 2);
+    final gone = Rhythm.of(page: tracker(scale: true), legends: legends, cellsByYear: cells, today: d(2026, 3, 20), subjectLegendId: 'deleted');
+    expect(gone.subjectColors, {'#AA0000', '#FFAAAA'});
+  });
+}

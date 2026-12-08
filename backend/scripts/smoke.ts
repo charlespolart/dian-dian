@@ -4644,6 +4644,40 @@ async function main() {
     await sql`delete from email_codes where address in ${sql([pwMail, codeMail])}`;
   }
 
+  // --- chantier 5, lot 2: the rhythm's subject ---------------------------------
+  {
+    const owner = await newInvisible();
+    const ownerCall = (method: string, path: string, body?: Json) => fetch(`${BASE}${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${owner.json.accessToken}` }, body: body === undefined ? undefined : JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) as Json }));
+    const send = async (kind: string, data: Json) => {
+      const r = await ownerCall('POST', '/api/sync/mutations', { mutations: [{ id: randomUUID(), kind, waited: false, base: null, data }] });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      return r.json.results[0];
+    };
+    const subjectOf = async (id: string) => (await ownerCall('GET', '/api/sync?since=0')).json.pages.find((p: Json) => p.id === id).rhythmLegendId;
+    const pageId = randomUUID();
+    const strong = randomUUID();
+    const light = randomUUID();
+    assert.equal((await send('page.create', {
+      id: pageId, title: 'Migraine', cadence: 'occasional', scale: true, rhythmLegendId: light,
+      legends: [{ id: strong, color: '#AA0000', label: 'Forte' }, { id: light, color: '#FFAAAA', label: 'Légère' }],
+    })).status, 'applied');
+    assert.equal(await subjectOf(pageId), light, 'made with its subject');
+    assert.equal((await send('page.settings', { id: pageId, rhythmLegendId: strong })).status, 'applied');
+    assert.equal(await subjectOf(pageId), strong, 'changed');
+    assert.equal((await send('page.settings', { id: pageId, rhythmLegendId: randomUUID() })).status, 'applied');
+    assert.equal(await subjectOf(pageId), null, 'a legend not its own: the default subject');
+    await send('page.settings', { id: pageId, rhythmLegendId: light });
+    assert.equal((await send('legend.delete', { id: light })).status, 'applied');
+    assert.equal(await subjectOf(pageId), null, 'its legend deleted: emptied');
+    assert.equal((await send('page.update', { id: pageId, title: 'Migraines' })).status, 'applied');
+    await send('page.settings', { id: pageId, rhythmLegendId: strong });
+    assert.equal((await send('page.update', { id: pageId, title: 'Migraine' })).status, 'applied');
+    assert.equal(await subjectOf(pageId), strong, 'a 1.4.0-shaped update keeps it');
+    console.log('smoke: chantier 5 lot 2, the rhythm\'s subject: OK');
+  }
+
   // --- chantier 5, lot 1: every tracker and legend carries its settings ------
   {
     const owner = await newInvisible();

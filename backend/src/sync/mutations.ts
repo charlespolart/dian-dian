@@ -39,6 +39,7 @@ export const mutationData = {
     template: z.string().max(30).optional(),
     templateForm: z.enum(['new', 'old']).optional(),
     estimate: z.boolean().optional(),
+    rhythmLegendId: id.nullable().optional(),
     legends: z.array(z.object({
       id, color: hex, label: text({ min: 1, max: 30 }),
       inScale: z.boolean().optional(), nothing: z.boolean().optional(), templateSlot: z.number().int().min(0).max(11).optional(),
@@ -50,6 +51,8 @@ export const mutationData = {
   'page.settings': z.object({
     id, cadence: cadence.optional(), scale: z.boolean().optional(), reminder: reminder.optional(), estimate: z.boolean().optional(),
     fillConfirmed: z.literal(true).optional(),
+    // The rhythm's subject (lot 2): a legend of the tracker, or null for the default.
+    rhythmLegendId: id.nullable().optional(),
   }).strict(),
   'page.delete': z.object({ id }).strict(),
   'pages.reorder': z.object({ ids: z.array(id).max(500) }).strict(),

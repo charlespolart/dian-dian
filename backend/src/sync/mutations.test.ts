@@ -82,6 +82,7 @@ test('a day the phone saw with number 0 (written before the numbers), cleared el
 
 // --- chantier 5, lot 1: the settings of a tracker and of its colours ----------
 const ID2 = '1b7f6c1e-1111-4222-8333-944455556666';
+const LEGEND = '2c8f7d2f-2222-4333-8444-a55566667777';
 const raw = (kind: string, data: Record<string, unknown>) => ({ id: '0b7f6c1e-1111-4222-8333-944455556666', kind, waited: false, base: null, data });
 
 test('a creation carries its settings, and its colours theirs', () => {
@@ -118,6 +119,11 @@ test('a later change of settings: what it may change, never the template, never 
   assert.equal(parseMutation(raw('page.settings', { id: ID2, scale: null })), null);
   assert.equal(parseMutation(raw('page.settings', { id: ID2, template: 'mood' })), null, 'the template is set at creation only');
   assert.equal(parseMutation(raw('page.settings', { id: ID2, fillConfirmed: false })), null);
+  // The rhythm's subject (chantier 5, lot 2): a legend of the tracker, or the default again.
+  assert.notEqual(parseMutation(raw('page.settings', { id: ID2, rhythmLegendId: LEGEND })), null);
+  assert.notEqual(parseMutation(raw('page.settings', { id: ID2, rhythmLegendId: null })), null);
+  assert.equal(parseMutation(raw('page.settings', { id: ID2, rhythmLegendId: 'red' })), null);
+  assert.notEqual(parseMutation(raw('page.create', { id: ID2, title: 'X', rhythmLegendId: LEGEND })), null);
   assert.notEqual(parseMutation(raw('legend.settings', { id: ID2, inScale: false })), null);
   assert.equal(parseMutation(raw('legend.settings', { id: ID2, templateSlot: 2 })), null, 'a colour\'s place is set at creation only');
 });

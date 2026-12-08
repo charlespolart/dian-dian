@@ -31,6 +31,10 @@ class PageModel {
   final bool estimate;
   final String? fillConfirmedAt;
 
+  /// The rhythm's chosen subject (lot 2): one of its legends; null, or a
+  /// legend no longer there: the default subject.
+  final String? rhythmLegendId;
+
   const PageModel({
     required this.id,
     required this.userId,
@@ -49,6 +53,7 @@ class PageModel {
     this.templateForm,
     this.estimate = false,
     this.fillConfirmedAt,
+    this.rhythmLegendId,
   });
 
   factory PageModel.fromJson(Map<String, dynamic> json) {
@@ -75,6 +80,7 @@ class PageModel {
       templateForm: TemplateForm.parse(json['templateForm']),
       estimate: (json['estimate'] ?? false) as bool,
       fillConfirmedAt: json['fillConfirmedAt'] as String?,
+      rhythmLegendId: json['rhythmLegendId'] as String?,
     );
   }
 
@@ -97,6 +103,7 @@ class PageModel {
       'templateForm': templateForm?.wire,
       'estimate': estimate,
       'fillConfirmedAt': fillConfirmedAt,
+      'rhythmLegendId': rhythmLegendId,
     };
   }
 
@@ -135,6 +142,10 @@ class PageModel {
       templateForm: templateForm,
       estimate: estimate ?? this.estimate,
       fillConfirmedAt: fillConfirmedAt ?? this.fillConfirmedAt,
+      rhythmLegendId: rhythmLegendId,
     );
   }
+
+  /// The same tracker with [legendId] as its rhythm's subject (null: the default).
+  PageModel withRhythmSubject(String? legendId) => PageModel.fromJson({...toJson(), 'rhythmLegendId': legendId, 'year': year});
 }

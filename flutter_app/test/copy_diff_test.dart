@@ -143,4 +143,26 @@ void main() {
   test('settings as they were: no gesture', () {
     expect(copyDiff(origin: original(), provisional: provisional(), pages: origins.pages, legends: origins.legends).where((g) => g.kind.endsWith('.settings')), isEmpty);
   });
+
+  test('lot 2: the rhythm\'s subject changed on the account: on the original\'s legend, after the legends it may need', () {
+    final gestures = copyDiff(
+      origin: original(),
+      provisional: provisional(
+        pages: [page(p).copyWith().withRhythmSubject('lc')],
+        legends: [legend('la', p, 'Oui', 0), legend('lb', p, 'Non', 1), legend('lc', p, 'Malade', 2)],
+      ),
+      pages: origins.pages,
+      legends: origins.legends,
+    );
+    final kinds = [for (final g in gestures) g.kind];
+    expect(kinds.indexOf('page.settings'), greaterThan(kinds.indexOf('legend.create')), reason: 'its legend made first');
+    expect(gestures.firstWhere((g) => g.kind == 'page.settings').data, {'id': o, 'rhythmLegendId': 'lc'});
+    final mapped = copyDiff(
+      origin: original(),
+      provisional: provisional(pages: [page(p).withRhythmSubject('la')], legends: [legend('la', p, 'Oui', 0), legend('lb', p, 'Non', 1)]),
+      pages: origins.pages,
+      legends: origins.legends,
+    );
+    expect(mapped.firstWhere((g) => g.kind == 'page.settings').data['rhythmLegendId'], origins.legends['la'], reason: 'the original\'s id');
+  });
 }
