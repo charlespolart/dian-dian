@@ -51,6 +51,15 @@ class TrackerGrid extends StatelessWidget {
   final bool Function(int month, int day)? outlined;
   final Color? outlineColor;
 
+  /// A month's letter touched (chantier 7: it opens that month); null: the
+  /// letters take no tap. [monthTapLabel] names the button for a screen reader.
+  final void Function(int month)? onMonthTap;
+  final String Function(int month)? monthTapLabel;
+
+  /// Today, for its ring (null: the clock's). The zoom passes its own, so
+  /// that its path and this grid agree to the pixel.
+  final DateTime? today;
+
   const TrackerGrid({
     super.key,
     required this.year,
@@ -64,6 +73,9 @@ class TrackerGrid extends StatelessWidget {
     this.dayLook,
     this.outlined,
     this.outlineColor,
+    this.onMonthTap,
+    this.monthTapLabel,
+    this.today,
   });
 
   /// How far a faded dot mixes toward the grid's backdrop.
@@ -83,7 +95,9 @@ class TrackerGrid extends StatelessWidget {
       TrackerGridGeometry(labelColWidth: labelColWidth, cellSize: cellSize, rowHeight: rowHeight, dotSize: cellSize * 0.78)
           .center(month: month, day: day);
 
-  static const List<String> _monthLabels = [
+  /// The twelve initials of the header (CONFIRMATION, point 2: English,
+  /// not translated).
+  static const List<String> monthLetters = [
     'J', 'F', 'M', 'A', 'M', 'J',
     'J', 'A', 'S', 'O', 'N', 'D',
   ];
@@ -98,55 +112,64 @@ class TrackerGrid extends StatelessWidget {
     return Color(int.parse('FF$cleaned', radix: 16));
   }
 
+  /// Where everything is in a box of [constraints], text at [textScaler]:
+  /// the one computation the grid draws with, shared with the zoom's path.
+  static ({TrackerGridGeometry geometry, double labelSize}) layout(BoxConstraints constraints, TextScaler textScaler) {
+    final hasW = constraints.maxWidth.isFinite;
+    final hasH = constraints.maxHeight.isFinite;
+
+    // First pass: estimate cell size from raw constraints, ignoring text scale.
+    final estCellW = hasW ? constraints.maxWidth / _cols : 30.0;
+    final estCellH = hasH ? constraints.maxHeight / _rows : 30.0;
+    final estCellSize = estCellW < estCellH ? estCellW : estCellH;
+    final labelSize = (estCellSize * 0.78 * 0.65).clamp(6.0, 12.0);
+
+    // Measure how big the widest day label ("30") actually renders at the
+    // user's iOS Dynamic Type scale. Pixel font is proportional, so a
+    // scaled "30" (or any wide-digit pair) can overflow a fixed cell.
+    final dayPainter = TextPainter(
+      text: TextSpan(
+        text: '30',
+        style: AppFonts.pixel(fontSize: labelSize),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: textScaler,
+    )..layout();
+
+    // Label column / row height grow to fit the scaled label.
+    // The dot columns then absorb whatever width is left.
+    final labelColWidth = dayPainter.width + 4 > estCellSize
+        ? dayPainter.width + 4
+        : estCellSize;
+    final rowHeight = dayPainter.height + 2 > estCellSize
+        ? dayPainter.height + 2
+        : estCellSize;
+
+    final dotColW = hasW
+        ? (constraints.maxWidth - labelColWidth) / 12
+        : estCellSize;
+    // Dots stay square — pick the smaller of width-budget and row-height.
+    final cellSize = dotColW < rowHeight ? dotColW : rowHeight;
+    final geometry = TrackerGridGeometry(
+      labelColWidth: labelColWidth,
+      cellSize: cellSize,
+      rowHeight: rowHeight,
+      dotSize: cellSize * 0.78,
+    );
+    return (geometry: geometry, labelSize: labelSize);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final today = DateTime.now();
+    final today = this.today ?? DateTime.now();
     final showToday = year == today.year;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final hasW = constraints.maxWidth.isFinite;
-        final hasH = constraints.maxHeight.isFinite;
-
-        // First pass: estimate cell size from raw constraints, ignoring text scale.
-        final estCellW = hasW ? constraints.maxWidth / _cols : 30.0;
-        final estCellH = hasH ? constraints.maxHeight / _rows : 30.0;
-        final estCellSize = estCellW < estCellH ? estCellW : estCellH;
-        final labelSize = (estCellSize * 0.78 * 0.65).clamp(6.0, 12.0);
-
-        // Measure how big the widest day label ("30") actually renders at the
-        // user's iOS Dynamic Type scale. Pixel font is proportional, so a
-        // scaled "30" (or any wide-digit pair) can overflow a fixed cell.
-        final textScaler = MediaQuery.textScalerOf(context);
-        final dayPainter = TextPainter(
-          text: TextSpan(
-            text: '30',
-            style: AppFonts.pixel(fontSize: labelSize),
-          ),
-          textDirection: TextDirection.ltr,
-          textScaler: textScaler,
-        )..layout();
-
-        // Label column / row height grow to fit the scaled label.
-        // The dot columns then absorb whatever width is left.
-        final labelColWidth = dayPainter.width + 4 > estCellSize
-            ? dayPainter.width + 4
-            : estCellSize;
-        final rowHeight = dayPainter.height + 2 > estCellSize
-            ? dayPainter.height + 2
-            : estCellSize;
-
-        final dotColW = hasW
-            ? (constraints.maxWidth - labelColWidth) / 12
-            : estCellSize;
-        // Dots stay square — pick the smaller of width-budget and row-height.
-        final cellSize = dotColW < rowHeight ? dotColW : rowHeight;
-        final geometry = TrackerGridGeometry(
-          labelColWidth: labelColWidth,
-          cellSize: cellSize,
-          rowHeight: rowHeight,
-          dotSize: cellSize * 0.78,
-        );
+        final (:geometry, :labelSize) = layout(constraints, MediaQuery.textScalerOf(context));
+        final rowHeight = geometry.rowHeight;
+        final labelColWidth = geometry.labelColWidth;
+        final cellSize = geometry.cellSize;
         final dotSize = geometry.dotSize;
         // What lies behind the dots, the screen over the shell: the comment
         // badge's ring, and what its fill fades into.
@@ -254,6 +277,30 @@ class TrackerGrid extends StatelessWidget {
                   ),
                 ),
               ),
+              // A month's letter opens its month (chantier 7): the whole
+              // header cell is the target, over the chrome that never takes one.
+              if (onMonthTap case final open?)
+                Positioned(
+                  left: labelColWidth,
+                  top: 0,
+                  height: rowHeight,
+                  child: Row(
+                    children: [
+                      for (var m = 1; m <= 12; m++)
+                        Semantics(
+                          container: true,
+                          button: true,
+                          label: monthTapLabel?.call(m),
+                          child: GestureDetector(
+                            key: Key('grid.month.$m'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => open(m),
+                            child: SizedBox(width: cellSize, height: rowHeight),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               if (popCenter != null)
                 Positioned(
                   left: popCenter.dx - dotSize / 2,
@@ -354,7 +401,7 @@ class _GridChrome extends StatelessWidget {
           height: geometry.rowHeight,
           child: Row(
             children: [
-              for (final label in TrackerGrid._monthLabels)
+              for (final label in TrackerGrid.monthLetters)
                 SizedBox(width: geometry.cellSize, child: Center(child: Text(label, style: style))),
             ],
           ),
@@ -377,6 +424,7 @@ class _GridChrome extends StatelessWidget {
             width: ring,
             height: ring,
             child: DecoratedBox(
+              key: const Key('grid.today'),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(color: AppColors.accent, width: 1.5),

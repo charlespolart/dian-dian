@@ -282,4 +282,51 @@ void main() {
     expect(find.byKey(const Key('grid.window.3-22')), findsOneWidget, reason: 'a faded day keeps its ring');
     expect(ringColor(22), Color.lerp(const Color(0xFF0000FF), backdrop, TrackerGrid.fade));
   });
+
+  group('what the zoom takes from the grid (chantier 7, task 4)', () {
+    Widget sized(Widget grid, {double w = 360, double h = 600}) => MaterialApp(home: Center(child: SizedBox(width: w, height: h, child: Center(child: grid))));
+
+    testWidgets('layout is the one the grid draws with', (tester) async {
+      for (final size in [const Size(360, 600), const Size(260, 560), const Size(500, 300)]) {
+        await tester.pumpWidget(sized(TrackerGrid(year: 2026, getCellColor: (_, _) => null, onCellPress: (_, _, _) {}), w: size.width, h: size.height));
+        final drawn = tester.getSize(find.descendant(of: find.byType(TrackerGrid), matching: find.byType(SizedBox)).first);
+        final l = TrackerGrid.layout(BoxConstraints.tight(size), TextScaler.noScaling);
+        expect(l.geometry.size, drawn, reason: '$size');
+        expect(l.labelSize, (math.min(size.width / 13, size.height / 32) * 0.78 * 0.65).clamp(6.0, 12.0), reason: '$size');
+      }
+    });
+
+    testWidgets('a month letter opens its month when asked, and is a button for a screen reader', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final opened = <int>[];
+      await tester.pumpWidget(sized(TrackerGrid(
+        year: 2026,
+        getCellColor: (_, _) => null,
+        onCellPress: (_, _, _) {},
+        onMonthTap: opened.add,
+        monthTapLabel: (m) => 'Ouvrir $m',
+      )));
+      await tester.tap(find.byKey(const Key('grid.month.11')));
+      expect(opened, [11]);
+      final l = TrackerGrid.layout(const BoxConstraints.tightFor(width: 360, height: 600), TextScaler.noScaling).geometry;
+      expect(tester.getSize(find.byKey(const Key('grid.month.2'))), Size(l.cellSize, l.rowHeight), reason: 'the whole header cell');
+      expect(tester.getSemantics(find.byKey(const Key('grid.month.2'))), isSemantics(isButton: true, hasTapAction: true, label: 'Ouvrir 2'));
+      semantics.dispose();
+    });
+
+    testWidgets('without onMonthTap the letters take no tap', (tester) async {
+      await tester.pumpWidget(sized(TrackerGrid(year: 2026, getCellColor: (_, _) => null, onCellPress: (_, _, _) {})));
+      expect(find.byKey(const Key('grid.month.1')), findsNothing);
+      expect(TrackerGrid.monthLetters, ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']);
+    });
+
+    testWidgets('today is the one it is given: its ring around that day', (tester) async {
+      await tester.pumpWidget(sized(TrackerGrid(year: 2026, today: DateTime(2026, 3, 5), getCellColor: (_, _) => null, onCellPress: (_, _, _) {})));
+      final l = TrackerGrid.layout(const BoxConstraints.tightFor(width: 360, height: 600), TextScaler.noScaling).geometry;
+      final origin = tester.getTopLeft(find.descendant(of: find.byType(TrackerGrid), matching: find.byType(SizedBox)).first);
+      expect(tester.getCenter(find.byKey(const Key('grid.today'))), origin + l.center(month: 3, day: 5));
+      await tester.pumpWidget(sized(TrackerGrid(year: 2025, today: DateTime(2026, 3, 5), getCellColor: (_, _) => null, onCellPress: (_, _, _) {})));
+      expect(find.byKey(const Key('grid.today')), findsNothing, reason: 'another year: no ring');
+    });
+  });
 }
