@@ -6,7 +6,9 @@
 -- Excluded everywhere: test accounts (@example.com, @overridedev.com,
 -- demo@diandian.app), internal accounts (@mydiandian.app) and VIP accounts.
 -- "Paying" = active, unexpired subscription. "Used" tracker = at least one
--- cell filled in the window.
+-- cell filled in the window. Never a Cycle tracker (template 'cycle'): its
+-- days are health data, kept on the person's consent for that person alone,
+-- and serve no statistics (open points, 2026-12-08).
 
 \pset format aligned
 -- Every section reads the temporary table made first: if making it fails
@@ -30,6 +32,7 @@ page_use AS (
          max(c.updated_at) AS last_cell,
          count(c.*) AS cells
   FROM pages p LEFT JOIN cells c ON c.page_id = p.id
+  WHERE p.template IS DISTINCT FROM 'cycle'
   GROUP BY p.id, p.user_id)
 SELECT r.id AS user_id,
        (pg.user_id IS NOT NULL) AS paying,
@@ -100,6 +103,7 @@ WITH real AS (
   WHERE NOT (vip OR coalesce(email, '') ILIKE '%@example.com' OR coalesce(email, '') ILIKE '%@overridedev.com' OR coalesce(email, '') = 'demo@diandian.app' OR coalesce(email, '') ILIKE '%@mydiandian.app'))
 SELECT lower(trim(p.title)) AS title, count(*) AS n
 FROM pages p JOIN real r ON r.id = p.user_id
+WHERE p.template IS DISTINCT FROM 'cycle'
 GROUP BY 1 HAVING count(*) >= 2 ORDER BY n DESC, title LIMIT 25;
 
 -- Chantier 5: how trackers are set (totals only; « never asked » = no
@@ -109,4 +113,5 @@ SELECT coalesce(p.template, '(perso)') AS template,
        coalesce(p.cadence, '(jamais demandé)') AS cadence,
        count(*) AS n
 FROM pages p JOIN u ON u.user_id = p.user_id
+WHERE p.template IS DISTINCT FROM 'cycle'
 GROUP BY 1, 2 ORDER BY n DESC, template, cadence;

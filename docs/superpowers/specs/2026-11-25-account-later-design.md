@@ -221,6 +221,13 @@ avec eux.
 - Partager un compte invisible entre deux appareils autrement que par la
   clé du trousseau, donc entre appareils Apple d'une même personne. Entre
   deux Android, ou d'une plateforme à l'autre, il faut un compte attaché.
+  *Note du 2026-12-08 (points ouverts, décidé par Charles) :* la clé de
+  restauration Android (cas 89) sert aussi à un compte sans identité
+  (`RestoreKey.forInvisible` allumé) : un changement d'Android continue
+  dans le même compte, et deux Android le partagent tant que l'ancien
+  sert. Repli sur le serveur : `RESTORE_KEYS_INVISIBLE=off`. Le risque est
+  pesé dans `docs/REGISTRE.md` (fiche 3) ; voir `docs/FABLE.md`, « La clé
+  de restauration Android ».
 - Faire passer un achat d'iPhone à Android sans compte : les stores ne
   savent pas le faire, seul le compte le permet.
 - D'autres méthodes de connexion. *Mon choix* : Instagram n'en propose

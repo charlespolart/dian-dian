@@ -396,10 +396,34 @@ La liste à faire à la fin :
   - côté app, un échec du téléphone se lit dans le journal de débogage
     sous le nom que lui donne Android (`…TYPE_…`), pas sous un nom de
     classe : un build de release les réécrit.
-  Si `RestoreKey.forInvisible` est allumé (voir plus bas) : les mêmes
-  essais sans compte, avec la sauvegarde qui porte la copie — l'app doit
-  continuer dans le même compte, sans le message « Ces trackers viennent
-  d'une sauvegarde… », et `rouverts_sans_compte` monte.
+  `RestoreKey.forInvisible` est allumé (2026-12-08, voir plus bas) : les
+  mêmes essais sans compte, avec la sauvegarde qui porte la copie — l'app
+  doit continuer dans le même compte, sans le message « Ces trackers
+  viennent d'une sauvegarde… », et `rouverts_sans_compte` monte. Puis le
+  repli : `./set-prod-env.sh RESTORE_KEYS_INVISIBLE=off` (ou un serveur de
+  test lancé ainsi), le même essai sans compte donne le message « Ces
+  trackers viennent d'une sauvegarde… » (compte provisoire) et
+  `refus_sans_compte_coupe` monte ; un compte avec adresse continue comme
+  avant. Remettre le réglage ensuite.
+- points ouverts (consentement d'un tracker Cycle). Sur un Android **et**
+  sur un iPhone, dans les quatre langues au moins une fois :
+  - créer un tracker depuis le modèle Cycle : la fenêtre « Données de
+    santé » s'ouvre au « + Créer » ; sur le plus petit écran (iPhone SE,
+    ou un Android étroit), le texte défile et la question reste collée aux
+    deux boutons ;
+  - « Annuler » : rien n'est créé, la fiche du modèle reste telle quelle
+    (le nom changé, le réglage d'estimation) ; « + Créer » redemande ;
+  - « Politique de confidentialité » ouvre la politique dans l'app, à sa
+    langue ; on y trouve « Données de santé (tracker Cycle) » ;
+  - « J'accepte » : le tracker est créé et ouvert ; le second téléphone du
+    compte le reçoit ; hors ligne, il se crée aussi et part au retour du
+    réseau ;
+  - aucun autre modèle (Sommeil, Humeur, Émotions, Sport) ni un tracker à
+    soi nommé « Règles » ne montre la fenêtre ;
+  - après les essais, et une semaine après la sortie :
+    `cycle_sans_consentement` reste à zéro dans
+    `backend/scripts/prod-sync.sql` (un Cycle arrivé sans consentement :
+    une app plus ancienne, ou un chemin qui l'a oublié — à me dire).
 - chantier 11 (consentement publicitaire). Un build de **débogage** se fait
   passer pour l'Europe : `flutter run --dart-define=AD_CONSENT_GEOGRAPHY=eea
   --dart-define=AD_CONSENT_TEST_DEVICE=<id>` (l'identifiant de test, le SDK
@@ -616,18 +640,25 @@ documentation de Google établit, les treize choix et leur relecture).
 - `RESTORE_KEYS=off` sur le serveur (`./set-prod-env.sh RESTORE_KEYS=off`) :
   les quatre routes répondent 404 et le serveur ne dit plus aux Android de
   créer une clé — sans nouvelle version de l'app.
-- `RestoreKey.forInvisible`, **éteint** : à `true`, un compte sans identité
-  reçoit une clé de restauration lui aussi, et changer d'Android sans
-  compte continue dans le même compte (cas 84) au lieu de faire un compte
-  provisoire de la copie (cas 85 : le message « Ces trackers viennent
-  d'une sauvegarde… », et l'original laissé à l'effacement automatique).
-  Tout est construit et essayé dans les deux valeurs. **C'est à Charles de
-  décider** : quand l'ancien Android sert encore, deux Android partagent
-  alors un compte sans identité, ce que la spec range dans ses
-  non-objectifs (« Entre deux Android… il faut un compte attaché ») ; le
-  cas 89 demandait seulement de vérifier si c'était possible, et ça l'est.
-  Recommandé : oui. « Mes données » ne promet rien de plus dans un cas
-  comme dans l'autre.
+- `RestoreKey.forInvisible`, **allumé** (décidé le 2026-12-08, Charles :
+  « fais selon tes recommandations, et pas de on fera plus tard ») : un
+  compte sans identité reçoit une clé de restauration lui aussi, et
+  changer d'Android sans compte continue dans le même compte (cas 84) au
+  lieu de faire un compte provisoire de la copie (cas 85 : le message
+  « Ces trackers viennent d'une sauvegarde… », et l'original laissé à
+  l'effacement automatique). Quand l'ancien Android sert encore, deux
+  Android partagent alors un compte sans identité, ce que la spec rangeait
+  dans ses non-objectifs (une note datée y renvoie ici) ; le risque est
+  pesé dans l'analyse d'impact de `docs/REGISTRE.md`, fiche 3. La politique
+  dit la clé « avec ou sans adresse ».
+- `RESTORE_KEYS_INVISIBLE=off` sur le serveur
+  (`./set-prod-env.sh RESTORE_KEYS_INVISIBLE=off`) : le repli de la ligne
+  du dessus, sans nouvelle version de l'app. Un compte sans identité n'est
+  plus prévenu, ne garde ni ne fait de clé, et une clé qu'il avait faite
+  n'ouvre plus rien (`/restore` répond « pas ici » : la copie devient un
+  compte provisoire, cas 85) ; compté `refus_sans_compte_coupe` dans
+  `backend/scripts/prod-accounts.sql`. Les comptes avec une identité
+  gardent leur clé. Le démarrage du serveur le dit dans son journal.
 
 **Ce qui est fixé pour de bon :** le nom sous lequel les clés sont créées,
 `diandian.overridedev.com` (`RESTORE_KEY_RP_ID` côté serveur,
@@ -653,7 +684,7 @@ change un jour de domaine, ce réglage ne change pas.
   a maintenant une session, elle ne demande plus la clé que Google avait
   portée ; il faudra se connecter à la main. (La clé portée reste sur le
   téléphone, sans effet, jusqu'à ce qu'une session en crée une autre —
-  tout de suite si `RestoreKey.forInvisible` est allumé.)
+  tout de suite, `RestoreKey.forInvisible` étant allumé.)
 - **« Déconnecter mes autres appareils » et un mot de passe changé font
   aussi oublier la clé du téléphone qui le demande** (il en recrée une au
   renouvellement suivant) : une copie de cette clé, portée sur un
@@ -685,10 +716,6 @@ change un jour de domaine, ce réglage ne change pas.
   de clé n'est plus sollicité pendant 30 jours ; une clé créée sans
   sauvegarde (pas de verrouillage d'écran ce jour-là) est recréée 7 jours
   plus tard ; trois échecs de lecture de suite valent un refus (un jour).
-- Allumer `RestoreKey.forInvisible` demande aussi de changer une phrase de
-  la politique (`backend/src/routes/legal.ts`, « quand vous êtes connecté
-  à un compte », quatre langues) : la clé serait alors créée sans compte
-  aussi.
 
 ## Vérifier
 
@@ -802,9 +829,44 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   Android du 28 septembre au 22 novembre, pour mesurer combien de personnes
   s'arrêtent à l'écran de connexion (même document, « Ce que je
   recommande »).
-- Demander à Vultr son avenant de traitement des données (DPA), puis le
-  citer avec sa date dans `docs/REGISTRE.md` (« Sous-traitants et
-  destinataires »).
+- **Avant la sortie de la release** (points ouverts, 2026-12-08 ; le
+  serveur garde maintenant des données de santé) :
+  - **Vultr, avenant de traitement (DPA)** : ouvrir un ticket depuis le
+    compte Vultr (Support → Open ticket, catégorie Billing ou General),
+    en anglais, par exemple : « Subject: Data Processing Addendum —
+    Hello, we run a production server in your Paris location on this
+    account and process personal data of users in the European Union,
+    including health data. Please send us your Data Processing Addendum
+    (GDPR Article 28) to sign, and tell us which transfer mechanism covers
+    personal data reaching Vultr Holdings LLC (standard contractual
+    clauses or the Data Privacy Framework). Thank you. » Puis donner à
+    Fable la date et ce qui a été signé, pour `docs/REGISTRE.md`
+    (« Sous-traitants et destinataires »).
+  - **Play Console → Policy and programs → App content → Health apps** :
+    cocher, sous « Health and fitness », « Period Tracking », « Sleep
+    Management » et « Activity and Fitness » (rien sous « Medical »)
+    ([l'aide](https://support.google.com/googleplay/android-developer/answer/14738291)).
+  - **Play Console → Data safety** : ajouter, catégorie « Health and
+    fitness », « Health info » et « Fitness info » : collectées, pas
+    partagées, facultatives, pour « App functionality », chiffrées en
+    transit, effaçables sur demande
+    ([l'aide](https://support.google.com/googleplay/android-developer/answer/10787469)).
+  - **App Store Connect → App Privacy** : ajouter « Health » et
+    « Fitness », liées à l'utilisateur, pour « App Functionality », pas
+    utilisées pour le suivi (tracking).
+  - **App Store Connect → Age Rating** : répondre à nouveau à la question
+    « Health or Wellness Topics » (le suivi des règles, du sommeil et de
+    l'humeur en relève ; rien de médical ni de traitement)
+    ([l'aide](https://developer.apple.com/help/app-store-connect/reference/age-ratings)).
+  - Si la catégorie de l'app dans l'App Store est « Health & Fitness » :
+    déclarer « regulated medical device : No » (demandé pour l'UE, le
+    Royaume-Uni et les États-Unis)
+    ([l'aide](https://developer.apple.com/help/app-store-connect/manage-app-information/declare-regulated-medical-device-status)).
+  - **Play Console, l'offre d'essai de l'abonnement annuel** : l'éligibilité
+    « Acquisition de nouveaux clients » est vérifiée (capture du
+    2026-12-08) ; reste à vérifier que ses tags ne contiennent pas
+    `rc-ignore-offer` (sinon RevenueCat l'ignore et l'essai n'est pas
+    proposé).
 - Au déploiement de la release : les sauvegardes passent à 30 jours et
   les journaux à 6 mois au plus, sans rien faire de plus
   (`deploy-prod.sh` installe le réglage de journald et reconstruit le
@@ -812,8 +874,10 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   journaux changent de place), le site coupe quelques secondes.
 - Registre, à relever et à donner à Fable : les sauvegardes automatiques
   et les instantanés de Vultr sont-ils activés pour le serveur.
-- Registre, à décider : des données de santé peuvent être notées dans un
-  tracker, qui est un contenu libre (fiche 3) ; au besoin avec un juriste.
+- Registre : les données de santé (fiche 3) sont tranchées le 2026-12-08
+  (consentement explicite avant un tracker Cycle, analyse d'impact courte,
+  le texte libre et les autres modèles en risque accepté). Un avis de
+  juriste reste possible, pas nécessaire à la sortie.
 - Boîte de contact : les échanges de plus de 3 ans s'effacent dans Outlook
   (fiche 6 ; Charles, 2026-11-26 : « je vais me débrouiller pour
   Outlook »).
@@ -821,10 +885,10 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   Fable, qui lance les deux requêtes de la fiche 7 du registre.
 - Chantier 11 : le message de consentement européen est **publié dans
   AdMob depuis le 2026-11-26** (« Dian Dian – GDPR consent », les deux
-  apps, trois boutons ; détail dans `docs/REGISTRE.md`, fiche 9). À
-  confirmer : les deux cases recommandées dans les réglages
-  (« Ajouter automatiquement des sources d'annonces… », « Vérifier le
-  consentement des créations… »).
+  apps, trois boutons ; détail dans `docs/REGISTRE.md`, fiche 9). Les deux
+  cases recommandées dans les réglages (« Ajouter automatiquement des
+  sources d'annonces… », « Vérifier le consentement des créations… ») sont
+  cochées (Charles, 2026-12-08).
 - Tester le bouton App Store depuis une épingle Pinterest sur iPhone, et
   depuis Safari : depuis le chantier 1 il passe par `/go/apple` et s'ouvre
   dans le même onglet (plus de nouvel onglet).

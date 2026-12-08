@@ -1922,12 +1922,40 @@ async function main() {
     // to the person's next phone — what it is, what it carries (nothing of the person), what we keep
     // of it and for how long, and that it is not in the app's own backup — in the four languages.
     for (const [lang, ...phrases] of [
-      ['fr', 'Clé de restauration (Android)', 'quand vous êtes connecté à un compte, les services Google Play créent', 'Android 9 ou plus récent', 'ne porte ni adresse ni identifiant de compte', 'tant que la session de ce téléphone est ouverte', 'les services Google Play la portent à part', "la clé de restauration qu'Android crée pour l'app"],
-      ['en', 'Restore key (Android)', 'when you are signed in to an account, Google Play services make', 'Android 9 or later', 'carries neither an address nor an account identifier', "for as long as that phone's session is open", 'Google Play services carry it apart', 'the restore key Android makes for the app'],
-      ['zh-CN', '恢复密钥（Android）', '当您已登录账户时，Google Play 服务会为应用创建', 'Android 9 或更高版本', '不包含任何邮箱地址或账户标识符', '仅在该手机的会话保持打开期间保存', '它由 Google Play 服务另行携带', 'Android 为应用创建的恢复密钥'],
-      ['zh-TW', '還原金鑰（Android）', '當您已登入帳戶時，Google Play 服務會為 App 建立', 'Android 9 或更新版本', '不在應用程式的這份備份中', '不含任何電子郵件地址或帳戶識別碼', '僅在該手機的工作階段保持開啟期間儲存', '它由 Google Play 服務另行攜帶', 'Android 為 App 建立的還原金鑰'],
+      ['fr', 'Clé de restauration (Android)', 'sur Android 9 ou plus récent, les services Google Play créent', 'Android 9 ou plus récent', 'ne porte ni adresse ni identifiant de compte', 'tant que la session de ce téléphone est ouverte', 'les services Google Play la portent à part', "la clé de restauration qu'Android crée pour l'app"],
+      ['en', 'Restore key (Android)', 'on Android 9 or later, Google Play services make', 'Android 9 or later', 'carries neither an address nor an account identifier', "for as long as that phone's session is open", 'Google Play services carry it apart', 'the restore key Android makes for the app'],
+      ['zh-CN', '恢复密钥（Android）', '在 Android 9 或更高版本上，Google Play 服务会为应用创建', 'Android 9 或更高版本', '不包含任何邮箱地址或账户标识符', '仅在该手机的会话保持打开期间保存', '它由 Google Play 服务另行携带', 'Android 为应用创建的恢复密钥'],
+      ['zh-TW', '還原金鑰（Android）', '在 Android 9 或更新版本上，Google Play 服務會為 App 建立', 'Android 9 或更新版本', '不在應用程式的這份備份中', '不含任何電子郵件地址或帳戶識別碼', '僅在該手機的工作階段保持開啟期間儲存', '它由 Google Play 服務另行攜帶', 'Android 為 App 建立的還原金鑰'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
+      for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
+    }
+    // Open points, 2026-12-08: the restore key for an account without an address too, and what makes
+    // us forget it; a Cycle tracker's health data, on the explicit consent asked before it is made,
+    // withdrawn by deleting it, never counted; a minors line — in the four languages. The first
+    // phrase of each row is gone: the key is no longer « when you are signed in ».
+    for (const [lang, gone, ...phrases] of [
+      ['fr', 'quand vous êtes connecté à un compte', "pour que l'app s'y ouvre déjà dans votre compte, avec ou sans adresse", 'ou ne plus utiliser cette session pendant 18 mois',
+        "Un compte sans adresse ne s'ouvre ainsi que sur un téléphone qui en garde la copie", 'Données de santé (tracker Cycle)', 'votre consentement explicite, demandé avant de créer le tracker',
+        'la date de ce consentement', "un tracker Cycle n'est jamais compté dans nos statistiques", 'disparaissent de nos sauvegardes 30 jours plus tard',
+        "Cette suppression n'atteint pas une copie du tracker qu'un autre compte détient", 'Si vous avez moins de 15 ans, demandez à un parent avant d\'accepter',
+        'Pour garder un tracker Cycle</strong> (votre consentement explicite, article 9, paragraphe 2, a) du RGPD)', "et un tracker Cycle n'y est jamais compté"],
+      ['en', 'when you are signed in to an account', 'so that the app opens there already in your account, with or without an address', 'or that session going unused for 18 months',
+        'An account without an address is opened this way only on a phone that holds its copy', 'Health data (Cycle tracker)', 'your explicit consent, asked before the tracker is made',
+        'the date of that consent', 'a Cycle tracker is never counted in our statistics', 'gone from our backups 30 days later',
+        'That deletion does not reach a copy of the tracker another account holds', 'If you are under 15, ask a parent before accepting',
+        'To keep a Cycle tracker</strong> (your explicit consent, Article 9(2)(a) GDPR)', 'and a Cycle tracker is never counted in them'],
+      ['zh-CN', '当您已登录账户时', '无论该账户是否有邮箱', '或该会话连续 18 个月未被使用后', '无邮箱的账户只会在保存着它的副本的手机上通过这种方式打开',
+        '健康数据（「生理期」追踪器）', '我们只在您明确同意后才保存这些数据', '并将同意的日期与追踪器一起保存', '「生理期」追踪器也绝不会计入我们的统计',
+        '30 天后也会从我们的备份中消失', '该删除不会影响其他账户持有的该追踪器副本', '如果您未满 15 岁，请在同意前先询问父母',
+        '保存「生理期」追踪器</strong>（您的明确同意，GDPR 第 9 条第 2 款 (a) 项）', '也绝不计入「生理期」追踪器'],
+      ['zh-TW', '當您已登入帳戶時', '無論該帳戶是否有電子郵件', '或該工作階段連續 18 個月未使用後', '無電子郵件的帳戶只會在保存著它的副本的手機上以這種方式開啟',
+        '健康資料（「生理期」追蹤器）', '我們只在您明確同意後才儲存這些資料', '並將同意的日期與追蹤器一起儲存', '「生理期」追蹤器也絕不會計入我們的統計',
+        '30 天後也會從我們的備份中消失', '該刪除不會影響其他帳戶持有的該追蹤器副本', '如果您未滿 15 歲，請在同意前先詢問父母',
+        '儲存「生理期」追蹤器</strong>（您的明確同意，GDPR 第 9 條第 2 項 (a) 款）', '也絕不計入「生理期」追蹤器'],
+    ]) {
+      const policy = await (await site(`/privacy?lang=${lang}`)).text();
+      assert.ok(!policy.includes(gone), `the ${lang} policy no longer says: ${gone}`);
       for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
     }
     // Chantier 2: the events of the purchase journey are named in section 7, in the four languages.

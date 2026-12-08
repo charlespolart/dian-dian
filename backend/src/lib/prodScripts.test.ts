@@ -87,3 +87,18 @@ test('the test-account filter compares e-mails through coalesce, so an account w
     assert.deepEqual(bare, [], `${name}: an e-mail compared without coalesce`);
   }
 });
+
+// Open points, 2026-12-08: a Cycle tracker's days are health data, kept on the
+// person's consent for that person alone — no statement that reads the
+// trackers or their days counts one.
+test('every statement that reads the trackers or their days leaves Cycle out', () => {
+  let seen = 0;
+  for (const name of scripts) {
+    for (const statement of statements(readFileSync(new URL(name, dir), 'utf8'))) {
+      if (!/\b(?:FROM|JOIN)\s+(?:pages|cells)\b/i.test(statement)) continue;
+      seen += 1;
+      assert.match(statement, /\bp\.template IS DISTINCT FROM 'cycle'/, `${name}: ${statement.slice(0, 80)}`);
+    }
+  }
+  assert.ok(seen >= 5, `the statements that read trackers were found (${seen})`);
+});

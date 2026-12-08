@@ -8,7 +8,8 @@
 --
 -- Columns: comptes = signups that week; j1_pct / j7_pct = share with a first
 -- cell within 24 h / 7 days of signup; jamais_pct = share with no cell to date.
--- j7 only means something for cohorts older than 7 days.
+-- j7 only means something for cohorts older than 7 days. A Cycle tracker's
+-- days never count (health data: prod-trackers.sql).
 --
 -- Caveat: cells.created_at exists since backend 1.2.0 and was backfilled
 -- from updated_at (last edit). For cells written before that, "first cell"
@@ -27,6 +28,7 @@ WITH real AS (
 first_cell AS (
   SELECT p.user_id, min(c.created_at) AS at
   FROM cells c JOIN pages p ON p.id = c.page_id
+  WHERE p.template IS DISTINCT FROM 'cycle'
   GROUP BY p.user_id),
 cohort AS (
   SELECT date_trunc('week', r.created_at)::date                          AS semaine,

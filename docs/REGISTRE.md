@@ -27,13 +27,13 @@ marque ce que ni le code ni ces lectures ne disent : rien n'y est deviné.
 |---|---|---|---|---|
 | 1 | Mesure d'audience du site | connaître la fréquentation du site | intérêt légitime, sans cookie ni traceur | 25 mois par jour, puis des totaux par mois |
 | 2 | Comptes et connexion | ouvrir un compte, s'y connecter, garder ses réglages | contrat | vie du compte |
-| 3 | Contenu des trackers | garder et synchroniser ce que la personne note | contrat | vie du compte |
+| 3 | Contenu des trackers | garder et synchroniser ce que la personne note | contrat ; consentement explicite pour un tracker Cycle (données de santé) | vie du compte |
 | 4 | Achats et abonnements | donner Premium à qui l'a acheté ; mesurer les ventes | contrat ; intérêt légitime | vie du compte ; 13 mois pour un événement sans compte |
 | 5 | E-mails de service | envoyer le code de réinitialisation et la confirmation de suppression | contrat | aucune copie chez nous ; 30 jours chez Resend |
 | 6 | Contact et assistance | répondre à qui nous écrit | intérêt légitime | 3 ans après le dernier échange |
 | 7 | Événements produit | savoir où l'app bloque ses utilisateurs | intérêt légitime | 13 mois |
 | 8 | Statistiques d'usage internes | décider du produit | intérêt légitime | rien de nouveau n'est gardé |
-| 9 | Publicité de la version gratuite | financer la version gratuite | consentement, **non recueilli aujourd'hui** | chez Google |
+| 9 | Publicité de la version gratuite | financer la version gratuite | consentement, recueilli par le formulaire de Google là où il est requis (chantier 11) | chez Google |
 | 10 | Sécurité et journaux | limiter les abus, voir une attaque | intérêt légitime | 15 minutes en mémoire ; journaux 6 mois au plus |
 | 11 | Sauvegardes | restaurer la base après une panne | intérêt légitime (sécurité des données) | 30 jours |
 
@@ -47,7 +47,7 @@ propres traitements).
 | Qui | Rôle | Ce qu'il reçoit | Où | Contrat et transfert hors d'Europe | Source, lue le 2026-11-26 |
 |---|---|---|---|---|---|
 | Vultr (Vultr Holdings LLC, États-Unis) | sous-traitant : le serveur | tout ce que le serveur traite, base comprise | centre de Paris, France | avenant de traitement (DPA) à demander par ticket, **pas encore demandé** ; clauses contractuelles types d'après sa documentation ; inscription au Data Privacy Framework non confirmée | `docs.vultr.com/support/platform/compliance/does-vultr-offer-a-data-processing-addendum`, `…/are-vultr-services-gdpr-compliant` |
-| Cloudflare (Cloudflare, Inc., États-Unis) | sous-traitant : stockage R2 des sauvegardes ; acheminement des e-mails reçus à l'adresse de contact | les sauvegardes, chiffrées avant de quitter le serveur et illisibles sans une clé que Cloudflare n'a pas ; les messages écrits à l'adresse de contact, le temps de les faire suivre (sa documentation décrit un journal d'activité de l'acheminement ; elle ne dit pas si le contenu est gardé, ni combien de temps) | R2 : juridiction Union européenne (le point d'accès du dépôt est en `.eu.r2.cloudflarestorage.com`) | DPA inclus dans ses conditions ; inscrit au Data Privacy Framework, clauses contractuelles types en second | `cloudflare.com/dpa`, `cloudflare.com/trust-hub/gdpr` |
+| Cloudflare (Cloudflare, Inc., États-Unis) | sous-traitant : stockage R2 des sauvegardes ; acheminement des e-mails reçus à l'adresse de contact | les sauvegardes, chiffrées avant de quitter le serveur et illisibles sans une clé que Cloudflare n'a pas ; les messages écrits à l'adresse de contact, le temps de les faire suivre : sa documentation dit qu'Email Routing les fait suivre en temps réel, sans file d'attente ni nouvel essai de sa part, et montre dans le tableau de bord un journal de l'acheminement (expéditeur, destinataire, objet, date, résultat ; sa durée n'est pas donnée pour Email Routing) ; aucune page ne dit que le corps d'un message est gardé (lu le 2026-12-08 ; écart fermé) | R2 : juridiction Union européenne (le point d'accès du dépôt est en `.eu.r2.cloudflarestorage.com`) | DPA inclus dans ses conditions (il couvre les « Services » que Cloudflare traite pour le client, sans nommer Email Routing) ; inscrit au Data Privacy Framework, clauses contractuelles types en second | `cloudflare.com/dpa`, `cloudflare.com/trust-hub/gdpr` ; `developers.cloudflare.com/email-routing/postmaster`, `…/email-routing/get-started/email-routing-analytics` (lus le 2026-12-08) |
 | Resend (Resend, Inc., États-Unis) | sous-traitant : envoi des e-mails | l'adresse du destinataire, l'objet et le corps de chaque e-mail (fiches 5 et 6), gardés 30 jours | États-Unis | DPA en vigueur pour tout compte ; clauses contractuelles types, et inscription au Data Privacy Framework | `resend.com/legal/dpa`, `resend.com/security/gdpr` |
 | RevenueCat (RevenueCat, Inc., États-Unis) | sous-traitant : état des achats | l'identifiant du compte (un UUID), les reçus d'achat des stores, des informations techniques sur l'appareil ; jamais l'adresse e-mail (fiche 4). Depuis le chantier 9, lot 4, le serveur l'interroge aussi (clé secrète d'API v2, « Customer information » en lecture et écriture et « Project configuration » en lecture seule, gardée sur le serveur seul) : ce que porte un compte, qui porte un achat, le nom des produits et les apps du projet, déplacer un achat, effacer un client | États-Unis | DPA inclus dans ses conditions (version en vigueur depuis août 2026) ; clauses contractuelles types ; le Data Privacy Framework n'y est pas mentionné. Une demande d'effacement est à notre charge : le DPA ne décrit aucun moyen ; le serveur la fait par l'API à chaque suppression ou effacement d'un compte | `revenuecat.com/dpa`, `revenuecat.com/gdpr` |
 | Apple | responsable de ses propres traitements : « Se connecter avec Apple », App Store (vente et encaissement) | de nous : rien. Apple sait que la personne se connecte à Dian Dian ou y achète. Par le système de l'iPhone, quand la personne les a activés : la clé d'un compte invisible dans le trousseau iCloud (chiffré de bout en bout, chantier 9, lot 5) et la copie du téléphone dans sa sauvegarde iCloud (fiche 3) | — | ses propres conditions | `apple.com/legal/privacy` |
@@ -259,7 +259,7 @@ d'aujourd'hui ne fonctionne pas.
 | `deleted_accounts` | Le souvenir d'un compte supprimé ou effacé d'office (compte invisible inactif, raison `purged`, chantier 9, lot 4) : son identifiant, la raison et la date, et pour un compte absorbé par un autre (chantier 9, lot 3 : « J'ai déjà un compte », ou une adresse reprise par un autre compte ; lot 5 : deux comptes invisibles réunis par la clé, raison `keys_merged`), l'identifiant de celui qui l'a absorbé ; rien d'autre. Une clé ou une copie de téléphone restaurée qui revient apprend que le compte a été supprimé, ou rejoint, au lieu de le faire revivre ; un téléphone resté hors ligne envoie ce qu'il avait en attente au compte qui l'a absorbé. Gardé 24 mois (purge quotidienne, `backend/src/lib/retention.ts`), comme les traces de suppression. Quand un compte en absorbe un autre, ce qui suit le compte qui reste : ses trackers (sauf ceux identiques à un tracker du compte, et aucun si le téléphone n'avait pas un seul point), ses achats et leurs événements, ses événements produit (sauf si le compte qui reste s'y est opposé), ses traces de suppression, les réponses de synchronisation et ses identités Apple ou Google. |
 | `account_notices` | Ce qui est arrivé à un compte depuis un autre appareil, pour que ses autres téléphones le disent une fois (« 2 trackers ont été ajoutés à votre compte depuis un autre appareil ») : le compte, la sorte d'avis, un nombre, ce qu'il dit de plus pour un Premium déplacé, fini ou repris (le genre de compte où il est allé, le store, la date de fin, un remboursement : chantier 9, lot 4), le numéro de synchronisation et la session qui l'a causé (elle ne le reçoit pas). Gardé 90 jours (purge horaire, `backend/src/index.ts`) ; parti avec le compte. |
 | `sessions` | Une ligne par appareil connecté à un compte, de sa connexion à sa déconnexion : son identifiant, le compte, la date d'ouverture, et depuis le chantier 9, lot 5 : le genre d'appareil que l'app annonce (`iphone`, `ipad`, `android`, `web` ou `other`, jamais un modèle ni un nom) et la date du dernier contact de cette session (à l'heure près), que l'écran « Mes données » montre à la personne dans « Mes appareils ». Un téléphone qui rouvre son compte invisible par la clé envoie le jeton de la session qu'il tenait encore : elle est remplacée par la nouvelle, au lieu de rester ouverte comme « un autre appareil ». Les jetons d'accès la nomment et chaque requête vérifie qu'elle existe encore ; la fermer (déconnexion, compte supprimé, mot de passe changé par « mot de passe oublié », « Déconnecter mes autres appareils ») la supprime avec ses jetons. Depuis le lot 6 : le numéro de la demande qui a ouvert la session par une clé de restauration (`restore_request`, tiré au hasard par le téléphone), pour qu'une demande rejouée après une réponse perdue remplace cette session au lieu d'en laisser deux. Partie avec le compte ; une session dont tous les jetons ont expiré est supprimée par la purge horaire. |
-| `restore_keys` | Les clés de restauration d'un Android (chantier 9, lot 6, cas 89 ; une session en garde trois au plus) : les services Google Play créent une paire de clés sur le téléphone et la portent vers le téléphone suivant de la personne (transfert direct, ou sauvegarde Android chiffrée de bout en bout) ; le serveur n'en garde que la moitié publique et l'identifiant, tirés au hasard par le téléphone, avec la session qui l'a créée et son compte. La clé elle-même ne quitte jamais les services Google Play, et ne porte ni adresse ni identifiant de compte (son « utilisateur » est tiré au hasard, son nom est celui de l'app). Sur le nouveau téléphone, elle signe un défi du serveur, qui ouvre alors une nouvelle session du même compte. Supprimée avec sa session, quelle que soit la façon dont celle-ci finit (déconnexion, « Déconnecter mes autres appareils », mot de passe changé, compte réuni ou supprimé, jetons expirés) : une clé déjà portée sur un autre téléphone n'ouvre alors plus rien. |
+| `restore_keys` | Les clés de restauration d'un Android (chantier 9, lot 6, cas 89 ; une session en garde trois au plus) : les services Google Play créent une paire de clés sur le téléphone et la portent vers le téléphone suivant de la personne (transfert direct, ou sauvegarde Android chiffrée de bout en bout) ; le serveur n'en garde que la moitié publique et l'identifiant, tirés au hasard par le téléphone, avec la session qui l'a créée et son compte. La clé elle-même ne quitte jamais les services Google Play, et ne porte ni adresse ni identifiant de compte (son « utilisateur » est tiré au hasard, son nom est celui de l'app). Sur le nouveau téléphone, elle signe un défi du serveur, qui ouvre alors une nouvelle session du même compte. Supprimée avec sa session, quelle que soit la façon dont celle-ci finit (déconnexion, « Déconnecter mes autres appareils », mot de passe changé, compte réuni ou supprimé, identité donnée au compte depuis un autre appareil, session inutilisée 18 mois) : une clé déjà portée sur un autre téléphone n'ouvre alors plus rien. Depuis le 2026-12-08, pour un compte sans identité aussi (voir plus bas). |
 | `restore_challenges` | Les défis donnés à signer avec une clé de restauration : 32 octets au hasard, et la session qui l'a demandé quand il sert à créer une clé. Aucune donnée d'une personne. Effacé à l'usage, sinon après 5 minutes (purge horaire, `backend/src/lib/restoreKeys.ts`). |
 | `refresh_tokens` | L'empreinte SHA-256 du jeton de session, valable 548 jours (18 mois) et renouvelée à chaque usage ; le jeton remplacé reste valable tant que son remplaçant n'a jamais servi (une réponse perdue ne déconnecte pas), puis est effacé ; les jetons expirés sont effacés toutes les heures. Le jeton d'accès (15 minutes) n'est écrit nulle part. |
 | `ended_sessions` | L'empreinte des jetons d'une session fermée par le serveur (compte supprimé, mot de passe changé, « Déconnecter mes autres appareils ») et l'identifiant de la session, avec la raison : le téléphone concerné l'apprend à sa requête ou à son renouvellement suivant et dit pourquoi ; après une suppression, il efface sa copie. Rien d'autre, aucun lien avec un compte. Gardée 548 jours, la durée d'une session (purge quotidienne). |
@@ -354,6 +354,23 @@ adresse IP). Créer une clé demande, en plus de la session, son jeton de
 rafraîchissement : un jeton d'accès seul (15 minutes), s'il fuyait un
 jour, ne suffit pas à fabriquer une clé, donc un accès durable.
 
+**Pour un compte sans identité aussi (2026-12-08).** Charles a demandé
+d'appliquer les recommandations de Fable : l'app crée aussi la clé d'un
+compte sans identité (`RestoreKey.forInvisible`,
+`flutter_app/lib/services/restore_key.dart`). Un changement d'Android
+continue alors dans le même compte (cas 84) au lieu d'en faire un compte
+provisoire (cas 85). Le serveur ne rouvre un tel compte que sur un
+téléphone qui en garde la copie ou la marque (principe 7), et le
+téléphone y ajoute une clé de compte à lui (principe 4). Ce que cela
+ouvre — deux Android, ou deux personnes qui partagent un compte Google ou
+une sauvegarde, dans un même compte sans identité — est pesé dans
+l'analyse d'impact de la fiche 3. Repli sur le serveur seul, sans
+nouvelle version de l'app : `RESTORE_KEYS_INVISIBLE=off`. Un compte sans
+identité n'est alors plus prévenu, ne garde ni ne fait de clé, et `/restore`
+répond « pas ici » (la copie du téléphone devient un compte provisoire,
+cas 85), compté à part (`account.restore.refused.invisible_off`,
+`backend/scripts/prod-accounts.sql`).
+
 ## Fiche 3 — Contenu des trackers
 
 | | |
@@ -364,21 +381,23 @@ jour, ne suffit pas à fabriquer une clé, donc un accès durable.
 **Finalité.** Garder ce que la personne note dans ses trackers et le lui
 rendre sur tous ses appareils.
 
-**Base légale.** Exécution du contrat (article 6.1.b).
+**Base légale.** Exécution du contrat (article 6.1.b). Pour un tracker
+Cycle, depuis le 2026-12-08 : le consentement explicite de la personne
+(article 9.2.a), demandé avant sa création (plus bas).
 
 **Personnes concernées.** Les utilisateurs de l'app.
 
 | Donnée | Ce qui en est fait |
 |---|---|
-| `pages` | Un tracker : son titre, son année, sa position, sa palette, deux marques techniques (`keep_free`, `client_id`), ses numéros de version (synchronisation hors ligne), et depuis le chantier 9, lot 5, dans un compte né de la copie d'un téléphone : l'identifiant du tracker du compte d'origine dont il est la copie (`origin_id`), pour qu'un retour vers ce compte reporte les changements au lieu de doubler le tracker. Effacé quand le tracker rejoint un autre compte ou que le compte reçoit une identité. Depuis le chantier 5 (lot 1), ses réglages : comment il se colorie (`cadence` : tous les jours, ou seulement les jours où ça arrive ; vide = jamais demandé), si ses couleurs vont du plus au moins (`scale`), son rappel (`reminder` : non, matin, soir), le modèle dont il vient et sa forme (`template`, `template_form`), l'estimation de la prochaine fois (`estimate`), et la date où son remplissage a été confirmé (`fill_confirmed_at`). Depuis le chantier 5 (lot 2), pour un tracker « seulement quand » qui en a plusieurs, la couleur dont la carte du rythme de la page Stats parle (`rhythm_legend_id`, vide = la couleur du haut ; vidée quand cette couleur est supprimée). Les trackers qui existaient avant sont reconnus une fois par le serveur, qui compare leurs libellés à ceux des légendes que l'app 1.4.0 faisait (voir `server_jobs`) ; il ne déduit jamais un modèle nouveau, Cycle compris, d'un texte libre. |
+| `pages` | Un tracker : son titre, son année, sa position, sa palette, deux marques techniques (`keep_free`, `client_id`), ses numéros de version (synchronisation hors ligne), et depuis le chantier 9, lot 5, dans un compte né de la copie d'un téléphone : l'identifiant du tracker du compte d'origine dont il est la copie (`origin_id`), pour qu'un retour vers ce compte reporte les changements au lieu de doubler le tracker. Effacé quand le tracker rejoint un autre compte ou que le compte reçoit une identité. Depuis le chantier 5 (lot 1), ses réglages : comment il se colorie (`cadence` : tous les jours, ou seulement les jours où ça arrive ; vide = jamais demandé), si ses couleurs vont du plus au moins (`scale`), son rappel (`reminder` : non, matin, soir), le modèle dont il vient et sa forme (`template`, `template_form`), l'estimation de la prochaine fois (`estimate`), et la date où son remplissage a été confirmé (`fill_confirmed_at`). Depuis le chantier 5 (lot 2), pour un tracker « seulement quand » qui en a plusieurs, la couleur dont la carte du rythme de la page Stats parle (`rhythm_legend_id`, vide = la couleur du haut ; vidée quand cette couleur est supprimée). Les trackers qui existaient avant sont reconnus une fois par le serveur, qui compare leurs libellés à ceux des légendes que l'app 1.4.0 faisait (voir `server_jobs`) ; il ne déduit jamais un modèle nouveau, Cycle compris, d'un texte libre. Depuis le 2026-12-08, pour un tracker Cycle, la date du consentement explicite de la personne (`health_consent_at`) : l'horloge du serveur pour un consentement donné à l'instant ; celle que le téléphone garde déjà quand le tracker revient d'une copie, d'un retour ou d'une réunion de comptes, si elle est valide et pas dans le futur. Vide pour tout autre tracker. |
 | `cells` | Un jour colorié : la date, la couleur, un commentaire libre, les dates de création et de modification. |
 | `legends` | Une entrée de légende : une couleur et son libellé ; depuis le chantier 5 (lot 1), si elle est dans l'échelle ou à part (`in_scale`), si c'est la couleur « rien » d'un modèle (`nothing`), et sa place dans le modèle (`template_slot`). |
 | `server_jobs` | Les tâches que le serveur lance une seule fois à son démarrage (chantier 5 : reconnaître les trackers qui existaient avant leurs réglages) : un nom, quand elle a commencé, quand elle a fini. Aucune donnée personnelle. |
 | Synchronisation en direct | Par WebSocket, entre les appareils d'un même compte. Rien n'y est gardé. |
 | `deletions` | La trace de ce qui a été supprimé (un tracker, une légende, un jour) : son identifiant, son tracker, son numéro de version, sa date, rien de son contenu. Sert aux autres téléphones du compte et à écarter une modification faite hors ligne sur ce qui n'existe plus. Gardée 24 mois (purge quotidienne, `backend/src/lib/retention.ts`), comme le souvenir des comptes supprimés ; partie avec le compte. |
 | `sync_mutations` | Les modifications qu'un téléphone envoie, en ligne comme après avoir été hors ligne : l'identifiant qu'il leur donne et la réponse du serveur (appliquée, écartée, refusée), pour qu'un renvoi ne soit jamais appliqué deux fois. Une modification écartée garde dans sa réponse la version que le serveur a conservée (une couleur, un commentaire, un nom) : c'est ce que le téléphone montre dans son message. Gardées 90 jours (purge quotidienne, `backend/src/lib/retention.ts`) ; parties avec le compte. |
-| `sync_stats` | La mesure de la synchronisation hors ligne, par semaine : synchronisations qui ont envoyé des modifications faites hors ligne, leur nombre, combien ont été écartées et pourquoi ; et celle des comptes (chantier 9, lot 3) : comptes invisibles créés, comptes créés avec une identité, connexions par code, comptes invisibles qui ont pris une identité ensuite (par tranche d'âge du compte, avec ou sans achat), comptes rejoints, réunis ou remplacés, supprimés à la demande, codes envoyés jamais saisis ; depuis le lot 5 : comptes invisibles retrouvés par une clé du trousseau (celle de l'appareil ou celle qu'Apple synchronise), comptes invisibles réunis par la clé, comptes nés d'une copie de téléphone, comptes effacés revenus par leur copie, copies refusées parce que le compte avait été supprimé à la demande, copies revenues à leur compte d'origine. Des nombres seulement, aucun compte ni appareil (lu par `backend/scripts/prod-sync.sql` et `backend/scripts/prod-accounts.sql`). Depuis le chantier 5 (lot 1), le nombre de trackers créés depuis chaque modèle (`tracker.created.template.<modèle>`), par semaine, sans le compte : le nom d'un modèle peut dire quelque chose de la santé d'une personne (Cycle), il n'est jamais rattaché à un compte. Un tracker que le téléphone recrée sur le compte après un retour (`rejoin`, rare) y est compté une seconde fois. |
-| Sur le téléphone | Depuis la release du chantier 10, une copie complète du compte (tous les trackers, légendes, jours et commentaires de toutes les années, les réglages) et la file des modifications pas encore acceptées par le serveur, dans une base SQLite par compte, `dian_<id du compte>.db` du dossier des bases de l'app (`flutter_app/lib/data/local_store.dart`). Avec chaque modification en attente, le nom du tracker et de la légende au moment du geste, pour le message qui dit ce qui n'a pas été gardé. Effacée à la déconnexion et quand le compte est supprimé ; quand le serveur ferme la session, elle reste sur le téléphone, cachée, jusqu'à la reconnexion à ce compte, et une connexion à un autre compte l'efface (après avoir prévenu si des modifications attendaient). L'ancienne copie de l'année affichée (`snapshot_v1.json`, apps 1.3.0 et 1.4.0) n'est plus écrite : lue à la première ouverture après la mise à jour, elle est effacée dès que la copie complète est arrivée. Comme le reste des données de l'app, la copie peut être emportée par la sauvegarde du téléphone (iCloud ; sur Android, la sauvegarde automatique de Google, que l'app ne désactive pas et qui, depuis le chantier 9, lot 5, n'emporte que les bases et les préférences de l'app, jamais le stockage sécurisé). Depuis le lot 5, une copie arrivée sur un téléphone sans la clé de son compte (téléphone restauré d'une sauvegarde ; sur iPhone, après dix minutes laissées à la clé du trousseau iCloud pour arriver) est envoyée au serveur (`POST /api/auth/copy`, `backend/src/lib/copies.ts`), qui en fait un compte invisible : le compte effacé d'office revient sous son identifiant ; si le compte d'origine existe encore, un compte neuf dit provisoire, qui retient l'identifiant du compte d'origine (`users.copy_of`) et de chacun de ses trackers (`pages.origin_id`), et dont le téléphone garde, cachée, la copie d'origine, pour qu'un retour à ce compte y reporte les changements au lieu de doubler les trackers. Quand le compte d'origine n'a pas été rouvert par l'app depuis 30 jours (`COPY_IDLE_DAYS`), le compte né de sa copie n'est plus provisoire : sa clé est alors rangée aussi dans l'entrée synchronisée, comme celle d'un autre compte invisible. La copie d'un compte supprimé à la demande n'est jamais reprise : le serveur la refuse et le téléphone l'efface ; celle d'un compte attaché ne devient un compte que si la personne le demande (« Continuer sans compte avec les trackers de cet appareil »). Au plus 10 copies par heure et par adresse IP. Depuis le chantier 4, les rappels : leurs réglages (activés, heures, « Nommer mes trackers »), le plan programmé et les rappels passés pas encore lus par une ouverture (heures, moments, identifiant du texte — jamais un nom), les textes déjà utilisés, la date du dernier message et de la dernière ouverture, le jour du dernier `app.open`, l'état de la proposition et le jour de sa dernière apparition, la date du premier lancement de cette version, et la date de création de chaque compte entré sur ce téléphone (`account_created_at_<id>`, effacée avec le compte), dans les préférences (sauvegardées comme elles) ; « autorisation vue sur cette installation » et « refus déjà donné au dialogue du système » dans le cache de l'app (hors sauvegarde, partis avec une réinstallation comme l'autorisation du téléphone). Les notifications sont programmées par le téléphone ; leur texte nomme des trackers seulement si la personne l'a choisi, et alors aussi sur l'écran verrouillé. Rien n'en part vers le serveur, sauf les événements de la fiche 7. Depuis le chantier 8, les astuces : par compte, ce que la personne a déjà fait (`features_used_<id>` : des noms de gestes et leur nombre, borné à 99), l'état de chaque astuce (`tips_<id>` : sorties, dernière date, réussie ou rangée), les jours d'usage (`usage_days_<id>`) et le dernier tracker ouvert pour le carnet (`tips_last_tracker_<id>`), effacés avec le compte ; le jour où chaque fenêtre de l'app s'est montrée (`window_day_<nom>`). Rien n'en part vers le serveur, sauf les événements de la fiche 7. Depuis le chantier 5 (lot 2), la page Stats : par tracker, le jour où « Plus tard » a été répondu à sa question sur le remplissage (`stats_later_<id du tracker>`) ou sur l'ordre de ses couleurs (`stats_later_order_<id du tracker>`), la question revenant sept jours après, et les écarts du rythme que la personne a demandé de compter quand même (`stats_counted_<id du tracker>` : la date de début de chaque écart). Rien n'en part vers le serveur, sauf les événements de la fiche 7. |
+| `sync_stats` | La mesure de la synchronisation hors ligne, par semaine : synchronisations qui ont envoyé des modifications faites hors ligne, leur nombre, combien ont été écartées et pourquoi ; et celle des comptes (chantier 9, lot 3) : comptes invisibles créés, comptes créés avec une identité, connexions par code, comptes invisibles qui ont pris une identité ensuite (par tranche d'âge du compte, avec ou sans achat), comptes rejoints, réunis ou remplacés, supprimés à la demande, codes envoyés jamais saisis ; depuis le lot 5 : comptes invisibles retrouvés par une clé du trousseau (celle de l'appareil ou celle qu'Apple synchronise), comptes invisibles réunis par la clé, comptes nés d'une copie de téléphone, comptes effacés revenus par leur copie, copies refusées parce que le compte avait été supprimé à la demande, copies revenues à leur compte d'origine. Des nombres seulement, aucun compte ni appareil (lu par `backend/scripts/prod-sync.sql` et `backend/scripts/prod-accounts.sql`). Depuis le chantier 5 (lot 1), le nombre de trackers créés depuis chaque modèle (`tracker.created.template.<modèle>`), par semaine, sans le compte. Depuis le 2026-12-08, jamais un tracker Cycle : ses données ne servent qu'à la personne. Seul un défaut est compté, un Cycle arrivé sans consentement (`tracker.cycle_without_consent`, qui doit rester à zéro). Un tracker que le téléphone recrée sur le compte après un retour (`rejoin`, rare) y est compté une seconde fois. |
+| Sur le téléphone | Depuis la release du chantier 10, une copie complète du compte (tous les trackers, légendes, jours et commentaires de toutes les années, les réglages) et la file des modifications pas encore acceptées par le serveur, dans une base SQLite par compte, `dian_<id du compte>.db` du dossier des bases de l'app (`flutter_app/lib/data/local_store.dart`). Avec chaque modification en attente, le nom du tracker et de la légende au moment du geste, pour le message qui dit ce qui n'a pas été gardé. Depuis le 2026-12-08, la date du consentement d'un tracker Cycle (`health_consent_at`, version 4 du schéma), qui part avec la copie et la réunion de comptes. Effacée à la déconnexion et quand le compte est supprimé ; quand le serveur ferme la session, elle reste sur le téléphone, cachée, jusqu'à la reconnexion à ce compte, et une connexion à un autre compte l'efface (après avoir prévenu si des modifications attendaient). L'ancienne copie de l'année affichée (`snapshot_v1.json`, apps 1.3.0 et 1.4.0) n'est plus écrite : lue à la première ouverture après la mise à jour, elle est effacée dès que la copie complète est arrivée. Comme le reste des données de l'app, la copie peut être emportée par la sauvegarde du téléphone (iCloud ; sur Android, la sauvegarde automatique de Google, que l'app ne désactive pas et qui, depuis le chantier 9, lot 5, n'emporte que les bases et les préférences de l'app, jamais le stockage sécurisé). Depuis le lot 5, une copie arrivée sur un téléphone sans la clé de son compte (téléphone restauré d'une sauvegarde ; sur iPhone, après dix minutes laissées à la clé du trousseau iCloud pour arriver) est envoyée au serveur (`POST /api/auth/copy`, `backend/src/lib/copies.ts`), qui en fait un compte invisible : le compte effacé d'office revient sous son identifiant ; si le compte d'origine existe encore, un compte neuf dit provisoire, qui retient l'identifiant du compte d'origine (`users.copy_of`) et de chacun de ses trackers (`pages.origin_id`), et dont le téléphone garde, cachée, la copie d'origine, pour qu'un retour à ce compte y reporte les changements au lieu de doubler les trackers. Quand le compte d'origine n'a pas été rouvert par l'app depuis 30 jours (`COPY_IDLE_DAYS`), le compte né de sa copie n'est plus provisoire : sa clé est alors rangée aussi dans l'entrée synchronisée, comme celle d'un autre compte invisible. La copie d'un compte supprimé à la demande n'est jamais reprise : le serveur la refuse et le téléphone l'efface ; celle d'un compte attaché ne devient un compte que si la personne le demande (« Continuer sans compte avec les trackers de cet appareil »). Au plus 10 copies par heure et par adresse IP. Depuis le chantier 4, les rappels : leurs réglages (activés, heures, « Nommer mes trackers »), le plan programmé et les rappels passés pas encore lus par une ouverture (heures, moments, identifiant du texte — jamais un nom), les textes déjà utilisés, la date du dernier message et de la dernière ouverture, le jour du dernier `app.open`, l'état de la proposition et le jour de sa dernière apparition, la date du premier lancement de cette version, et la date de création de chaque compte entré sur ce téléphone (`account_created_at_<id>`, effacée avec le compte), dans les préférences (sauvegardées comme elles) ; « autorisation vue sur cette installation » et « refus déjà donné au dialogue du système » dans le cache de l'app (hors sauvegarde, partis avec une réinstallation comme l'autorisation du téléphone). Les notifications sont programmées par le téléphone ; leur texte nomme des trackers seulement si la personne l'a choisi, et alors aussi sur l'écran verrouillé. Rien n'en part vers le serveur, sauf les événements de la fiche 7. Depuis le chantier 8, les astuces : par compte, ce que la personne a déjà fait (`features_used_<id>` : des noms de gestes et leur nombre, borné à 99), l'état de chaque astuce (`tips_<id>` : sorties, dernière date, réussie ou rangée), les jours d'usage (`usage_days_<id>`) et le dernier tracker ouvert pour le carnet (`tips_last_tracker_<id>`), effacés avec le compte ; le jour où chaque fenêtre de l'app s'est montrée (`window_day_<nom>`). Rien n'en part vers le serveur, sauf les événements de la fiche 7. Depuis le chantier 5 (lot 2), la page Stats : par tracker, le jour où « Plus tard » a été répondu à sa question sur le remplissage (`stats_later_<id du tracker>`) ou sur l'ordre de ses couleurs (`stats_later_order_<id du tracker>`), la question revenant sept jours après, et les écarts du rythme que la personne a demandé de compter quand même (`stats_counted_<id du tracker>` : la date de début de chaque écart). Rien n'en part vers le serveur, sauf les événements de la fiche 7. |
 
 **Destinataires.** L'éditeur, qui ne lit le contenu de personne en
 particulier (voir la fiche 8 pour les totaux) ; Vultr (hébergement).
@@ -387,25 +406,81 @@ particulier (voir la fiche 8 pour les totaux) ; Vultr (hébergement).
 dans l'app le sont aussitôt dans la base, et 30 jours plus tard dans les
 sauvegardes.
 
-**Risque résiduel : des données de santé.** Un titre, un libellé ou un
-commentaire est un texte libre : rien n'empêche d'y suivre son humeur, des
-symptômes ou un traitement, qui sont des données de santé au sens de
-l'article 9 du RGPD. Depuis le chantier 5 (lot 1), l'app en propose aussi :
-le modèle **Cycle** (les règles et leur intensité), et le modèle d'un
-tracker est gardé avec lui, par compte (`pages.template = 'cycle'`),
-synchronisé, copié et repris avec lui comme le reste de son contenu. Ce que
-nous en faisons : le montrer à la personne et calculer ses stats (son
-rythme, son estimation) sur son téléphone ; compter, par semaine et sans le
-compte, combien de trackers sont créés depuis chaque modèle (`sync_stats`)
-et, dans les statistiques internes, des totaux par modèle (fiche 8). Aucun
-événement produit ne nomme un modèle. La reconnaissance des trackers
-existants ne lit que les légendes que l'app 1.4.0 faisait (Humeur, Sommeil,
-Sport, Lecture, Habitudes, « Autre… ») : elle ne déduit jamais un Cycle
-d'un texte libre. Ce point n'a pas été tranché : ni analyse d'impact, ni
-recueil d'un consentement explicite (par exemple à la création d'un
-tracker Cycle). **À décider par Charles**, au besoin avec un juriste, avant
-la sortie de la release, d'autant que le site présente l'humeur et le
-sommeil comme des usages de l'app.
+**Données de santé : le tracker Cycle (décidé le 2026-12-08).** Charles a
+demandé d'appliquer les recommandations de Fable (« fais selon tes
+recommandations, et pas de on fera plus tard »). Un tracker Cycle (les
+jours des règles et leur intensité) n'est créé qu'avec le consentement
+explicite de la personne (article 9.2.a), demandé par une fenêtre avant
+sa création (`flutter_app/lib/widgets/health_consent_dialog.dart`, quatre
+langues) : ce qui est gardé et où, avec ou sans compte, ni partage ni
+publicité, le retrait en supprimant le tracker, et « si vous avez moins
+de 15 ans, demandez à un parent ». « Annuler » laisse la fiche du modèle
+telle quelle ; rien n'est créé. La date du consentement est gardée avec
+le tracker (`pages.health_consent_at`) et le suit partout : synchronisation,
+copie d'un téléphone, retour, réunion de comptes, reprise d'un achat. Le
+retrait se fait en supprimant le tracker : ses données sont effacées
+aussitôt de la base, 30 jours plus tard des sauvegardes. Un tracker Cycle
+n'est compté nulle part (`sync_stats` ci-dessus, fiche 8). Un `page.create`
+de modèle Cycle sans consentement (une app plus ancienne, ou un chemin
+oublié) reste accepté, mais il est compté à part pour se voir
+(`tracker.cycle_without_consent`).
+
+**Analyse d'impact (courte, 2026-12-08).** Critères des lignes directrices
+du CEPD (WP248) : données sensibles, oui ; personnes vulnérables, possible
+(des mineurs) ; ni grande échelle, ni profilage, ni décision automatisée,
+ni croisement de données, ni technologie nouvelle. Deux critères au plus :
+pas d'analyse d'impact complète ni de consultation préalable de la CNIL ;
+cette analyse en tient lieu, à revoir si l'app grandit beaucoup ou change
+d'usage.
+
+- *Données* : les jours coloriés d'un tracker Cycle, leur intensité, ses
+  commentaires, son titre, la date du consentement.
+- *Finalités* : les montrer à la personne sur ses appareils ; calculer sur
+  son téléphone sa page Stats et l'estimation des prochaines règles. Rien
+  d'autre : ni statistique, ni publicité, ni partage.
+- *Nécessité* : les garder sur le serveur est ce qui permet de les
+  retrouver sur un autre appareil ou un nouveau téléphone ; un compte sans
+  adresse les y garde aussi, et la fenêtre le dit.
+- *Risques et mesures* :
+  - une fuite du serveur : hébergement en France, connexions chiffrées,
+    sauvegardes chiffrées avant de partir (fiches 10, 11), aucune donnée
+    de santé dans les journaux ;
+  - un téléphone dans d'autres mains : l'app ouvre la copie du téléphone
+    sans code, comme toute app de suivi ; le verrouillage du téléphone
+    protège ; ses sauvegardes (iCloud, Google) emportent la copie, sous la
+    responsabilité d'Apple et de Google ;
+  - deux Android dans un même compte sans identité (la clé de
+    restauration, fiche 2) : un téléphone restauré depuis la sauvegarde
+    d'un autre voit et change les mêmes trackers tant que l'ancien sert ;
+    de même un compte Google ou une sauvegarde partagés, restaurés sur le
+    téléphone d'une autre personne. Remèdes : donner une identité au
+    compte puis « Déconnecter mes autres appareils », ou supprimer le
+    tracker ; repli sur le serveur : `RESTORE_KEYS_INVISIBLE=off` ;
+  - la reprise d'un achat fait sans compte donne une copie des trackers à
+    qui tient le même compte de store (fiche 4) : gardée telle quelle,
+    Cycle compris, car c'est le chemin pour retrouver ses trackers quand
+    la clé est perdue ; la politique le dit ;
+  - une copie dans un autre compte (le compte d'origine d'un compte
+    provisoire, une reprise d'achat) n'est pas atteinte par la
+    suppression du tracker, et les sauvegardes le gardent 30 jours : la
+    politique le dit (section 2).
+- *Mineurs* : en France, avant 15 ans, le consentement se donne avec un
+  parent (article 45 de la loi Informatique et Libertés) ; la fenêtre et
+  la politique le disent ; l'app ne vérifie pas l'âge.
+- *Sous-traitant* : l'avenant de traitement de Vultr reste à demander
+  (« Écarts connus »).
+- *Conclusion* : avec ces mesures, le risque résiduel est acceptable.
+
+**Risque résiduel accepté : le texte libre et les autres modèles.** Un
+titre, un libellé ou un commentaire est un texte libre : rien n'empêche
+d'y suivre des symptômes ou un traitement. Les modèles Humeur, Sommeil,
+Émotions (Fatigue, Stress, Tristesse) et la couleur « Malade » de Sport
+notent un état que la personne décrit elle-même ou la raison d'un jour :
+l'app n'en déduit aucune condition et ne calcule rien sur la santé ; pas
+de fenêtre de consentement pour eux (décidé le 2026-12-08). La
+reconnaissance des trackers existants ne lit que les légendes que l'app
+1.4.0 faisait : elle ne déduit jamais un Cycle d'un texte libre, et un
+tracker à soi nommé « Règles » n'est pas un Cycle (ni fenêtre, ni date).
 
 ## Fiche 4 — Achats et abonnements
 
@@ -573,6 +648,11 @@ documents du projet, jamais une ligne qui décrit une personne.
   personne s'afficherait.
 - `prod-trackers.sql` compte aussi, depuis le chantier 5, les trackers par
   modèle et par remplissage (`pages.template`, `pages.cadence`) : des totaux.
+- Depuis le 2026-12-08, aucun script ne lit un tracker Cycle, ni ses jours,
+  ni son titre (`p.template IS DISTINCT FROM 'cycle'` dans
+  `prod-trackers.sql`, `prod-activation.sql` et `prod-stats.sql`) : ce sont
+  des données de santé, gardées pour la personne seule (fiche 3). Un test
+  le vérifie pour chaque requête qui lit les trackers ou leurs jours.
 - `prod-stats.sql` affiche les adresses des comptes écartés des chiffres :
   les comptes de test et les comptes `vip`.
 
@@ -641,8 +721,8 @@ affichées, actives par défaut, que la personne peut refuser une à une ;
 ni mode Consentement, ni fonctionnalité spéciale 2 (analyse des
 caractéristiques de l'appareil pour l'identifier), ni synchronisation du
 consentement entre applications, ni finalité propre à l'éditeur. Deux
-cases recommandées par Fable le même jour, cochées ou non par Charles (à
-confirmer) : « Ajouter automatiquement des sources d'annonces en tant que
+cases recommandées par Fable le même jour, cochées par Charles (confirmé
+le 2026-12-08) : « Ajouter automatiquement des sources d'annonces en tant que
 partenaires publicitaires » et « Vérifier le consentement des créations de
 partenaires publicitaires pour les partenaires d'enchères en temps réel ».
 
@@ -653,7 +733,7 @@ simplifié, pour les pays soumis au RGPD (EEE, Royaume-Uni, Suisse), avec
 trois boutons dès le premier écran (refuser, accepter, gérer les options),
 le texte de Google sans retouche, et l'adresse de la politique de
 confidentialité. Il ne s'affiche qu'à travers le SDK UMP, que l'app
-intégrera avec le chantier 11.
+intègre depuis le chantier 11.
 
 ## Fiche 10 — Sécurité et journaux
 
@@ -750,14 +830,14 @@ Lus sur le serveur de production, sans rien y changer.
 
 | Écart | Fiche | Ce qui le règle | Qui |
 |---|---|---|---|
-| L'app affiche de la publicité sans demander de consentement | 9 | le chantier « consentement publicitaire », dans la release unique | Fable, puis Charles pour les essais sur appareil |
+| L'app affichait de la publicité sans demander de consentement | 9 | **fermé par le chantier 11** (formulaire de Google avant la première bannière là où il est requis, « Choix publicitaires » dans les réglages) ; restent les essais sur appareil | Charles, aux essais sur appareil |
 | Les journaux n'ont pas de durée maximale tant que la release n'est pas déployée | 10 | le déploiement de la release unique (6 mois au plus ensuite) | Charles, en déployant |
-| L'avenant de traitement de Vultr n'est pas demandé | « Sous-traitants » | un ticket chez Vultr | Charles |
-| Ce que Cloudflare garde d'un e-mail qu'il achemine n'est pas établi | « Sous-traitants » | lire son avenant de traitement, ou lui poser la question | Fable, au prochain passage sur ce registre |
+| L'avenant de traitement de Vultr n'est pas demandé | « Sous-traitants », 3 | un ticket chez Vultr (texte prêt dans `docs/FABLE.md`), **avant la sortie de la release** : le serveur garde des données de santé | Charles |
+| Ce que Cloudflare garde d'un e-mail qu'il achemine n'était pas établi | « Sous-traitants » | **fermé le 2026-12-08** : sa documentation dit un acheminement en temps réel, sans file d'attente, et un journal de l'acheminement ; aucun corps de message gardé n'y est décrit | — |
 | Sauvegardes automatiques de Vultr, boîte de contact chez Microsoft | 11, « Sous-traitants » | les relever dans les tableaux de bord | Charles |
 | Les messages de contact ne s'effacent pas tout seuls au bout de 3 ans (Outlook personnel ne le permet pas) | 6 | Charles s'en charge dans Outlook | Charles |
-| Des données de santé peuvent être notées dans un contenu libre, et l'app propose depuis le chantier 5 un modèle Cycle, gardé par compte avec le tracker | 3 | une décision avant la sortie de la release (consentement explicite à la création d'un Cycle, analyse d'impact, ou risque accepté), au besoin avec un juriste | Charles |
-| L'inscription dit si une adresse a déjà un compte | 2 | l'inscription par code du chantier 9 | Fable |
+| Des données de santé peuvent être notées dans un contenu libre, et l'app propose depuis le chantier 5 un modèle Cycle, gardé par compte avec le tracker | 3 | **Cycle : fermé le 2026-12-08** (consentement explicite avant la création, sa date gardée, analyse d'impact courte) ; le texte libre et les modèles Humeur, Sommeil, Émotions et « Malade » : risque résiduel accepté (fiche 3) | — |
+| L'inscription disait si une adresse avait déjà un compte | 2 | **fermé par le chantier 9** : l'inscription passe par un code envoyé à l'adresse, `/email/code` répond de même qu'un compte existe ou non, et `/register` est fermé (403) | — |
 
 ## Violations de données
 

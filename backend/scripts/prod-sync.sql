@@ -25,3 +25,12 @@ SELECT sum(count) FILTER (WHERE kind = 'mutations_waited') AS faites_hors_ligne,
              / nullif(sum(count) FILTER (WHERE kind = 'mutations_waited'), 0), 2) AS pourcentage
 FROM sync_stats
 WHERE week >= (date_trunc('week', now()) - interval '7 weeks')::date;
+
+-- Open points, 2026-12-08: a Cycle tracker is made only with the person's
+-- consent; one that reached the server without it (an older app, or a path
+-- that forgot it) is counted here and nowhere else. Must stay at zero.
+\echo === Trackers Cycle arrivés sans consentement (doit rester à zéro), 16 dernières semaines ===
+SELECT coalesce(sum(count), 0) AS cycle_sans_consentement
+FROM sync_stats
+WHERE kind = 'tracker.cycle_without_consent'
+  AND week >= (date_trunc('week', now()) - interval '15 weeks')::date;

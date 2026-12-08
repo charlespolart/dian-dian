@@ -39,6 +39,7 @@ WITH real AS (
 act AS (
   SELECT p.user_id, max(c.updated_at) AS last_cell, count(*) AS cells
   FROM cells c JOIN pages p ON p.id = c.page_id JOIN real r ON r.id = p.user_id
+  WHERE p.template IS DISTINCT FROM 'cycle' -- a Cycle tracker's days never count (health data: prod-trackers.sql)
   GROUP BY p.user_id)
 SELECT count(*)                                                        AS ever_filled,
        count(*) FILTER (WHERE last_cell > now() - interval '7 days')   AS active_7d,
