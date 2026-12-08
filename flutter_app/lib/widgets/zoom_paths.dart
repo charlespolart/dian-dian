@@ -223,6 +223,11 @@ class YearPathPainter extends CustomPainter {
   static Color _hex(String hex) => Color(int.parse('FF${hex.replaceFirst('#', '')}', radix: 16));
   static Color _fade(Color c, double f) => c.withValues(alpha: c.a * f.clamp(0.0, 1.0));
 
+  /// How far a `BoxDecoration` pulls its fill in under an inside border of
+  /// [width]: half of it, when the border is opaque (Flutter's own rule,
+  /// against a seam of antialiasing), else nothing.
+  static double _under(Color border, double width) => border.a == 1 ? width / 2 : 0;
+
   static void _alpha(Canvas canvas, double a, void Function() draw) {
     if (a <= 0) return;
     if (a >= 1) return draw();
@@ -277,7 +282,7 @@ class YearPathPainter extends CustomPainter {
       final size = CommentBadge.size(d);
       final ring = CommentBadge.ring(d);
       final at = c + CommentBadge.offset(d);
-      canvas.drawCircle(at, size / 2, Paint()..color = _fade(CommentBadge.fill(dot, backdrop), a));
+      canvas.drawCircle(at, size / 2 - _under(backdrop, ring), Paint()..color = _fade(CommentBadge.fill(dot, backdrop), a));
       canvas.drawCircle(
         at,
         (size - ring) / 2,
@@ -304,7 +309,8 @@ class YearPathPainter extends CustomPainter {
           Color look(Color x) => faded ? Color.lerp(x, backdrop, TrackerGrid.fade)! : x;
           final color = info.color == null ? null : look(_hex(info.color!));
           if (f.dots > 0) {
-            canvas.drawCircle(c, d / 2, Paint()..color = _fade(color ?? look(AppColors.dotEmpty), f.dots));
+            final border = look(AppColors.dotBorder);
+            canvas.drawCircle(c, d / 2 - (color == null ? _under(border, hair) : 0), Paint()..color = _fade(color ?? look(AppColors.dotEmpty), f.dots));
             if (color == null) {
               canvas.drawCircle(
                 c,
@@ -312,7 +318,7 @@ class YearPathPainter extends CustomPainter {
                 Paint()
                   ..style = PaintingStyle.stroke
                   ..strokeWidth = hair
-                  ..color = _fade(look(AppColors.dotBorder), f.dots),
+                  ..color = _fade(border, f.dots),
               );
             }
             if (outlined?.call(date) ?? false) {
