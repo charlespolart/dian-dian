@@ -118,12 +118,44 @@ void main() {
     expect([weekdayShort(Language.en, 7), weekdayLetter(Language.en, 2), weekdayShort(Language.zhTW, 7)], ['Sun', 'T', '週日']);
   });
 
+  test('the period in the bar: up to three lines, the label cut at its seams (amendment 12)', () {
+    final periods = [
+      ZoomPeriod.year(2026),
+      ZoomPeriod.month(2026, 11),
+      ZoomPeriod.week(DateTime.utc(2026, 11, 23)),
+      ZoomPeriod.week(DateTime.utc(2026, 11, 30)),
+      ZoomPeriod.week(DateTime.utc(2026, 12, 28)),
+    ];
+    expect([for (final p in periods) periodLines(Language.fr, p)], [
+      ['2026'],
+      ['NOVEMBRE', '2026'],
+      ['23 – 29', 'NOV.', '2026'],
+      ['30 NOV.', '– 6 DÉC.', '2026'],
+      ['28 DÉC. 2026', '– 3 JANV. 2027'],
+    ]);
+    expect([for (final p in periods) periodLines(Language.zhCN, p)], [
+      ['2026'],
+      ['2026年', '11月'],
+      ['2026年', '11月', '23日–29日'],
+      ['2026年', '11月30日', '–12月6日'],
+      ['2026年12月28日', '–2027年1月3日'],
+    ]);
+    for (final lang in Language.values) {
+      for (final p in periods) {
+        final lines = periodLines(lang, p);
+        expect(lines.length, lessThanOrEqualTo(3));
+        final zh = lang == Language.zhCN || lang == Language.zhTW;
+        expect(lines.join(zh ? '' : ' '), periodLabel(lang, p), reason: '$lang $p: the same words');
+      }
+    }
+  });
+
   test('every zoom word in the four languages, French colons unbreakable, no 您', () {
     final keys = [
       for (final k in LanguageProvider.keysOf(Language.fr))
         if (k.startsWith('zoom.') || k.startsWith('date.monthShort.') || k.startsWith('date.weekdayShort.') || k.startsWith('date.weekdayLetter.')) k
     ];
-    expect(keys, hasLength(20 + 12 + 7 + 7));
+    expect(keys, hasLength(22 + 12 + 7 + 7));
     for (final lang in Language.values) {
       for (final k in keys) {
         expect(LanguageProvider.textOf(lang, k), isNotNull, reason: '$lang $k');

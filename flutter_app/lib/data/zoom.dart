@@ -219,6 +219,30 @@ String periodLabel(Language lang, ZoomPeriod p) {
   }
 }
 
+/// [periodLabel] cut at its seams for the bar (amendment 12): at most three
+/// lines — the start, the end, the year — each fitted on its own, never cut
+/// short. Joined again (with spaces, without in Chinese), the same words.
+List<String> periodLines(Language lang, ZoomPeriod p) {
+  switch (p.level) {
+    case ZoomLevel.year:
+      return ['${p.year}'];
+    case ZoomLevel.month:
+      return _zh(lang) ? ['${p.year}年', monthName(lang, p.month)] : [monthName(lang, p.month).toUpperCase(), '${p.year}'];
+    case ZoomLevel.week:
+      final a = p.monday;
+      final b = DateTime.utc(a.year, a.month, a.day + 6);
+      if (_zh(lang)) {
+        if (a.year != b.year) return ['${a.year}年${a.month}月${a.day}日', '–${b.year}年${b.month}月${b.day}日'];
+        if (a.month != b.month) return ['${a.year}年', '${a.month}月${a.day}日', '–${b.month}月${b.day}日'];
+        return ['${a.year}年', '${a.month}月', '${a.day}日–${b.day}日'];
+      }
+      String m(DateTime d) => monthShort(lang, d.month).toUpperCase();
+      if (a.year != b.year) return ['${a.day} ${m(a)} ${a.year}', '– ${b.day} ${m(b)} ${b.year}'];
+      if (a.month != b.month) return ['${a.day} ${m(a)}', '– ${b.day} ${m(b)}', '${b.year}'];
+      return ['${a.day} – ${b.day}', m(b), '${b.year}'];
+  }
+}
+
 /// The date of « semaine du {date} »: « 23 nov. », « 23 Nov », « 11月23日 ».
 String weekOfLabel(Language lang, DateTime monday) =>
     _zh(lang) ? '${monday.month}月${monday.day}日' : '${monday.day} ${monthShort(lang, monday.month)}';

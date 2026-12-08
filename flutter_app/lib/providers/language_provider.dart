@@ -1062,6 +1062,8 @@ class LanguageProvider extends ChangeNotifier {
       'zoom.notYet': 'Pas encore noté',
       'zoom.openMonth': 'Ouvrir {month}',
       'zoom.levels': 'Vue',
+      'zoom.previous': 'Période précédente',
+      'zoom.next': 'Période suivante',
       // Contact form (1.4.0)
       'contact.title': 'Contact',
       'contact.intro': 'Une idée, un bug, une question ?',
@@ -1951,6 +1953,8 @@ class LanguageProvider extends ChangeNotifier {
       'zoom.notYet': 'Not noted yet',
       'zoom.openMonth': 'Open {month}',
       'zoom.levels': 'View',
+      'zoom.previous': 'Previous period',
+      'zoom.next': 'Next period',
       // Contact form (1.4.0)
       'contact.title': 'Contact',
       'contact.intro': 'An idea, a bug, a question?',
@@ -2836,6 +2840,8 @@ class LanguageProvider extends ChangeNotifier {
       'zoom.notYet': '还没记录',
       'zoom.openMonth': '打开{month}',
       'zoom.levels': '视图',
+      'zoom.previous': '上一页',
+      'zoom.next': '下一页',
       // Contact form (1.4.0)
       'contact.title': '联系我们',
       'contact.intro': '有想法、问题，或遇到 bug？',
@@ -3721,6 +3727,8 @@ class LanguageProvider extends ChangeNotifier {
       'zoom.notYet': '還沒記錄',
       'zoom.openMonth': '打開{month}',
       'zoom.levels': '檢視',
+      'zoom.previous': '上一頁',
+      'zoom.next': '下一頁',
       // Contact form (1.4.0)
       'contact.title': '聯絡我們',
       'contact.intro': '有想法、問題，或遇到 bug？',

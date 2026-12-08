@@ -190,6 +190,9 @@ class _ListDot extends StatelessWidget {
   }
 }
 
+/// The app's own words on one line, made smaller rather than cut.
+Widget _whole(Text text) => FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: text);
+
 /// The pop of a day just changed, over its dot (as the grid does).
 Widget? _pop(CellChange? pop, DateTime day, String? color, double size) {
   if (pop == null || pop.year != day.year || pop.month != day.month || pop.day != day.day) return null;
@@ -525,17 +528,22 @@ class WeekList extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (label.isNotEmpty)
+                          // A legend's name is the person's: cut when long. The
+                          // app's own words are made smaller, never cut.
+                          if (label.isNotEmpty && coloured)
                             Text(label, textScaler: scaler, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false,
-                                style: AppFonts.pixel(fontSize: 10.5, color: coloured ? _fade(AppColors.text, text) : muted).copyWith(letterSpacing: 0.4)),
+                                style: AppFonts.pixel(fontSize: 10.5, color: _fade(AppColors.text, text)).copyWith(letterSpacing: 0.4))
+                          else if (label.isNotEmpty)
+                            _whole(Text(label, textScaler: scaler, maxLines: 1, softWrap: false,
+                                style: AppFonts.pixel(fontSize: 10.5, color: muted).copyWith(letterSpacing: 0.4))),
                           if (under != null && under.isNotEmpty) ...[
                             const SizedBox(height: 3),
                             Text(under, textScaler: scaler, maxLines: lines, overflow: TextOverflow.ellipsis,
                                 style: AppFonts.dot(fontSize: 12.5, color: _fade(AppColors.text, text)).copyWith(height: 1.45)),
                           ] else if (hint != null) ...[
                             const SizedBox(height: 3),
-                            Text(hint, textScaler: scaler, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false,
-                                style: AppFonts.dot(fontSize: 12.5, color: muted).copyWith(height: 1.45)),
+                            _whole(Text(hint, textScaler: scaler, maxLines: 1, softWrap: false,
+                                style: AppFonts.dot(fontSize: 12.5, color: muted).copyWith(height: 1.45))),
                           ],
                         ],
                       ),

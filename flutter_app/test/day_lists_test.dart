@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -171,6 +172,17 @@ void main() {
       expect(inRow('week.row.1', find.byKey(const Key('week.today'))), findsOneWidget);
       expect(inRow('week.row.5', find.byKey(const Key('week.weekend'))), findsOneWidget);
       expect(inRow('week.row.4', find.byKey(const Key('week.weekend'))), findsNothing);
+    });
+
+    testWidgets('the app\'s own words in a narrow row are made smaller, never cut; a legend\'s name is', (tester) async {
+      await host(tester, week(d(2026, 11, 16)), size: const Size(190, 600));
+      for (final (row, words) in [('week.row.0', '+ commentaire'), ('week.row.1', 'PAS ENCORE NOTÉ'), ('week.row.1', 'Toucher pour colorier')]) {
+        final text = inRow(row, find.text(words));
+        expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isFalse, reason: words);
+        final right = tester.getTopRight(find.byKey(Key(row))).dx;
+        expect(tester.getRect(text).right, lessThanOrEqualTo(right), reason: '$words: within its row');
+      }
+      expect(tester.widget<Text>(inRow('week.row.0', find.text('SUPER'))).overflow, TextOverflow.ellipsis);
     });
 
     testWidgets('a long comment takes the lines the row allows', (tester) async {

@@ -14,6 +14,10 @@ class SwipeNav extends StatefulWidget {
   /// `editor.date_swipe`, chantier 8).
   final VoidCallback? onSwiped;
 
+  /// What a screen reader says of each arrow (null: its glyph).
+  final String? prevLabel;
+  final String? nextLabel;
+
   const SwipeNav({
     super.key,
     required this.center,
@@ -23,6 +27,8 @@ class SwipeNav extends StatefulWidget {
     this.arrowColor,
     this.arrowPadding = const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     this.onSwiped,
+    this.prevLabel,
+    this.nextLabel,
   });
 
   @override
@@ -32,6 +38,22 @@ class SwipeNav extends StatefulWidget {
 class _SwipeNavState extends State<SwipeNav> {
   Offset? _downPos;
   bool _handled = false;
+
+  Widget _arrow(String glyph, VoidCallback go, String? label) {
+    final arrow = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        _handled = true;
+        go();
+      },
+      child: Padding(
+        padding: widget.arrowPadding,
+        child: Text(glyph, style: TextStyle(fontSize: widget.arrowSize, color: widget.arrowColor)),
+      ),
+    );
+    // A label replaces the glyph's; the tap is the Semantics' own then.
+    return label == null ? arrow : Semantics(button: true, label: label, onTap: go, excludeSemantics: true, child: arrow);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -60,29 +82,9 @@ class _SwipeNavState extends State<SwipeNav> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              _handled = true;
-              widget.onPrev();
-            },
-            child: Padding(
-              padding: widget.arrowPadding,
-              child: Text('<', style: TextStyle(fontSize: widget.arrowSize, color: widget.arrowColor)),
-            ),
-          ),
+          _arrow('<', widget.onPrev, widget.prevLabel),
           widget.center,
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              _handled = true;
-              widget.onNext();
-            },
-            child: Padding(
-              padding: widget.arrowPadding,
-              child: Text('>', style: TextStyle(fontSize: widget.arrowSize, color: widget.arrowColor)),
-            ),
-          ),
+          _arrow('>', widget.onNext, widget.nextLabel),
         ],
       ),
     );

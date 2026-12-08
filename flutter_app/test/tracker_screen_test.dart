@@ -939,6 +939,134 @@ void main() {
       expect(find.byIcon(Icons.add), findsNothing, reason: 'today coloured: the dot wears its colour');
     });
 
+    Finder inPeriod(Object text) => find.descendant(of: find.byKey(const Key('zoom.period')), matching: text is Type ? find.byType(text) : find.text(text as String));
+    Rect shell(WidgetTester tester) => tester.getRect(find.byKey(const Key('tracker.shell')));
+
+    testWidgets('a tracker opens on the year: its period, and the year marked in the selector', (tester) async {
+      tabletPortrait(tester);
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      expect(inPeriod('2026'), findsOneWidget);
+      expect(tester.getSemantics(find.byKey(const Key('zoom.level.year'))), isSemantics(isButton: true, isSelected: true, label: 'YEAR'));
+      expect(tester.getSemantics(find.byKey(const Key('zoom.level.month'))), isSemantics(isButton: true, isSelected: false, label: 'MONTH'));
+      semantics.dispose();
+    });
+
+    testWidgets('the period\'s arrows say what they do; the period is read whole', (tester) async {
+      tabletPortrait(tester);
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      await tester.tap(find.byKey(const Key('zoom.level.week')));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Previous period'), findsOneWidget);
+      expect(find.bySemanticsLabel('Next period'), findsOneWidget);
+      expect(find.bySemanticsLabel('23 – 29 NOV 2026'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('MONTH opens this month, with its sound and its usages; the period says it', (tester) async {
+      tabletPortrait(tester);
+      final rec = await recordingAudio();
+      final h = TrackerHarness(audio: rec.service, usages: true, now: () => now);
+      await tester.pumpWidget(h.widget);
+      await tester.tap(find.byKey(const Key('zoom.level.month')));
+      await tester.pumpAndSettle();
+      expect([month(tester).year, month(tester).month], [2026, 11]);
+      expect(inPeriod('NOVEMBER'), findsOneWidget);
+      expect(inPeriod('2026'), findsOneWidget);
+      expect(rec.players.played, [SoundCue.panelOpen]);
+      expect(h.noted, containsAll([Usage.zoomSelector, Usage.viewZoomed]));
+    });
+
+    testWidgets('a week in the bar: its start, its end and its year, each on its line', (tester) async {
+      tabletPortrait(tester);
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      await tester.tap(find.byKey(const Key('zoom.level.week')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<WeekList>(find.byType(WeekList)).monday, DateTime.utc(2026, 11, 23), reason: 'from the year, through the month: today\'s week');
+      for (final line in ['23 – 29', 'NOV', '2026']) {
+        expect(inPeriod(line), findsOneWidget, reason: line);
+      }
+    });
+
+    testWidgets('the shell takes the whole width in the month, the year\'s width at the year; folding keeps the month\'s', (tester) async {
+      tabletPortrait(tester);
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      final year = shell(tester).width;
+      expect(year, lessThan(591));
+      await tester.tap(find.byKey(const Key('zoom.level.month')));
+      await tester.pumpAndSettle();
+      expect(shell(tester).width, closeTo(592, 0.5));
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      expect(shell(tester).width, closeTo(592, 0.5), reason: 'folded, the list takes the room');
+      await tester.tap(find.byKey(const Key('zoom.level.year')));
+      await tester.pumpAndSettle();
+      expect(shell(tester).width, lessThan(year - 50), reason: 'the year, folded: its own narrower width');
+    });
+
+    testWidgets('landscape: the left panel stays where the year puts it, the shell grows to 4 px from the right edge, the banner keeps its slot', (tester) async {
+      landscape(tester);
+      ignoreOverflowUnderTestFont(tester);
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      await tester.pump();
+      final atYear = shell(tester);
+      final banner = tester.getRect(find.byType(AdBannerWidget));
+      expect(atYear.right, lessThan(880));
+      await tester.tap(find.byKey(const Key('zoom.level.month')));
+      await tester.pumpAndSettle();
+      expect(shell(tester).left, closeTo(atYear.left, 0.01));
+      expect(shell(tester).right, closeTo(896, 0.01));
+      expect(tester.getRect(find.byType(AdBannerWidget)), banner);
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      expect([shell(tester).left, shell(tester).right], [closeTo(atYear.left, 0.01), closeTo(896, 0.01)], reason: 'folded in the month: the same shell');
+    });
+
+    testWidgets('folded, the selector is Y · M · W and still works; the period on its side, without arrows', (tester) async {
+      tabletPortrait(tester);
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      for (final (level, letter) in [('year', 'Y'), ('month', 'M'), ('week', 'W')]) {
+        expect(find.descendant(of: find.byKey(Key('zoom.level.$level')), matching: find.text(letter)), findsOneWidget, reason: level);
+      }
+      await tester.tap(find.byKey(const Key('zoom.level.month')));
+      await tester.pumpAndSettle();
+      expect([month(tester).year, month(tester).month], [2026, 11]);
+      expect(inPeriod(RotatedBox), findsOneWidget);
+      expect(inPeriod('NOVEMBER 2026'), findsOneWidget);
+      expect(inPeriod(SwipeNav), findsNothing);
+    });
+
+    testWidgets('under reduced motion the bar folds at once', (tester) async {
+      tabletPortrait(tester);
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pump();
+      expect(tester.getSize(find.byKey(const Key('tracker.bar'))).width, 32);
+    });
+
+    testWidgets('the selector or an arrow touched while a finger turns the page does nothing (amendment 16)', (tester) async {
+      tabletPortrait(tester);
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      final g = await tester.startGesture(tester.getCenter(find.byType(ZoomStage)));
+      await g.moveBy(const Offset(-20, 0));
+      await g.moveBy(const Offset(-20, 0));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('zoom.level.month')));
+      tester.widget<SwipeNav>(find.byType(SwipeNav).first).onNext();
+      await tester.pump();
+      expect(zoom(tester).period, ZoomPeriod.year(2026));
+      await g.moveBy(const Offset(40, 0)); // back where it began: the page stays
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(zoom(tester).period, ZoomPeriod.year(2026));
+      expect(find.byType(MonthList), findsNothing);
+    });
+
     testWidgets('closing from the month: no grid anchored, so the close fades (amendment 16)', (tester) async {
       tabletPortrait(tester);
       final anchors = MorphAnchors();

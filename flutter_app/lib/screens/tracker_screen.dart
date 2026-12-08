@@ -127,6 +127,10 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   late final ZoomController _zoom;
   int get _year => _zoom.period.year;
 
+  /// The bar's width, 1 unfolded, 0 folded: every width reads it
+  /// (amendment 2); [_showLegendLabels] only lays out its content.
+  late final AnimationController _fold;
+
   /// A card's days put forward in the grid (« Voir ces jours dans la
   /// grille › », chantier 5): kept from one year to the other, gone at its ×
   /// or when the tracker is left.
@@ -205,6 +209,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     _zoom = ZoomController(ZoomPeriod.year(widget.initialYear), pageId: widget.pageId, now: widget.now)
       ..onChanged = _onZoom
       ..onHalf = _onHalf;
+    _fold = AnimationController(vsync: this, value: 1);
     final pages = context.read<PagesProvider>().pages;
     final page = pages.firstWhere((p) => p.id == widget.pageId);
     _titleController = TextEditingController(text: page.title);
@@ -354,6 +359,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   void dispose() {
     TrackerScreen.brushing.value = false;
     _zoom.dispose();
+    _fold.dispose();
     _reveal.dispose();
     _tipsArrived.dispose();
     _titleController.dispose();
@@ -953,9 +959,10 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     required int filledDays,
     required int streak,
     required int yearPercent,
-    bool fitWidth = false,
+    bool landscape = false,
   }) {
     final shell = Container(
+      key: const Key('tracker.shell'),
       decoration: BoxDecoration(
         color: AppColors.shell,
         borderRadius: BorderRadius.circular(14),
@@ -983,7 +990,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
                         filledDays: filledDays,
                         streak: streak,
                         yearPercent: yearPercent,
-                        isLandscape: fitWidth,
+                        isLandscape: landscape,
                       ),
                     ),
                     FadeTransition(
@@ -1022,38 +1029,14 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
 
     // The morph measures the shell through this anchor.
     final anchors = widget.anchors;
-    final content = anchors == null ? shell : MorphAnchor(anchors: anchors, anchorKey: MorphAnchors.shell, child: shell);
-
-    if (!fitWidth) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-        child: content,
-      );
-    }
-
-    // In fitWidth mode, calculate width from available height
-    // Grid: 13 cols × 32 rows, so width = height × 13/32
-    // Plus sidebar + divider + paddings
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final availH = constraints.maxHeight - 8; // outer padding (4*2)
-        final gridH = availH - 16; // shell padding (8*2)
-        final gridW = gridH * 13 / 32;
-        final isLandscape = MediaQuery.of(context).orientation == Orientation.landscape;
-        final expandedSidebarW = isLandscape ? _sidebarExpandedLandscape : _sidebarExpandedPortrait;
-        final sidebarW = _showLegendLabels ? expandedSidebarW : _sidebarCollapsed;
-        final totalW = gridW + sidebarW + 1 + 12 + 16 + 18;
-        return Padding(
-          padding: EdgeInsets.all(fitWidth ? 4 : 8),
-          child: AnimatedContainer(
-            duration: AppMotion.of(context, AppMotion.base),
-            width: totalW.clamp(200, constraints.maxWidth),
-            child: content,
-          ),
-        );
-      },
-    );
+    return anchors == null ? shell : MorphAnchor(anchors: anchors, anchorKey: MorphAnchors.shell, child: shell);
   }
+
+  /// The bar's width now: folded, unfolded, or on its way.
+  double _barWidth(double expanded) => ui.lerpDouble(_sidebarCollapsed, expanded, _fold.value)!;
+
+  /// What moves the shell's width: the bar folding, the zoom widening.
+  Listenable get _shellWidth => Listenable.merge([_fold, _zoom.wideness]);
 
   Widget _buildPortraitLayout(
     LanguageProvider lang,
@@ -1084,14 +1067,13 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
               final availH = constraints.maxHeight - 20;
               final gridCellH = availH / 32;
               final gridW = gridCellH * 13;
-              final sidebarW = _showLegendLabels
-                  ? (isTablet ? _sidebarExpandedTabletPortrait : _sidebarExpandedPortrait)
-                  : _sidebarCollapsed;
-              final maxW = gridW + sidebarW + 50;
-              return Center(
-                child: AnimatedContainer(
-                  duration: AppMotion.of(context, AppMotion.base),
-                  constraints: BoxConstraints(maxWidth: maxW),
+              final expandedW = isTablet ? _sidebarExpandedTabletPortrait : _sidebarExpandedPortrait;
+              // The year's width around its grid; the month and the week
+              // take the whole width (the path widens with its t).
+              return AnimatedBuilder(
+                animation: _shellWidth,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
                   child: _buildBookShell(
                     lang: lang,
                     cellsProv: cellsProv,
@@ -1101,6 +1083,11 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
                     yearPercent: yearPercent,
                   ),
                 ),
+                builder: (context, child) {
+                  final yearW = gridW + _barWidth(expandedW) + 50;
+                  final maxW = ui.lerpDouble(yearW, constraints.maxWidth, _zoom.wideness.value)!;
+                  return Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxW), child: child));
+                },
               );
             },
           ),
@@ -1118,15 +1105,10 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     int streak,
     int yearPercent,
   ) {
-    return Center(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // Left panel. The title is the morph's landing and never fades (the
-          // layer hands over to it); the rest comes in by steps: back button
-          // with the bar's group, then the year, the stars, the actions.
-          SizedBox(
+    // Left panel. The title is the morph's landing and never fades (the
+    // layer hands over to it); the rest comes in by steps: back button
+    // with the bar's group, then the year, the stars, the actions.
+    final panel = SizedBox(
             width: 240,
             child: Column(
               children: [
@@ -1281,19 +1263,42 @@ FadeTransition(opacity: _revealActions, child:                         Row(
                 ),
               ],
             ),
-          ),
-          // Grid shell — sized to fit
-          _buildBookShell(
-            lang: lang,
-            cellsProv: cellsProv,
-            legends: legends,
-            filledDays: filledDays,
-            streak: streak,
-            yearPercent: yearPercent,
-            fitWidth: true,
-          ),
-        ],
-      ),
+          );
+    final shell = _buildBookShell(
+      lang: lang,
+      cellsProv: cellsProv,
+      legends: legends,
+      filledDays: filledDays,
+      streak: streak,
+      yearPercent: yearPercent,
+      landscape: true,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The year's shell is as tall as the screen and as wide as its grid
+        // (13 × 32) beside the bar.
+        final gridW = (constraints.maxHeight - 8 - 16) * 13 / 32;
+        double yearW(double bar) => math.max(200.0, gridW + bar + 1 + 12 + 16 + 18);
+        // The panel keeps the x the year gives it, bar unfolded; the month
+        // and the week grow the shell rightward only, to 4 px from the edge
+        // (amendment 3): the banner's slot, left of the shell, never moves.
+        final left = math.max(0.0, (constraints.maxWidth - 248 - yearW(_sidebarExpandedLandscape)) / 2);
+        final widest = constraints.maxWidth - left - 248;
+        return Row(
+          children: [
+            SizedBox(width: left),
+            panel,
+            AnimatedBuilder(
+              animation: _shellWidth,
+              child: shell,
+              builder: (context, child) {
+                final width = ui.lerpDouble(yearW(_barWidth(_sidebarExpandedLandscape)), widest, _zoom.wideness.value)!;
+                return Padding(padding: const EdgeInsets.all(4), child: SizedBox(width: math.min(width, widest), child: child));
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -1316,11 +1321,11 @@ FadeTransition(opacity: _revealActions, child:                         Row(
     final editFs = isLandscape ? 12.0 : isTablet ? 13.0 : 9.0;
     final sectionFs = isLandscape ? 11.0 : isTablet ? 12.0 : 8.0;
 
-    return AnimatedContainer(
-      duration: AppMotion.of(context, AppMotion.base),
-      width: currentW,
-      clipBehavior: Clip.hardEdge,
-      decoration: const BoxDecoration(),
+    // The content is laid out at its own width at once; the bar's width
+    // follows [_fold] and clips it meanwhile.
+    return AnimatedBuilder(
+      animation: _fold,
+      builder: (context, child) => SizedBox(key: const Key('tracker.bar'), width: _barWidth(expandedW), child: child),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         physics: const NeverScrollableScrollPhysics(),
@@ -1335,6 +1340,7 @@ FadeTransition(opacity: _revealActions, child:                         Row(
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 setState(() => _showLegendLabels = !_showLegendLabels);
+                _fold.animateTo(_showLegendLabels ? 1 : 0, duration: AppMotion.of(context, AppMotion.base));
                 context.read<AudioService?>()?.play(_showLegendLabels ? SoundCue.panelOpen : SoundCue.panelClose);
               },
               child: SizedBox(
@@ -1350,38 +1356,11 @@ FadeTransition(opacity: _revealActions, child:                         Row(
               ),
             ),
 
-            // Year (interactive when sidebar is expanded)
-            if (showLabels)
-              SwipeNav(
-                arrowSize: 11,
-                arrowColor: AppColors.accent,
-                arrowPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                onPrev: () => _zoom.shift(-1),
-                onNext: () => _zoom.shift(1),
-                center: SlideSwitcher(
-                  direction: _zoom.arrowDirection,
-                  distance: 12,
-                  child: Text(
-                    '$_year',
-                    key: ValueKey(_year),
-                    style: AppFonts.dot(fontSize: 12, color: AppColors.subtitle),
-                  ),
-                ),
-              )
-            else
-              RotatedBox(
-                quarterTurns: 3,
-                child: SlideSwitcher(
-                  direction: _zoom.arrowDirection,
-                  distance: 12,
-                  child: Text(
-                    '$_year',
-                    key: ValueKey(_year),
-                    style: AppFonts.pixel(fontSize: 9, color: AppColors.subtitle),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 4),
+            // The period, and under it the selector (chantier 7).
+            _periodRow(lang, unfolded: showLabels),
+            const SizedBox(height: 6),
+            _levels(lang, unfolded: showLabels, fontSize: editFs),
+            const SizedBox(height: 8),
 
             // Legend section title
             _buildSectionHeader(lang.t('tracker.legend'), showLabels, sectionFs),
@@ -1605,6 +1584,123 @@ FadeTransition(opacity: _revealActions, child:                         Row(
         ),
       ),
       ),
+      ),
+    );
+  }
+
+  /// The period at the head of the bar. Unfolded: its lines between the
+  /// arrows, each fitted on its own, never cut short (amendment 12).
+  /// Folded: the same words on their side, without arrows — the page turns
+  /// by a swipe on the grid then.
+  Widget _periodRow(LanguageProvider lang, {required bool unfolded}) {
+    final p = _zoom.period;
+    final words = periodLabel(lang.lang, p);
+    // The arrows and Aujourd'hui slide the label the way the page went; a
+    // change of level does not.
+    final direction = switch (_zoom.lastCause) {
+      ZoomCause.arrows || ZoomCause.today || ZoomCause.swipe => _zoom.arrowDirection,
+      _ => 0,
+    };
+    if (!unfolded) {
+      return ConstrainedBox(
+        key: const Key('zoom.period'),
+        constraints: const BoxConstraints(maxHeight: 88),
+        child: RotatedBox(
+          quarterTurns: 3,
+          child: SlideSwitcher(
+            direction: direction,
+            distance: 12,
+            child: FittedBox(
+              key: ValueKey(p),
+              fit: BoxFit.scaleDown,
+              child: Text(words, maxLines: 1, softWrap: false, style: AppFonts.pixel(fontSize: 9, color: AppColors.subtitle)),
+            ),
+          ),
+        ),
+      );
+    }
+    return SwipeNav(
+      key: const Key('zoom.period'),
+      arrowSize: 11,
+      arrowColor: AppColors.accent,
+      arrowPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      prevLabel: lang.t('zoom.previous'),
+      nextLabel: lang.t('zoom.next'),
+      onPrev: () => _zoom.shift(-1),
+      onNext: () => _zoom.shift(1),
+      center: Flexible(
+        child: SlideSwitcher(
+          direction: direction,
+          distance: 12,
+          child: Semantics(
+            key: ValueKey(p),
+            label: words,
+            excludeSemantics: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final line in periodLines(lang.lang, p))
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(line, maxLines: 1, softWrap: false, style: AppFonts.dot(fontSize: 12, color: AppColors.subtitle)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The selector: ANNÉE · MOIS · SEMAINE stacked, A · M · S folded; the
+  /// level shown marked as the app's active buttons are.
+  Widget _levels(LanguageProvider lang, {required bool unfolded, required double fontSize}) {
+    Widget level(ZoomLevel l, String word, String letter) {
+      final on = _zoom.period.level == l;
+      void go() => _zoom.zoomTo(l);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 3),
+        child: Semantics(
+          key: Key('zoom.level.${l.name}'),
+          container: true,
+          button: true,
+          selected: on,
+          label: word,
+          onTap: go,
+          excludeSemantics: true,
+          child: PressScale(
+            behavior: HitTestBehavior.opaque,
+            onTap: go,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: on ? AppColors.tabActive : AppColors.tab,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: on ? AppColors.tabActiveBorder : AppColors.tabBorder, width: on ? 2 : 1),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(unfolded ? word : letter, maxLines: 1, softWrap: false,
+                    style: AppFonts.pixel(fontSize: fontSize, color: on ? AppColors.accent : AppColors.textMuted)),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: lang.t('zoom.levels'),
+      child: Column(
+        children: [
+          level(ZoomLevel.year, lang.t('zoom.year'), lang.t('zoom.yearShort')),
+          level(ZoomLevel.month, lang.t('zoom.month'), lang.t('zoom.monthShort')),
+          level(ZoomLevel.week, lang.t('zoom.week'), lang.t('zoom.weekShort')),
+        ],
       ),
     );
   }
