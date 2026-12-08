@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dian_dian/data/zoom.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/theme/app_theme.dart';
+import 'package:dian_dian/theme/motion.dart';
 import 'package:dian_dian/widgets/day_lists.dart';
 import 'package:dian_dian/widgets/slide_switcher.dart';
 import 'package:dian_dian/widgets/tracker_grid.dart';
@@ -18,6 +19,7 @@ import 'package:dian_dian/widgets/zoom_stage.dart';
 // Chantier 7, task 7: the zoom's controller (7a) and its stage (7b).
 
 final today = DateTime(2026, 11, 24, 10);
+var clock = Duration.zero;
 
 void main() {
   setUp(ZoomController.debugForget);
@@ -117,6 +119,7 @@ void main() {
 
     late LanguageProvider lang;
     late List<ZoomChange> changes;
+    final days = <DateTime>[];
 
     Widget stage(ZoomController c, {DayReader? read, bool reduced = false}) => ChangeNotifierProvider.value(
           value: lang,
@@ -133,7 +136,7 @@ void main() {
                       child: ZoomStage(
                         controller: c,
                         read: read ?? plain,
-                        onDay: (_, _) {},
+                        onDay: (day, _) => days.add(day),
                         labelStyle: (size) => AppFonts.pixel(fontSize: size, color: AppColors.textMuted),
                         yearView: (context, year, live) => TrackerGrid(
                           key: const Key('year.grid'),
@@ -155,6 +158,8 @@ void main() {
       lang = LanguageProvider();
       await tester.runAsync(() => lang.setLang(Language.fr));
       changes = [];
+      days.clear();
+      clock = Duration.zero;
       final c = ZoomController(initial, pageId: 'p', now: () => today)..onChanged = changes.add;
       addTearDown(c.dispose);
       await tester.pumpWidget(stage(c, reduced: reduced));
@@ -344,6 +349,145 @@ void main() {
         if (d > 2) off++;
       }
       expect(off, 0, reason: 'worst channel difference $worst');
+    });
+
+    // The fingers (task 8): events carry a clock, so that the page knows how
+    // fast it was thrown.
+    Future<TestGesture> touch(WidgetTester tester, Offset at) async {
+      final g = await tester.createGesture();
+      await g.down(at, timeStamp: clock);
+      return g;
+    }
+
+    Future<void> moveBy(WidgetTester tester, TestGesture g, Offset by, {int ms = 16}) async {
+      clock += Duration(milliseconds: ms);
+      await g.moveBy(by, timeStamp: clock);
+      await tester.pump(Duration(milliseconds: ms));
+    }
+
+    Future<void> dragBy(WidgetTester tester, TestGesture g, Offset total, {required int ms, int steps = 10}) async {
+      for (var i = 0; i < steps; i++) {
+        await moveBy(tester, g, total / steps.toDouble(), ms: ms ~/ steps);
+      }
+    }
+
+    const centre = Offset(180, 320);
+    Finder month(int m) => find.byWidgetPredicate((w) => w is MonthList && w.month == m);
+
+    group('one finger (8a)', () {
+      testWidgets('a swipe turns the page with the next one under the finger; then no second slide', (tester) async {
+        final c = await start(tester, ZoomPeriod.month(2026, 11));
+        final g = await touch(tester, centre);
+        await dragBy(tester, g, const Offset(-150, 0), ms: 1500);
+        expect(month(11), findsOneWidget);
+        expect(month(12), findsOneWidget, reason: 'the next page beside, under the finger');
+        expect(tester.getTopLeft(month(12)).dx, closeTo(360 - 150, 0.5));
+        expect(c.busy, isTrue);
+        c.shift(1);
+        c.zoomTo(ZoomLevel.week);
+        expect(changes, isEmpty, reason: 'busy under the finger: the arrows and the selector wait');
+        await g.up(timeStamp: clock);
+        expect([c.period, changes.single.cause], [ZoomPeriod.month(2026, 12), ZoomCause.swipe]);
+        await tester.pump();
+        await tester.pump(AppMotion.pageSettle(1 - 150 / 360) ~/ 2);
+        expect(c.busy, isTrue, reason: 'and while it settles');
+        await tester.pump(AppMotion.pageSettle(1 - 150 / 360));
+        await tester.pump();
+        expect(c.busy, isFalse);
+        expect(month(12), findsOneWidget);
+        expect(month(11), findsNothing, reason: 'the page does not slide in a second time');
+        expect(tester.getTopLeft(month(12)).dx, 0);
+      });
+
+      testWidgets('a short slow drag comes back; a flick turns; a vertical drag does nothing; the year turns too', (tester) async {
+        final c = await start(tester, ZoomPeriod.month(2026, 11));
+        var g = await touch(tester, centre);
+        await dragBy(tester, g, const Offset(-60, 0), ms: 600);
+        await g.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect([c.period, changes], [ZoomPeriod.month(2026, 11), isEmpty]);
+        g = await touch(tester, centre);
+        await dragBy(tester, g, const Offset(40, 0), ms: 80, steps: 5);
+        await g.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect(c.period, ZoomPeriod.month(2026, 10), reason: '40 px at 0.5 px/ms');
+        g = await touch(tester, centre);
+        await dragBy(tester, g, const Offset(0, -150), ms: 300);
+        expect(month(9), findsNothing);
+        await g.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect(changes, hasLength(1));
+        c.zoomTo(ZoomLevel.year);
+        await tester.pumpAndSettle();
+        g = await touch(tester, centre);
+        await dragBy(tester, g, const Offset(-150, 0), ms: 1500);
+        await g.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect(c.period, ZoomPeriod.year(2027));
+      });
+
+      testWidgets('no day is coloured by a gesture, nor while a path plays', (tester) async {
+        final c = await start(tester, ZoomPeriod.month(2026, 11));
+        final row = tester.getCenter(find.byKey(const Key('month.row.12')));
+        // Two fingers down and up without moving.
+        final a = await touch(tester, row);
+        final b = await touch(tester, tester.getCenter(find.byKey(const Key('month.row.14'))));
+        expect(c.tapsBlocked, isTrue);
+        await a.up();
+        await b.up();
+        await tester.pump();
+        // 12 px sideways, released over the row.
+        var g = await touch(tester, row - const Offset(6, 0));
+        await moveBy(tester, g, const Offset(12, 0));
+        await g.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        // 12 px down, released over the row (amendment 9a: any way).
+        g = await touch(tester, row - const Offset(0, 6));
+        await moveBy(tester, g, const Offset(0, 12));
+        await g.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect(days, isEmpty);
+        // A tap while the selector's path plays; and a drag started then
+        // is ignored whole, even once the path is over.
+        c.zoomTo(ZoomLevel.week);
+        await tester.pump();
+        await tester.tapAt(const Offset(180, 100));
+        g = await touch(tester, centre);
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(c.busy, isFalse);
+        await dragBy(tester, g, const Offset(-150, 0), ms: 300);
+        await g.up(timeStamp: clock);
+        await tester.pumpAndSettle();
+        expect(days, isEmpty);
+        expect(changes, hasLength(1), reason: 'the drag begun during the path turned nothing');
+        expect(c.tapsBlocked, isTrue, reason: 'until the next first finger');
+        await tester.tap(find.byKey(const Key('week.row.2')));
+        expect(days, [DateTime.utc(2026, 11, 25)]);
+        expect(c.tapsBlocked, isFalse);
+      });
+
+      testWidgets('a cancelled swipe acquires nothing', (tester) async {
+        final c = await start(tester, ZoomPeriod.month(2026, 11));
+        final g = await touch(tester, centre);
+        await dragBy(tester, g, const Offset(-200, 0), ms: 400);
+        await g.cancel();
+        await tester.pumpAndSettle();
+        expect([c.period, changes, c.busy], [ZoomPeriod.month(2026, 11), isEmpty, false]);
+        expect(tester.getTopLeft(month(11)).dx, 0);
+      });
+
+      testWidgets('reduced motion: the page follows the finger, and turns at once', (tester) async {
+        final c = await start(tester, ZoomPeriod.month(2026, 11), reduced: true);
+        final g = await touch(tester, centre);
+        await dragBy(tester, g, const Offset(-150, 0), ms: 1500);
+        expect(month(12), findsOneWidget);
+        await g.up(timeStamp: clock);
+        await tester.pump();
+        await tester.pump();
+        expect(c.period, ZoomPeriod.month(2026, 12));
+        expect([month(11), month(12)].map((f) => f.evaluate().length), [0, 1]);
+        expect(c.busy, isFalse);
+      });
     });
   });
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../data/zoom.dart';
@@ -58,12 +59,23 @@ class ZoomController extends ChangeNotifier {
   final ValueNotifier<double> _wideness;
   ValueListenable<double> get wideness => _wideness;
 
-  /// A path playing: nothing else changes the period meanwhile.
+  /// A path playing, or a pinch or a swipe under the fingers and its end:
+  /// nothing else changes the period meanwhile (amendment 9d).
   bool _playing = false;
-  bool get busy => _playing;
+  bool _held = false;
+  bool get busy => _playing || _held;
 
-  /// The fingers have moved in this sequence: no tap on a day or a letter.
-  bool get tapsBlocked => false;
+  /// A finger has moved past 9 px in this sequence, a second one has
+  /// landed, or the sequence began while [busy]: no tap on a day or a
+  /// letter until the next first finger. Always while [busy].
+  bool _tapsBlocked = false;
+  bool get tapsBlocked => _tapsBlocked || busy;
+
+  void _hold(bool held) {
+    if (_held == held || _disposed) return;
+    _held = held;
+    notifyListeners();
+  }
 
   /// What changed the period last.
   ZoomCause? _cause;
@@ -164,6 +176,10 @@ class ZoomController extends ChangeNotifier {
 
 enum _Way { year, month }
 
+/// What a sequence of fingers has become: not yet decided (one finger under
+/// 9 px), a page swipe, or nothing until all are up.
+enum _Touch { none, pending, swipe, dead }
+
 /// What the zoom shows, inside its box: the year grid, a month list or a
 /// week list at rest — the page sliding when the arrows or Aujourd'hui turn
 /// it — and, between two levels, the path that joins them.
@@ -230,6 +246,21 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
   late ZoomPeriod _shown;
   YearPathPainter? _painter;
 
+  // The fingers on the stage, by pointer, where they are.
+  final Map<int, Offset> _fingers = {};
+  // This sequence began while busy: ignored whole (amendment 9d).
+  bool _ignored = false;
+  _Touch _touch = _Touch.none;
+  Offset _downAt = Offset.zero;
+  VelocityTracker? _tracker;
+
+  // The page under the finger: its offset, the page it moves (null: at
+  // rest), the side the next one comes from once released, the stage's width.
+  late final AnimationController _slide = AnimationController.unbounded(vsync: this);
+  ZoomPeriod? _from;
+  int? _side;
+  double _width = 0;
+
   /// The path's `t` while a path is on screen, else null.
   @visibleForTesting
   double? get debugPath => switch (_way) {
@@ -261,6 +292,7 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
     _detach(widget.controller);
     _yearT.dispose();
     _monthT.dispose();
+    _slide.dispose();
     _painter?.dispose();
     super.dispose();
   }
@@ -279,7 +311,9 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
   void _onController() {
     final c = widget.controller;
     if (c.period != _shown) {
-      if (c.lastCause != ZoomCause.arrows && c.lastCause != ZoomCause.today) _jumps++;
+      // The arrows and Aujourd'hui slide; a swipe has moved the page itself
+      // and mounts the new one when it settles.
+      if (c.lastCause case ZoomCause.pinch || ZoomCause.selector || ZoomCause.letter) _jumps++;
       _shown = c.period;
     }
     setState(() {});
@@ -334,30 +368,160 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
     return t.animateTo(inward ? 1 : 0, duration: duration, curve: curve).orCancel;
   }
 
+  /// A day touched: nothing while the fingers have done something else in
+  /// this sequence, or while a path plays.
+  void _onDay(DateTime day, Offset at) {
+    if (!widget.controller.tapsBlocked) widget.onDay(day, at);
+  }
+
+  void _down(PointerDownEvent e) {
+    final c = widget.controller;
+    if (_fingers.isEmpty) {
+      _ignored = c.busy;
+      c._tapsBlocked = _ignored;
+      _touch = _Touch.pending;
+      _downAt = e.localPosition;
+      _tracker = VelocityTracker.withKind(e.kind)..addPosition(e.timeStamp, e.position);
+    }
+    _fingers[e.pointer] = e.localPosition;
+    if (_ignored) return;
+    if (_fingers.length > 1) c._tapsBlocked = true;
+    if (_fingers.length == 2) _secondFinger();
+  }
+
+  void _move(PointerMoveEvent e) {
+    if (!_fingers.containsKey(e.pointer)) return;
+    _fingers[e.pointer] = e.localPosition;
+    if (_ignored) return;
+    final c = widget.controller;
+    switch (_touch) {
+      case _Touch.pending when _fingers.length == 1:
+        _tracker?.addPosition(e.timeStamp, e.position);
+        final d = e.localPosition - _downAt;
+        if (d.distance <= 9) return;
+        c._tapsBlocked = true;
+        // Sideways turns the page; any other way, nothing at all.
+        if (d.dx.abs() > d.dy.abs()) {
+          _touch = _Touch.swipe;
+          _from = c.period;
+          _side = null;
+          c._hold(true);
+          _slide.value = d.dx;
+        } else {
+          _touch = _Touch.dead;
+        }
+      case _Touch.swipe:
+        _tracker?.addPosition(e.timeStamp, e.position);
+        _slide.value = (e.localPosition - _downAt).dx;
+      default:
+    }
+  }
+
+  void _up(PointerEvent e) {
+    if (_fingers.remove(e.pointer) == null) return;
+    if (!_ignored && _touch == _Touch.swipe) _releaseSwipe(cancelled: e is PointerCancelEvent);
+    if (_fingers.isEmpty) {
+      _ignored = false;
+      _touch = _Touch.none;
+    }
+  }
+
+  /// A second finger: the page under the first goes back at once.
+  void _secondFinger() {
+    if (_touch == _Touch.swipe) _dropSwipe();
+    _touch = _Touch.dead;
+  }
+
+  void _dropSwipe() {
+    _slide.stop();
+    _slide.value = 0;
+    _from = null;
+    _side = null;
+    widget.controller._hold(false);
+  }
+
+  /// The finger lifted: the page turns past 30 % of the width, or past 30 px
+  /// thrown the same way; else it comes back. A cancelled pointer comes back.
+  void _releaseSwipe({required bool cancelled}) {
+    final c = widget.controller;
+    final x = _slide.value;
+    final side = x < 0 ? 1 : -1;
+    _side = side;
+    _touch = _Touch.dead;
+    final velocity = cancelled ? 0.0 : (_tracker?.getVelocity().pixelsPerSecond.dx ?? 0) / 1000;
+    final TickerFuture done;
+    if (!cancelled && _width > 0 && pageTurns(offset: x, width: _width, velocity: velocity)) {
+      c._arrowDirection = side;
+      c._acquire(_from!.shifted(side), ZoomCause.swipe);
+      final remaining = 1 - (x.abs() / _width).clamp(0.0, 1.0);
+      done = _slide.animateTo(-side * _width, duration: AppMotion.of(context, AppMotion.pageSettle(remaining)), curve: Curves.easeOutCubic);
+    } else {
+      done = _slide.animateTo(0, duration: AppMotion.of(context, AppMotion.pageBack), curve: Curves.easeOutCubic);
+    }
+    done.whenCompleteOrCancel(_settled);
+  }
+
+  /// The page has settled: the new one alone at rest, mounted again so that
+  /// it does not slide in a second time.
+  void _settled() {
+    if (!mounted || _from == null) return;
+    setState(() {
+      _from = null;
+      _side = null;
+      _slide.value = 0;
+      _jumps++;
+    });
+    widget.controller._hold(false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     final today = c.now();
-    // The fingers come in task 8, through this listener, above whatever the
-    // page does with a touch.
+    // The fingers, above whatever the page does with a touch.
     return Listener(
-      behavior: HitTestBehavior.translucent,
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: _down,
+      onPointerMove: _move,
+      onPointerUp: _up,
+      onPointerCancel: _up,
       child: ClipRect(
         child: IgnorePointer(
           ignoring: c.busy,
           child: LayoutBuilder(
             builder: (context, box) {
               final size = box.biggest;
+              _width = size.width;
               return switch (_way) {
                 _Way.year => _yearPath(context, size, today),
                 _Way.month => _monthPath(size, today),
-                null => KeyedSubtree(
-                    key: ValueKey(_jumps),
-                    child: SlideSwitcher(
-                      direction: c.arrowDirection,
-                      expand: true,
-                      child: KeyedSubtree(key: ValueKey(c.period), child: _page(context, c.period, today)),
-                    ),
+                null => AnimatedBuilder(
+                    animation: _slide,
+                    builder: (context, _) {
+                      // At rest, or under the finger with the next page
+                      // beside it (the side it was let go to, once released).
+                      final x = _slide.value;
+                      final current = _from ?? c.period;
+                      final side = _side ?? (x < 0 ? 1 : -1);
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Transform.translate(
+                            offset: Offset(x, 0),
+                            child: KeyedSubtree(
+                              key: ValueKey(_jumps),
+                              child: SlideSwitcher(
+                                direction: c.arrowDirection,
+                                expand: true,
+                                child: KeyedSubtree(key: ValueKey(current), child: _view(context, current, today, true)),
+                              ),
+                            ),
+                          ),
+                          if (_from != null && x != 0)
+                            Transform.translate(offset: Offset(x + side * size.width, 0), child: _view(context, current.shifted(side), today, false)),
+                        ],
+                      );
+                    },
                   ),
               };
             },
@@ -367,11 +531,15 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
     );
   }
 
-  Widget _page(BuildContext context, ZoomPeriod p, DateTime today) => switch (p.level) {
-        ZoomLevel.year => Center(child: widget.yearView(context, p.year, true)),
-        ZoomLevel.month => MonthList(year: p.year, month: p.month, read: widget.read, today: today, onDay: widget.onDay, pop: widget.pop, dayLook: widget.dayLook),
-        ZoomLevel.week => WeekList(monday: p.monday, read: widget.read, today: today, onDay: widget.onDay, pop: widget.pop, dayLook: widget.dayLook),
-      };
+  /// A page at rest; [live] is the one shown, not the neighbour coming in.
+  Widget _view(BuildContext context, ZoomPeriod p, DateTime today, bool live) {
+    final pop = live ? widget.pop : null;
+    return switch (p.level) {
+      ZoomLevel.year => Center(child: widget.yearView(context, p.year, live)),
+      ZoomLevel.month => MonthList(year: p.year, month: p.month, read: widget.read, today: today, onDay: _onDay, pop: pop, dayLook: widget.dayLook),
+      ZoomLevel.week => WeekList(monday: p.monday, read: widget.read, today: today, onDay: _onDay, pop: pop, dayLook: widget.dayLook),
+    };
+  }
 
   Widget _yearPath(BuildContext context, Size size, DateTime today) {
     final scaler = MediaQuery.textScalerOf(context);
@@ -412,7 +580,7 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
               month: _month,
               read: widget.read,
               today: today,
-              onDay: widget.onDay,
+              onDay: _onDay,
               parts: path.parts(_yearT.value),
               dots: path.dots(_yearT.value),
               dayLook: widget.dayLook,
@@ -439,7 +607,7 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
                 month: _month,
                 read: widget.read,
                 today: today,
-                onDay: widget.onDay,
+                onDay: _onDay,
                 rowMotion: (d) => path.row(d, e, lit: lit),
                 dayLook: widget.dayLook,
               ),
@@ -449,7 +617,7 @@ class ZoomStageState extends State<ZoomStage> with TickerProviderStateMixin impl
                 monday: _monday,
                 read: widget.read,
                 today: today,
-                onDay: widget.onDay,
+                onDay: _onDay,
                 parts: path.parts(e),
                 dots: path.dots(e),
                 solo: path.solo,
