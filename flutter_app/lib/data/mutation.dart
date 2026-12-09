@@ -34,6 +34,10 @@ class Mutation {
   /// up when it is written).
   final String? page;
 
+  /// A home-screen widget's gesture (chantier 12, lot 2): sent like the
+  /// others, never counted in « N modifications envoyées ». Never sent.
+  final bool quiet;
+
   const Mutation({
     required this.id,
     required this.kind,
@@ -43,6 +47,7 @@ class Mutation {
     required this.waited,
     required this.sent,
     this.page,
+    this.quiet = false,
   });
 
   /// The tracker this change belongs to (null for an order of trackers, the
@@ -57,6 +62,11 @@ class Mutation {
 
   Map<String, dynamic> toJson() => {'id': id, 'kind': kind, 'waited': waited, 'base': base, 'data': data};
 }
+
+/// What became of a widget's gesture at the app's opening (chantier 12,
+/// lot 2): queued; taken before (its id is known); set aside, the day
+/// changed since the widget showed it; or its tracker is gone.
+enum GestureFate { taken, already, setAside, gone }
 
 /// The server's answer to one change.
 class MutationResult {

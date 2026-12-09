@@ -106,6 +106,15 @@ class SyncEngine extends ChangeNotifier implements SyncStatus {
     notifyListeners();
   }
 
+  /// Changes set aside on the phone itself, stored already (a widget's
+  /// gesture on a day changed since, chantier 12 lot 2): told like the
+  /// server's.
+  void noteOutcomes(List<SyncOutcome> outcomes) {
+    if (outcomes.isEmpty) return;
+    _outcomes.addAll(outcomes);
+    notifyListeners();
+  }
+
   /// The changes the server did not keep, to tell once (H17): taken, they
   /// are forgotten.
   List<SyncOutcome> takeOutcomes() {
@@ -198,8 +207,10 @@ class SyncEngine extends ChangeNotifier implements SyncStatus {
           for (final r in (jsonDecode(res.body)['results'] as List)) MutationResult.fromJson((r as Map).cast<String, dynamic>()),
         ];
         outcomes.addAll(await _store.settle(results));
-        sent += batch.length;
-        sentWaited += batch.where((m) => m.waited).length;
+        // A widget's gesture leaves like any change, but the widget showed
+        // it already: never counted in « N modifications envoyées » (lot 2).
+        sent += batch.where((m) => !m.quiet).length;
+        sentWaited += batch.where((m) => m.waited && !m.quiet).length;
         _pending = await _store.pendingCount();
         notifyListeners();
       }

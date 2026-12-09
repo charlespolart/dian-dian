@@ -331,4 +331,30 @@ void main() {
     expect(reloads, 1);
     await sub.cancel();
   });
+
+  // Chantier 12, lot 2: the widgets' gestures are taken quietly.
+  test('quiet changes are not counted in the toast', () async {
+    await store.record('cell.set', day(1), offline: true, quiet: true);
+    await store.record('cell.set', day(2), offline: true);
+    await store.record('cell.set', day(3), offline: true);
+    await engine.kick();
+    expect((engine.returns, engine.returnedSent), (1, 2));
+    expect(engine.lastSentCount, 2);
+    await store.record('cell.set', day(4), offline: true, quiet: true);
+    await engine.kick();
+    expect(engine.returns, 1, reason: 'only a widget\'s gesture: no toast');
+    expect(engine.lastSentCount, 2);
+    expect(await store.pendingCount(), 0, reason: 'sent all the same');
+  });
+
+  test('noted outcomes are told', () async {
+    var told = 0;
+    engine.addListener(() => told++);
+    expect(engine.hasOutcomes, isFalse);
+    engine.noteOutcomes([const SyncOutcome(kind: 'cell.set', data: {}, status: 'changed')]);
+    expect(engine.hasOutcomes, isTrue);
+    expect(told, 1);
+    engine.noteOutcomes(const []);
+    expect(told, 1, reason: 'nothing new, nobody woken');
+  });
 }

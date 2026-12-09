@@ -58,7 +58,7 @@ class LocalStore {
   bool _closed = false;
 
   /// 2: the settings of a tracker and of its colours (chantier 5).
-  static const _schemaVersion = 4; // 3: the rhythm's subject (chantier 5, lot 2); 4: a Cycle's consent (open points)
+  static const _schemaVersion = 5; // 3: the rhythm's subject (chantier 5, lot 2); 4: a Cycle's consent (open points); 5: the widgets' gestures (chantier 12, lot 2)
   static const _uuid = Uuid();
   static const _activityDays = 90;
 
@@ -88,7 +88,7 @@ class LocalStore {
       options: OpenDatabaseOptions(
         version: _schemaVersion,
         onCreate: (db, _) => _create(db),
-        onUpgrade: (db, _, _) => _addSettings(db),
+        onUpgrade: (db, _, _) => _upgrade(db),
         singleInstance: at != inMemoryDatabasePath,
       ),
     );
@@ -148,11 +148,28 @@ class LocalStore {
           seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,
           element TEXT NOT NULL, page_id TEXT, base INTEGER, data TEXT NOT NULL,
           waited INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0,
-          page_title TEXT, legend_label TEXT)''')
+          page_title TEXT, legend_label TEXT, $_quietColumn)''')
       ..execute('CREATE INDEX queue_element ON queue(element)')
       ..execute('CREATE TABLE pending_delete (page_id TEXT PRIMARY KEY, until_ms INTEGER NOT NULL)')
-      ..execute('CREATE TABLE outcomes (seq INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL)');
+      ..execute('CREATE TABLE outcomes (seq INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL)')
+      ..execute(_gesturesTable);
     await batch.commit(noResult: true);
+  }
+
+  /// A widget's gesture taken into the queue (chantier 12, lot 2): not told
+  /// in « Synchronisé · N modifications envoyées », the widget showed it.
+  static const _quietColumn = 'quiet INTEGER NOT NULL DEFAULT 0';
+
+  /// The widgets' gestures already taken, by their id: one taken twice (the
+  /// app killed before the widget's entry was removed) is kept once.
+  static const _gesturesTable = 'CREATE TABLE IF NOT EXISTS widget_gestures (id TEXT PRIMARY KEY, at INTEGER NOT NULL)';
+
+  /// A file of an older schema made current; each step checks what it adds.
+  static Future<void> _upgrade(Database db) async {
+    await _addSettings(db);
+    final queue = {for (final c in await db.rawQuery('PRAGMA table_info(queue)')) c['name'] as String};
+    if (!queue.contains('quiet')) await db.execute('ALTER TABLE queue ADD COLUMN $_quietColumn');
+    await db.execute(_gesturesTable);
   }
 
   /// The settings (schema 2, chantier 5): the columns and their SQL.
@@ -559,8 +576,12 @@ class LocalStore {
   /// changes of one element not yet sent become one: the last state, with
   /// the first one's base (H28). [offline]: made while the server could not
   /// be reached (it "waited").
-  Future<Mutation> record(String kind, Map<String, dynamic> data, {required bool offline}) {
-    return _db.transaction((txn) async {
+  Future<Mutation> record(String kind, Map<String, dynamic> data, {required bool offline, bool quiet = false}) =>
+      _db.transaction((txn) => _recordIn(txn, kind, data, offline: offline, quiet: quiet));
+
+  /// [record] inside a transaction of the caller's. [quiet]: a widget's
+  /// gesture (lot 2); merged with a change made in the app, it is not quiet.
+  Future<Mutation> _recordIn(Transaction txn, String kind, Map<String, dynamic> data, {required bool offline, required bool quiet}) async {
       final element = _elementOf(kind, data);
       final pageId = Mutation.pageOf(kind, data) ?? await _legendPage(txn, data['id'] as String?);
       final base = await _baseOf(txn, kind, data);
@@ -585,6 +606,7 @@ class LocalStore {
         final previous = (jsonDecode(row['data'] as String) as Map).cast<String, dynamic>();
         final merged = kind.endsWith('.update') || kind.endsWith('.settings') ? {...previous, ...data} : data;
         final waited = offline || row['waited'] == 1;
+        final stillQuiet = quiet && row['quiet'] == 1;
         // …and so does a settings change naming the rhythm's subject: never
         // before the legend it names (stats lot 2, review).
         if (const {'pages.reorder', 'pages.keep', 'legends.reorder'}.contains(kind) || (kind == 'page.settings' && merged.containsKey('rhythmLegendId'))) {
@@ -595,21 +617,86 @@ class LocalStore {
           await txn.insert('queue', {
             'id': row['id'], 'kind': kind, 'element': element, 'page_id': pageId, 'base': row['base'],
             'data': jsonEncode(merged), 'waited': waited ? 1 : 0, 'sent': 0, 'page_title': pageTitle, 'legend_label': legendLabel,
+            'quiet': stillQuiet ? 1 : 0,
           });
-          return Mutation(id: row['id'] as String, kind: kind, element: element, base: row['base'] as int?, data: merged, waited: waited, sent: false, page: pageId);
+          return Mutation(id: row['id'] as String, kind: kind, element: element, base: row['base'] as int?, data: merged, waited: waited, sent: false, page: pageId, quiet: stillQuiet);
         }
-        await txn.update('queue', {'kind': kind, 'data': jsonEncode(merged), 'waited': waited ? 1 : 0, 'page_title': pageTitle, 'legend_label': legendLabel},
-            where: 'seq = ?', whereArgs: [row['seq']]);
-        return Mutation(id: row['id'] as String, kind: kind, element: element, base: row['base'] as int?, data: merged, waited: waited, sent: false, page: pageId);
+        await txn.update('queue', {
+          'kind': kind, 'data': jsonEncode(merged), 'waited': waited ? 1 : 0, 'page_title': pageTitle, 'legend_label': legendLabel, 'quiet': stillQuiet ? 1 : 0,
+        }, where: 'seq = ?', whereArgs: [row['seq']]);
+        return Mutation(id: row['id'] as String, kind: kind, element: element, base: row['base'] as int?, data: merged, waited: waited, sent: false, page: pageId, quiet: stillQuiet);
       }
       final id = _uuid.v4();
       await txn.insert('queue', {
         'id': id, 'kind': kind, 'element': element, 'page_id': pageId, 'base': base,
         'data': jsonEncode(data), 'waited': offline ? 1 : 0, 'sent': 0, 'page_title': pageTitle, 'legend_label': legendLabel,
+        'quiet': quiet ? 1 : 0,
       });
-      return Mutation(id: id, kind: kind, element: element, base: base, data: data, waited: offline, sent: false, page: pageId);
-    });
+      return Mutation(id: id, kind: kind, element: element, base: base, data: data, waited: offline, sent: false, page: pageId, quiet: quiet);
   }
+
+  // ---------------------------------------------------------------------------
+  // A widget's gesture (chantier 12, lot 2)
+  // ---------------------------------------------------------------------------
+
+  /// Takes a gesture made on a home-screen widget, in one transaction with
+  /// its id: [color] null clears the day. It is judged on what the widget
+  /// showed — [before] (its colour) and [noted] (a comment) — like a change
+  /// made offline: a day that is no longer so here was changed elsewhere,
+  /// and the gesture is set aside and told as the sync tells it; a tracker
+  /// no longer here, likewise. Otherwise it is queued as a quiet change that
+  /// waited, with the day's comment, in the current colour of its legend.
+  Future<({GestureFate fate, SyncOutcome? outcome})> takeGesture({
+    required String id,
+    required String pageId,
+    required int year,
+    required int month,
+    required int day,
+    required String? color,
+    required String? legendId,
+    required String? before,
+    required bool noted,
+  }) =>
+      _db.transaction((txn) async {
+        if ((await txn.query('widget_gestures', columns: ['id'], where: 'id = ?', whereArgs: [id])).isNotEmpty) {
+          return (fate: GestureFate.already, outcome: null);
+        }
+        await txn.insert('widget_gestures', {'id': id, 'at': DateTime.now().millisecondsSinceEpoch});
+        final data = <String, dynamic>{'pageId': pageId, 'year': year, 'month': month, 'day': day, if (color != null) 'color': color};
+        final kind = color == null ? 'cell.clear' : 'cell.set';
+        Future<SyncOutcome> setAside(String status, {Object? current, String? title}) async {
+          final o = SyncOutcome(kind: kind, data: data, status: status, current: current, pageTitle: title);
+          await txn.insert('outcomes', {'json': jsonEncode(o.toJson())});
+          return o;
+        }
+
+        final title = await _titleOf(txn, pageId);
+        if (title == null) return (fate: GestureFate.gone, outcome: await setAside('deleted'));
+        final rows = await txn.query('cells',
+            columns: ['color', 'comment'], where: 'page_id = ? AND year = ? AND month = ? AND day = ?', whereArgs: [pageId, year, month, day]);
+        final now = rows.isEmpty ? null : rows.first;
+        final shown = (now?['color'] as String?)?.toUpperCase();
+        final comment = now?['comment'] as String?;
+        final hasComment = comment != null && comment.isNotEmpty;
+        if (shown != before?.toUpperCase() || hasComment != noted) {
+          final current = shown == null ? null : {'color': now!['color'], 'comment': comment};
+          return (fate: GestureFate.setAside, outcome: await setAside('changed', current: current, title: title));
+        }
+        if (color != null) {
+          final legend = legendId == null
+              ? const <Map<String, Object?>>[]
+              : await txn.query('legends', columns: ['color'], where: 'id = ? AND page_id = ?', whereArgs: [legendId, pageId]);
+          data['color'] = legend.isEmpty ? color : legend.first['color'] as String;
+          data['comment'] = comment;
+        }
+        await _recordIn(txn, kind, data, offline: true, quiet: true);
+        return (fate: GestureFate.taken, outcome: null);
+      });
+
+  /// The ids of gestures taken before [when] are forgotten: the widgets'
+  /// entries never live that long.
+  Future<void> forgetGestureIdsBefore(DateTime when) =>
+      _db.delete('widget_gestures', where: 'at < ?', whereArgs: [when.millisecondsSinceEpoch]);
 
   // ---------------------------------------------------------------------------
   // A tracker deletion still undoable (H14)
@@ -889,6 +976,7 @@ class LocalStore {
         waited: r['waited'] == 1,
         sent: r['sent'] == 1,
         page: r['page_id'] as String?,
+        quiet: r['quiet'] == 1,
       );
 
   /// Takes the server's answers out of the queue. An applied change makes

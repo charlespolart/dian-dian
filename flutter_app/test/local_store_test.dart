@@ -653,4 +653,135 @@ void main() {
       await again.close();
     });
   });
+
+  // Chantier 12, lot 2: a gesture made on a home-screen widget, taken into
+  // the copy at the app's next opening.
+  group('a widget\'s gesture', () {
+    Future<({GestureFate fate, SyncOutcome? outcome})> take(LocalStore s, String id, int d,
+            {String? color = '#BBBBBB', String? legendId, String? before, bool noted = false, String pageId = p1}) =>
+        s.takeGesture(id: id, pageId: pageId, year: 2026, month: 3, day: d, color: color, legendId: legendId, before: before, noted: noted);
+
+    Future<List<Map<String, Object?>>> rows(LocalStore s) async => [
+          for (final m in await s.pending()) {'kind': m.kind, 'data': m.data, 'waited': m.waited, 'quiet': m.quiet},
+        ];
+
+    test('a gesture is written as a quiet waited change', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      final r = await take(s, 'g1', 2, color: '#8CE99A');
+      expect(r.fate, GestureFate.taken);
+      expect((await s.load()).cells[p1]![2026]!.get(3, 2)!.color, '#8CE99A');
+      final q = await rows(s);
+      expect(q, hasLength(1));
+      expect(q.single['kind'], 'cell.set');
+      expect(q.single['waited'], isTrue);
+      expect(q.single['quiet'], isTrue);
+    });
+
+    test('a gesture taken twice is kept once', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      expect((await take(s, 'g1', 2, color: '#8CE99A')).fate, GestureFate.taken);
+      expect((await take(s, 'g1', 2, color: '#8CE99A', before: '#8CE99A')).fate, GestureFate.already);
+      expect(await rows(s), hasLength(1));
+      expect((await s.load()).cells[p1]![2026]!.get(3, 2)!.color, '#8CE99A');
+    });
+
+    test('a cleared day leaves as cell.clear', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      final r = await take(s, 'g1', 1, color: null, before: '#aaaaaa');
+      expect(r.fate, GestureFate.taken);
+      expect((await s.load()).cells[p1]?[2026]?.get(3, 1), isNull);
+      expect((await rows(s)).single['kind'], 'cell.clear');
+    });
+
+    test('a new colour keeps the comment', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      await s.record('cell.set', day(2, color: '#FFD43B', comment: 'ok'), offline: false);
+      final r = await take(s, 'g1', 2, color: '#8CE99A', before: '#FFD43B', noted: true);
+      expect(r.fate, GestureFate.taken);
+      final cell = (await s.load()).cells[p1]![2026]!.get(3, 2)!;
+      expect([cell.color, cell.comment], ['#8CE99A', 'ok']);
+      expect((await rows(s)).single['data'], containsPair('comment', 'ok'));
+    });
+
+    test('a day changed since the widget showed it is set aside', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      await s.record('cell.set', day(2, color: '#74C0FC'), offline: false);
+      final before = await s.pendingCount();
+      final r = await take(s, 'g1', 2, color: '#8CE99A', before: '#FFD43B');
+      expect(r.fate, GestureFate.setAside);
+      expect(r.outcome!.status, 'changed');
+      expect(r.outcome!.kind, 'cell.set');
+      expect(r.outcome!.pageTitle, 'Mood');
+      expect((r.outcome!.current as Map)['color'], '#74C0FC');
+      expect(await s.pendingCount(), before, reason: 'nothing queued');
+      expect((await s.storedOutcomes()).single.status, 'changed');
+      expect((await s.load()).cells[p1]![2026]!.get(3, 2)!.color, '#74C0FC');
+      // A comment written meanwhile is a change too.
+      await s.record('cell.set', day(3, color: '#FFD43B', comment: 'new'), offline: false);
+      expect((await take(s, 'g2', 3, color: '#8CE99A', before: '#FFD43B')).fate, GestureFate.setAside);
+    });
+
+    test('a gesture in a deleted tracker is gone', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      final r = await take(s, 'g1', 2, pageId: '33333333-3333-4333-8333-333333333333');
+      expect(r.fate, GestureFate.gone);
+      expect(r.outcome!.status, 'deleted');
+      expect(await s.pendingCount(), 0);
+      expect((await take(s, 'g1', 2, pageId: '33333333-3333-4333-8333-333333333333')).fate, GestureFate.already);
+    });
+
+    test('the legend\'s colour now wins', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      await s.record('legend.update', {'id': l1, 'color': '#000000'}, offline: false);
+      await take(s, 'g1', 2, color: '#AAAAAA', legendId: l1);
+      expect((await s.load()).cells[p1]![2026]!.get(3, 2)!.color, '#000000');
+    });
+
+    test('a quiet change merged with a loud one is loud', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      await take(s, 'g1', 2, color: '#8CE99A');
+      await s.record('cell.set', day(2, color: '#FFD43B'), offline: true);
+      final q = await rows(s);
+      expect(q.where((r) => (r['kind'] as String).startsWith('cell.')), hasLength(1));
+      expect(q.firstWhere((r) => (r['kind'] as String).startsWith('cell.'))['quiet'], isFalse);
+      // …and a loud one then a quiet one stays loud.
+      await s.record('cell.set', day(4, color: '#FFD43B'), offline: true);
+      await take(s, 'g2', 4, color: '#8CE99A', before: '#FFD43B');
+      expect((await rows(s)).where((r) => (r['data'] as Map)['day'] == 4).single['quiet'], isFalse);
+    });
+
+    test('old gesture ids are forgotten', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      await take(s, 'g1', 2);
+      await s.forgetGestureIdsBefore(DateTime.now().add(const Duration(minutes: 1)));
+      expect((await take(s, 'g1', 2, before: '#BBBBBB', color: '#CCCCCC')).fate, GestureFate.taken);
+    });
+
+    test('a phone\'s file of before (schema 4) gains the column and the table', () async {
+      final dir = Directory.systemTemp.createTempSync('dian_gestures_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final first = await LocalStore.open('u1', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      final at = await LocalStore.pathFor('u1', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      await first.close();
+      final raw = await databaseFactoryFfiNoIsolate.openDatabase(at);
+      await raw.execute('ALTER TABLE queue DROP COLUMN quiet');
+      await raw.execute('DROP TABLE widget_gestures');
+      await raw.setVersion(4);
+      await raw.close();
+      final again = await LocalStore.open('u1', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      await again.applyServer(seed());
+      expect((await take(again, 'g1', 2)).fate, GestureFate.taken);
+      expect((await again.pending()).single.quiet, isTrue);
+      await again.close();
+    });
+  });
 }
