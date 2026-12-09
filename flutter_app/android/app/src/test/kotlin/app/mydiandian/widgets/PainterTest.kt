@@ -81,6 +81,61 @@ class PainterTest {
     }
 
     @Test
+    fun rendersTheColorWidget() {
+        // Lot 2, widget 5, at 4×2's sizes: three, five and seven colours, today
+        // coloured or not, a long label, no colour; French and Chinese.
+        val index = 349
+        val seven = Fixtures.colors + listOf("#FF8787" to "Très très long libellé", "#B197FC" to "Violet")
+        val cases = listOf(
+            "fr-3-empty" to Fixtures.summary(listOf(Fixtures.tracker("t0", "Sport", palette = Fixtures.colors.take(3)))),
+            "fr-5-coloured" to Fixtures.year(listOf("Humeur"), true),
+            "fr-7-noted" to Fixtures.summary(listOf(Fixtures.tracker("t0", "Humeur", palette = seven, set = mapOf(index to 5), noted = listOf(index)))),
+            "fr-occasional" to Fixtures.summary(listOf(Fixtures.tracker("t0", "Migraine", daily = false))),
+            "fr-no-colour" to Fixtures.summary(listOf(Fixtures.tracker("t0", "Lecture", palette = emptyList()))),
+            "zh-5-coloured" to Fixtures.year(listOf("心情"), true, Fixtures.zh, Fixtures.midnight),
+        )
+        for ((n, s) in cases) for ((w, h) in listOf(364 to 170, 276 to 110, 320 to 150)) {
+            check(Painter.color(ctx, s, "t0", today, px(w), px(h), density), w, h, "5-color-$n-${w}x$h")
+        }
+        check(Painter.color(ctx, null, null, today, px(364), px(170), density), 364, 170, "5-color-no-session")
+    }
+
+    @Test
+    fun theButtonsAreTheLegendsColoursInTheirZones() {
+        val s = Fixtures.summary(listOf(Fixtures.tracker("t0", "Sport", palette = Fixtures.colors)))
+        for ((w, h) in listOf(364 to 170, 276 to 110, 320 to 150)) {
+            val b = Painter.color(ctx, s, "t0", today, px(w), px(h), density)
+            val band = Painter.colorBand(px(h))
+            Painter.colorSlots(px(w)).forEachIndexed { i, zone ->
+                // Each zone at least 40 dp wide from 276 dp, and its button's colour in its middle.
+                assertTrue("${w}x$h slot $i: ${zone.count()} px", w < 276 || zone.count() >= px(40) - 2)
+                val dot = (band.first until band.last).firstOrNull { y -> b.getPixel((zone.first + zone.last) / 2, y) == Color.parseColor(Fixtures.colors[i].first) }
+                assertTrue("${w}x$h slot $i: its colour in its zone", dot != null)
+            }
+        }
+    }
+
+    @Test
+    fun colorSlotsAreTheLayoutsWeights() {
+        // The zones the layout gives the slots are the ones the image draws them in.
+        val ids = listOf(app.mydiandian.R.id.slot0, app.mydiandian.R.id.slot1, app.mydiandian.R.id.slot2, app.mydiandian.R.id.slot3, app.mydiandian.R.id.slot4)
+        for ((w, h) in listOf(364 to 170, 276 to 110, 320 to 150, 250 to 110, 401 to 187)) {
+            val root = android.view.LayoutInflater.from(ctx).inflate(app.mydiandian.R.layout.widget_color, null)
+            root.measure(android.view.View.MeasureSpec.makeMeasureSpec(px(w), android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(px(h), android.view.View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, px(w), px(h))
+            val zones = ids.map { id ->
+                val v = root.findViewById<android.view.View>(id)
+                val left = generateSequence(v) { it.parent as? android.view.View }.takeWhile { it !== root }.sumOf { it.left }
+                val top = generateSequence(v) { it.parent as? android.view.View }.takeWhile { it !== root }.sumOf { it.top }
+                (left until left + v.width) to (top until top + v.height)
+            }
+            assertEquals("${w}x$h", Painter.colorSlots(px(w)), zones.map { it.first })
+            assertTrue("${w}x$h", zones.all { it.second == Painter.colorBand(px(h)) })
+        }
+    }
+
+    @Test
     fun theBigDotShowsTodaysColourOrNot() {
         val coloured = Painter.today(ctx, Fixtures.year(listOf("Humeur"), true), "t0", today, px(170), px(170), density)
         val empty = Painter.today(ctx, Fixtures.year(listOf("Humeur"), false), "t0", today, px(170), px(170), density)
@@ -116,6 +171,7 @@ class PainterTest {
             "trackers" to Painter.trackers(ctx, s, today, 728, 340, 2f),
             "month" to Painter.month(ctx, s, "t0", today, 340, 340, 2f),
             "year" to Painter.year(ctx, s, "t0", today, 728, 764, 2f),
+            "color" to Painter.color(ctx, s, "t0", today, 728, 340, 2f),
         )) File(dir, "widget_preview_$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 

@@ -30,6 +30,37 @@ object Painter {
     /** Its header band (a tap opens the list). */
     fun headerOf(hPx: Int): IntRange = (bounds[1] * hPx / 170) until (bounds[2] * hPx / 170)
 
+    /**
+     * Widget 5's columns, in 276 parts of its width (res/layout/widget_color.xml):
+     * the day, five colours, the margin. A colour's zone is 40 dp wide from
+     * 4×2's 276 dp, more as the widget widens.
+     */
+    val COLOR_COLUMNS = listOf(62, 40, 40, 40, 40, 40, 14)
+
+    /** Its rows, in 170 parts of its height: the header, then the colours' zones. */
+    val COLOR_ROWS = listOf(40, 130)
+
+    /** A LinearLayout's shares of [total] pixels by [weights], in its own float arithmetic. */
+    private fun shares(total: Int, weights: List<Int>): List<Int> {
+        var remaining = total
+        var sum = weights.sum().toFloat()
+        return weights.map { w ->
+            val share = (w.toFloat() * remaining / sum).toInt()
+            remaining -= share
+            sum -= w
+            share
+        }
+    }
+
+    /** The five colours' zones across a widget [wPx] wide, in pixels (its tap zones share them). */
+    fun colorSlots(wPx: Int): List<IntRange> {
+        val starts = shares(wPx, COLOR_COLUMNS).runningFold(0) { a, b -> a + b }
+        return (1..5).map { starts[it] until starts[it + 1] }
+    }
+
+    /** Their band down a widget [hPx] high: below the header, to the bottom. */
+    fun colorBand(hPx: Int): IntRange = shares(hPx, COLOR_ROWS)[0] until hPx
+
     fun today(ctx: Context, s: WidgetSummary?, trackerId: String?, day: LocalDate, wPx: Int, hPx: Int, density: Float): Bitmap =
         draw(ctx, s, wPx, hPx, density, 170f, 170f) { pen ->
             val t = s?.tracker(trackerId) ?: return@draw false
@@ -55,6 +86,13 @@ object Painter {
         draw(ctx, s, wPx, hPx, density, 364f, 170f) { pen ->
             if (s == null || s.listed.isEmpty()) return@draw false
             pen.trackersFace(s, day, wPx, hPx)
+            true
+        }
+
+    fun color(ctx: Context, s: WidgetSummary?, trackerId: String?, day: LocalDate, wPx: Int, hPx: Int, density: Float): Bitmap =
+        draw(ctx, s, wPx, hPx, density, 364f, 170f) { pen ->
+            val t = s?.tracker(trackerId) ?: return@draw false
+            pen.colorFace(s, t, day, wPx, hPx)
             true
         }
 
@@ -180,6 +218,21 @@ private class Pen(
         return textPaint.fontMetrics.let { it.descent - it.ascent }
     }
 
+    /** A message of up to [lines] lines, centred on [centreY], [widthPx] wide. */
+    fun paragraph(message: String, centreY: Float, widthPx: Float, sizePt: Float, lines: Int, k: Float = s) {
+        val body = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Fonts.get(ctx, Fonts.TEXT)
+            textSize = sizePt * k
+            color = theme.text
+        }
+        val layout = StaticLayout.Builder.obtain(message, 0, message.length, body, widthPx.toInt().coerceAtLeast(1))
+            .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).build()
+        canvas.save()
+        canvas.translate((canvas.width - widthPx) / 2, centreY - layout.height / 2f)
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
     /** « DIAN DIAN » and a message, centred. */
     fun placeholder(message: String) {
         val title = lineHeight(11f, Fonts.NAME)
@@ -256,6 +309,61 @@ private class Pen(
                 val style = sm.dot(t, day, today)
                 dot(col(m - 1), y(55.5f + (d - 1) * 10f), 7f, style, ringed = day == today && style !is Dot.ToColour)
             }
+        }
+    }
+
+    // Widget 5: the header, the day's dot and its label on the left, the
+    // legend's colours in their zones (Painter.colorSlots), their labels below.
+    fun colorFace(sm: WidgetSummary, t: WidgetSummary.Tracker, today: LocalDate, wPx: Int, hPx: Int) {
+        val sx = wPx / 364f
+        val sy = hPx / 170f
+        val k = minOf(sx, sy)
+        val headerMid = 21 * sy
+        val date = sm.format(sm.words.text("dMedium"), today)
+        val dateW = width(date, 11f, Fonts.TEXT, k)
+        text(date, wPx - 14 * sx, headerMid - lineHeight(11f, Fonts.TEXT, k) / 2, 11f, Fonts.TEXT, theme.text, Paint.Align.RIGHT, k = k)
+        text(t.name.uppercase(), 14 * sx, headerMid - lineHeight(11f, Fonts.NAME, k) / 2, 11f, Fonts.NAME, theme.text,
+            maxPx = wPx - 28 * sx - dateW - 6 * k, k = k)
+        if (t.legend.isEmpty()) {
+            paragraph(sm.words.text("noColour"), 92 * sy, wPx - 28 * sx, 13f, 2, k)
+            return
+        }
+        // The row: the dots on one line, their labels on another (as iOS's 44 + 6 + label).
+        val rowTop = 92 * sy - 33 * k
+        val dotY = rowTop + 22 * k
+        val labelTop = rowTop + 50 * k
+        val slots = Painter.colorSlots(wPx)
+        // The day between the margin and the first zone; its label inside them.
+        val dayX = (14 * sx + slots[0].first) / 2
+        val dayW = slots[0].first - 14 * sx - 4 * k
+        val style = sm.dot(t, today, today)
+        dot(dayX, dotY, 44f, style, ringed = false, k = k)
+        if (style is Dot.ToColour) text("+", dayX, dotY - lineHeight(18f, Fonts.PIXEL, k) / 2, 18f, Fonts.PIXEL, theme.accent, Paint.Align.CENTER, k = k)
+        val label = when {
+            t.color(today) != null -> t.colors[t.color(today)!!].l
+            style is Dot.ToColour -> sm.words.text("toColour")
+            else -> ""
+        }
+        if (label.isNotEmpty()) text(label, dayX, labelTop, 10f, Fonts.TEXT, theme.text, Paint.Align.CENTER, maxPx = dayW, k = k)
+        val current = t.color(today)?.let { t.colors[it].hex }
+        ColorWidget.buttons(t).forEachIndexed { i, colour ->
+            val zone = slots[i]
+            val cx = (zone.first + zone.last + 1) / 2f
+            // The dot and the ring of the day's colour within the zone.
+            val d = minOf(44f, zone.count() / k - 10f)
+            if (colour == null) {
+                // « … »: three dots, the pixel fonts have no ellipsis.
+                dot(cx, dotY, d, Dot.Empty, ringed = false, k = k)
+                paint.style = Paint.Style.FILL
+                paint.color = theme.accent
+                val r = d / 18 * k
+                val step = 2 * r + d / 11 * k
+                for (j in -1..1) canvas.drawCircle(cx + j * step, dotY, r, paint)
+                return@forEachIndexed
+            }
+            val picked = current != null && current.equals(colour.hex, ignoreCase = true)
+            dot(cx, dotY, d, Dot.Filled(colour.c), ringed = picked, k = k)
+            if (colour.l.isNotEmpty()) text(colour.l, cx, labelTop, 10f, Fonts.TEXT, theme.text, Paint.Align.CENTER, maxPx = zone.count() - 4 * k, k = k)
         }
     }
 

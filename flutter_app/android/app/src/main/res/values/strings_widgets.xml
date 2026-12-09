@@ -12,4 +12,6 @@
     <string name="widget_trackers_description">Up to four trackers and their week.</string>
     <string name="widget_month_description">One tracker\'s current month.</string>
     <string name="widget_year_description">One tracker\'s whole year.</string>
+    <string name="widget_color_name">Color without opening</string>
+    <string name="widget_color_description">Color today in one tap, without opening the app.</string>
 </resources>

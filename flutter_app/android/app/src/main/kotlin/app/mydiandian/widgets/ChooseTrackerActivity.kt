@@ -124,6 +124,6 @@ class ChooseTrackerActivity : Activity() {
 
     companion object {
         /** The widgets that show one tracker: theirs to choose. */
-        private val CHOOSING = listOf(TodayWidget::class.java, MonthWidget::class.java, YearWidget::class.java)
+        private val CHOOSING = listOf(TodayWidget::class.java, MonthWidget::class.java, YearWidget::class.java, ColorWidget::class.java)
     }
 }

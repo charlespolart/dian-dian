@@ -20,11 +20,14 @@ import java.time.LocalDate
  * midnight and when the clock, the time zone or the language changes.
  */
 abstract class BaseWidget : AppWidgetProvider() {
-    /** The widget's kind in its links and events: today, trackers, month, year. */
+    /** The widget's kind in its links and events: today, trackers, month, year, color. */
     abstract val kind: String
 
     /** Its size before the launcher says, in dp (the iPhone mock-up's). */
     abstract val defaultDp: Pair<Int, Int>
+
+    /** Its layout: the image and its tap zones. */
+    open val layout: Int = R.layout.widget_image
 
     abstract fun paint(ctx: Context, s: WidgetSummary?, chosen: String?, day: LocalDate, wPx: Int, hPx: Int, density: Float): Bitmap
 
@@ -72,7 +75,7 @@ abstract class BaseWidget : AppWidgetProvider() {
         val info = mgr.getAppWidgetInfo(id)
         val (w, h) = Sizes.of(mgr.getAppWidgetOptions(id) ?: Bundle(), landscape, info?.let { it.minWidth to it.minHeight }, dm.density, defaultDp)
         val f = Sizes.fit(w, h, dm.widthPixels.toLong() * dm.heightPixels * 6)
-        val views = RemoteViews(ctx.packageName, R.layout.widget_image)
+        val views = RemoteViews(ctx.packageName, layout)
         views.setImageViewBitmap(R.id.image, paint(ctx, s, chosen, day, (w * f).toInt(), (h * f).toInt(), dm.density * f))
         dress(ctx, views, id, s, chosen, day)
         mgr.updateAppWidget(id, views)
@@ -80,7 +83,7 @@ abstract class BaseWidget : AppWidgetProvider() {
     }
 
     companion object {
-        val KINDS = listOf(TodayWidget::class.java, TrackersWidget::class.java, MonthWidget::class.java, YearWidget::class.java)
+        val KINDS = listOf(TodayWidget::class.java, TrackersWidget::class.java, MonthWidget::class.java, YearWidget::class.java, ColorWidget::class.java)
 
         /** Draws the widget [id], whatever its kind (the picker's). */
         fun update(ctx: Context, mgr: AppWidgetManager, id: Int) {
@@ -88,7 +91,7 @@ abstract class BaseWidget : AppWidgetProvider() {
             kind.getDeclaredConstructor().newInstance().draw(ctx, mgr, id)
         }
 
-        /** Draws every widget of the four kinds. */
+        /** Draws every widget of every kind. */
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
             for (kind in KINDS) {

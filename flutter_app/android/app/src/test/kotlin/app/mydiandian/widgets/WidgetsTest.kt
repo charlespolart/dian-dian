@@ -187,6 +187,67 @@ class WidgetsTest {
         assertTrue(f < 1f && (4000 * f).toInt() * (4000 * f).toInt() * 4 <= 16_000_000)
     }
 
+    @Test
+    fun colorWidgetTaps() {
+        // Lot 2, widget 5: a colour's zone sends the receiver the tracker, the
+        // colour and the day the image was drawn for; the zones past the
+        // legend take nothing; « … » and a noted day's colour open the day.
+        val index = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.of(2025, 12, 25), today).toInt()
+        val three = listOf("#FFD43B" to "Repos", "#8CE99A" to "Séance", "#74C0FC" to "")
+        write(Fixtures.json(listOf(Fixtures.tracker("a", "Sport", palette = three))))
+        val id = host.createWidget(ColorWidget::class.java, R.layout.widget_color)
+        val app = shadowOf(ctx as android.app.Application)
+        fun slots() = SLOTS.map { host.getViewFor(id).findViewById<View>(it) }
+        fun sent(v: View): Intent {
+            v.performClick()
+            return app.broadcastIntents.last()
+        }
+        for (i in 0..2) {
+            val intent = sent(slots()[i])
+            assertEquals(ColorReceiver::class.java.name, intent.component?.className)
+            assertEquals("a", intent.getStringExtra(ColorReceiver.TRACKER))
+            assertEquals("l$i", intent.getStringExtra(ColorReceiver.LEGEND))
+            assertEquals(today.toString(), intent.getStringExtra(ColorReceiver.DAY))
+        }
+        assertEquals(listOf(View.VISIBLE, View.VISIBLE, View.VISIBLE, View.INVISIBLE, View.INVISIBLE), slots().map { it.visibility })
+        assertEquals("Colorier\u00A0: Repos", slots()[0].contentDescription)
+        assertEquals("Colorier\u00A0: Couleur 3", slots()[2].contentDescription)
+        assertTrue(image(id).contentDescription.toString(), image(id).contentDescription.startsWith("Sport, "))
+        image(id).performClick()
+        assertEquals("mydiandian://widget/today?w=color&t=a", app.nextStartedActivity?.dataString)
+
+        // Seven colours: the first four, and « … » opens the day.
+        val seven = (0..6).map { "#1${it}1${it}1$it" to "C$it" }
+        write(Fixtures.json(listOf(Fixtures.tracker("a", "Sport", palette = seven))))
+        BaseWidget.updateAll(ctx)
+        assertEquals("l3", sent(slots()[3]).getStringExtra(ColorReceiver.LEGEND))
+        slots()[4].performClick()
+        assertEquals("mydiandian://widget/day?w=color&t=a", app.nextStartedActivity?.dataString)
+        assertEquals("Toutes les couleurs, dans Dian Dian", slots()[4].contentDescription)
+
+        // Today Séance with a comment: Séance opens the day (clearing would lose it), Repos still colours.
+        write(Fixtures.json(listOf(Fixtures.tracker("a", "Sport", palette = three, set = mapOf(index to 1), noted = listOf(index)))))
+        BaseWidget.updateAll(ctx)
+        val before = app.broadcastIntents.size
+        slots()[1].performClick()
+        assertEquals("mydiandian://widget/day?w=color&t=a", app.nextStartedActivity?.dataString)
+        assertEquals(before, app.broadcastIntents.size)
+        assertEquals("Séance, choisi", slots()[1].contentDescription)
+        assertEquals("l0", sent(slots()[0]).getStringExtra(ColorReceiver.LEGEND))
+
+        // No colour in the legend: no zone; the whole widget opens the tracker.
+        write(Fixtures.json(listOf(Fixtures.tracker("a", "Sport", palette = emptyList()))))
+        BaseWidget.updateAll(ctx)
+        assertTrue(slots().all { it.visibility == View.INVISIBLE })
+
+        // Its picker, as widget 1's.
+        val start = Intent(ctx, ChooseTrackerActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        val picker = Robolectric.buildActivity(ChooseTrackerActivity::class.java, start).setup().get()
+        assertEquals(listOf("Sport"), picker.rows().map { it.tag })
+    }
+
+    private val SLOTS = listOf(R.id.slot0, R.id.slot1, R.id.slot2, R.id.slot3, R.id.slot4)
+
     private fun ChooseTrackerActivity.rows(): List<View> {
         val list = findViewById<ViewGroup>(R.id.widget_choices)
         return (0 until list.childCount).map { list.getChildAt(it) }

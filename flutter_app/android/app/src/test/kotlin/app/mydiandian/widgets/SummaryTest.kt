@@ -102,6 +102,13 @@ class SummaryTest {
         assertEquals(1 to 1, s.lock(today))
         assertEquals("T p1, mercredi 9 décembre\u00A0: Bien", s.dayLabel(t, today))
         assertEquals(WidgetSummary.color("#8080A8"), s.theme.accent)
+        // Lot 2: widget 5's account, whole legend and noted days.
+        assertEquals("u1", s.account)
+        assertEquals(listOf("l1", "l2", "l4"), t.legend.map { it.id })
+        assertEquals(listOf("#FFEC99", "#8CE99A", "#74C0FC"), t.legend.map { it.hex })
+        assertEquals(listOf("Bof", "Bien", ""), t.legend.map { it.l })
+        assertEquals(setOf(t.index(today)), t.noted)
+        assertEquals(emptySet<Int>(), s.trackers[1].noted)
     }
 
     @Test

@@ -65,8 +65,8 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
-        <!-- The home-screen widgets (chantier 12): free, read-only, a tap opens
-             the app. Their picker opens when one is added and on a long press. -->
+        <!-- The home-screen widgets (chantier 12): free, a tap opens the app
+             (widget 5's colours excepted). Their picker opens when one is added and on a long press. -->
         <receiver
             android:name="app.mydiandian.widgets.TodayWidget"
             android:exported="false"
@@ -103,6 +103,20 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_year"/>
         </receiver>
+        <!-- Widget 5 (chantier 12, lot 2): its colours colour the day without
+             opening the app, through its own receiver (widgets/ColorReceiver.kt). -->
+        <receiver
+            android:name="app.mydiandian.widgets.ColorWidget"
+            android:exported="false"
+            android:label="@string/widget_color_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_color"/>
+        </receiver>
+        <receiver
+            android:name="app.mydiandian.widgets.ColorReceiver"
+            android:exported="false"/>
         <activity
             android:name="app.mydiandian.widgets.ChooseTrackerActivity"
             android:exported="true"

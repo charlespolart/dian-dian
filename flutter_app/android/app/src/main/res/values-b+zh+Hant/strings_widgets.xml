@@ -12,4 +12,6 @@
     <string name="widget_trackers_description">最多四個追蹤器及其本週。</string>
     <string name="widget_month_description">一個追蹤器的本月。</string>
     <string name="widget_year_description">一個追蹤器的全年。</string>
+    <string name="widget_color_name">免開啟上色</string>
+    <string name="widget_color_description">輕點一下就能幫今天上色，不用開啟 App。</string>
 </resources>

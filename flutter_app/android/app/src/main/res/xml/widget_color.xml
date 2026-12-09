@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget « Colorier sans ouvrir » (chantier 12, lot 2): 4×2 cells, resizable, drawn by widgets/ColorWidget.kt. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_color"
+    android:previewImage="@drawable/widget_preview_color"
+    android:description="@string/widget_color_description"
+    android:configure="app.mydiandian.widgets.ChooseTrackerActivity"
+    android:widgetFeatures="reconfigurable"
+    android:widgetCategory="home_screen" />

@@ -16,22 +16,52 @@ import java.time.temporal.ChronoUnit
  *
  * Days are [LocalDate]s, counted in calendar days — never milliseconds,
  * whose days are not all 24 hours long where the clocks change.
+ *
+ * Lot 2: the session's [account], each tracker's whole legend and its noted
+ * days (widget 5); [load] lays the account's waiting gestures over it.
  */
-class WidgetSummary(val theme: Theme, val words: Words, val trackers: List<Tracker>) {
+class WidgetSummary(val theme: Theme, val words: Words, val trackers: List<Tracker>, val account: String? = null) {
 
     class Theme(val shell: Int, val border: Int, val text: Int, val accent: Int, val dotEmpty: Int, val dotBorder: Int)
 
-    class Colour(val c: Int, val l: String, val id: String?)
+    /** A colour as the app wrote it ([hex], `#RRGGBB`), its label and its legend id. */
+    class Colour(val hex: String, val l: String, val id: String?) {
+        val c: Int = color(hex)
+    }
 
     class Tracker(
         val id: String,
         val name: String,
         val cycle: Boolean,
         val daily: Boolean,
-        val colors: List<Colour>,
+        colors: List<Colour>,
         val from: LocalDate,
         val days: IntArray,
+        /** Its legend, in order (widget 5's buttons). */
+        val legend: List<Colour> = emptyList(),
+        /** The indices in [days] of today and yesterday when they have a comment. */
+        val noted: Set<Int> = emptySet(),
     ) {
+        private val _colors = colors.toMutableList()
+
+        /** The colours its days point to; a gesture's new colour is added. */
+        val colors: List<Colour> get() = _colors
+
+        /** A gesture of widget 5 laid over the app's days: its day cleared or set. */
+        fun apply(g: Gestures.Entry) {
+            val day = runCatching { LocalDate.parse(g.day) }.getOrNull() ?: return
+            val i = index(day) ?: return
+            val c = g.c ?: run { days[i] = -1; return }
+            val known = _colors.indexOfFirst { it.hex.equals(c, ignoreCase = true) }
+            if (known >= 0) {
+                days[i] = known
+                return
+            }
+            val label = legend.firstOrNull { it.id == g.l } ?: legend.firstOrNull { it.hex.equals(c, ignoreCase = true) }
+            _colors.add(Colour(c.uppercase(), label?.l ?: "", label?.id))
+            days[i] = _colors.size - 1
+        }
+
         /** The day's place in [days]; null outside them. */
         fun index(day: LocalDate): Int? {
             val n = ChronoUnit.DAYS.between(from, day)
@@ -114,8 +144,15 @@ class WidgetSummary(val theme: Theme, val words: Words, val trackers: List<Track
         /** home_widget's preferences on Android. */
         const val PREFS = "HomeWidgetPreferences"
 
-        fun load(context: Context): WidgetSummary? =
-            parse(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null))
+        /** The summary, with its account's gestures laid over it, oldest first. */
+        fun load(context: Context): WidgetSummary? {
+            val s = parse(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)) ?: return null
+            val account = s.account ?: return s
+            for (g in Gestures.entries(context)) {
+                if (g.account == account) s.trackers.firstOrNull { it.id == g.tracker }?.apply(g)
+            }
+            return s
+        }
 
         /** The summary; null when absent, unreadable or of a newer version. */
         fun parse(json: String?): WidgetSummary? {
@@ -143,23 +180,29 @@ class WidgetSummary(val theme: Theme, val words: Words, val trackers: List<Track
                     val x = a.getJSONObject(i)
                     val cs = x.getJSONArray("colors")
                     val ds = x.getJSONArray("days")
+                    val lg = x.optJSONArray("legend") ?: JSONArray()
+                    val nd = x.optJSONArray("noted") ?: JSONArray()
                     Tracker(
                         id = x.getString("id"),
                         name = x.getString("name"),
                         cycle = x.getBoolean("cycle"),
                         daily = x.getBoolean("daily"),
-                        colors = (0 until cs.length()).map { j ->
-                            val c = cs.getJSONObject(j)
-                            Colour(color(c.getString("c")), c.optString("l", ""), if (c.isNull("id")) null else c.getString("id"))
-                        },
+                        colors = colours(cs),
                         from = LocalDate.parse(x.getString("from")),
                         days = IntArray(ds.length()) { ds.getInt(it) },
+                        legend = colours(lg),
+                        noted = (0 until nd.length()).map { nd.getInt(it) }.toSet(),
                     )
                 }
-                WidgetSummary(theme, words, trackers)
+                WidgetSummary(theme, words, trackers, if (o.isNull("account")) null else o.optString("account").ifEmpty { null })
             } catch (e: Exception) {
                 null
             }
+        }
+
+        private fun colours(a: JSONArray) = (0 until a.length()).map { j ->
+            val c = a.getJSONObject(j)
+            Colour(c.getString("c"), c.optString("l", ""), if (c.isNull("id")) null else c.getString("id"))
         }
 
         /** Today where the phone is. */

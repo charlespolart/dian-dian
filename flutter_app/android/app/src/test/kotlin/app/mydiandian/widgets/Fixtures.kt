@@ -24,6 +24,9 @@ object Fixtures {
         "a11yYearOne" to "{name}, {year} : {n} jour colorié", "a11yYearMany" to "{name}, {year} : {n} jours coloriés",
         "a11yLockOne" to "{done} tracker sur {total} colorié aujourd'hui", "a11yLockMany" to "{done} trackers sur {total} coloriés aujourd'hui",
         "zeroIsOne" to true,
+        // Lot 2, widget 5.
+        "noColour" to "Ajoutez des couleurs dans Dian Dian", "a11yPick" to "Colorier\u00A0: {label}", "a11yPicked" to "{label}, choisi",
+        "a11yMore" to "Toutes les couleurs, dans Dian Dian", "colourN" to "Couleur {n}",
     )
 
     val zh: Map<String, Any> = fr + mapOf(
@@ -32,6 +35,8 @@ object Fixtures {
         "wl" to listOf("一", "二", "三", "四", "五", "六", "日"),
         "m" to (1..12).map { "${it}月" }, "M" to (1..12).map { "${it}月" },
         "dShort" to "{d}日 {w}", "dMedium" to "{m}{d}日 {w}", "dLong" to "{M}{d}日 {W}",
+        "noColour" to "在 Dian Dian 里添加颜色", "a11yPick" to "涂上：{label}", "a11yPicked" to "{label}，已选",
+        "a11yMore" to "全部颜色，在 Dian Dian 里", "colourN" to "颜色 {n}",
         "toColour" to "待涂色", "noTracker" to "在 Dian Dian 里新建一个追踪器",
     )
 
@@ -48,25 +53,30 @@ object Fixtures {
         "a11yMonthOne" to "{name}, {month}: {n} day colored", "a11yMonthMany" to "{name}, {month}: {n} days colored",
         "a11yYearOne" to "{name}, {year}: {n} day colored", "a11yYearMany" to "{name}, {year}: {n} days colored",
         "zeroIsOne" to false,
+        "noColour" to "Add colors in Dian Dian", "a11yPick" to "Color in: {label}", "a11yPicked" to "{label}, chosen",
+        "a11yMore" to "All the colors, in Dian Dian", "colourN" to "Color {n}",
     )
 
     val colors = listOf("#FFEC99" to "Bof", "#FFD43B" to "Moyen", "#8CE99A" to "Bien", "#74C0FC" to "Calme", "#E599F7" to "Super")
     val colorsEn = listOf("#FFEC99" to "Meh", "#FFD43B" to "Okay", "#8CE99A" to "Good", "#74C0FC" to "Calm", "#E599F7" to "Great")
 
-    /** One tracker: [set] maps a day's index to its colour's. */
+    /** One tracker: [set] maps a day's index to its colour's; [legend] (lot 2) defaults to its palette, [noted] the days with a comment. */
     fun tracker(
         id: String, name: String = "T $id", cycle: Boolean = false, daily: Boolean = true, set: Map<Int, Int> = emptyMap(), length: Int = 7 + 365,
-        palette: List<Pair<String, String>> = colors,
+        palette: List<Pair<String, String>> = colors, legend: List<Pair<String, String>> = palette, noted: List<Int> = emptyList(),
     ) =
         JSONObject()
             .put("id", id).put("name", name).put("cycle", cycle).put("daily", daily)
             .put("colors", JSONArray(palette.mapIndexed { i, (c, l) -> JSONObject().put("c", c).put("l", l).put("id", "l$i") }))
             .put("from", "2025-12-25")
             .put("days", JSONArray((0 until length).map { set[it] ?: -1 }))
+            .put("legend", JSONArray(legend.mapIndexed { i, (c, l) -> JSONObject().put("c", c).put("l", l).put("id", "l$i") }))
+            .put("noted", JSONArray(noted))
 
-    fun json(trackers: List<JSONObject>, words: Map<String, Any> = fr, theme: Map<String, String> = defaultTheme): String =
+    fun json(trackers: List<JSONObject>, words: Map<String, Any> = fr, theme: Map<String, String> = defaultTheme, account: String = "u1"): String =
         JSONObject()
             .put("v", 1)
+            .put("account", account)
             .put("theme", JSONObject(theme))
             .put("words", JSONObject(words.mapValues { (_, v) -> if (v is List<*>) JSONArray(v) else v }))
             .put("trackers", JSONArray(trackers))
