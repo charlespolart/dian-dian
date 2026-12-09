@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:dian_dian/data/change_sink.dart';
@@ -16,9 +18,11 @@ import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/sync_service.dart';
+import 'package:dian_dian/services/widget_gestures.dart';
 
 import 'helpers.dart';
 import 'sync_fakes.dart';
+import 'widget_gestures_test.dart' show MapBridge;
 
 Map<String, dynamic> snapshot({String userId = 'u1', int year = 2026, bool? activated}) => {
       'v': 1,
@@ -46,6 +50,7 @@ void main() {
   late FakeNetwork network;
   late FakeWs ws;
   late MemorySnapshots snapshots;
+  late MapBridge widgets;
   late PagesProvider pages;
   late CellsProvider cells;
   late LegendsProvider legends;
@@ -57,6 +62,8 @@ void main() {
     network = FakeNetwork();
     ws = FakeWs();
     snapshots = MemorySnapshots();
+    widgets = MapBridge();
+    SharedPreferences.setMockInitialValues({});
   });
 
   tearDown(() async {
@@ -85,6 +92,7 @@ void main() {
       databaseFactory: databaseFactoryFfiNoIsolate,
       databaseDir: dir.path,
       network: network,
+      gestures: WidgetGestures(bridge: widgets, track: (name, {DateTime? day}) async => true),
     );
     services.add(sync);
     return sync;
@@ -808,6 +816,143 @@ void main() {
       expect(pages.pages.map((p) => p.title), ['Server']);
       await Future<void>.delayed(Duration.zero);
       expect(snapshots.data, isNull);
+    });
+  });
+
+  // Chantier 12, lot 2: the gestures made on widget 5.
+  group('the widgets\' gestures', () {
+    /// A gesture on tracker `a`, Jan 2, as widget 5 writes it.
+    String gesture({String account = 'u1', String color = '#BBBBBB', String? before}) {
+      final id = 'g${ids0++}';
+      widgets.store['dd_widget_gesture.$id'] = jsonEncode({
+        'id': id, 'account': account, 'tracker': 'a', 'day': '2026-01-02', 'c': color, 'l': null,
+        'before': before, 'noted': false, 't': DateTime.now().millisecondsSinceEpoch,
+      });
+      return id;
+    }
+
+    /// A first session brought the full copy, then the server closed it.
+    Future<void> copyOnPhone() async {
+      server.addPage('a');
+      final first = await started();
+      await first.clear(keepCopy: true);
+    }
+
+    test('a session start takes the gestures before its first sync', () async {
+      await copyOnPhone();
+      gesture();
+      final sends = server.sentMutations.length;
+      final sync = build();
+      await sync.start(userId: 'u1', year: 2026);
+      expect(cells.yearsOf('a')[2026]?.get(1, 2)?.color, '#BBBBBB', reason: 'shown with the copy');
+      await sync.firstSync;
+      final sent = server.sentMutations.skip(sends).toList();
+      expect(sent.map((m) => m['kind']), ['cell.set']);
+      expect(sent.single['waited'], isTrue);
+      expect(widgets.store, isEmpty);
+      expect(sync.engine.value!.returnedSent, 0, reason: 'never counted in « N modifications envoyées »');
+    });
+
+    test('a return takes the gestures and shows them', () async {
+      await copyOnPhone();
+      final sync = await started();
+      gesture();
+      final sends = server.sentMutations.length;
+      sync.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await sync.gesturesTaken;
+      await settle(sync);
+      expect(cells.yearsOf('a')[2026]?.get(1, 2)?.color, '#BBBBBB');
+      expect(server.sentMutations.skip(sends).map((m) => m['kind']), ['cell.set']);
+      expect(widgets.store, isEmpty);
+    });
+
+    test('a gesture heard while the app runs is taken (Android)', () async {
+      await copyOnPhone();
+      final sync = await started();
+      gesture();
+      widgets.arrive();
+      await Future<void>.delayed(Duration.zero);
+      await sync.gesturesTaken;
+      await settle(sync);
+      expect(cells.yearsOf('a')[2026]?.get(1, 2)?.color, '#BBBBBB');
+      expect(widgets.store, isEmpty);
+    });
+
+    test('a day changed since the widget showed it is told, not sent', () async {
+      await copyOnPhone();
+      gesture(before: '#123456');
+      final sends = server.sentMutations.length;
+      final sync = build();
+      await sync.start(userId: 'u1', year: 2026);
+      await sync.firstSync;
+      expect(server.sentMutations.skip(sends), isEmpty);
+      expect(sync.engine.value!.hasOutcomes, isTrue);
+      expect(widgets.store, isEmpty);
+    });
+
+    test('without a full copy the gestures wait', () async {
+      server.offline = true;
+      gesture();
+      final sync = build();
+      await sync.start(userId: 'u1', year: 2026);
+      await sync.firstSync;
+      sync.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await sync.gesturesTaken;
+      expect(widgets.store, hasLength(1));
+    });
+
+    test('once the whole copy arrives, the gestures that waited are taken', () async {
+      server.offline = true;
+      gesture();
+      final sync = build();
+      await sync.start(userId: 'u1', year: 2026);
+      await sync.firstSync;
+      server
+        ..offline = false
+        ..addPage('a');
+      await sync.revalidate();
+      await settle(sync);
+      await sync.gesturesTaken;
+      await settle(sync);
+      expect(cells.yearsOf('a')[2026]?.get(1, 2)?.color, '#BBBBBB');
+      expect(widgets.store, isEmpty);
+      expect(server.sentMutations.map((m) => m['kind']), ['cell.set']);
+    });
+
+    test('a drain drops the gestures of an account with no copy on the phone', () async {
+      await copyOnPhone();
+      gesture(account: 'gone');
+      final kept = gesture(account: 'u2');
+      final other = build();
+      await other.start(userId: 'u2', year: 2026, newAccount: true);
+      await other.firstSync;
+      expect(widgets.store.keys, isNot(contains('dd_widget_gesture.$kept')), reason: 'u2\'s own, taken (its tracker is gone: told)');
+      expect(widgets.store, isEmpty, reason: '« gone » has no copy here');
+    });
+
+    test('copies of other accounts count their gestures', () async {
+      await copyOnPhone();
+      gesture();
+      gesture();
+      final other = build();
+      expect(await other.copiesOfOtherAccounts('u2'), {'u1': 2});
+    });
+
+    test('forgetting a copy forgets its gestures', () async {
+      await copyOnPhone();
+      gesture();
+      final u3 = gesture(account: 'u3');
+      final other = build();
+      await other.forgetCopies(['u1']);
+      expect(widgets.store.keys, ['dd_widget_gesture.$u3'], reason: 'u1\'s go with its copy, the others stay');
+    });
+
+    test('a sign-out forgets the account\'s gestures', () async {
+      await copyOnPhone();
+      final sync = await started();
+      gesture();
+      await sync.clear();
+      expect(widgets.store, isEmpty);
     });
   });
 }

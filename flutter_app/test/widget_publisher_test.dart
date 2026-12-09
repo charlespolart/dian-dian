@@ -38,6 +38,15 @@ class FakeBridge implements WidgetBridge {
 
   @override
   Future<Set<String>> installedKinds() async => installed;
+
+  @override
+  Future<Map<String, String>> entries(String prefix) async => const {};
+  @override
+  Future<void> remove(List<String> keys) async {}
+  @override
+  Future<void> saveReminders(String? json) async {}
+  @override
+  Stream<void> get arrived => const Stream.empty();
 }
 
 class Rig {
@@ -53,6 +62,8 @@ class Rig {
   bool trackWorks = true;
   // A report on a slow network: set, the events wait for it.
   Completer<bool>? network;
+  // The widgets' days reported (lot 2), by account.
+  final reportedFor = <String>[];
   late final WidgetPublisher publisher = WidgetPublisher(
     bridge: bridge,
     pages: pages,
@@ -68,6 +79,7 @@ class Rig {
       return trackWorks;
     },
     debounce: const Duration(milliseconds: 5),
+    reportDays: (account) async => reportedFor.add(account),
   );
 
   void fullCopy() => cells.applyCopy({
@@ -100,6 +112,16 @@ void main() {
     await rig.publisher.sessionStarted('u1');
     await settle();
     expect(rig.bridge.log, ['save', 'refresh']);
+  });
+
+  test('an opening reports the days coloured from widget 5, for the session\'s account (lot 2)', () async {
+    final rig = Rig()..fullCopy();
+    await rig.publisher.sessionStarted('u1');
+    await rig.publisher.opened();
+    expect(rig.reportedFor, ['u1', 'u1']);
+    await rig.publisher.sessionEnded();
+    await rig.publisher.opened();
+    expect(rig.reportedFor, hasLength(2), reason: 'no session, no report');
   });
 
   test('the summary names the session\'s account (lot 2)', () async {

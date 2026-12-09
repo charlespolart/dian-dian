@@ -32,7 +32,9 @@ class WidgetPublisher {
     DateTime Function()? clock,
     Future<bool> Function(String event)? track,
     Duration debounce = const Duration(seconds: 1),
-  })  : _bridge = bridge,
+    Future<void> Function(String account)? reportDays,
+  })  : _reportDays = reportDays,
+        _bridge = bridge,
         _pages = pages,
         _cells = cells,
         _legends = legends,
@@ -53,6 +55,9 @@ class WidgetPublisher {
   final DateTime Function() _clock;
   final Future<bool> Function(String event) _track;
   final Duration _debounce;
+
+  /// Reports the days coloured from widget 5 not reported yet (lot 2).
+  final Future<void> Function(String account)? _reportDays;
 
   static const _reportedKey = 'widgets_reported_day';
 
@@ -110,8 +115,9 @@ class WidgetPublisher {
   /// neither a write, the flush on hiding, nor the removal at a sign-out
   /// (final review, I1).
   Future<void> opened() {
-    if (_userId == null) return _queue;
-    return Future.wait([_serial(_write), _reportOnce()]);
+    final userId = _userId;
+    if (userId == null) return _queue;
+    return Future.wait([_serial(_write), _reportOnce(), ?_reportDays?.call(userId)]);
   }
 
   Future<void>? _reporting;

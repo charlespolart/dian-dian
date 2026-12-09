@@ -4,7 +4,10 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import app.mydiandian.widgets.Links
+import app.mydiandian.widgets.SharedEntries
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -14,6 +17,9 @@ class MainActivity : FlutterActivity() {
     // for Dart's takeLaunch (once); a tap while it runs is sent as `opened`.
     private var launchLink: String? = null
     private var widgetLinks: MethodChannel? = null
+    // The widgets' shared entries (lot 2): read and removed by Dart; a
+    // gesture made on widget 5 while the app runs is sent as `gestures`.
+    private var widgets: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         launchLink = Links.launchLink(intent, savedInstanceState != null)
@@ -49,9 +55,26 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        widgets = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.mydiandian/widgets").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "entries" -> result.success(SharedEntries.entries(applicationContext, call.argument<String>("prefix") ?: ""))
+                    "remove" -> {
+                        SharedEntries.remove(applicationContext, call.argument<List<String>>("keys") ?: emptyList())
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+            val main = Handler(Looper.getMainLooper())
+            SharedEntries.listener = { main.post { channel.invokeMethod("gestures", null) } }
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        SharedEntries.listener = null
+        widgets?.setMethodCallHandler(null)
+        widgets = null
         widgetLinks?.setMethodCallHandler(null)
         widgetLinks = null
         super.cleanUpFlutterEngine(flutterEngine)

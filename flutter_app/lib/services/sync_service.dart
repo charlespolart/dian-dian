@@ -20,6 +20,7 @@ import '../models/year_cells.dart';
 import '../providers/pages_provider.dart';
 import 'api_service.dart';
 import 'snapshot_store.dart';
+import 'widget_gestures.dart';
 import 'ws_service.dart';
 
 /// Owns the session's data (offline sync, chantier 10); the providers own
@@ -94,7 +95,9 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     DatabaseFactory? databaseFactory,
     String? databaseDir,
     NetworkWatcher? network,
-  })  : _api = api,
+    WidgetGestures? gestures,
+  })  : _gestures = gestures,
+        _api = api,
         _pages = pages,
         _cells = cells,
         _legends = legends,
@@ -115,7 +118,19 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     _removeWsListener = _ws.addListener((message) {
       if (message.event == 'sync') revalidate();
     });
+    // Android: a gesture on widget 5 while the app runs, even hidden (lot 2).
+    _gesturesArrived = gestures?.arrived.listen((_) {
+      if (_started) unawaited(_takeGesturesThenSync());
+    });
   }
+
+  /// The home-screen widgets' gestures (chantier 12, lot 2).
+  final WidgetGestures? _gestures;
+  StreamSubscription<void>? _gesturesArrived;
+  Future<void> _drains = Future.value();
+
+  /// Completes once the widgets' gestures heard so far are taken.
+  Future<void> get gesturesTaken => _drains;
 
   /// The year the UI is currently looking at (last requested).
   int get activeYear => _activeYear;
@@ -167,6 +182,9 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
 
     var hydrated = false;
     if (_hasFullCopy) {
+      // The widgets' gestures, before the copy is shown and before its
+      // first sync: they leave with it (lot 2, « Le vidage »).
+      await _takeGestures();
       await _reload();
       hydrated = _pages.pages.isNotEmpty;
       _snapshotActivated = _activated;
@@ -233,6 +251,7 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
       await syncEngine.idle.catchError((Object _) {});
     }
     await Future.wait(_recording.toList());
+    await _drains;
     await _reloads;
     final pending = store == null ? 0 : await store.pendingCount();
     // An account made from a copy: when it goes, its original's copy goes
@@ -247,6 +266,8 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     if (!keepCopy && userId != null) {
       await LocalStore.deleteFor(userId, factory: _databaseFactory, dir: _databaseDir);
       if (origin != null) await LocalStore.deleteFor(origin, factory: _databaseFactory, dir: _databaseDir);
+      // Its widgets' gestures go with its copy.
+      await _gestures?.forget([userId, ?origin]);
     }
     await _snapshots.delete();
     return pending;
@@ -539,7 +560,8 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
       if (other == userId || other == origin) continue;
       final store = await LocalStore.open(other, factory: _databaseFactory, dir: _databaseDir);
       try {
-        copies[other] = await store.pendingCount();
+        // The gestures its widgets made count as changes waiting (lot 2).
+        copies[other] = await store.pendingCount() + (await _gestures?.countFor(other) ?? 0);
       } finally {
         await store.close();
       }
@@ -552,6 +574,44 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     for (final id in userIds) {
       await LocalStore.deleteFor(id, factory: _databaseFactory, dir: _databaseDir);
     }
+    await _gestures?.forget(userIds);
+  }
+
+  // ---------------------------------------------------------------------------
+  // The widgets' gestures (chantier 12, lot 2)
+  // ---------------------------------------------------------------------------
+
+  /// Takes the widgets' gestures into the session's copy, one drain at a
+  /// time, once the copy is whole; true when there were some. They are
+  /// written to the copy as quiet changes that waited — no sound, no tip,
+  /// no pop-up: the screens see them through the reload that follows.
+  Future<bool> _takeGestures() {
+    final next = _drains.then((_) => _takeGesturesOnce());
+    _drains = next.then((_) {}, onError: (Object _) {});
+    return next;
+  }
+
+  Future<bool> _takeGesturesOnce() async {
+    final gestures = _gestures, store = _store, userId = _userId;
+    if (gestures == null || store == null || userId == null || !_hasFullCopy) return false;
+    final generation = _generation;
+    try {
+      final outcomes = await gestures.drainInto(store, userId);
+      await gestures.keepOnly({...await LocalStore.accountsOnPhone(factory: _databaseFactory, dir: _databaseDir), userId});
+      await store.forgetGestureIdsBefore(DateTime.now().subtract(const Duration(days: 90)));
+      if (outcomes == null || generation != _generation) return false;
+      engine.value?.noteOutcomes(outcomes);
+      return true;
+    } catch (e) {
+      debugPrint('SyncService: widget gestures: $e');
+      return false;
+    }
+  }
+
+  /// A return, or a gesture heard: take them, show them, sync.
+  Future<void> _takeGesturesThenSync() async {
+    if (await _takeGestures()) await _reload();
+    await revalidate();
   }
 
   late final bool Function() _unreachableNowTearOff = _unreachableNow;
@@ -572,6 +632,7 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
 
   void dispose() {
     if (_observeLifecycle) WidgetsBinding.instance.removeObserver(this);
+    unawaited(_gesturesArrived?.cancel());
     _ws.onReconnected = null;
     _removeWsListener?.call();
   }
@@ -648,7 +709,16 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     // The session may have ended during that read too: its copy is not
     // applied to the next one, nor its Premium state (review of chantier 11, m3).
     if (generation != _generation) return;
+    final wasFull = _hasFullCopy;
     _hasFullCopy = full;
+    // The whole copy just arrived: the widgets' gestures that waited for it.
+    if (full && !wasFull) {
+      unawaited(_takeGestures().then((taken) async {
+        if (!taken) return;
+        await _reload();
+        await revalidate();
+      }));
+    }
     _pages.userId = _userId ?? '';
     _pages.applyPages(copy.pages);
     _legends.applyCopy(copy.legends);
@@ -671,7 +741,7 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     if (state == AppLifecycleState.resumed) {
       // iOS kills sockets in the background; changes made meanwhile come with the sync.
       _ws.ensureConnected();
-      unawaited(revalidate());
+      unawaited(_takeGesturesThenSync());
     }
   }
 

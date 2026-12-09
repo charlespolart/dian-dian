@@ -48,13 +48,15 @@ class EventsService {
   }
 
   /// True when the server took it (a day noted once, as `app.open`, is
-  /// noted only then); false otherwise — never an error.
-  Future<bool> track(String name) async {
+  /// noted only then); false otherwise — never an error. [day]: the
+  /// phone's calendar day the event is about, when it is not today
+  /// (`widget.colored`, chantier 12 lot 2: the day of a widget's gesture).
+  Future<bool> track(String name, {DateTime? day}) async {
     try {
       final response = await _api.apiFetch(
         '/api/events',
         method: 'POST',
-        body: {'name': name, 'platform': ?_platform(), 'appVersion': ?await _readVersion()},
+        body: {'name': name, 'platform': ?_platform(), 'appVersion': ?await _readVersion(), 'day': ?_dayOf(day)},
       );
       if (response.statusCode != 204) debugPrint('EventsService: $name → ${response.statusCode}');
       return response.statusCode == 204;
@@ -63,6 +65,9 @@ class EventsService {
       return false;
     }
   }
+
+  static String? _dayOf(DateTime? d) =>
+      d == null ? null : '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   /// The version, or null when its lookup fails: never a reason to lose the
   /// event.

@@ -84,4 +84,11 @@ void main() {
     );
     await expectLater(events.track('paywall.tracker_limit'), completes);
   });
+
+  test('track sends the day when given (widget.colored, chantier 12 lot 2)', () async {
+    final requests = <http.Request>[];
+    final events = EventsService(api: recordingApi(requests), platform: () => 'ios', appVersion: () async => '1.5.0');
+    await events.track('widget.colored', day: DateTime(2026, 12, 8, 23, 59));
+    expect(jsonDecode(requests.single.body), {'name': 'widget.colored', 'platform': 'ios', 'appVersion': '1.5.0', 'day': '2026-12-08'});
+  });
 }

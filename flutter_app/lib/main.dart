@@ -71,6 +71,7 @@ import 'services/reminders.dart';
 import 'services/reminder_scheduler.dart';
 import 'services/widget_bridge.dart';
 import 'services/widget_links.dart';
+import 'services/widget_gestures.dart';
 import 'services/widget_publisher.dart';
 import 'data/reminder_plan.dart';
 import 'models/tracker_settings.dart';
@@ -126,9 +127,13 @@ class DianDianApp extends StatelessWidget {
             language: ctx.read<LanguageProvider>(),
           ),
         ),
+        // The gestures made on widget 5 (chantier 12, lot 2): taken by the
+        // sync at each opening, their days reported by the publisher.
+        Provider<WidgetGestures>(create: (_) => WidgetGestures(bridge: HomeWidgetBridge())),
         // The home-screen widgets' summary (chantier 12).
         Provider<WidgetPublisher>(
           create: (ctx) => WidgetPublisher(
+            reportDays: ctx.read<WidgetGestures>().reportDays,
             bridge: HomeWidgetBridge(),
             pages: ctx.read<PagesProvider>(),
             cells: ctx.read<CellsProvider>(),
@@ -148,6 +153,7 @@ class DianDianApp extends StatelessWidget {
             cells: ctx.read<CellsProvider>(),
             legends: ctx.read<LegendsProvider>(),
             ws: WsService(),
+            gestures: ctx.read<WidgetGestures>(),
           )
             ..onPremium = ((premium) => ctx.read<PremiumProvider>().applyServerPremium(premium))
             ..onSettings = (settings) {
