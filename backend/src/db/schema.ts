@@ -528,6 +528,10 @@ export const events = pgTable('events', {
   // ≤ 1.4.0, which send the name alone.
   platform: text('platform'),
   appVersion: text('app_version'),
+  // The day the event is about, when it is not the day it arrived: the
+  // phone's calendar day of a `widget.colored` (a day coloured from a
+  // widget, sent at the next opening). Null for every other event.
+  day: date('day', { mode: 'string' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   index('events_name_created_at_idx').on(t.name, t.createdAt),
