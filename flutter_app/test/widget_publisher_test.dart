@@ -102,6 +102,13 @@ void main() {
     expect(rig.bridge.log, ['save', 'refresh']);
   });
 
+  test('the summary names the session\'s account (lot 2)', () async {
+    final rig = Rig()..fullCopy();
+    await rig.publisher.sessionStarted('u1');
+    await settle();
+    expect(rig.last['account'], 'u1');
+  });
+
   test('a day set writes once, one debounce later, then refreshes', () async {
     final rig = Rig()..fullCopy();
     await rig.publisher.sessionStarted('u1');
@@ -246,6 +253,9 @@ void main() {
     expect(widgetKindOf(androidClassName: 'app.mydiandian.widgets.YearWidget'), 'year');
     expect(widgetKindOf(androidClassName: '.widgets.TrackersWidget'), 'trackers');
     expect(widgetKindOf(iOSKind: 'Other', androidClassName: '.Other'), isNull);
+    // Lot 2: widget 5.
+    expect(widgetKindOf(iOSKind: 'DianDianColor'), 'color');
+    expect(widgetKindOf(androidClassName: '.widgets.ColorWidget'), 'color');
     expect(widgetAndroidClasses.values, everyElement(startsWith('app.mydiandian.widgets.')));
   });
 

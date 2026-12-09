@@ -2,10 +2,12 @@ import '../models/page_model.dart';
 import '../models/tracker_settings.dart';
 
 /// The home-screen widgets' links (chantier 12, spec « Le toucher »):
-/// `mydiandian://widget/<today|month|year|list>?w=<kind>[&t=<trackerId>]`.
-enum WidgetKind { today, trackers, month, year, lock }
+/// `mydiandian://widget/<today|month|year|list|day>?w=<kind>[&t=<trackerId>]`.
+enum WidgetKind { today, trackers, month, year, lock, color }
 
-enum WidgetTarget { today, month, year, list }
+/// `day` (lot 2): today's window on the tracker, whatever today holds —
+/// widget 5's « … » and a commented day's current colour.
+enum WidgetTarget { today, month, year, list, day }
 
 class WidgetLink {
   final WidgetKind kind;
@@ -56,6 +58,7 @@ WidgetOpen widgetOpenFor(
         todayWindow: page.cadence != Cadence.occasional && !colouredToday(id) && hasLegend(id),
       ),
     WidgetTarget.month => WidgetOpen(pageId: id, month: true),
+    WidgetTarget.day => WidgetOpen(pageId: id, todayWindow: hasLegend(id)),
     _ => WidgetOpen(pageId: id),
   };
 }

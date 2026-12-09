@@ -38,12 +38,17 @@ Map<String, dynamic> widgetWords(Language lang) {
 const _wordKeys = [
   'dShort', 'dMedium', 'dLong', 'toColour', 'allDone', 'nothing', 'leftOne', 'leftMany', 'noTracker', 'brand',
   'a11yDay', 'a11yEmpty', 'a11yMonthOne', 'a11yMonthMany', 'a11yYearOne', 'a11yYearMany', 'a11yLockOne', 'a11yLockMany',
+  // Lot 2, widget 5.
+  'noColour', 'a11yPick', 'a11yPicked', 'a11yMore', 'colourN',
 ];
 
-/// The summary: the open trackers in list order, each with its days from
-/// Dec 25 of last year to Dec 31 of [today]'s year (the New Year week),
-/// the theme's colours, the words. [today] is a local calendar date.
+/// The summary: the session's [account], the open trackers in list order,
+/// each with its days from Dec 25 of last year to Dec 31 of [today]'s year
+/// (the New Year week), its whole legend in order and which of yesterday and
+/// today have a comment (widget 5, lot 2), the theme's colours, the words.
+/// [today] is a local calendar date.
 Map<String, dynamic> widgetSummary({
+  required String account,
   required List<PageModel> pages,
   required Iterable<CellModel> Function(String pageId) cellsOf,
   required List<LegendModel> Function(String pageId) legendsOf,
@@ -58,6 +63,7 @@ Map<String, dynamic> widgetSummary({
   final open = [for (final p in pages) if (!locked.contains(p.id)) p]..sort((a, b) => a.position.compareTo(b.position));
   return {
     'v': 1,
+    'account': account,
     'theme': {
       'shell': hex(theme.shell),
       'border': hex(theme.shellBorder),
@@ -68,20 +74,26 @@ Map<String, dynamic> widgetSummary({
     },
     'words': widgetWords(lang),
     'trackers': [
-      for (final p in open) _tracker(p, cellsOf(p.id), legendsOf(p.id), from, length),
+      for (final p in open) _tracker(p, cellsOf(p.id), legendsOf(p.id), from, length, today),
     ],
   };
 }
 
-Map<String, dynamic> _tracker(PageModel p, Iterable<CellModel> cells, List<LegendModel> legends, DateTime from, int length) {
+Map<String, dynamic> _tracker(PageModel p, Iterable<CellModel> cells, List<LegendModel> legends, DateTime from, int length, DateTime today) {
   final colors = <Map<String, dynamic>>[];
   final index = <String, int>{};
   final days = List<int>.filled(length, -1);
   final legendOf = {for (final l in legends) l.color.toUpperCase(): l};
+  // Widget 5 never clears a day with a comment: it needs to know, for the
+  // days it can colour — yesterday (a widget not redrawn yet after
+  // midnight) and today. Whether, never the comment.
+  final todayAt = DateTime.utc(today.year, today.month, today.day).difference(from).inDays;
+  final noted = <int>[];
   for (final c in cells) {
     // Calendar days in UTC: never a local DateTime, whose days are not all 24 h.
     final i = DateTime.utc(c.year, c.month, c.day).difference(from).inDays;
     if (i < 0 || i >= length) continue;
+    if ((i == todayAt || i == todayAt - 1) && (c.comment?.isNotEmpty ?? false)) noted.add(i);
     final key = c.color.toUpperCase();
     days[i] = index.putIfAbsent(key, () {
       final legend = legendOf[key];
@@ -96,7 +108,11 @@ Map<String, dynamic> _tracker(PageModel p, Iterable<CellModel> cells, List<Legen
     'cycle': p.template == 'cycle',
     'daily': p.cadence != Cadence.occasional,
     'colors': colors,
+    'legend': [
+      for (final l in [...legends]..sort((a, b) => a.position.compareTo(b.position))) {'c': l.color.toUpperCase(), 'l': l.label, 'id': l.id},
+    ],
     'from': '${from.year}-${two(from.month)}-${two(from.day)}',
     'days': days,
+    'noted': noted..sort(),
   };
 }

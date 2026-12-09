@@ -152,6 +152,7 @@ class WidgetPublisher {
     final now = _clock();
     if (!_cells.isYearLoaded(now.year) || !_cells.isYearLoaded(now.year - 1)) return;
     final json = jsonEncode(widgetSummary(
+      account: _userId!,
       pages: _pages.pages,
       cellsOf: (id) => [for (final y in _cells.yearsOf(id).values) ...y.values],
       legendsOf: _legends.legendsFor,

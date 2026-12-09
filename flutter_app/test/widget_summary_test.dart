@@ -15,11 +15,11 @@ PageModel _page(String id, int position, {Cadence? cadence, String? template}) =
       createdAt: '2026-01-01T00:00:00Z', cadence: cadence, template: template,
     );
 
-CellModel _cell(String page, int y, int m, int d, String color) =>
-    CellModel(pageId: page, year: y, month: m, day: d, color: color, updatedAt: '2026-01-01T00:00:00Z');
+CellModel _cell(String page, int y, int m, int d, String color, {String? comment}) =>
+    CellModel(pageId: page, year: y, month: m, day: d, color: color, comment: comment, updatedAt: '2026-01-01T00:00:00Z');
 
-LegendModel _legend(String id, String page, String color, String label) =>
-    LegendModel(id: id, pageId: page, color: color, label: label, position: 0, createdAt: '2026-01-01T00:00:00Z');
+LegendModel _legend(String id, String page, String color, String label, {int position = 0}) =>
+    LegendModel(id: id, pageId: page, color: color, label: label, position: position, createdAt: '2026-01-01T00:00:00Z');
 
 Map<String, dynamic> _summary({
   required List<PageModel> pages,
@@ -28,8 +28,10 @@ Map<String, dynamic> _summary({
   Set<String> locked = const {},
   Language lang = Language.fr,
   DateTime? today,
+  String account = 'u1',
 }) =>
     widgetSummary(
+      account: account,
       pages: pages,
       cellsOf: (id) => cells[id] ?? const [],
       legendsOf: (id) => legends[id] ?? const [],
@@ -48,11 +50,11 @@ void main() {
     final s = _summary(
       pages: [_page('p1', 0), _page('p2', 1, template: 'cycle'), _page('p3', 2, cadence: Cadence.occasional), _page('p4', 3)],
       cells: {
-        'p1': [_cell('p1', 2025, 12, 31, '#FFEC99'), _cell('p1', 2026, 12, 8, '#123456'), _cell('p1', 2026, 12, 9, '#8ce99a')],
+        'p1': [_cell('p1', 2025, 12, 31, '#FFEC99'), _cell('p1', 2026, 12, 8, '#123456'), _cell('p1', 2026, 12, 9, '#8ce99a', comment: 'ok')],
         'p2': [_cell('p2', 2026, 12, 9, '#E599F7')],
       },
       legends: {
-        'p1': [_legend('l1', 'p1', '#FFEC99', 'Bof'), _legend('l2', 'p1', '#8CE99A', 'Bien')],
+        'p1': [_legend('l1', 'p1', '#FFEC99', 'Bof'), _legend('l2', 'p1', '#8CE99A', 'Bien', position: 1), _legend('l4', 'p1', '#74C0FC', '', position: 2)],
         'p2': [_legend('l3', 'p2', '#E599F7', 'Règles')],
       },
       locked: {'p4'},
@@ -181,5 +183,57 @@ void main() {
   test('the summary carries the words of its language', () {
     final s = _summary(pages: const [], lang: Language.en);
     expect((s['words'] as Map)['dMedium'], '{w}, {m} {d}');
+  });
+
+  // Lot 2: what widget 5 needs.
+  test('the account, the whole legend in order, and the noted days', () {
+    final s = _summary(
+      account: 'acc-1',
+      pages: [_page('a', 0)],
+      cells: {
+        'a': [
+          _cell('a', 2026, 12, 8, '#FFD43B', comment: 'hier'),
+          _cell('a', 2026, 12, 9, '#8CE99A', comment: 'ok'),
+          _cell('a', 2026, 12, 1, '#8CE99A', comment: 'old'),
+          _cell('a', 2026, 12, 7, '#8CE99A', comment: ''),
+        ],
+      },
+      legends: {
+        'a': [_legend('l2', 'a', '#8ce99a', 'Bien', position: 1), _legend('l1', 'a', '#FFD43B', 'Super', position: 0), _legend('l3', 'a', '#74C0FC', '', position: 2)],
+      },
+    );
+    expect(s['account'], 'acc-1');
+    final t = _trackers(s).single;
+    expect(t['legend'], [
+      {'c': '#FFD43B', 'l': 'Super', 'id': 'l1'},
+      {'c': '#8CE99A', 'l': 'Bien', 'id': 'l2'},
+      {'c': '#74C0FC', 'l': '', 'id': 'l3'},
+    ]);
+    final from = DateTime.utc(2025, 12, 25);
+    int index(int m, int d) => DateTime.utc(2026, m, d).difference(from).inDays;
+    expect(t['noted'], [index(12, 8), index(12, 9)]);
+  });
+
+  test('no comment, nothing noted', () {
+    final t = _trackers(_summary(pages: [_page('a', 0)], cells: {'a': [_cell('a', 2026, 12, 9, '#8CE99A')]})).single;
+    expect(t['noted'], isEmpty);
+    expect(t['legend'], isEmpty);
+  });
+
+  test('the new words, in each language', () {
+    final fr = widgetWords(Language.fr);
+    expect(fr['noColour'], 'Ajoutez des couleurs dans Dian Dian');
+    expect(fr['a11yPick'], 'Colorier\u00A0: {label}');
+    expect(fr['a11yPicked'], '{label}, choisi');
+    expect(fr['a11yMore'], 'Toutes les couleurs, dans Dian Dian');
+    expect(fr['colourN'], 'Couleur {n}');
+    for (final l in Language.values) {
+      final w = widgetWords(l);
+      for (final k in ['noColour', 'a11yPick', 'a11yPicked', 'a11yMore', 'colourN']) {
+        expect(w[k], isA<String>().having((v) => v.isNotEmpty, 'not empty', isTrue), reason: '${l.name} $k');
+      }
+      expect(w['a11yPick'], contains('{label}'), reason: l.name);
+      expect(w['colourN'], contains('{n}'), reason: l.name);
+    }
   });
 }

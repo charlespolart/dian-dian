@@ -13,7 +13,7 @@ abstract class WidgetBridge {
   /// Asks every widget kind to draw again.
   Future<void> refresh();
 
-  /// The kinds installed: `today`, `trackers`, `month`, `year`, `lock`.
+  /// The kinds installed: `today`, `trackers`, `month`, `year`, `lock`, `color`.
   Future<Set<String>> installedKinds();
 }
 
@@ -24,12 +24,14 @@ const widgetIosKinds = {
   'month': 'DianDianMonth',
   'year': 'DianDianYear',
   'lock': 'DianDianLock',
+  'color': 'DianDianColor',
 };
 const widgetAndroidClasses = {
   'today': 'app.mydiandian.widgets.TodayWidget',
   'trackers': 'app.mydiandian.widgets.TrackersWidget',
   'month': 'app.mydiandian.widgets.MonthWidget',
   'year': 'app.mydiandian.widgets.YearWidget',
+  'color': 'app.mydiandian.widgets.ColorWidget',
 };
 
 /// The kind of an installed widget, from its iOS kind or its Android class

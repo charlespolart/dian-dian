@@ -69,6 +69,19 @@ void main() {
     expect([year.pageId, year.todayWindow, year.month], ['p1', false, false]);
   });
 
+  test('day opens today\'s window whatever today holds (lot 2)', () {
+    final link = WidgetLink.parse(Uri.parse('mydiandian://widget/day?w=color&t=p1'))!;
+    expect([link.kind, link.target, link.trackerId], [WidgetKind.color, WidgetTarget.day, 'p1']);
+    final done = _open('mydiandian://widget/day?w=color&t=p1', coloured: {'p1'});
+    expect([done.pageId, done.todayWindow], ['p1', true]);
+    final occasional = _open('mydiandian://widget/day?w=color&t=p2');
+    expect([occasional.pageId, occasional.todayWindow], ['p2', true]);
+    final legendless = _open('mydiandian://widget/day?w=color&t=p1', legendless: {'p1'});
+    expect([legendless.pageId, legendless.todayWindow], ['p1', false]);
+    expect(_open('mydiandian://widget/day?w=color&t=p1', locked: {'p1'}).pageId, isNull);
+    expect(_open('mydiandian://widget/day?w=color&t=gone').pageId, isNull);
+  });
+
   test('a missing or locked tracker opens the list', () {
     expect(_open('mydiandian://widget/today?w=today&t=gone').pageId, isNull);
     expect(_open('mydiandian://widget/month?w=month&t=p1', locked: {'p1'}).pageId, isNull);
