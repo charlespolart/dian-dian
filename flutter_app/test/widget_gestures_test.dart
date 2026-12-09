@@ -40,8 +40,11 @@ class MapBridge implements WidgetBridge {
   Stream<void> get arrived => _arrived.stream;
   @override
   Future<void> save(String? json) async {}
+  /// The reminders' plans written, in order (null: removed).
+  final reminders = <String?>[];
+
   @override
-  Future<void> saveReminders(String? json) async {}
+  Future<void> saveReminders(String? json) async => reminders.add(json);
   @override
   Future<void> refresh() async {}
   @override

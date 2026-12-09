@@ -189,4 +189,41 @@ void main() {
     final back = [for (final j in p.map((r) => r.toJson())) KeptReminder.fromJson(j)!];
     expect(back.map((k) => [k.id, k.at.millisecondsSinceEpoch, k.moment, k.textId]), p.map((r) => [r.id, r.at.millisecondsSinceEpoch, r.moment, r.textId]));
   });
+
+  // Chantier 12, lot 2: what a gesture on widget 5 may cancel.
+  test('each reminder knows its day and the trackers it waits for', () {
+    final p = plan(at(2026, 12, 8, 14), [
+      tracker('Sommeil', Reminder.morning, days: {day(2026, 12, 8)}),
+      tracker('Humeur', Reminder.evening),
+      tracker('Lecture', Reminder.evening, days: {day(2026, 12, 9)}),
+    ]);
+    expect([for (final r in p) (r.id, r.day, r.trackers.join(','))], [
+      (1, day(2026, 12, 8), 'Humeur,Lecture'),
+      (2, day(2026, 12, 9), 'Sommeil'),
+      (3, day(2026, 12, 9), 'Humeur'),
+      (9, day(2026, 12, 18), ''),
+    ]);
+    expect(widgetReminders('u1', p), {
+      'account': 'u1',
+      'items': [
+        for (final r in p) {'id': r.id, 'at': r.at.toUtc().toIso8601String(), 'day': '${r.day.year}-${r.day.month}-${r.day.day.toString().padLeft(2, '0')}', 'trackers': r.trackers},
+      ],
+    });
+    expect((widgetReminders('u1', p)['items'] as List).first['day'], '2026-12-08');
+  });
+
+  test('a reminder\'s day is the phone\'s, not UTC\'s', () {
+    final la = tz.getLocation('America/Los_Angeles');
+    final p = planReminders(
+      now: tz.TZDateTime(la, 2026, 12, 8, 14),
+      accountCreatedOn: day(2026, 11, 1),
+      lastOpen: tz.TZDateTime(la, 2026, 12, 8, 14),
+      trackers: [tracker('Humeur', Reminder.evening)],
+      settings: on,
+      lang: Language.fr,
+    );
+    expect(p.first.at.toUtc().day, 9, reason: '20:30 in Los Angeles is the next day in UTC');
+    expect(p.first.day, day(2026, 12, 8));
+    expect((widgetReminders('u1', p)['items'] as List).first['day'], '2026-12-08');
+  });
 }

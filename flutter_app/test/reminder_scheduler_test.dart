@@ -19,6 +19,7 @@ import 'package:dian_dian/services/reminders.dart';
 
 import 'helpers.dart';
 import 'reminder_fakes.dart';
+import 'widget_gestures_test.dart' show MapBridge;
 
 // Chantier 4, task 4: the cycle on the phone (spec « Le cycle, entièrement
 // local », amended after the choices review).
@@ -34,6 +35,7 @@ class Rig {
   late final CellsProvider cells;
   final premium = PremiumProvider();
   final language = LanguageProvider();
+  final widgets = MapBridge();
   tz.TZDateTime now;
   late final ReminderScheduler scheduler;
   // A slow network: set, the events wait for it.
@@ -69,8 +71,12 @@ class Rig {
       },
       grantedSeen: seen,
       debounce: Duration.zero,
+      widgets: widgets,
     );
   }
+
+  /// The last plan left for the widgets.
+  Map<String, dynamic>? get widgetPlan => widgets.reminders.last == null ? null : jsonDecode(widgets.reminders.last!) as Map<String, dynamic>;
 
   Future<void> start({bool enabled = true}) async {
     await reminders.start(channelName: 'Rappels');
@@ -348,5 +354,80 @@ void main() {
     await rig.scheduler.opened();
     expect(rig.events, isNot(contains('reminder.permission_revoked')));
   });
-}
 
+  // Chantier 12, lot 2: the reminders a gesture on widget 5 may cancel.
+  group('the widgets', () {
+    Future<List<Map<String, dynamic>>> kept() async =>
+        (jsonDecode((await SharedPreferences.getInstance()).getString('reminders_plan')!) as List).cast<Map<String, dynamic>>();
+
+    test('the plan is left for the widgets', () async {
+      final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+      await rig.start();
+      final plan = await kept();
+      expect(rig.widgetPlan, {
+        'account': 'u1',
+        'items': [
+          for (final (i, d) in [(1, '2026-12-08'), (2, '2026-12-09'), (3, '2026-12-10')]) {'id': i, 'at': plan[i - 1]['at'], 'day': d, 'trackers': ['Humeur']},
+          {'id': 9, 'at': plan[3]['at'], 'day': '2026-12-18', 'trackers': <String>[]},
+        ],
+      });
+    });
+
+    test('switched off or refused, the widgets get an empty plan', () async {
+      final refused = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+      refused.device.isGranted = false;
+      await refused.start();
+      expect(refused.widgetPlan, {'account': 'u1', 'items': <dynamic>[]});
+      final off = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+      await off.start();
+      await off.scheduler.update(off.scheduler.settings.copyWith(enabled: false));
+      expect(off.widgetPlan, {'account': 'u1', 'items': <dynamic>[]});
+    });
+
+    test('a session end removes it', () async {
+      final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+      await rig.start();
+      await rig.scheduler.sessionEnded();
+      expect(rig.widgets.reminders.last, isNull);
+    });
+
+    test('a reminder the widget cancelled is not counted as gone', () async {
+      final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+      await rig.start();
+      final plan = await kept();
+      final last = plan.singleWhere((r) => r['id'] == 9);
+      rig.widgets.store['dd_widget_cancelled.9@${last['at']}'] = last['at'] as String;
+      // Everything went or was cancelled; the app opens 30 min after the last message's hour.
+      rig.now = tz.TZDateTime(paris, 2026, 12, 18, 21);
+      await rig.scheduler.opened();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('reminders_final_at'), isNull, reason: 'it never went');
+      expect(rig.events, isNot(contains('reminder.final_open_48h')));
+      expect(rig.events, contains('reminder.silence_return'), reason: 'the three others went');
+      expect((jsonDecode(prefs.getString('reminders_texts_used')!) as Map).keys, containsAll([for (final r in plan.take(3)) r['textId']]));
+      expect(rig.widgets.store, isEmpty, reason: 'read, then removed');
+    });
+
+    test('a cancelled reminder\'s text is not counted as used', () async {
+      final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+      await rig.start();
+      final first = (await kept()).first;
+      rig.widgets.store['dd_widget_cancelled.1@${first['at']}'] = first['at'] as String;
+      rig.now = tz.TZDateTime(paris, 2026, 12, 8, 21);
+      await rig.scheduler.opened();
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString('reminders_texts_used') ?? '{}') as Map, isNot(contains(first['textId'])));
+      expect(rig.events, isNot(contains('reminder.open_2h')), reason: 'nothing went two hours before');
+    });
+
+    test('a reminder planned again is no longer noted as cancelled', () async {
+      final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+      await rig.start();
+      final first = (await kept()).first;
+      rig.widgets.store['dd_widget_cancelled.1@${first['at']}'] = first['at'] as String;
+      rig.widgets.store['dd_widget_cancelled.2@2026-12-01T19:30:00.000Z'] = '2026-12-01T19:30:00.000Z';
+      await rig.scheduler.opened();
+      expect(rig.widgets.store, isEmpty, reason: 'the first goes again (planned anew), the second is long past');
+    });
+  });
+}

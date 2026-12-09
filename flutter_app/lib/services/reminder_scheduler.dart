@@ -14,6 +14,7 @@ import '../providers/pages_provider.dart';
 import '../providers/premium_provider.dart';
 import 'events_service.dart';
 import 'reminders.dart';
+import 'widget_bridge.dart';
 
 /// The reminders' cycle (chantier 4, spec « Le cycle, entièrement local »,
 /// amended after the choices review): at each opening, after each day set or
@@ -32,7 +33,9 @@ class ReminderScheduler extends ChangeNotifier {
     Future<bool> Function(String event)? track,
     InstallMark? grantedSeen,
     Duration debounce = const Duration(seconds: 1),
-  })  : _reminders = reminders,
+    WidgetBridge? widgets,
+  })  : _widgets = widgets,
+        _reminders = reminders,
         _pages = pages,
         _cells = cells,
         _premium = premium,
@@ -53,6 +56,14 @@ class ReminderScheduler extends ChangeNotifier {
   final Future<bool> Function(String event) _track;
   final InstallMark _seen;
   final Duration _debounce;
+
+  /// The home-screen widgets (chantier 12, lot 2): the plan is left for
+  /// them, and what a gesture on widget 5 cancelled is read back.
+  final WidgetBridge? _widgets;
+
+  /// A reminder widget 5 cancelled: `dd_widget_cancelled.<id>@<at>`, its
+  /// `at` as the plan left it.
+  static const _cancelledPrefix = 'dd_widget_cancelled.';
 
   static const _enabledKey = 'reminders_enabled';
   static const _morningKey = 'reminders_morning';
@@ -176,6 +187,7 @@ class ReminderScheduler extends ChangeNotifier {
     return _serial(() async {
       _applied = null;
       await _reminders.clear();
+      await _widgets?.saveReminders(null);
       final p = await SharedPreferences.getInstance();
       await p.remove(_planKey);
       await p.remove(_pastKey);
@@ -196,10 +208,20 @@ class ReminderScheduler extends ChangeNotifier {
   /// The kept plan's reminders whose time has passed move to the past: their
   /// texts count as used, the last message as gone, and the next opening
   /// reads them — even after a plan made in between (final review, M7).
+  ///
+  /// A reminder widget 5 cancelled never went (lot 2): neither past, nor its
+  /// text used, nor the last message gone. The widgets' notes of an hour
+  /// past are read then, and removed.
   Future<void> _harvest(SharedPreferences p, DateTime now) async {
+    final notes = await _cancelled();
     final kept = [for (final j in (jsonDecode(p.getString(_planKey) ?? '[]') as List)) ?KeptReminder.fromJson(j)];
-    final passed = [for (final k in kept) if (k.at.isBefore(now)) k];
-    if (passed.isEmpty) return;
+    final passed = [for (final k in kept) if (k.at.isBefore(now) && !notes.containsKey((k.id, k.at.millisecondsSinceEpoch))) k];
+    final read = [for (final e in notes.entries) if (e.key.$2 < now.millisecondsSinceEpoch) e.value];
+    if (passed.isEmpty) {
+      await p.setString(_planKey, jsonEncode([for (final k in kept) if (!k.at.isBefore(now)) _keptJson(k)]));
+      await _widgets?.remove(read);
+      return;
+    }
     final past = [for (final j in (jsonDecode(p.getString(_pastKey) ?? '[]') as List)) ?KeptReminder.fromJson(j)];
     final known = {for (final k in past) '${k.id}@${k.at.toUtc().toIso8601String()}'};
     final used = {
@@ -215,10 +237,25 @@ class ReminderScheduler extends ChangeNotifier {
     }
     await p.setString(_pastKey, jsonEncode([for (final k in past) {'id': k.id, 'at': k.at.toUtc().toIso8601String(), 'moment': k.moment.name, 'textId': k.textId}]));
     await p.setString(_textsKey, jsonEncode({for (final e in used.entries) e.key: e.value.toIso8601String()}));
-    await p.setString(_planKey, jsonEncode([
-      for (final k in kept)
-        if (!k.at.isBefore(now)) {'id': k.id, 'at': k.at.toUtc().toIso8601String(), 'moment': k.moment.name, 'textId': k.textId},
-    ]));
+    await p.setString(_planKey, jsonEncode([for (final k in kept) if (!k.at.isBefore(now)) _keptJson(k)]));
+    await _widgets?.remove(read);
+  }
+
+  static Map<String, dynamic> _keptJson(KeptReminder k) => {'id': k.id, 'at': k.at.toUtc().toIso8601String(), 'moment': k.moment.name, 'textId': k.textId};
+
+  /// The widgets' notes of cancelled reminders, by (id, instant): their keys.
+  Future<Map<(int, int), String>> _cancelled() async {
+    final notes = <(int, int), String>{};
+    for (final e in (await _widgets?.entries(_cancelledPrefix) ?? const <String, String>{}).entries) {
+      final id = int.tryParse(e.key.substring(_cancelledPrefix.length).split('@').first);
+      final at = DateTime.tryParse(e.value);
+      if (id != null && at != null) {
+        notes[(id, at.millisecondsSinceEpoch)] = e.key;
+      } else {
+        notes[(-1, 0)] = e.key; // unreadable: read as long past, removed
+      }
+    }
+    return notes;
   }
 
   /// An opening of the app (a launch, or a return from the background): what
@@ -345,6 +382,16 @@ class ReminderScheduler extends ChangeNotifier {
     // Not allowed by the phone: nothing went, so the same plan goes as soon as it is.
     _applied = done ? signature : null;
     await p.setString(_planKey, jsonEncode(done ? [for (final r in plan) r.toJson()] : const []));
+    // The widgets read what a gesture may cancel (lot 2); a reminder planned
+    // again will go: a widget's note of it is no longer true.
+    final widgets = _widgets;
+    if (widgets != null && _userId != null) {
+      await widgets.saveReminders(jsonEncode(widgetReminders(_userId!, done ? plan : const [])));
+      final notes = await _cancelled();
+      await widgets.remove([
+        for (final r in done ? plan : const <PlannedReminder>[]) ?notes[(r.id, r.at.millisecondsSinceEpoch)],
+      ]);
+    }
   }
 
   /// What a tapped reminder of [moment] opens: its one empty tracker, open

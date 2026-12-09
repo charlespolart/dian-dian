@@ -72,10 +72,32 @@ class PlannedReminder {
   final ReminderMoment moment;
   final String body;
   final String textId;
-  const PlannedReminder({required this.id, required this.at, required this.moment, required this.body, required this.textId});
+
+  /// Its calendar day on the phone (`DateTime.utc(y, m, d)`), and the
+  /// trackers it waits for — none for the last message: what a gesture on
+  /// widget 5 may cancel (chantier 12, lot 2).
+  final DateTime day;
+  final List<String> trackers;
+
+  PlannedReminder({required this.id, required this.at, required this.moment, required this.body, required this.textId, this.trackers = const []})
+      : day = DateTime.utc(at.year, at.month, at.day);
 
   /// What is kept of it once applied (no text: it may name a tracker).
   Map<String, dynamic> toJson() => {'id': id, 'at': at.toUtc().toIso8601String(), 'moment': moment.name, 'textId': textId};
+}
+
+/// The plan as the widgets read it (`dd_widget_reminders`, lot 2): a gesture
+/// that colours the last tracker a reminder waits for cancels it, and the
+/// last message goes with any gesture. [account]: the plan's session.
+Map<String, dynamic> widgetReminders(String account, List<PlannedReminder> plan) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return {
+    'account': account,
+    'items': [
+      for (final r in plan)
+        {'id': r.id, 'at': r.at.toUtc().toIso8601String(), 'day': '${r.day.year}-${two(r.day.month)}-${two(r.day.day)}', 'trackers': r.trackers},
+    ],
+  };
 }
 
 /// A reminder of the plan kept on the phone, read back at the next opening.
@@ -170,7 +192,7 @@ List<PlannedReminder> planReminders({
       final body = (names.length == 1 ? text.one : text.many)
           .replaceAll('{names}', settings.nameTrackers ? namesLine(names, lang) : '')
           .replaceAll('{n}', '$colouredThisMonth');
-      planned.add(PlannedReminder(id: planned.length + 1, at: at, moment: moment, body: body, textId: text.id));
+      planned.add(PlannedReminder(id: planned.length + 1, at: at, moment: moment, body: body, textId: text.id, trackers: [for (final t in due) t.id]));
     }
   }
   if (planned.isEmpty) return planned;

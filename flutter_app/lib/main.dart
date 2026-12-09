@@ -120,6 +120,8 @@ class DianDianApp extends StatelessWidget {
         // The reminders' cycle (chantier 4): read by the shell and by Réglages › Rappels.
         ChangeNotifierProvider(
           create: (ctx) => ReminderScheduler(
+            // What widget 5 may cancel, and what it cancelled (chantier 12, lot 2).
+            widgets: HomeWidgetBridge(),
             reminders: Reminders(),
             pages: ctx.read<PagesProvider>(),
             cells: ctx.read<CellsProvider>(),
