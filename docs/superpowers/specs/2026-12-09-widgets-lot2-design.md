@@ -12,6 +12,15 @@ choix du tracker, vie privée, accessibilité).
 Ce qui est de Charles est marqué comme tel (fin du document) ; le reste est
 l'avis de Fable, marqué *(choix de Fable)*.
 
+**Approuvé par Charles le 2026-12-09, construit le même jour** (plan
+`docs/superpowers/plans/2026-12-09-widgets-lot2.md` ; ses décisions de
+construction dans le registre de suivi et le rapport de fin). Ce qui
+diffère du texte ci-dessous : sur Android, les zones des couleurs font 40
+de 276 parts de la largeur (40 dp dès 276 dp, 36 dp au minimum de 250 dp,
+et au moins 70 dp de haut), les zones au-delà de la légende invisibles ;
+la politique et le registre nomment l'écran verrouillé avec les mots
+d'Apple (« affichage du jour », “今天”视图, 「今天概覽」).
+
 ## Objectif
 
 Le geste du jour en un toucher : colorier aujourd'hui depuis l'écran

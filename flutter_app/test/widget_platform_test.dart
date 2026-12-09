@@ -45,14 +45,14 @@ void main() {
       }
     });
 
-    test('the gallery names the five widgets as the plan does, in the four languages', () {
-      // Final review, m4: the lock widget is « Écran verrouillé », not the app's name.
+    test('the gallery names the six widgets as the plans do, in the four languages', () {
+      // Final review, m4: the lock widget is « Écran verrouillé », not the app's name. Lot 2: widget 5.
       final swift = File('ios/DianDianWidgets/DianDianWidgets.swift').readAsStringSync();
       final names = [for (final m in RegExp(r'configurationDisplayName\("([^"]+)"\)').allMatches(swift)) m.group(1)!];
-      expect(names, ['Today', 'My trackers', 'The month', 'The year', 'Lock Screen']);
+      expect(names, ['Today', 'My trackers', 'The month', 'The year', 'Color without opening', 'Lock Screen']);
       final strings = (jsonDecode(File('ios/DianDianWidgets/Localizable.xcstrings').readAsStringSync()) as Map)['strings'] as Map;
       String? of(String key, String lang) => ((((strings[key] as Map?)?['localizations'] as Map?)?[lang] as Map?)?['stringUnit'] as Map?)?['value'] as String?;
-      expect([for (final n in names) of(n, 'fr')], ["Aujourd'hui", 'Mes trackers', 'Le mois', "L'année", 'Écran verrouillé']);
+      expect([for (final n in names) of(n, 'fr')], ["Aujourd'hui", 'Mes trackers', 'Le mois', "L'année", 'Colorier sans ouvrir', 'Écran verrouillé']);
       for (final lang in ['zh-Hans', 'zh-Hant']) {
         expect([for (final n in names) of(n, lang)], everyElement(isNotNull), reason: lang);
       }
@@ -76,12 +76,13 @@ void main() {
       expect(activity, contains('Links.launchLink(intent, savedInstanceState != null)'));
     });
 
-    test('the four widgets, each with its description', () {
+    test('the five widgets, each with its description', () {
       for (final (name, xml, configured) in [
         ('TodayWidget', 'widget_today', true),
         ('TrackersWidget', 'widget_trackers', false),
         ('MonthWidget', 'widget_month', true),
         ('YearWidget', 'widget_year', true),
+        ('ColorWidget', 'widget_color', true),
       ]) {
         final receiver = block('<receiver\n            android:name="app.mydiandian.widgets.$name"', '</receiver>');
         expect(receiver, contains('android:exported="false"'), reason: name);
@@ -99,6 +100,10 @@ void main() {
       final picker = block('<activity\n            android:name="app.mydiandian.widgets.ChooseTrackerActivity"', '</activity>');
       expect(picker, contains('android:exported="true"'));
       expect(picker, contains('android.appwidget.action.APPWIDGET_CONFIGURE'));
+      // Widget 5's taps reach the app's own receiver only (lot 2).
+      final colors = block('<receiver\n            android:name="app.mydiandian.widgets.ColorReceiver"', '/>');
+      expect(colors, contains('android:exported="false"'));
+      expect(colors, isNot(contains('intent-filter')));
     });
 
     test('redrawn when the clock, the time zone or the language changes (A15)', () {
@@ -113,12 +118,14 @@ void main() {
       final keys = RegExp(r'<string name="([a-z_]+)"');
       Set<String> of(String dir) => keys.allMatches(File('android/app/src/main/res/$dir/strings_widgets.xml').readAsStringSync()).map((m) => m.group(1)!).toSet();
       final english = of('values');
-      expect(english, containsAll(['widget_open', 'widget_choose', 'widget_today_name', 'widget_trackers_name', 'widget_month_name', 'widget_year_name']));
+      expect(english, containsAll(['widget_open', 'widget_choose', 'widget_today_name', 'widget_trackers_name', 'widget_month_name', 'widget_year_name',
+          'widget_color_name', 'widget_color_description']));
       for (final dir in ['values-fr', 'values-b+zh+Hans', 'values-b+zh+Hant']) {
         expect(of(dir), english, reason: dir);
       }
       final fr = File('android/app/src/main/res/values-fr/strings_widgets.xml').readAsStringSync();
       expect(fr, contains('Choisir le tracker'));
+      expect(fr, contains('<string name="widget_color_name">Colorier sans ouvrir</string>'));
       expect(File('android/app/src/main/res/values-b+zh+Hans/strings_widgets.xml').readAsStringSync(), isNot(contains('您')));
     });
   });

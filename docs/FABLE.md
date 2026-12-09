@@ -81,7 +81,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 | 9 | Entrer sans mur : compte sans identité créé en coulisse, écran d'accueil à quatre boutons, e-mail par code, créer son compte ou rejoindre le sien, Premium sans compte (achat, restauration, reprise des trackers par l'achat), annonces entre deux téléphones, clé dans le trousseau iCloud, écran « Mes données », clé de restauration Android en dernier lot | `2026-11-25-account-later-design.md` ; cas illustrés `2026-11-26-sans-compte-hors-ligne-stories.html` | 10 (il s'appuie sur la copie du téléphone) ; passe avant 2 (le paywall doit connaître le compte invisible) | à estimer, gros ; le plan commence par les vérifications RevenueCat en bac à sable et sur appareils |
 | 10 | Utiliser l'app sans réseau, avec ou sans compte : copie complète sur le téléphone, file des modifications, « le serveur gagne » en cas de conflit, sessions qui durent | `2026-11-26-offline-sync-design.md` ; mêmes cas illustrés | 3 | fait le 2026-11-27 (plan `docs/superpowers/plans/2026-11-27-offline-sync.md`), relu, fusionné ; essais sur deux téléphones à la fin de la release |
 | 11 | Consentement publicitaire : le formulaire de Google affiché avant la première bannière AdMob d'un compte gratuit là où il est requis (Espace économique européen, Royaume-Uni, Suisse), « Choix publicitaires » dans les réglages, rien pour un compte Premium ; pas d'écran de suivi d'Apple (le formulaire ne le demande pas : aucun message « IDFA » publié dans AdMob — décidé le 2026-12-07). Ajouté le 2026-11-26 : l'app affichait la publicité sans rien demander | `2026-12-07-ad-consent-design.md` ; le constat et ses sources : `docs/REGISTRE.md`, fiche 9 | 9 (son écran d'accueil décide du moment où la première bannière peut apparaître) ; le message de consentement publié dans AdMob (fait le 2026-11-26) | construit le 2026-12-07 (spec `docs/superpowers/specs/2026-12-07-ad-consent-design.md`, plan `docs/superpowers/plans/2026-12-07-ad-consent.md`) ; essais sur appareil à la fin de la release |
-| 12 | Widgets de l'écran d'accueil (iPhone et Android), gratuits : lot 1, cinq widgets qui montrent (Aujourd'hui, Mes trackers, Le mois, L'année, et l'écran verrouillé sur iPhone), un toucher ouvre l'app au bon endroit ; lot 2, « Colorier sans ouvrir ». Ajouté le 2026-12-09 : une personne les a demandés par le formulaire de contact ; Charles : gratuits, dans la release en cours | `2026-12-09-widgets-design.md` ; maquettes https://claude.ai/artifact/VdYChGARsQ6MSNZCBFyPXs | lot 1 : 10 (la copie du téléphone), 7 (la vue Mois, pour le widget « Le mois ») ; lot 2 : le lot 1, et son propre spec (le geste entre dans la file hors ligne) | lot 1 construit, relu et fusionné le 2026-12-09 (plan `docs/superpowers/plans/2026-12-09-widgets-lot1.md`, ses « Rulings » à la fin) ; lot 2 : spec écrit le 2026-12-09 (`docs/superpowers/specs/2026-12-09-widgets-lot2-design.md`, en attente de l'accord de Charles), puis sa construction, dans la release ; une étape de Charles avant le premier `make prod-ios` (« Ce que Charles fait de son côté ») ; « Quoi de neuf » et notes des stores de la release : annoncer le zoom et les widgets ; essais sur appareil à la fin de la release |
+| 12 | Widgets de l'écran d'accueil (iPhone et Android), gratuits : lot 1, cinq widgets qui montrent (Aujourd'hui, Mes trackers, Le mois, L'année, et l'écran verrouillé sur iPhone), un toucher ouvre l'app au bon endroit ; lot 2, « Colorier sans ouvrir ». Ajouté le 2026-12-09 : une personne les a demandés par le formulaire de contact ; Charles : gratuits, dans la release en cours | `2026-12-09-widgets-design.md` ; maquettes https://claude.ai/artifact/VdYChGARsQ6MSNZCBFyPXs | lot 1 : 10 (la copie du téléphone), 7 (la vue Mois, pour le widget « Le mois ») ; lot 2 : le lot 1, et son propre spec (le geste entre dans la file hors ligne) | lot 1 construit, relu et fusionné le 2026-12-09 (plan `docs/superpowers/plans/2026-12-09-widgets-lot1.md`, ses « Rulings » à la fin) ; lot 2 : spec approuvé par Charles le 2026-12-09 (`docs/superpowers/specs/2026-12-09-widgets-lot2-design.md`), construit le 2026-12-09 (plan `docs/superpowers/plans/2026-12-09-widgets-lot2.md`), relecture finale puis fusion ; une étape de Charles avant le premier `make prod-ios` (« Ce que Charles fait de son côté ») ; « Quoi de neuf » et notes des stores de la release : annoncer le zoom et les widgets ; essais sur appareil à la fin de la release |
 | — | Registre RGPD du projet et politique de confidentialité, en quatre langues ; purge des événements produit au-delà de 13 mois. **Construit le 2026-11-26** : `docs/REGISTRE.md` (onze fiches, les écarts connus), la politique réécrite, la purge, un moyen de tenir une opposition aux événements, les polices du site servies par le site | plan `docs/superpowers/plans/2026-11-26-rgpd-register.md` | — | fait |
 
 Chaque spec finit par une section « Relecture » (du 2026-11-23, ou du
@@ -738,6 +738,39 @@ La liste à faire à la fin :
   - `backend/scripts/prod-events.sql` lit ensuite les sortes de widgets
     posées par semaine, les ouvertures par un widget, et le retour à J7 et
     J30 avec ou sans widget.
+- chantier 12, lot 2 (« Colorier sans ouvrir »), sur le même iPhone et le
+  même Android, avec un tracker de 3 couleurs, un de 7 et un rappel du soir
+  programmé :
+  - l'ajouter (iPhone : widget moyen ; Android : 4×2, choix du tracker à
+    l'ajout) ; l'aspect, à côté des maquettes : le point du jour et son
+    libellé à gauche, les couleurs à droite, l'anneau sur la couleur du
+    jour, « … » au-delà de cinq, « Ajoutez des couleurs dans Dian Dian »
+    pour un tracker sans couleur ; sur Android, réduit et agrandi, chaque
+    zone de toucher sur son bouton ;
+  - toucher une couleur l'app tuée, puis en arrière-plan, puis l'app
+    ouverte (Android : la copie la prend aussitôt), puis en mode Avion :
+    tous les widgets la montrent aussitôt ; la même couleur l'enlève ; une
+    autre la remplace ; un jour avec un commentaire : sa couleur ouvre le
+    jour dans l'app au lieu de l'effacer ; « … » ouvre la fenêtre du jour ;
+  - ouvrir l'app ensuite : le jour est colorié dans le tracker, sans
+    message « Synchronisé », et part au serveur (un autre téléphone du
+    compte le reçoit) ; un jour changé entre-temps sur un autre téléphone :
+    le message habituel de ce qui n'a pas été gardé ;
+  - le rappel du soir : colorier depuis le widget le dernier tracker qu'il
+    attendait l'annule (il ne vient pas) ; ouvrir l'app ne le reprogramme
+    pas ; sur iPhone, l'annulation depuis l'extension (si elle échoue, le
+    rappel de ce jour reste : l'écrire ici et le dire à Charles) ; sur
+    Android, redémarrer le téléphone ne le fait pas revenir ;
+  - iPhone verrouillé, le widget dans l'affichage du jour (et en mode En
+    veille) : toucher une couleur demande de déverrouiller ; rien n'est
+    colorié sans ;
+  - laisser le widget montrer hier (téléphone hors réseau après minuit,
+    avant qu'il se redessine) : toucher colorie hier, pas aujourd'hui ;
+  - VoiceOver et TalkBack : « Colorier : Repos », « Séance, choisi »,
+    « Toutes les couleurs, dans Dian Dian » ;
+  - `backend/scripts/prod-events.sql` lit ensuite le bloc du widget 5 (les
+    comptes qui l'ont, ceux qui colorient depuis, les jours) et les retours
+    à J7/J30 comptés par un jour colorié depuis un widget.
 
 ## Le repli du trousseau synchronisé (chantier 9, lot 5)
 

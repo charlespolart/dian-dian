@@ -14,7 +14,7 @@ Puis, le même jour : **gratuits, et dans la release en cours** (fin du
 document).
 **Lot 1 construit, relu et fusionné le 2026-12-09** (plan
 `docs/superpowers/plans/2026-12-09-widgets-lot1.md`, master 2b8eecb) ;
-le lot 2 a son spec, `docs/superpowers/specs/2026-12-09-widgets-lot2-design.md`. Ce qui diffère du texte ci-dessous, décidé au plan : sur
+le lot 2 a son spec, `docs/superpowers/specs/2026-12-09-widgets-lot2-design.md`, construit le même jour (plan `docs/superpowers/plans/2026-12-09-widgets-lot2.md`). Ce qui diffère du texte ci-dessous, décidé au plan : sur
 Android, des widgets classiques dessinés en une image (pas Glance, qui
 n'affiche pas les polices de l'app) ; les liens par un canal à nous,
 `app.mydiandian/widget_links`, le routage des liens par Flutter coupé sur
@@ -265,7 +265,10 @@ d'habitude. Un tracker devenu introuvable ouvre la liste.
 - L'écran verrouillé (widget 6) ne montre ni nom ni couleur, quel que soit
   le réglage « Nommer mes trackers » des rappels.
 - Un téléphone verrouillé peut aussi montrer les widgets 1 à 4 : StandBy
-  (iPhone en charge, à l'horizontale, iOS 17 et plus). Leurs noms, libellés
+  (iPhone en charge, à l'horizontale, iOS 17 et plus), et l'affichage du
+  jour (balayer l'écran verrouillé vers la droite), selon les réglages de
+  la personne — oublié ici, ajouté au lot 2 dans la politique et le
+  registre. Leurs noms, libellés
   et points sont marqués `.privacySensitive()` *(choix de Fable)* : le
   système les masque quand il montre un widget sur un téléphone verrouillé,
   selon les réglages de la personne. L'écran d'accueil, lui, ne se voit que
