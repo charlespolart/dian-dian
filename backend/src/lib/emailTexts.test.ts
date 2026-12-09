@@ -49,3 +49,15 @@ test('an address change that joined two accounts: the old address is told, with 
   }
   assert.equal(emailMergedEmail('fr', 'x').html.includes('réuni'), true);
 });
+
+// The app records the language as its own name (`Language.name`: zhCN, zhTW),
+// never zh-CN: a Chinese account's e-mails fell back to English whenever the
+// request said no language (app 1.4.0 says none) — release preparation, 2026-12-09.
+test('an account\'s language as the app records it', () => {
+  assert.equal(resolveLang(null, 'zhCN'), 'zh-CN');
+  assert.equal(resolveLang(null, 'zhTW'), 'zh-TW');
+  assert.equal(resolveLang(null, 'zh-TW'), 'zh-TW');
+  assert.equal(resolveLang(null, 'fr'), 'fr');
+  assert.equal(resolveLang(null, null), 'en');
+  assert.equal(resolveLang('fr', 'zhCN'), 'fr', 'the request first');
+});

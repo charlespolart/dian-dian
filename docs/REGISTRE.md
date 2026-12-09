@@ -29,7 +29,7 @@ marque ce que ni le code ni ces lectures ne disent : rien n'y est deviné.
 | 2 | Comptes et connexion | ouvrir un compte, s'y connecter, garder ses réglages ; proposer Premium de temps en temps (chantier 6) | contrat ; intérêt légitime pour la proposition Premium | vie du compte |
 | 3 | Contenu des trackers | garder et synchroniser ce que la personne note | contrat ; consentement explicite pour un tracker Cycle (données de santé) | vie du compte |
 | 4 | Achats et abonnements | donner Premium à qui l'a acheté ; mesurer les ventes | contrat ; intérêt légitime | vie du compte ; 13 mois pour un événement sans compte |
-| 5 | E-mails de service | envoyer le code de réinitialisation et la confirmation de suppression | contrat | aucune copie chez nous ; 30 jours chez Resend |
+| 5 | E-mails de service | envoyer le code de connexion, la confirmation de suppression, l'avis d'un changement d'adresse et, une fois, celui de la nouvelle politique | contrat ; intérêt légitime pour l'avis de la politique | aucune copie chez nous ; 30 jours chez Resend |
 | 6 | Contact et assistance | répondre à qui nous écrit | intérêt légitime | 3 ans après le dernier échange |
 | 7 | Événements produit | savoir où l'app bloque ses utilisateurs | intérêt légitime | 13 mois |
 | 8 | Statistiques d'usage internes | décider du produit | intérêt légitime | rien de nouveau n'est gardé |
@@ -583,15 +583,27 @@ gardent leur historique selon leurs règles.
 | Créée le | 2026-11-26 |
 | Code | `backend/src/lib/email.ts` |
 
-**Finalité.** Envoyer deux e-mails : le code de réinitialisation du mot de
-passe, et la confirmation qu'un compte a été supprimé. (Un troisième, la
-vérification d'adresse, est écrit mais rien ne l'envoie.) Aucun e-mail
-publicitaire.
+**Finalité.** Envoyer les e-mails du service, dans la langue de l'app
+(celle de la demande, sinon celle choisie dans l'app, sinon l'anglais) :
+le code à 6 chiffres qui connecte, crée un compte ou remplace un mot de
+passe oublié (chantier 9, lot 2 ; fiche 1, `email_codes`) ; la
+confirmation qu'un compte a été supprimé ; à l'ancienne adresse d'un
+compte dont l'adresse change, l'avis du changement avec son lien
+d'annulation (7 jours), ou l'avis que deux comptes ont été réunis (cas
+77). Depuis le 2026-12-09, une fois, à la sortie de la release unique :
+l'avis que la politique de confidentialité change, à chaque adresse d'un
+compte sauf les relais d'Apple et les comptes de test, dans la langue du
+compte, les quatre versions quand la personne n'en a jamais choisi
+(`backend/src/scripts/policyNotice.ts`, lancé à la main sur le serveur ;
+sa section « Modifications » le promet). Aucun e-mail publicitaire.
 
-**Base légale.** Exécution du contrat (article 6.1.b).
+**Base légale.** Exécution du contrat (article 6.1.b) ; pour l'avis de la
+politique, l'intérêt légitime (article 6.1.f) : prévenir d'un changement
+important, comme la politique le promet.
 
 **Données.** L'adresse du destinataire, l'objet et le corps du message.
-L'objet de l'e-mail de réinitialisation contient le code, valable 10 minutes.
+L'objet de l'e-mail du code contient le code, valable 10 minutes ; l'avis
+d'un changement d'adresse montre la nouvelle adresse masquée.
 
 **Destinataires.** Resend, sous-traitant, aux États-Unis.
 

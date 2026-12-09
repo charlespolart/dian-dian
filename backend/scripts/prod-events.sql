@@ -70,7 +70,7 @@ WITH steps AS (
               WHEN e.name ~ '^paywall\.[a-z_]+\.pick\.[a-z]+$' THEN 'pick'
               WHEN e.name ~ '^purchase\.[a-z_]+\.[a-z]+\.[a-z]+$' THEN split_part(e.name, '.', 4) END AS step
   FROM events e JOIN users u ON u.id = e.user_id
-  WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+  WHERE NOT (u.vip OR coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
     AND e.created_at >= now() - interval '90 days'
     AND e.app_version IS NOT NULL
 )
@@ -100,7 +100,7 @@ WITH pop AS (
          count(*) FILTER (WHERE split_part(e.name, '.', 3) = 'tapped')                   AS touchee,
          count(*) FILTER (WHERE split_part(e.name, '.', 3) = 'dismissed')                AS plus_tard
   FROM events e JOIN users u ON u.id = e.user_id
-  WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+  WHERE NOT (u.vip OR coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
     AND e.created_at >= now() - interval '90 days'
     AND e.name ~ '^upsell\.[a-z0-9_]+\.(shown|tapped|dismissed)$'
   GROUP BY 1, 2),
@@ -110,7 +110,7 @@ walls AS (
          count(*) FILTER (WHERE split_part(e.name, '.', 4) = 'done')                     AS achete,
          count(DISTINCT e.user_id) FILTER (WHERE split_part(e.name, '.', 4) = 'done')    AS comptes_achete
   FROM events e JOIN users u ON u.id = e.user_id
-  WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+  WHERE NOT (u.vip OR coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
     AND e.created_at >= now() - interval '90 days'
     AND e.name ~ '^purchase\.upsell_[a-z_]+\.[a-z]+\.[a-z]+$'
   GROUP BY 1, 2)
@@ -130,7 +130,7 @@ ORDER BY pop.montree DESC;
 WITH shown AS (
   SELECT e.user_id, split_part(e.name, '.', 2) AS raison, min(e.created_at) AS at
   FROM events e JOIN users u ON u.id = e.user_id
-  WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+  WHERE NOT (u.vip OR coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
     AND e.name ~ '^upsell\.[a-z0-9_]+\.shown$'
   GROUP BY 1, 2),
 around AS (
@@ -159,7 +159,7 @@ SELECT date_trunc('week', e.created_at)::date AS semaine,
        count(*) FILTER (WHERE split_part(e.name, '.', 2) = 'opened')                    AS ouvertures,
        count(DISTINCT e.user_id) FILTER (WHERE split_part(e.name, '.', 2) = 'opened')   AS comptes_ouvrant
 FROM events e JOIN users u ON u.id = e.user_id
-WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+WHERE NOT (u.vip OR coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
   AND e.name ~ '^widget\.(installed|opened)\.[a-z]+$'
   AND e.created_at >= date_trunc('week', now()) - interval '15 weeks'
 GROUP BY 1, 2
@@ -181,7 +181,7 @@ people AS (
   SELECT e.user_id,
          min(date_trunc('day', e.created_at)) AS day0
   FROM events e JOIN users u ON u.id = e.user_id, since
-  WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+  WHERE NOT (u.vip OR coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
     AND e.name = 'app.open' AND e.app_version ~ '^\d+\.\d+\.\d+$'
     AND string_to_array(e.app_version, '.')::int[] >= since.v
   GROUP BY 1),
@@ -212,7 +212,7 @@ FROM marked GROUP BY 1 ORDER BY 1;
 -- day coloured); jours_colories: those days, one per account and day.
 WITH tests AS (
   SELECT id FROM users u
-  WHERE coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app'),
+  WHERE u.vip OR coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app'),
 placed AS (
   SELECT date_trunc('week', created_at)::date AS semaine, count(DISTINCT user_id) AS comptes_avec
   FROM events WHERE name = 'widget.installed.color' AND user_id NOT IN (SELECT id FROM tests)

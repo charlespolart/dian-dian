@@ -1,6 +1,6 @@
 import { Resend } from 'resend';
 import { env } from './env.js';
-import { accountDeletedEmail, codeEmail, emailChangedEmail, emailMergedEmail, type MailLang } from './emailTexts.js';
+import { accountDeletedEmail, codeEmail, emailChangedEmail, emailMergedEmail, policyChangedEmail, type MailLang } from './emailTexts.js';
 
 const resend = new Resend(env.RESEND_API_KEY);
 
@@ -82,4 +82,9 @@ export async function sendEmailMergedEmail(to: string, masked: string, lang: Mai
 
 export async function sendAccountDeletedEmail(to: string, lang: MailLang) {
   await sendEmail({ to, ...accountDeletedEmail(lang) });
+}
+
+/** The privacy policy changed (scripts/policyNotice.ts, once at the release). */
+export async function sendPolicyChangedEmail(to: string, lang: MailLang | null) {
+  await sendEmail({ to, ...policyChangedEmail(lang) });
 }

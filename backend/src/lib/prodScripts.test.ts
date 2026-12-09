@@ -122,5 +122,17 @@ test('prod-events.sql follows the Premium pop-up by trigger, and the colouring a
   assert.match(around[0], /date_trunc\('day', s\.at\) \+ interval '1 day'/, 'after: from the next day');
   assert.match(around[0], /date_trunc\('day', s\.at\) \+ interval '8 days'/, 'after: 7 days long');
   assert.match(around[0], /s\.at < now\(\) - interval '8 days'/, 'only pop-ups whose 7 days after are over');
-  for (const s of [...journey, ...around]) assert.doesNotMatch(s, /\bvip\b/i, 'the test accounts are left out by their address alone');
+  // Charles, 2026-12-09: with the VIP accounts, as every section of the stats scripts.
+  for (const s of [...journey, ...around]) assert.match(s, /\bu\.vip OR\b/, 'the VIP accounts are left out with the test accounts');
 });
+
+// Charles, 2026-12-09: the stats scripts leave out the VIP accounts wherever
+// they leave out the test accounts, so their sections count the same people
+// (the scripts only read; no product logic reads the flag).
+for (const name of scripts) {
+  test(`${name} leaves out the VIP accounts with the test accounts`, () => {
+    const lines = readFileSync(new URL(name, dir), 'utf8').split('\n').filter((line) => !/^\s*--/.test(line));
+    const without = lines.filter((line) => line.includes("ILIKE '%@example.com'") && !/\bvip\b/.test(line));
+    assert.deepEqual(without, []);
+  });
+}

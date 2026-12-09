@@ -209,7 +209,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>To offer Premium now and then</strong> (legitimate interest): the Premium offer of section 2. Write to us (section 13) and we show you none any more.</li>
       <li><strong>To fund the free version</strong> (your consent, where it is required): the banner ads of section 8. Google's advertising partners may also rely on their legitimate interest for some purposes; Google's form shows them, and you can refuse them one by one.</li>
     </ul>
-    <p>We do <strong>not</strong> sell your data or use it for profiling. We send no marketing email.</p>
+    <p>We do <strong>not</strong> sell your data, draw no advertising profile from it and make no automated decision about you; only the moment of the Premium offer depends on how you use the app, and that is worked out on your phone (section 2). We send no marketing email.</p>
     <h2>4. Who Your Data Is Entrusted To</h2>
     <p>Nobody but us reads your data. These companies host or carry it on our behalf:</p>
     <ul>
@@ -304,7 +304,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Pour proposer Premium de temps en temps</strong> (intérêt légitime) : la proposition Premium de la section 2. Écrivez-nous (section 13) et nous ne vous en montrons plus.</li>
       <li><strong>Pour financer la version gratuite</strong> (votre consentement, là où il est requis) : les bannières publicitaires de la section 8. Les partenaires publicitaires de Google peuvent aussi invoquer leur intérêt légitime pour certaines finalités ; le formulaire de Google les affiche, et vous pouvez les refuser une à une.</li>
     </ul>
-    <p>Nous ne <strong>vendons pas</strong> vos données et ne les utilisons pas à des fins de profilage. Nous n'envoyons aucun e-mail publicitaire.</p>
+    <p>Nous ne <strong>vendons pas</strong> vos données, n'en tirons aucun profil publicitaire et ne prenons aucune décision automatisée qui vous concerne ; seul le moment de la proposition Premium dépend de votre usage de l'app, et ce calcul se fait sur votre téléphone (section 2). Nous n'envoyons aucun e-mail publicitaire.</p>
     <h2>4. À qui vos données sont confiées</h2>
     <p>Personne d'autre que nous ne lit vos données. Ces sociétés les hébergent ou les transportent pour notre compte :</p>
     <ul>
@@ -399,7 +399,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>不时向您推荐高级版</strong>（正当利益）：第 2 节所述的高级版推荐。写信给我们（第 13 节），我们就不再向您显示。</li>
       <li><strong>为免费版提供资金</strong>（在需要时，基于您的同意）：第 8 节所述的横幅广告。Google 的广告合作伙伴也可能基于其正当利益处理某些用途；Google 的表单会列出这些用途，您可以逐项拒绝。</li>
     </ul>
-    <p>我们<strong>不会</strong>出售您的数据或将其用于用户画像，也不发送任何广告邮件。</p>
+    <p>我们<strong>不会</strong>出售您的数据，不会据此建立广告画像，也不会对您做出任何自动化决定；只有高级版推荐出现的时机取决于您使用应用的情况，而这在您的手机上计算（第 2 节）。我们不发送任何广告邮件。</p>
     <h2>4. 数据交给谁保管</h2>
     <p>除我们之外，没有人会查看您的数据。以下公司代我们托管或传输数据：</p>
     <ul>
@@ -494,7 +494,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>不時向您推薦進階版</strong>（正當利益）：第 2 節所述的進階版推薦。寫信給我們（第 13 節），我們就不再向您顯示。</li>
       <li><strong>為免費版提供資金</strong>（在需要時，基於您的同意）：第 8 節所述的橫幅廣告。Google 的廣告合作夥伴也可能基於其正當利益處理某些用途；Google 的表單會列出這些用途，您可以逐項拒絕。</li>
     </ul>
-    <p>我們<strong>不會</strong>出售您的資料，也不會用它建立您的個人側寫；我們不寄送任何廣告郵件。</p>
+    <p>我們<strong>不會</strong>出售您的資料，不會據此建立廣告側寫，也不會對您做出任何自動化決定；只有進階版推薦出現的時機取決於您使用應用程式的情況，而這在您的手機上計算（第 2 節）。我們不寄送任何廣告郵件。</p>
     <h2>4. 資料交給誰保管</h2>
     <p>除我們之外，沒有人會查看您的資料。以下公司代我們託管或傳輸資料：</p>
     <ul>

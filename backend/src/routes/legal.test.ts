@@ -83,3 +83,15 @@ test('the widgets item says what the app asks on the locked screen, what Android
   assert.match(hant, /從去年12月25日到明年1月31日的日子/);
   assert.doesNotMatch(hant, /這些都不在應用程式的 Google 備份中|今年的日子/);
 });
+
+// Release preparation (Charles, 2026-12-09): the Premium offer's moment
+// depends on how the app is used, so the policy no longer says « no
+// profiling » without a word; it says what is not done, and that the
+// moment is worked out on the phone.
+test('the policy says what it does not do with the data, and that the Premium offer\'s moment is worked out on the phone', () => {
+  assert.match(source, /We do <strong>not<\/strong> sell your data, draw no advertising profile from it and make no automated decision about you; only the moment of the Premium offer depends on how you use the app, and that is worked out on your phone \(section 2\)\./);
+  assert.match(source, /Nous ne <strong>vendons pas<\/strong> vos données, n'en tirons aucun profil publicitaire et ne prenons aucune décision automatisée qui vous concerne ; seul le moment de la proposition Premium dépend de votre usage de l'app, et ce calcul se fait sur votre téléphone \(section 2\)\./);
+  assert.match(source, /我们<strong>不会<\/strong>出售您的数据，不会据此建立广告画像，也不会对您做出任何自动化决定；只有高级版推荐出现的时机取决于您使用应用的情况，而这在您的手机上计算（第 2 节）。/);
+  assert.match(source, /我們<strong>不會<\/strong>出售您的資料，不會據此建立廣告側寫，也不會對您做出任何自動化決定；只有進階版推薦出現的時機取決於您使用應用程式的情況，而這在您的手機上計算（第 2 節）。/);
+  assert.doesNotMatch(source, /or use it for profiling|à des fins de profilage|用于用户画像|建立您的個人側寫/);
+});

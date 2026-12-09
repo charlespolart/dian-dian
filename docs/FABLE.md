@@ -1067,7 +1067,8 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
     `UPSELL_TRACKERS_DAYS=5` et `UPSELL_TRACKERS_WINDOW=14`,
     `UPSELL_YEAR_END_DAYS=30`. `UPSELL_REFUSALS_SINCE=<date>` remet les
     refus à zéro pour ceux d'avant cette date (pas l'opposition d'une
-    personne). Rien à faire si ces valeurs conviennent.
+    personne). Rien à faire si ces valeurs conviennent : Charles, le
+    2026-12-09, la garde allumée avec ces valeurs.
   - Si quelqu'un s'oppose à la pop-up Premium : transmettre sa demande à
     Fable, qui lance la requête de la fiche 2 du registre (par l'adresse
     du compte ; pour un compte sans adresse, par l'identifiant que porte un
@@ -1107,10 +1108,18 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
 - Vérifier les adresses du site saisies dans App Store Connect et la Play
   Console (assistance, marketing, confidentialité) : un chemin inconnu
   répond maintenant 404 au lieu de renvoyer à l'accueil.
-- Décider si le changement de la politique de confidentialité (mesure
-  d'audience du site, puis événements produit avec le lot « registre »)
-  demande l'e-mail que sa section « Modifications » promet pour les
-  changements importants.
+- L'e-mail de la nouvelle politique (Charles, 2026-12-09 : oui, la
+  politique en production date d'août et la release la réécrit) : le jour
+  de la sortie, après le déploiement du backend, compter sur le serveur
+  (`docker compose exec backend node dist/scripts/policyNotice.js` : combien
+  de comptes, par langue, rien d'envoyé), puis envoyer avec `--send`
+  seulement sur le go de Charles ; s'il s'arrête, reprendre avec
+  `--send --after <id>` qu'il affiche. Chaque adresse d'un compte sauf les
+  relais d'Apple et les comptes de test ; dans la langue du compte, les
+  quatre versions quand la personne n'en a jamais choisi
+  (`backend/src/lib/emailTexts.ts`, `policyChangedEmail`). La phrase « pas
+  de profilage » est réécrite le même jour (ce qui n'est pas fait, et le
+  moment de la proposition Premium calculé sur le téléphone).
 - Compteur de visites, après le déploiement de la release : porter la date
   de mise en service dans `docs/REGISTRE.md` ; une semaine plus tard, lancer
   `backend/scripts/prod-landing.sql` et vérifier que plusieurs pays
@@ -1133,7 +1142,11 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
 ## Questions encore ouvertes
 
 - Le relais des `utm_*` vers les liens stores (en production depuis le
-  15 octobre) demande-t-il un avis juridique ? (spec du compteur)
+  15 octobre) demande-t-il un avis juridique ? (spec du compteur) —
+  Tranché le 2026-12-09 (Charles, « fait selon tes recommandations ») :
+  non, pas pour la sortie (des noms de campagne, aucune donnée d'une
+  personne) ; pas d'avis de juriste non plus sur les données de santé
+  pour la sortie (registre, fiche 3).
 
 Tranché le 2026-11-26 avec le plan du lot registre (Charles : « fait
 selon tes recommandations, go », donc des *mon choix* de Fable) : 13 mois
