@@ -80,7 +80,7 @@ Anti-objectifs :
 1. **Widgets natifs, l'app écrit un résumé** *(retenue, choix de Fable)*.
    L'app écrit un résumé JSON (trackers, jours de l'année, couleurs du thème,
    mots dans la langue de l'app) dans l'espace partagé, par le plugin
-   `home_widget` (0.9.x). SwiftUI (WidgetKit) et Glance (Android) le lisent
+   `home_widget` (0.9.x). SwiftUI (WidgetKit) et Android (au plan : widgets classiques, voir « Android ») le lisent
    et dessinent. Net à toutes les tailles ; le jour change à minuit sans
    l'app ; VoiceOver et TalkBack lisent du vrai texte ; les modes teinté et
    transparent d'iOS 18 et 26 sont gérés par le système. Coût : deux
@@ -175,8 +175,8 @@ d'habitude. Un tracker devenu introuvable ouvre la liste.
   fait qu'assembler la date du jour à partir d'un modèle fourni (« {w} {d}
   {m} » en français, l'ordre chinois en chinois).
 - Polices : Silkscreen pour les noms et les en-têtes, DotGothic16 pour le
-  reste, embarquées dans l'extension iPhone ; sur Android, dessinées en
-  image (contrainte de Glance). Les caractères chinois absents de DotGothic16
+  reste, embarquées dans l'extension iPhone ; sur Android, dessinées dans
+  l'image du widget. Les caractères chinois absents de DotGothic16
   prennent la police du système, comme dans l'app.
 
 ### Le résumé partagé
@@ -225,9 +225,14 @@ d'habitude. Un tracker devenu introuvable ouvre la liste.
 
 ### Android
 
-- Glance (`androidx.glance:glance-appwidget`, dernière version stable),
-  un récepteur par widget (1, 2, 3, 4), aperçus dans le sélecteur de
-  widgets, redimensionnables.
+- Widgets classiques (`AppWidgetProvider`, `RemoteViews`) qui montrent une
+  image dessinée par l'app avec `Canvas` *(choix de Fable, au plan du
+  2026-12-09 ; d'abord Glance)* : Glance n'affiche pas les polices de l'app,
+  il aurait fallu dessiner le texte en image de toute façon ; une image
+  entière est identique sur toutes les versions d'Android et n'ajoute ni
+  Compose ni son compilateur. Un récepteur par widget (1, 2, 3, 4), aperçus
+  dans le sélecteur de widgets, redimensionnables, zones à toucher
+  transparentes par-dessus l'image (les lignes du widget 2).
 - L'écran de choix du tracker est natif, simple (une liste aux couleurs du
   thème), pas un écran Flutter *(choix de Fable : pas de moteur Flutter à
   lancer pour un choix)*.
@@ -304,13 +309,15 @@ contre celles qui n'en ont pas.
 
 - La forme exacte du JSON (compacte : les jours en une chaîne d'indices
   dans la légende, par exemple) et son numéro de version.
-- Le schéma des liens d'ouverture (`home_widget` les remonte à l'app) et
-  leur branchement dans le shell.
-- Le dessin Android (Glance avec images, ou images seules).
+- Le schéma des liens d'ouverture et leur branchement dans le shell. Au
+  plan : un canal à nous, pas celui de `home_widget`, qui ne connaît pas
+  les scènes d'iOS (l'app en a depuis Flutter 3.38) ; le routage
+  automatique des liens par Flutter coupé (iOS et Android).
+- Le détail du dessin Android (une image par widget, à sa taille).
 - Les tests natifs : au minimum, la logique « aujourd'hui, la semaine, le
   mois, l'année » à partir du résumé, en tests unitaires Swift et Kotlin ;
   un rendu en image des vues SwiftUI (`ImageRenderer`) pour la revue
-  visuelle sur le simulateur iPhone 18 Pro ; les tests de contenu de Glance.
+  visuelle sur le simulateur iPhone 18 Pro ; sur Android, le rendu de l'image en test (Robolectric).
 - L'ordre des lots du plan.
 - Les appels à `home_widget` sans effet là où il n'existe pas (tests,
   plateformes sans widgets).
