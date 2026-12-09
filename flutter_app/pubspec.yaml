@@ -55,6 +55,9 @@ dependencies:
   uuid: ^4.6.0
   connectivity_plus: ^7.3.2
   flutter_local_notifications: ^23.0.4
+  # The home-screen widgets (chantier 12): the summary into the App Group
+  # (iPhone) or the plugin's preferences (Android), and the reloads.
+  home_widget: ^0.9.4
   timezone: ^0.11.2
   flutter_timezone: ^5.1.1
 

@@ -1,0 +1,102 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:home_widget/home_widget.dart';
+
+import '../data/widget_summary.dart';
+
+/// The way to the home-screen widgets (chantier 12): the summary written or
+/// removed, the widgets told to draw again, the kinds on the home screen.
+abstract class WidgetBridge {
+  /// Writes the summary; null removes it (no session).
+  Future<void> save(String? json);
+
+  /// Asks every widget kind to draw again.
+  Future<void> refresh();
+
+  /// The kinds installed: `today`, `trackers`, `month`, `year`, `lock`.
+  Future<Set<String>> installedKinds();
+}
+
+/// The iOS kinds and the Android classes, by kind.
+const widgetIosKinds = {
+  'today': 'DianDianToday',
+  'trackers': 'DianDianTrackers',
+  'month': 'DianDianMonth',
+  'year': 'DianDianYear',
+  'lock': 'DianDianLock',
+};
+const widgetAndroidClasses = {
+  'today': 'app.mydiandian.widgets.TodayWidget',
+  'trackers': 'app.mydiandian.widgets.TrackersWidget',
+  'month': 'app.mydiandian.widgets.MonthWidget',
+  'year': 'app.mydiandian.widgets.YearWidget',
+};
+
+/// The kind of an installed widget, from its iOS kind or its Android class
+/// (home_widget gives the short class name, `.widgets.TodayWidget`: the
+/// segment after the last dot is compared).
+String? widgetKindOf({String? iOSKind, String? androidClassName}) {
+  if (iOSKind != null) {
+    for (final e in widgetIosKinds.entries) {
+      if (e.value == iOSKind) return e.key;
+    }
+  }
+  if (androidClassName != null) {
+    final simple = androidClassName.split('.').last;
+    for (final e in widgetAndroidClasses.entries) {
+      if (e.value.split('.').last == simple) return e.key;
+    }
+  }
+  return null;
+}
+
+class HomeWidgetBridge implements WidgetBridge {
+  static const appGroup = 'group.app.mydiandian';
+
+  bool _grouped = false;
+
+  bool get _supported =>
+      !kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
+
+  /// A platform without the plugin (tests, web, desktop) or a refusal of the
+  /// plugin: the widgets are a convenience, never a failure of the app.
+  Future<T?> _call<T>(Future<T?> Function() work) async {
+    if (!_supported) return null;
+    try {
+      if (!_grouped) {
+        await HomeWidget.setAppGroupId(appGroup);
+        _grouped = true;
+      }
+      return await work();
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (e) {
+      debugPrint('Widgets: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> save(String? json) => _call(() => HomeWidget.saveWidgetData<String>(widgetSummaryKey, json));
+
+  @override
+  Future<void> refresh() => _call<void>(() async {
+        if (defaultTargetPlatform == TargetPlatform.iOS) {
+          for (final kind in widgetIosKinds.values) {
+            await HomeWidget.updateWidget(iOSName: kind);
+          }
+        } else {
+          for (final name in widgetAndroidClasses.values) {
+            await HomeWidget.updateWidget(qualifiedAndroidName: name);
+          }
+        }
+      });
+
+  @override
+  Future<Set<String>> installedKinds() async =>
+      await _call(() async => {
+            for (final w in await HomeWidget.getInstalledWidgets())
+              ?widgetKindOf(iOSKind: w.iOSKind, androidClassName: w.androidClassName),
+          }) ??
+      const {};
+}

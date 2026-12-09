@@ -69,6 +69,8 @@ import 'data/purchase_replies.dart';
 import 'widgets/premium_notice_dialog.dart';
 import 'services/reminders.dart';
 import 'services/reminder_scheduler.dart';
+import 'services/widget_bridge.dart';
+import 'services/widget_publisher.dart';
 import 'data/reminder_plan.dart';
 import 'models/tracker_settings.dart';
 import 'widgets/reminder_prompt.dart';
@@ -119,6 +121,18 @@ class DianDianApp extends StatelessWidget {
             cells: ctx.read<CellsProvider>(),
             premium: ctx.read<PremiumProvider>(),
             language: ctx.read<LanguageProvider>(),
+          ),
+        ),
+        // The home-screen widgets' summary (chantier 12).
+        Provider<WidgetPublisher>(
+          create: (ctx) => WidgetPublisher(
+            bridge: HomeWidgetBridge(),
+            pages: ctx.read<PagesProvider>(),
+            cells: ctx.read<CellsProvider>(),
+            legends: ctx.read<LegendsProvider>(),
+            premium: ctx.read<PremiumProvider>(),
+            language: ctx.read<LanguageProvider>(),
+            theme: ctx.read<ThemeProvider>(),
           ),
         ),
         // Owns the session's data: the copy on the phone, its queue and the
@@ -275,11 +289,14 @@ class _AppShellState extends State<AppShell> {
       // every resume (the system's dialogs and shades go through inactive).
       onShow: () {
         unawaited(_reminders.opened());
+        unawaited(_widgets.opened());
         _tips.opened();
       },
       // The tips: hidden, the tip leaves; 30 minutes hidden make a new opening.
       onHide: () {
         _tips.hidden();
+        // A day coloured just before shows on the home screen (chantier 12).
+        unawaited(_widgets.flush());
         // A Premium pop-up not claimed yet waits no more (chantier 6).
         _upsell.hidden();
       },
@@ -307,6 +324,9 @@ class _AppShellState extends State<AppShell> {
 
   /// The reminders' cycle (chantier 4).
   late final ReminderScheduler _reminders = context.read<ReminderScheduler>();
+
+  /// The home-screen widgets' summary (chantier 12).
+  late final WidgetPublisher _widgets = context.read<WidgetPublisher>();
 
   /// The tips' journal (chantier 8).
   late final TipJournal _tips = context.read<TipJournal>();
@@ -999,6 +1019,7 @@ class _AppShellState extends State<AppShell> {
         _sessionUserId = null;
         // The reminders of the account left: they named its trackers.
         unawaited(_reminders.sessionEnded());
+        unawaited(_widgets.sessionEnded());
         _reminderProposer.cancel();
         _upsell.cancel();
         UpsellDialog.dismiss();
@@ -1050,6 +1071,9 @@ class _AppShellState extends State<AppShell> {
       _sessionStarted = true;
       _sessionUserId = auth.userId;
       unawaited(_tips.sessionStarted(auth.userId!, accountCreatedAt: auth.accountCreatedAt));
+      // The widgets wait for no window of the landing: written as soon as the
+      // full copy is there (chantier 12, amendment A2).
+      unawaited(_widgets.sessionStarted(auth.userId!));
       _wasOffline = auth.isOffline;
       if (_landed) setState(() => _landed = false);
       await _startSession(auth);
@@ -1086,6 +1110,7 @@ class _AppShellState extends State<AppShell> {
       _sessionUserId = null;
       // Its reminders named its trackers: they go with it (chantier 4).
       unawaited(_reminders.sessionEnded());
+      unawaited(_widgets.sessionEnded());
       _reminderProposer.cancel();
       _upsell.cancel();
       UpsellDialog.dismiss();
@@ -1126,6 +1151,7 @@ class _AppShellState extends State<AppShell> {
       _upsell.cancel();
       UpsellDialog.dismiss();
       unawaited(_reminders.sessionEnded());
+      unawaited(_widgets.sessionEnded());
     }
     if (auth.isAuthenticated) _remindersEndSeen = null;
     if (!auth.isAuthenticated &&
