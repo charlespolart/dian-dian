@@ -51,7 +51,10 @@ void main() {
     await waitFor(tester, find.text('Open my tracker'));
     await tester.tap(find.text('Open my tracker'));
     await waitFor(tester, find.text('<'));
-    await settleFor(tester, const Duration(seconds: 2)); // the tracker has opened
+    // The first coloured day brings the reminders' proposal (chantier 4).
+    await waitFor(tester, find.text('Not now'));
+    await tester.tap(find.text('Not now'));
+    await settleFor(tester, const Duration(seconds: 2)); // the tracker has opened, the proposal gone
     await tester.tap(find.text('<').first); // back to the list (the other one is the month's)
     await waitFor(tester, find.byKey(const ValueKey('pageList.settings')));
     await settleFor(tester, const Duration(seconds: 2)); // the list has slid in
@@ -82,6 +85,7 @@ void main() {
 
     await waitFor(tester, find.text('1 tracker added to your account.'), timeout: const Duration(seconds: 30));
     await settleFor(tester, const Duration(seconds: 1)); // it has arrived
+    await waitFor(tester, find.text('OK'));
     await tester.tap(find.text('OK'));
     await waitFor(tester, find.text('Sport'));
     expect(find.text('Mood'), findsWidgets, reason: 'both trackers, on the account joined');
@@ -89,6 +93,8 @@ void main() {
     expect([auth.kind, auth.email], ['attached', email]);
 
     expect(await auth.deleteAccount(), isTrue);
-    await settleFor(tester, const Duration(seconds: 1));
+    // The deletion goes on after its answer (RevenueCat forgets the customer,
+    // then the Premium state notifies): the tree stays until it has ended.
+    await settleFor(tester, const Duration(seconds: 4));
   });
 }

@@ -68,28 +68,31 @@ void main() {
     ]}));
     expect(seeded.statusCode, 200, reason: seeded.body);
 
-    // On this phone: its key, and what's new already seen (one proposal per opening).
+    // On this phone: its key, the mark of the account it is in (since lot 5,
+    // a key alone is a reinstalled app's, offered on the welcome screen —
+    // case 87), and what's new already seen (one proposal per opening).
     final storage = StorageService();
     await storage.setInvisibleKey(id, key);
     await storage.markInvisibleCreated(id);
     await storage.setUserId(id);
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('current_account', id);
     await prefs.setString('whats_new_seen_version', (await PackageInfo.fromPlatform()).version);
 
     app.main();
-    await waitFor(tester, find.text('Create your account to keep your points if you change phones'));
+    await waitFor(tester, find.text('Create your account to keep your dots if you change phones'));
     expect(find.text('Continue with email'), findsOneWidget);
     await settleFor(tester, const Duration(seconds: 1)); // it has arrived
     await tester.tap(find.text('Later'));
     // Closed: the list it was shown over is back (the invitation slides away first).
     final end = DateTime.now().add(const Duration(seconds: 10));
-    while (find.text('Create your account to keep your points if you change phones').evaluate().isNotEmpty && DateTime.now().isBefore(end)) {
+    while (find.text('Create your account to keep your dots if you change phones').evaluate().isNotEmpty && DateTime.now().isBefore(end)) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('Create your account to keep your points if you change phones'), findsNothing);
+    expect(find.text('Create your account to keep your dots if you change phones'), findsNothing);
     expect(find.text('Mood'), findsWidgets);
     await settleFor(tester, const Duration(seconds: 3)); // syncs go on: it does not come back
-    expect(find.text('Create your account to keep your points if you change phones'), findsNothing);
+    expect(find.text('Create your account to keep your dots if you change phones'), findsNothing);
 
     final me = await http.get(Uri.parse('$base/api/auth/me'), headers: headers(token));
     expect(jsonDecode(me.body)['invitationsShown'], 3, reason: 'the server remembers it, for every device');

@@ -24,6 +24,11 @@ class JoinLandingSayer {
   /// follow — after the trackers, even when none was added.
   final Future<void> Function()? sayPurchase;
 
+  /// Done when nothing is open above the list or the tracker: the join's
+  /// own screen closes down to the list once the join has answered, and a
+  /// message shown before would go with it (device check-list, 2026-12-09).
+  final Future<void> Function()? whenClear;
+
   JoinLandingSayer({
     required this.fullCopy,
     required this.pending,
@@ -32,6 +37,7 @@ class JoinLandingSayer {
     required this.overFreeLimit,
     required this.chooseOpenTrackers,
     this.sayPurchase,
+    this.whenClear,
   });
 
   bool _saying = false;
@@ -40,6 +46,8 @@ class JoinLandingSayer {
     if (_saying || !pending() || !fullCopy()) return;
     _saying = true;
     try {
+      await whenClear?.call();
+      if (!pending()) return;
       final added = take();
       // Nothing added: nothing to say of trackers, nothing to choose.
       if (added > 0) {

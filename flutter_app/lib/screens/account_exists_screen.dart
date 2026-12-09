@@ -106,7 +106,7 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     if (!_left && !widget.merge && auth.isAuthenticated && auth.userId != null && auth.userId != _from) {
       _left = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+        _closeDownToList();
       });
     }
   }
@@ -180,7 +180,7 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
       } else {
         await _auth.join(widget.proof!.token, requestId: _requestId, copy: copy);
       }
-      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      _closeDownToList();
       return;
     } on ApiException catch (e) {
       // A server error on the way (5xx) is no answer: the same request again.
@@ -224,7 +224,16 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     if (!landing.purchaseFollowed && premium != null) unawaited(premium.followPurchasesAfterJoin());
     final double = landing.double;
     if (double != null && mounted) await PurchaseReplies.sayDouble(context, double);
-    if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    _closeDownToList();
+  }
+
+  /// Back to the list: this screen and what is under it, once. The join's
+  /// answer and the account changing both close it, and the second, coming
+  /// while it slides away, would take what came above meanwhile — the
+  /// app's « 1 tracker added » (device check-list, 2026-12-09).
+  void _closeDownToList() {
+    if (!mounted || !(ModalRoute.of(context)?.isActive ?? false)) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   String _count(String key, int n) => n == 1 ? _lang.t('$key.one') : _lang.t('$key.other').replaceAll('{n}', '$n');

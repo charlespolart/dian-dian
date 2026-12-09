@@ -792,6 +792,13 @@ class _AppShellState extends State<AppShell> {
       _joinPurchase = landing;
       return landing.added;
     },
+    // The join's screen closes down to the list after the join's answer:
+    // said once it has, never under it (it would close with it).
+    whenClear: () async {
+      while (mounted && Navigator.of(context).canPop()) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+    },
     sayAdded: (n) => MessageDialog.show(context, message: _count('exists.joined', n)),
     overFreeLimit: () =>
         mounted && !context.read<PremiumProvider>().isPremium && context.read<PagesProvider>().pages.length > PremiumProvider.maxFreeTrackers,

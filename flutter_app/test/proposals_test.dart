@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dian_dian/data/proposals.dart';
@@ -62,6 +64,37 @@ void main() {
       fullCopy = true;
       await sayer.maybeSay();
       await sayer.maybeSay();
+      expect(said, ['added 2', 'choose']);
+    });
+
+    test('waits for the windows above the list to close: the join screen closing down to the list never takes the message with it', () async {
+      fullCopy = true;
+      final cleared = Completer<void>();
+      var asked = 0;
+      sayer = JoinLandingSayer(
+        fullCopy: () => fullCopy,
+        pending: () => pending != null,
+        take: () {
+          final added = pending;
+          pending = null;
+          return added!;
+        },
+        sayAdded: (n) async => said.add('added $n'),
+        overFreeLimit: () => overLimit,
+        chooseOpenTrackers: () async => said.add('choose'),
+        whenClear: () {
+          asked++;
+          return cleared.future;
+        },
+      );
+      final saying = sayer.maybeSay();
+      await sayer.maybeSay(); // a sync meanwhile: one landing, said once
+      await Future<void>.delayed(Duration.zero);
+      expect(said, isEmpty, reason: 'the join screen and the settings are still above the list');
+      expect(pending, 2, reason: 'not taken while it waits');
+      expect(asked, 1);
+      cleared.complete();
+      await saying;
       expect(said, ['added 2', 'choose']);
     });
 

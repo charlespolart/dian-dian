@@ -3,6 +3,7 @@
 Faire les sessions dans l'ordre : chacune part de l'état laissé par la précédente. Cocher chaque ligne ; son détail est dans `docs/FABLE.md`, « Les essais sur appareil, à la fin de la release », au chantier indiqué entre parenthèses.
 « [sim] » : la ligne peut se faire sur le simulateur iOS avec le backend local (le « mode avion » y est le backend arrêté) ; Fable la passe d'avance et note le résultat sous la ligne. Le simulateur suit l'horloge du Mac : la part d'une ligne qui attend le lendemain ou une heure précise reste pour le téléphone. Sur Android, tout se fait sur le téléphone.
 Un point qui échoue : noter sous la ligne l'appareil, le geste et ce qui s'est vu, puis le dire à Fable — ne rien corriger sur place (voir « Si un point échoue », en bas).
+Passage au simulateur, 2026-12-09 au soir : la session 0 entière, et dans les quatre langues l'accueil, le premier tracker, la proposition des rappels, la première astuce, les modèles, la fiche Cycle et la fenêtre « Données de santé » (captures d'un parcours scripté : l'écran du Mac était verrouillé). Les autres lignes [sim] demandent de piloter l'écran du simulateur (widgets posés sur l'écran d'accueil, gestes, VoiceOver, date) : elles restent ouvertes.
 Les builds de la release parlent au serveur de production : les comptes créés pour les essais se suppriment à la fin (session 10).
 
 ## Matériel
@@ -19,12 +20,18 @@ Les builds de la release parlent au serveur de production : les comptes créés 
 
 ## Session 0 — Au Mac, avant les téléphones
 
-- [ ] [sim] `make test` ; `cd backend && npx tsx --test "src/**/*.test.ts"` ; `npx tsx scripts/smoke.ts` contre le backend local → tout passe (Vérifier)
-- [ ] [sim] `cd backend && npx tsx scripts/sync-scenarios.ts` (H17 à H29) et `cd flutter_app && flutter test integration/backend_e2e_test.dart`, backend local lancé → tout passe (chantier 10)
-- [ ] [sim] `cd backend && npx tsx scripts/seed-join-account.ts` puis `flutter test integration_test/join_app_test.dart -d <id>` avec ses arguments ; `invitation_app_test.dart` (trousseau du simulateur vidé, app désinstallée) → passent (chantier 9, lot 3)
-- [ ] [sim] `welcome_app_test.dart` et `join_app_test.dart` avec le lot 4 ; un chemin du lot 4 : serveur local `REVENUECAT_STUB=on` sur :3001 → passent (chantier 9, lot 4)
-- [ ] [sim] `keychain_probe_test.dart` (ce que fait vraiment le paquet du trousseau) et `lot5_app_test.dart` (une clé sans copie, une copie sans clé) → passent (chantier 9, lot 5)
-- [ ] [sim] `offline_sync_app_test.dart`, `widgets_app_test.dart` et `widget_gesture_app_test.dart` → passent (chantier 10 ; chantier 12, lots 1 et 2)
+- [x] [sim] `make test` ; `cd backend && npx tsx --test "src/**/*.test.ts"` ; `npx tsx scripts/smoke.ts` contre le backend local → tout passe (Vérifier)
+  > Simulateur, Fable, 2026-12-09 : tout passe — Flutter 1908 tests, analyze propre, backend 436/436, smoke OK (webhooks compris ; il cherchait encore la date du 8 décembre de la politique, corrigé).
+- [x] [sim] `cd backend && npx tsx scripts/sync-scenarios.ts` (H17 à H29) et `cd flutter_app && flutter test integration/backend_e2e_test.dart`, backend local lancé → tout passe (chantier 10)
+  > Simulateur, Fable, 2026-12-09 : 20 scénarios passent ; `backend_e2e_test` 7/7.
+- [x] [sim] `cd backend && npx tsx scripts/seed-join-account.ts` puis `flutter test integration_test/join_app_test.dart -d <id>` avec ses arguments ; `invitation_app_test.dart` (trousseau du simulateur vidé, app désinstallée) → passent (chantier 9, lot 3)
+  > Simulateur, Fable, 2026-12-09 : passent, après trois corrections : `invitation_app_test` (la marque du compte, « dots ») et `join_app_test` (la proposition des rappels) n'avaient pas tourné depuis les lots 4 et 5 ; et un vrai défaut trouvé par `join_app_test` — « 1 tracker ajouté à votre compte. » disparaissait seul en moins d'une seconde après « J'ai déjà un compte » depuis les réglages. Corrigé (l'écran « Ce compte existe déjà » ne se ferme plus deux fois ; le message attend que rien ne soit ouvert), le test passe deux fois de suite.
+- [x] [sim] `welcome_app_test.dart` et `join_app_test.dart` avec le lot 4 ; un chemin du lot 4 : serveur local `REVENUECAT_STUB=on` sur :3001 → passent (chantier 9, lot 4)
+  > Simulateur, Fable, 2026-12-09 : passent, serveur local `REVENUECAT_STUB=on`.
+- [x] [sim] `keychain_probe_test.dart` (ce que fait vraiment le paquet du trousseau) et `lot5_app_test.dart` (une clé sans copie, une copie sans clé) → passent (chantier 9, lot 5)
+  > Simulateur, Fable, 2026-12-09 : passent (les deux variantes de `lot5_app_test`).
+- [x] [sim] `offline_sync_app_test.dart`, `widgets_app_test.dart` et `widget_gesture_app_test.dart` → passent (chantier 10 ; chantier 12, lots 1 et 2)
+  > Simulateur, Fable, 2026-12-09 : passent.
 
 ## Session 1 — Mise à jour depuis 1.4.0 (iPhone et Android, le compte ancien, serveur de la release déployé)
 
@@ -44,13 +51,19 @@ Les builds de la release parlent au serveur de production : les comptes créés 
 
 ### 2.1 Entrer sans compte, créer des trackers
 
-- [ ] [sim] Écran d'accueil → quatre boutons de même taille, dont Apple (chantier 9, lot 1)
+- [x] [sim] Écran d'accueil → quatre boutons de même taille, dont Apple (chantier 9, lot 1)
+  > Simulateur, Fable, 2026-12-09 : vu dans les quatre langues : quatre boutons de même largeur, Apple en premier, la phrase du compte dessous.
 - [ ] Une fenêtre Apple ouverte puis annulée → retour à l'écran d'accueil, rien de cassé (chantier 9, lot 1)
 - [ ] [sim] « Continuer sans compte » en mode avion, un tracker et des jours, puis le réseau → le compte naît, tout arrive (chantier 9, lot 1)
+  > Simulateur, Fable, 2026-12-09 : en ligne seulement (`welcome_app_test` : le compte naît sous l'identifiant du téléphone, le tracker et le jour arrivent) ; la part en mode avion reste pour le téléphone.
 - [ ] [sim] Les six tuiles de l'écran d'accueil du nouveau compte → les modèles d'aujourd'hui (Sommeil : « 9 h et + »…, rappel le matin) (chantier 5, lot 1)
+  > Simulateur, Fable, 2026-12-09 : les six tuiles vues dans les quatre langues (Humeur, Sommeil, Sport, Lecture, Habitudes, Autre…) ; le rappel du matin de Sommeil n'a pas été ouvert.
 - [ ] [sim] « + » → les neuf modèles en puces ; fiche Sport : « Seulement les jours… » met le rappel sur Non ; fiche Cycle : « Seulement les jours où ça arrive », rappel Non, « Estimer les prochaines règles » activé (chantier 5, lot 1)
+  > Simulateur, Fable, 2026-12-09 : les neuf puces vues dans les quatre langues ; fiche Cycle : « Seulement les jours où ça arrive » choisi, rappel Non, « Estimer les prochaines règles » allumé. La fiche Sport reste à voir.
 - [ ] [sim] Cycle, « + Créer » → la fenêtre « Données de santé » ; « Annuler » : rien n'est créé, la fiche reste telle quelle (nom changé, estimation) ; « + Créer » redemande (points ouverts, Cycle)
+  > Simulateur, Fable, 2026-12-09 : la fenêtre vue dans les quatre langues, texte entier, les deux boutons ; « Annuler » reste à essayer.
 - [ ] [sim] « Politique de confidentialité » dans la fenêtre → la politique dans l'app, dans sa langue, avec « Données de santé (tracker Cycle) » (points ouverts, Cycle)
+  > Simulateur, Fable, 2026-12-09 : s'ouvre dans l'app, dans sa langue ; c'est la politique du site de production (21 août) tant que le backend de la release n'est pas déployé — la section « Données de santé » se vérifie sur le téléphone, après le déploiement.
 - [ ] [sim] « J'accepte », en ligne puis en mode avion → le tracker créé et ouvert, légende comprise ; hors ligne, il part au retour du réseau (points ouverts, Cycle ; chantier 5, lot 1)
 - [ ] [sim] Sommeil, Humeur, Émotions, Sport, et un tracker à soi nommé « Règles » → jamais la fenêtre (points ouverts, Cycle)
 - [ ] [sim] Un tracker perso → la question dès le nom tapé, « Créer » attend la réponse ; « sport » propose le modèle ; après « Créer », la légende avec ses légendes prêtes, puis le tracker quand on la ferme (chantier 5, lot 1)
@@ -62,8 +75,10 @@ Les builds de la release parlent au serveur de production : les comptes créés 
 ### 2.2 Les jours suivants : rappels et astuces
 
 - [ ] [sim] Le jour de la création → aucun rappel ; le premier jour colorié → la proposition des rappels, jamais pendant l'accueil ; « Pas maintenant » → reproposée une seule fois, un autre jour (chantier 4)
+  > Simulateur, Fable, 2026-12-09 : la proposition arrive après « Ouvrir mon tracker », jamais pendant l'accueil, dans les quatre langues ; « Pas maintenant » la ferme. La reproposition un autre jour reste pour le téléphone.
 - [ ] [sim] « Oui » → le dialogue du système, puis aussitôt Réglages › Rappels sans la ligne « coupées » ; le lendemain à 20 h 30, un rappel sans nom de tracker (chantier 4)
 - [ ] [sim] Astuce 1 sur le tracker après l'accueil (après la demande des rappels si elle vient) ; toucher la case encadrée, colorier → « C'EST ÇA ! » au retour, avec le son ; le lendemain, l'astuce 2 (chantier 8, lot 1)
+  > Simulateur, Fable, 2026-12-09 : l'astuce « Hier compte aussi : touchez un jour pour le colorier » vient après la proposition des rappels, dans les quatre langues ; la réussite et l'astuce 2 restent à voir.
 - [ ] [sim] Le pinceau en deux temps ; le ranger sans colorier → l'astuce part (chantier 8, lot 1)
 - [ ] [sim] Une astuce sous une fenêtre que l'app ouvre seule (atterrissage, invitation) → elle part sans compter, revient à une autre ouverture (chantier 8, lot 1)
 - [ ] [sim] Une seule astuce par ouverture, jamais le jour des nouveautés, rien pendant un geste ni la saisie ; la bulle au-dessus de la bannière, jamais sur sa cible (chantier 8, lot 1)
