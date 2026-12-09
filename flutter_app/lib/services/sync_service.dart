@@ -186,6 +186,7 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
       // first sync: they leave with it (lot 2, « Le vidage »).
       await _takeGestures();
       await _reload();
+      _gestures?.markShown();
       hydrated = _pages.pages.isNotEmpty;
       _snapshotActivated = _activated;
     } else {
@@ -595,22 +596,38 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     final gestures = _gestures, store = _store, userId = _userId;
     if (gestures == null || store == null || userId == null || !_hasFullCopy) return false;
     final generation = _generation;
+    final List<SyncOutcome>? outcomes;
     try {
-      final outcomes = await gestures.drainInto(store, userId);
-      await gestures.keepOnly({...await LocalStore.accountsOnPhone(factory: _databaseFactory, dir: _databaseDir), userId});
-      await store.forgetGestureIdsBefore(DateTime.now().subtract(const Duration(days: 90)));
-      if (outcomes == null || generation != _generation) return false;
-      engine.value?.noteOutcomes(outcomes);
-      return true;
+      outcomes = await gestures.drainInto(store, userId);
     } catch (e) {
       debugPrint('SyncService: widget gestures: $e');
       return false;
     }
+    // What was taken is shown and told even when the tidying after it fails
+    // (final review, M5).
+    try {
+      await gestures.keepOnly({...await LocalStore.accountsOnPhone(factory: _databaseFactory, dir: _databaseDir), userId});
+      await store.forgetGestureIdsBefore(DateTime.now().subtract(const Duration(days: 90)));
+    } catch (e) {
+      debugPrint('SyncService: widget gestures, tidying: $e');
+    }
+    if (outcomes == null || generation != _generation) return false;
+    engine.value?.noteOutcomes(outcomes);
+    return true;
+  }
+
+  /// The widgets' gestures taken and the copy holding them shown — then a
+  /// summary may let their entries go (final review, I1). An opening's
+  /// reminders wait for it (final review, M2).
+  Future<void> takeGesturesNow() async {
+    if (!_started) return;
+    if (await _takeGestures()) await _reload();
+    _gestures?.markShown();
   }
 
   /// A return, or a gesture heard: take them, show them, sync.
   Future<void> _takeGesturesThenSync() async {
-    if (await _takeGestures()) await _reload();
+    await takeGesturesNow();
     await revalidate();
   }
 
@@ -714,9 +731,9 @@ class SyncService with WidgetsBindingObserver implements ChangeSink {
     // The whole copy just arrived: the widgets' gestures that waited for it.
     if (full && !wasFull) {
       unawaited(_takeGestures().then((taken) async {
-        if (!taken) return;
-        await _reload();
-        await revalidate();
+        if (taken) await _reload();
+        _gestures?.markShown();
+        if (taken) await revalidate();
       }));
     }
     _pages.userId = _userId ?? '';

@@ -89,7 +89,7 @@ void main() {
       if (days.isNotEmpty) break;
     }
     expect(days.map((c) => (c as List).sublist(0, 4)), [[today.year, today.month, today.day, '#8CE99A']]);
-    expect(await HomeWidget.getWidgetData<String>(key), isNull, reason: 'the entry is removed once the copy holds it');
+    expect(await HomeWidget.getWidgetData<String>(key), isNull, reason: 'the entry is removed once a summary that shows the gesture is saved (final review, I1)');
 
     await http.delete(Uri.parse('$base/api/auth/account'), headers: auth);
   });

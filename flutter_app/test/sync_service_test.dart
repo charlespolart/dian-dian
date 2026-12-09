@@ -54,6 +54,7 @@ void main() {
   late PagesProvider pages;
   late CellsProvider cells;
   late LegendsProvider legends;
+  late WidgetGestures gestures;
   final services = <SyncService>[];
 
   setUp(() {
@@ -92,7 +93,7 @@ void main() {
       databaseFactory: databaseFactoryFfiNoIsolate,
       databaseDir: dir.path,
       network: network,
-      gestures: WidgetGestures(bridge: widgets, track: (name, {DateTime? day}) async => true),
+      gestures: gestures = WidgetGestures(bridge: widgets, track: (name, {DateTime? day}) async => true),
     );
     services.add(sync);
     return sync;
@@ -831,6 +832,10 @@ void main() {
       return id;
     }
 
+    /// What the publisher does once a summary holds the taken gestures:
+    /// lets their entries go — only the ones the app has shown.
+    Future<void> letGo([String account = 'u1']) => gestures.removeWritten(gestures.shownFor(account));
+
     /// A first session brought the full copy, then the server closed it.
     Future<void> copyOnPhone() async {
       server.addPage('a');
@@ -849,6 +854,7 @@ void main() {
       final sent = server.sentMutations.skip(sends).toList();
       expect(sent.map((m) => m['kind']), ['cell.set']);
       expect(sent.single['waited'], isTrue);
+      await letGo();
       expect(widgets.store, isEmpty);
       expect(sync.engine.value!.returnedSent, 0, reason: 'never counted in « N modifications envoyées »');
     });
@@ -863,7 +869,33 @@ void main() {
       await settle(sync);
       expect(cells.yearsOf('a')[2026]?.get(1, 2)?.color, '#BBBBBB');
       expect(server.sentMutations.skip(sends).map((m) => m['kind']), ['cell.set']);
+      await letGo();
       expect(widgets.store, isEmpty);
+    });
+
+    test('a taken gesture\'s entry waits for a summary that shows it (final review, I1)', () async {
+      await copyOnPhone();
+      final sync = await started();
+      final id = gesture();
+      sync.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await sync.gesturesTaken;
+      await settle(sync);
+      expect(cells.yearsOf('a')[2026]?.get(1, 2)?.color, '#BBBBBB');
+      expect(widgets.store.keys, ['dd_widget_gesture.$id'], reason: 'the widgets decide a tap from their summary and the entries: it stays');
+      expect(gestures.shownFor('u1'), {'dd_widget_gesture.$id'}, reason: 'the copy holding it is shown: the next summary may let it go');
+    });
+
+    test('a failure after the drain still shows what it took (final review, M5)', () async {
+      await copyOnPhone();
+      final sync = await started();
+      gesture();
+      server.offline = true;
+      // The drain reads the entries; the housekeeping after it cannot.
+      widgets.entriesFailAt = widgets.entriesCalls + 2;
+      sync.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await sync.gesturesTaken;
+      await settle(sync);
+      expect(cells.yearsOf('a')[2026]?.get(1, 2)?.color, '#BBBBBB', reason: 'taken into the copy: shown');
     });
 
     test('a gesture heard while the app runs is taken (Android)', () async {
@@ -875,6 +907,7 @@ void main() {
       await sync.gesturesTaken;
       await settle(sync);
       expect(cells.yearsOf('a')[2026]?.get(1, 2)?.color, '#BBBBBB');
+      await letGo();
       expect(widgets.store, isEmpty);
     });
 
@@ -887,6 +920,7 @@ void main() {
       await sync.firstSync;
       expect(server.sentMutations.skip(sends), isEmpty);
       expect(sync.engine.value!.hasOutcomes, isTrue);
+      await letGo();
       expect(widgets.store, isEmpty);
     });
 
@@ -915,6 +949,7 @@ void main() {
       await sync.gesturesTaken;
       await settle(sync);
       expect(cells.yearsOf('a')[2026]?.get(1, 2)?.color, '#BBBBBB');
+      await letGo();
       expect(widgets.store, isEmpty);
       expect(server.sentMutations.map((m) => m['kind']), ['cell.set']);
     });
@@ -926,6 +961,7 @@ void main() {
       final other = build();
       await other.start(userId: 'u2', year: 2026, newAccount: true);
       await other.firstSync;
+      await letGo('u2');
       expect(widgets.store.keys, isNot(contains('dd_widget_gesture.$kept')), reason: 'u2\'s own, taken (its tracker is gone: told)');
       expect(widgets.store, isEmpty, reason: '« gone » has no copy here');
     });

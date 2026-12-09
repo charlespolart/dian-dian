@@ -23,6 +23,10 @@ enum Gestures {
   static let remindersKey = "dd_widget_reminders"
   static let cancelledPrefix = "dd_widget_cancelled."
 
+  /// One tap decided at a time: two the system runs at once would both read
+  /// the queue before either wrote (final review).
+  private static let lock = NSLock()
+
   struct Entry: Codable {
     let id: String
     let account: String
@@ -77,6 +81,8 @@ enum Gestures {
   @discardableResult
   static func tap(defaults: UserDefaults, tracker: String, legend: String, day: String, now: Date,
                   timeZone: TimeZone = .current, notifications: NotificationCancelling) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
     guard let summary = WidgetSummary.load(defaults: defaults), let account = summary.account,
           let t = summary.trackers.first(where: { $0.id == tracker }),
           let colour = t.legend.first(where: { $0.id == legend }),
@@ -87,9 +93,12 @@ enum Gestures {
     let noted = t.noted.contains(i)
     let clears = before?.uppercased() == colour.c.uppercased()
     if clears && noted { return false }
+    // After every entry already queued, even with the clock moved back: the
+    // queue's order is the order the taps were decided in.
+    let at = Int64((now.timeIntervalSince1970 * 1000).rounded())
+    let stamp = max(at, (entries(defaults).map(\.t).max() ?? at - 1) + 1)
     let entry = Entry(id: UUID().uuidString.lowercased(), account: account, tracker: tracker, day: day,
-                      c: clears ? nil : colour.c, l: clears ? nil : colour.id, before: before, noted: noted,
-                      t: Int64((now.timeIntervalSince1970 * 1000).rounded()))
+                      c: clears ? nil : colour.c, l: clears ? nil : colour.id, before: before, noted: noted, t: stamp)
     guard let data = try? JSONEncoder().encode(entry), let json = String(data: data, encoding: .utf8) else { return false }
     defaults.set(json, forKey: prefix + entry.id)
     if !clears { cancelReminders(defaults: defaults, account: account, day: day, now: now, notifications: notifications) }
@@ -103,8 +112,14 @@ enum Gestures {
       let day: String
       let trackers: [String]
     }
+    /// An item that cannot be read is left out, the others kept — as on
+    /// Android (final review, M6).
+    struct Readable: Decodable {
+      let item: Item?
+      init(from decoder: Decoder) throws { item = try? Item(from: decoder) }
+    }
     let account: String
-    let items: [Item]
+    let items: [Readable]
   }
 
   /// The plan's reminders of [day] whose trackers are all coloured now, and
@@ -116,7 +131,7 @@ enum Gestures {
     let iso = ISO8601DateFormatter()
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     let plain = ISO8601DateFormatter()
-    for item in plan.items {
+    for item in plan.items.compactMap(\.item) {
       guard let at = iso.date(from: item.at) ?? plain.date(from: item.at), at > now else { continue }
       let note = "\(cancelledPrefix)\(item.id)@\(item.at)"
       if defaults.string(forKey: note) != nil { continue }

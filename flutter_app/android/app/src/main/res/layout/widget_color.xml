@@ -2,7 +2,10 @@
 <!-- Widget 5, « Colorier sans ouvrir » (chantier 12, lot 2): its face drawn as
      one image (widgets/Painter.kt), and a tap zone per colour. The weights are
      Painter.COLOR_ROWS and Painter.COLOR_COLUMNS: the header 40 of 170, then
-     the day 62, five colours of 40 and the margin 14, of 276. -->
+     the day 62, five colours of 40 and the margin 14, of 276. The image
+     is drawn at the size the launcher says and stretched to the size it
+     draws (fitXY): drawn colours and zones share the same proportions, so
+     they stay together even when the two sizes differ (final review). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -11,7 +14,7 @@
         android:id="@+id/image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="fitCenter" />
+        android:scaleType="fitXY" />
 
     <LinearLayout
         android:layout_width="match_parent"

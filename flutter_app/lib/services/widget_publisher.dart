@@ -14,6 +14,7 @@ import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import 'events_service.dart';
 import 'widget_bridge.dart';
+import 'widget_gestures.dart';
 
 /// The widgets' summary kept up to date (chantier 12, spec « Le résumé
 /// partagé »): written once the phone has its full copy, again one debounce
@@ -33,7 +34,9 @@ class WidgetPublisher {
     Future<bool> Function(String event)? track,
     Duration debounce = const Duration(seconds: 1),
     Future<void> Function(String account)? reportDays,
+    WidgetGestures? gestures,
   })  : _reportDays = reportDays,
+        _gestures = gestures,
         _bridge = bridge,
         _pages = pages,
         _cells = cells,
@@ -58,6 +61,11 @@ class WidgetPublisher {
 
   /// Reports the days coloured from widget 5 not reported yet (lot 2).
   final Future<void> Function(String account)? _reportDays;
+
+  /// Widget 5's gestures (lot 2): those the app shows go once a summary
+  /// holding them is saved, never before (final review, I1).
+  final WidgetGestures? _gestures;
+  StreamSubscription<void>? _shown;
 
   static const _reportedKey = 'widgets_reported_day';
 
@@ -87,6 +95,7 @@ class WidgetPublisher {
       for (final s in _sources) {
         s.addListener(_changed);
       }
+      _shown = _gestures?.shown.listen((_) => unawaited(gesturesShown()));
     }
     return opened();
   }
@@ -101,6 +110,8 @@ class WidgetPublisher {
       for (final s in _sources) {
         s.removeListener(_changed);
       }
+      unawaited(_shown?.cancel());
+      _shown = null;
     }
     return _serial(() async {
       _written = null;
@@ -133,6 +144,14 @@ class WidgetPublisher {
     return _serial(_write);
   }
 
+  /// The app shows a copy holding widget 5's gestures: a summary now, so
+  /// their entries can go.
+  Future<void> gesturesShown() {
+    if (_userId == null) return _queue;
+    _timer?.cancel();
+    return _serial(_write);
+  }
+
   void _changed() {
     if (_userId == null) return;
     _timer?.cancel();
@@ -157,6 +176,9 @@ class WidgetPublisher {
     final session = _session;
     final now = _clock();
     if (!_cells.isYearLoaded(now.year) || !_cells.isYearLoaded(now.year - 1)) return;
+    // Read just before the summary is built from the same providers: each
+    // of these gestures is in it.
+    final shown = _gestures?.shownFor(_userId!) ?? const <String>{};
     final json = jsonEncode(widgetSummary(
       account: _userId!,
       pages: _pages.pages,
@@ -167,10 +189,13 @@ class WidgetPublisher {
       lang: _language.lang,
       today: DateTime(now.year, now.month, now.day),
     ));
-    if (json == _written) return;
-    await _bridge.save(json);
-    if (session != _session) return;
-    _written = json;
-    await _bridge.refresh();
+    if (json != _written) {
+      await _bridge.save(json);
+      if (session != _session) return;
+      _written = json;
+      await _bridge.refresh();
+    }
+    // The summary the widgets read holds them now: their entries go.
+    await _gestures?.removeWritten(shown);
   }
 }

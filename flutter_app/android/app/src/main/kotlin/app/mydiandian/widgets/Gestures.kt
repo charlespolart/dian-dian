@@ -77,9 +77,12 @@ object Gestures {
         val noted = i in t.noted
         val clears = before != null && before.equals(colour.hex, ignoreCase = true)
         if (clears && noted) return false
+        // After every entry already queued, even with the clock moved back:
+        // the queue's order is the order the taps were decided in (as iOS).
+        val stamp = maxOf(now.toEpochMilli(), (entries(ctx).maxOfOrNull { it.t } ?: Long.MIN_VALUE) + 1)
         val entry = Entry(
             UUID.randomUUID().toString().lowercase(), account, tracker, day.toString(),
-            if (clears) null else colour.hex, if (clears) null else colour.id, before, noted, now.toEpochMilli(),
+            if (clears) null else colour.hex, if (clears) null else colour.id, before, noted, stamp,
         )
         prefs(ctx).edit().putString(PREFIX + entry.id, entry.json()).commit()
         if (!clears) cancelReminders(ctx, account, day, now, cancel)

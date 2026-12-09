@@ -77,27 +77,32 @@ void main() {
     expect(_trackers(s).first['name'], 'T b');
   });
 
-  test('days run from Dec 25 of last year to Dec 31, -1 where empty', () {
+  test('days run from Dec 25 of last year to Jan 31 of the next, -1 where empty', () {
     final s = _summary(pages: [_page('a', 0)], cells: {
       'a': [
         _cell('a', 2025, 12, 24, '#111111'),
         _cell('a', 2025, 12, 25, '#111111'),
         _cell('a', 2026, 1, 1, '#111111'),
         _cell('a', 2026, 12, 31, '#111111'),
+        _cell('a', 2027, 1, 31, '#111111'),
+        _cell('a', 2027, 2, 1, '#111111'),
       ],
     });
     final t = _trackers(s).single;
     expect(t['from'], '2025-12-25');
     final days = (t['days'] as List).cast<int>();
-    expect(days, hasLength(7 + 365));
+    // January of the next year too: widget 5 still colours on New Year's
+    // Day before the app is opened (final review, M1).
+    expect(days, hasLength(7 + 365 + 31));
     expect(days[0], 0);
     expect(days[7], 0);
+    expect(days[7 + 364], 0);
     expect(days.last, 0);
-    expect([for (var i = 0; i < days.length; i++) if (days[i] >= 0) i], [0, 7, days.length - 1]);
+    expect([for (var i = 0; i < days.length; i++) if (days[i] >= 0) i], [0, 7, 7 + 364, days.length - 1]);
 
     final leap = _trackers(_summary(pages: [_page('a', 0)], today: DateTime(2028, 3, 1))).single;
     expect(leap['from'], '2027-12-25');
-    expect(leap['days'] as List, hasLength(7 + 366));
+    expect(leap['days'] as List, hasLength(7 + 366 + 31));
     expect((leap['days'] as List).every((d) => d == -1), isTrue);
   });
 

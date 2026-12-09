@@ -190,7 +190,10 @@ rattraper un toucher de trop.
   chaque geste de ce compte, dans l'ordre, par le même chemin qu'un toucher
   dans l'app, comme un changement qui a attendu. Elle retire une entrée de
   la file seulement une fois le changement gardé dans sa propre file : une
-  app tuée au milieu reprend à l'ouverture suivante sans doubler. La file de
+  app tuée au milieu reprend à l'ouverture suivante sans doubler. Depuis la
+  relecture finale : seulement une fois aussi un résumé qui montre le geste
+  enregistré, pour qu'un second toucher rapide se décide sur ce que le
+  widget montre ; un geste repris ainsi n'est ni redit ni recompté. La file de
   l'app fusionne les changements d'un même jour et les oublie une fois
   envoyés : elle ne peut pas porter l'identifiant du geste ; la copie du
   compte garde donc les identifiants des gestes déjà pris, écrits dans la
@@ -247,7 +250,7 @@ rattraper un toucher de trop.
 ### Vie privée
 
 - Nouvelles données sur le téléphone, jamais envoyées telles quelles : la
-  file des gestes (supprimée entrée par entrée au vidage, effacée avec la
+  file des gestes (supprimée entrée par entrée après le vidage, effacée avec la
   copie du compte), le plan des rappels sans texte, et l'indication
   « a un commentaire » d'aujourd'hui et d'hier. Au registre (fiche 3, et
   l'analyse d'impact pour le Cycle) et dans la politique (section 2,

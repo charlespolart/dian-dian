@@ -420,6 +420,48 @@ void main() {
       expect(rig.events, isNot(contains('reminder.open_2h')), reason: 'nothing went two hours before');
     });
 
+    test('a gesture taken counts as the person\'s presence for the last message (final review, I2)', () async {
+      final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+      await rig.start();
+      expect((rig.widgetPlan!['items'] as List).last, containsPair('day', '2026-12-18'), reason: 'ten days after the opening');
+      // Dec 12: a gesture on widget 5, taken while the app runs hidden (Android).
+      rig.now = tz.TZDateTime(paris, 2026, 12, 12, 9);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('widgets_last_gesture', tz.TZDateTime(paris, 2026, 12, 12, 8, 59).millisecondsSinceEpoch);
+      await rig.scheduler.reschedule();
+      final last = (rig.widgetPlan!['items'] as List).last as Map;
+      expect(last['id'], 9);
+      expect(last['day'], '2026-12-22', reason: 'ten days after the gesture, not after the last opening');
+    });
+
+    test('an opening plans once the widgets\' gestures are taken (final review, M2)', () async {
+      final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+      await rig.start();
+      expect((rig.widgetPlan!['items'] as List).first, containsPair('day', '2026-12-08'));
+      // Widget 5 coloured today while the app was hidden; the return takes it.
+      rig.scheduler.beforeOpening = () async {
+        rig.cells.applyCopy({
+          'Humeur': {
+            2025: YearCells.fromList('Humeur', 2025, []),
+            2026: YearCells.fromList('Humeur', 2026, [CellModel(pageId: 'Humeur', year: 2026, month: 12, day: 8, color: '#AAAAAA', updatedAt: '')]),
+          },
+        });
+      };
+      await rig.scheduler.opened();
+      expect([for (final i in rig.widgetPlan!['items'] as List) (i as Map)['day']], isNot(contains('2026-12-08')),
+          reason: 'never planned again for a day already coloured');
+      expect(rig.scheduled, isNot(contains('1 evening 12-8')));
+    });
+
+    test('a session end removes the widgets\' notes (final review, M4)', () async {
+      final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+      await rig.start();
+      final first = (await kept()).first;
+      rig.widgets.store['dd_widget_cancelled.1@${first['at']}'] = first['at'] as String;
+      await rig.scheduler.sessionEnded();
+      expect(rig.widgets.store, isEmpty, reason: 'its reminders are gone: what the widget cancelled means nothing now');
+    });
+
     test('a reminder planned again is no longer noted as cancelled', () async {
       final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
       await rig.start();

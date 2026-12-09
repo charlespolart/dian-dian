@@ -43,8 +43,9 @@ const _wordKeys = [
 ];
 
 /// The summary: the session's [account], the open trackers in list order,
-/// each with its days from Dec 25 of last year to Dec 31 of [today]'s year
-/// (the New Year week), its whole legend in order and which of yesterday and
+/// each with its days from Dec 25 of last year (the New Year week) to Jan 31
+/// of the next year — widget 5 colours New Year's Day before the app is
+/// opened (final review, M1) —, its whole legend in order and which of yesterday and
 /// today have a comment (widget 5, lot 2), the theme's colours, the words.
 /// [today] is a local calendar date.
 Map<String, dynamic> widgetSummary({
@@ -58,7 +59,7 @@ Map<String, dynamic> widgetSummary({
   required DateTime today,
 }) {
   final from = DateTime.utc(today.year - 1, 12, 25);
-  final end = DateTime.utc(today.year, 12, 31);
+  final end = DateTime.utc(today.year + 1, 1, 31);
   final length = end.difference(from).inDays + 1;
   final open = [for (final p in pages) if (!locked.contains(p.id)) p]..sort((a, b) => a.position.compareTo(b.position));
   return {

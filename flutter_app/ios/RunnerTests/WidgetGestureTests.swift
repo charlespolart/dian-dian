@@ -101,6 +101,29 @@ final class WidgetGestureTests: XCTestCase {
     XCTAssertNil(shown())
   }
 
+  func testConcurrentTapsAreDecidedOneAfterTheOther() {
+    write()
+    // Two taps the system runs at once (final review, declined 1): each is
+    // decided from the queue the one before left.
+    DispatchQueue.concurrentPerform(iterations: 40) { _ in tap("l2") }
+    let e = entries
+    XCTAssertEqual(e.count, 40)
+    for (i, g) in e.enumerated() {
+      XCTAssertEqual(g["c"] is NSNull, i % 2 == 1, "set, clear, set… in the order they were decided")
+      if i > 0 { XCTAssertEqual(g["before"] as? String, e[i - 1]["c"] as? String) }
+    }
+    XCTAssertNil(shown())
+  }
+
+  func testTapsStayInOrderWhenTheClockGoesBack() {
+    write()
+    XCTAssertTrue(tap("l2"))
+    XCTAssertTrue(tap("l1", at: now.addingTimeInterval(-10)))
+    XCTAssertEqual(entries.map { $0["c"] as? String }, ["#8CE99A", "#FFD43B"], "the later tap stays later")
+    XCTAssertEqual(entries[1]["before"] as? String, "#8CE99A")
+    XCTAssertEqual(shown()?.c, "#FFD43B")
+  }
+
   func testReplace() {
     write(colors: [["c": "#8CE99A", "l": "Séance", "id": "l2"]], days: [todayIndex: 0])
     XCTAssertTrue(tap("l1"))
@@ -182,6 +205,17 @@ final class WidgetGestureTests: XCTestCase {
     tap("l1", tracker: "p2")
     XCTAssertEqual(recorder.cancelled, ["1", "9", "2"], "a clear cancels nothing")
     XCTAssertEqual(notes.count, 3)
+  }
+
+  func testADamagedPlanItemLeavesTheOthers() {
+    write()
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let at = f.string(from: now.addingTimeInterval(3600))
+    defaults.set(#"{"account":"u1","items":[{"id":"x","at":"\#(at)","day":"2026-12-09","trackers":["p1"]},"#
+      + #"{"id":1,"at":"\#(at)","day":"2026-12-09","trackers":["p1"]}]}"#, forKey: Gestures.remindersKey)
+    tap("l2")
+    XCTAssertEqual(recorder.cancelled, ["1"], "read item by item, as on Android (final review, M6)")
   }
 
   func testRemindersOfAnotherAccountUntouched() {

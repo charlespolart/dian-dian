@@ -104,6 +104,16 @@ class GestureTest {
     }
 
     @Test
+    fun tapsStayInOrderWhenTheClockGoesBack() {
+        write()
+        assertTrue(tap("l1"))
+        assertTrue(tap("l0", at = now.minusSeconds(10)))
+        assertEquals("the later tap stays later", listOf("#8CE99A", "#FFD43B"), entries.map { it.getString("c") })
+        assertEquals("#8CE99A", entries[1].getString("before"))
+        assertEquals("#FFD43B", shown()?.hex)
+    }
+
+    @Test
     fun replace() {
         write(colors = listOf("#8CE99A" to "Séance"), set = mapOf(todayIndex to 0))
         assertTrue(tap("l0"))

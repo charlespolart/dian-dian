@@ -27,6 +27,9 @@
 -- are listed in docs/REGISTRE.md, fiche 7.
 
 \pset format aligned
+-- Days, weeks and the widget days' midnight in UTC, whatever the session's
+-- time zone (final review of chantier 12, lot 2).
+SET TIME ZONE 'UTC';
 SET default_transaction_read_only = on;
 
 \echo === Événements par semaine, 16 dernières : occurrences et comptes distincts ===

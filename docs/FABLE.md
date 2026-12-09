@@ -763,11 +763,19 @@ La liste à faire à la fin :
     Android, redémarrer le téléphone ne le fait pas revenir ;
   - iPhone verrouillé, le widget dans l'affichage du jour (et en mode En
     veille) : toucher une couleur demande de déverrouiller ; rien n'est
-    colorié sans ;
+    colorié sans (si un jour se colorie sans déverrouiller : le dire à
+    Charles, et la politique, section 2 « Widgets », et le registre
+    changent avant la sortie) ;
+  - le téléphone réglé au 1er janvier, l'app pas encore rouverte : le
+    widget 5 colorie le jour de l'an (le résumé va jusqu'au 31 janvier) ;
   - laisser le widget montrer hier (téléphone hors réseau après minuit,
     avant qu'il se redessine) : toucher colorie hier, pas aujourd'hui ;
   - VoiceOver et TalkBack : « Colorier : Repos », « Séance, choisi »,
     « Toutes les couleurs, dans Dian Dian » ;
+  - Android, sur un lanceur Samsung (One UI) et sur le lanceur Pixel, le
+    widget 5 et « Mes trackers » redimensionnés : chaque couleur touchée
+    est celle dessinée sous le doigt, chaque ligne ouvre son tracker ; le
+    dessin remplit le widget (étiré s'il le faut, plus de bandes vides) ;
   - `backend/scripts/prod-events.sql` lit ensuite le bloc du widget 5 (les
     comptes qui l'ont, ceux qui colorient depuis, les jours) et les retours
     à J7/J30 comptés par un jour colorié depuis un widget.

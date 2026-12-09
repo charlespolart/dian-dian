@@ -248,6 +248,56 @@ class WidgetsTest {
 
     private val SLOTS = listOf(R.id.slot0, R.id.slot1, R.id.slot2, R.id.slot3, R.id.slot4)
 
+    @Test
+    fun colorWidgetZonesStayOverTheDrawnButtons() {
+        // Final review of lot 2: a launcher that draws widget 5 at another
+        // size than it said (here 364 wide for an image drawn 276 wide) must
+        // not move the drawn colours off their zones — the image stretches
+        // with them instead of being centred between bars.
+        val root = android.view.LayoutInflater.from(ctx).inflate(R.layout.widget_color, null) as ViewGroup
+        val image = root.findViewById<ImageView>(R.id.image)
+        image.setImageBitmap(android.graphics.Bitmap.createBitmap(276, 170, android.graphics.Bitmap.Config.ARGB_8888))
+        val drawnW = image.drawable.intrinsicWidth
+        fun exactly(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        root.measure(exactly(364), exactly(170))
+        root.layout(0, 0, 364, 170)
+        Painter.colorSlots(drawnW).forEachIndexed { i, drawn ->
+            val p = shown(image, (drawn.first + drawn.last + 1) / 2f, image.drawable.intrinsicHeight * 0.6f)
+            val zone = root.findViewById<View>(SLOTS[i])
+            val left = zone.left + (zone.parent as View).left
+            assertTrue("colour $i drawn at ${p[0]}, its zone ${left}..${left + zone.width}", p[0] >= left && p[0] < left + zone.width)
+        }
+    }
+
+    @Test
+    fun trackersWidgetRowsStayOverTheDrawnRows() {
+        // The same for widget 2's rows (lot 1, out of lot): a launcher that
+        // draws it taller than it said must not move the drawn rows off the
+        // zones that open them.
+        val root = android.view.LayoutInflater.from(ctx).inflate(R.layout.widget_image, null) as ViewGroup
+        root.findViewById<View>(R.id.rows).visibility = View.VISIBLE
+        val image = root.findViewById<ImageView>(R.id.image)
+        image.setImageBitmap(android.graphics.Bitmap.createBitmap(364, 170, android.graphics.Bitmap.Config.ARGB_8888))
+        fun exactly(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        root.measure(exactly(364), exactly(300))
+        root.layout(0, 0, 364, 300)
+        Painter.rowsOf(image.drawable.intrinsicHeight).forEachIndexed { i, drawn ->
+            val p = shown(image, 182f, (drawn.first + drawn.last + 1) / 2f)
+            val zone = root.findViewById<View>(listOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3)[i])
+            val top = zone.top + (zone.parent as View).top
+            assertTrue("row $i drawn at ${p[1]}, its zone ${top}..${top + zone.height}", p[1] >= top && p[1] < top + zone.height)
+        }
+    }
+
+    /** Where the view shows a point of its image: as ImageView draws, the drawable's bounds, then its matrix. */
+    private fun shown(image: ImageView, x: Float, y: Float): FloatArray {
+        val d = image.drawable
+        val b = d.bounds
+        val p = floatArrayOf(b.left + x * b.width() / d.intrinsicWidth, b.top + y * b.height() / d.intrinsicHeight)
+        image.imageMatrix.mapPoints(p)
+        return p
+    }
+
     private fun ChooseTrackerActivity.rows(): List<View> {
         val list = findViewById<ViewGroup>(R.id.widget_choices)
         return (0 until list.childCount).map { list.getChildAt(it) }

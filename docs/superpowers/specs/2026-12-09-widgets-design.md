@@ -197,7 +197,10 @@ d'habitude. Un tracker devenu introuvable ouvre la liste.
   couleurs), les mots, et les trackers ouverts dans l'ordre de l'app, chacun
   avec son identifiant, son nom, son type (Cycle ou non), son remplissage,
   sa légende (couleurs et libellés) et ses jours de l'année en cours **et
-  des sept derniers jours de l'année d'avant** (la semaine du Nouvel An).
+  des sept derniers jours de l'année d'avant** (la semaine du Nouvel An),
+  **et, depuis la relecture finale du lot 2, du mois de janvier de l'année
+  d'après** (le widget 5 colorie le jour de l'an avant que l'app soit
+  rouverte).
 - Récrit, une seconde au plus après le dernier changement : à l'arrivée de
   la copie au démarrage ; à chaque point colorié, effacé ou recoloré ; à
   chaque tracker créé, renommé, supprimé, déplacé, verrouillé ou

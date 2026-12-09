@@ -136,6 +136,8 @@ class DianDianApp extends StatelessWidget {
         Provider<WidgetPublisher>(
           create: (ctx) => WidgetPublisher(
             reportDays: ctx.read<WidgetGestures>().reportDays,
+            // Their entries go once a summary holding them is saved (final review, I1).
+            gestures: ctx.read<WidgetGestures>(),
             bridge: HomeWidgetBridge(),
             pages: ctx.read<PagesProvider>(),
             cells: ctx.read<CellsProvider>(),
@@ -292,6 +294,9 @@ class _AppShellState extends State<AppShell> {
       ..onWriteRefused = _onWriteRefused
       ..onNotice = _onNotice;
     _sync.engine.addListener(_onEngine);
+    // An opening plans the reminders from a copy holding widget 5's
+    // gestures (widgets lot 2, final review, M2).
+    _reminders.beforeOpening = _sync.takeGesturesNow;
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _maybeShowOutcomes();
@@ -1312,6 +1317,7 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     _auth.removeListener(_onAuthChange);
     _sync.engine.removeListener(_onEngine);
+    _reminders.beforeOpening = null;
     _engine?.removeListener(_maybeShowOutcomes);
     _engine?.removeListener(_afterSync);
     _lifecycle.dispose();

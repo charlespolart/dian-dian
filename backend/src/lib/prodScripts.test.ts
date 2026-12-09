@@ -28,9 +28,10 @@ function problems(script: string): string[] {
   const guard = all.indexOf('SET default_transaction_read_only = on');
   if (guard === -1) return ['no "SET default_transaction_read_only = on;"'];
   // A read-only session refuses CREATE TEMP TABLE, so that alone may come
-  // first: it reads, and what it makes is private to the session.
+  // first: it reads, and what it makes is private to the session. And the
+  // session's time zone pinned to UTC, which writes nothing.
   for (const before of all.slice(0, guard)) {
-    if (!/^CREATE TEMP TABLE /.test(before)) found.push(`before the guard: ${before.slice(0, 60)}`);
+    if (!/^CREATE TEMP TABLE /.test(before) && before !== "SET TIME ZONE 'UTC'") found.push(`before the guard: ${before.slice(0, 60)}`);
   }
   for (const after of all.slice(guard + 1)) {
     if (!/^(SELECT|WITH)\s/.test(after)) found.push(`after the guard, not a read: ${after.slice(0, 60)}`);
@@ -56,6 +57,7 @@ const ok = `\\pset format aligned\n${GUARD}\n\\echo === Titre ===\nSELECT 1;\n`;
 test('a script that sets the guard and then reads has no problem', () => {
   assert.deepEqual(problems(ok), []);
   assert.deepEqual(problems(`\\set ON_ERROR_STOP on\nCREATE TEMP TABLE u AS\nSELECT 1;\n${GUARD}\nWITH a AS (SELECT 1) SELECT * FROM a;\n`), [], 'a temporary table may come first');
+  assert.deepEqual(problems(`SET TIME ZONE 'UTC';\n${ok}`), [], 'the session\'s time zone pinned to UTC may come first');
 });
 
 test('what gets a script refused', () => {
@@ -68,6 +70,8 @@ test('what gets a script refused', () => {
   refused(`${ok}\\! rm -rf /tmp/x\n`, 'a shell command');
   refused(`${ok}SELECT set_config('default_transaction_read_only', 'off', false);\n`, 'the guard turned off by a SELECT');
   refused(`${ok}SET default_transaction_read_only = off;\n`, 'the guard turned off');
+  refused(`SET TIME ZONE 'Europe/Paris';\n${ok}`, 'another time zone: UTC only');
+  refused(`SET search_path = other;\n${ok}`, 'another setting before the guard');
   refused(`${ok}WITH x AS (SELECT set_config('default_transaction_read_only', 'off', false)) SELECT * FROM x;\n`, 'the same, inside a WITH');
 });
 

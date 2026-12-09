@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A home-screen widget (chantier 12): its face drawn as one image
-     (widgets/Painter.kt), and widget 2's rows, which open their tracker. -->
+     (widgets/Painter.kt), and widget 2's rows, which open their tracker.
+     The image is drawn at the size the launcher says and stretched to the
+     size it draws (fitXY): drawn rows and zones share the same proportions,
+     so they stay together even when the two sizes differ (final review of
+     lot 2). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -9,7 +13,7 @@
         android:id="@+id/image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="fitCenter" />
+        android:scaleType="fitXY" />
 
     <!-- Widget 2's rows, in the mock-up's bands of 170 (Painter.BANDS): top and
          header 38, four rows of 30, bottom 12. Hidden on the other widgets. -->

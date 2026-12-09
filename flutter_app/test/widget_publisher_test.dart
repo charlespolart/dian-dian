@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dian_dian/data/local_store.dart';
+import 'package:dian_dian/data/mutation.dart';
 import 'package:dian_dian/data/widget_summary.dart';
 import 'package:dian_dian/models/cell_model.dart';
 import 'package:dian_dian/models/year_cells.dart';
@@ -15,6 +17,7 @@ import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/providers/theme_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/widget_bridge.dart';
+import 'package:dian_dian/services/widget_gestures.dart';
 import 'package:dian_dian/services/widget_publisher.dart';
 
 import 'helpers.dart';
@@ -39,10 +42,20 @@ class FakeBridge implements WidgetBridge {
   @override
   Future<Set<String>> installedKinds() async => installed;
 
+  /// The widgets' entries (lot 2).
+  final entriesStore = <String, String>{};
+
   @override
-  Future<Map<String, String>> entries(String prefix) async => const {};
+  Future<Map<String, String>> entries(String prefix) async => {
+        for (final e in entriesStore.entries)
+          if (e.key.startsWith(prefix)) e.key: e.value,
+      };
   @override
-  Future<void> remove(List<String> keys) async {}
+  Future<void> remove(List<String> keys) async {
+    if (keys.isEmpty) return;
+    log.add('remove ${keys.join(',')}');
+    keys.forEach(entriesStore.remove);
+  }
   @override
   Future<void> saveReminders(String? json) async {}
   @override
@@ -64,7 +77,10 @@ class Rig {
   Completer<bool>? network;
   // The widgets' days reported (lot 2), by account.
   final reportedFor = <String>[];
+  // The widgets' gestures (lot 2), when the test has some.
+  WidgetGestures? gestures;
   late final WidgetPublisher publisher = WidgetPublisher(
+    gestures: gestures,
     bridge: bridge,
     pages: pages,
     cells: cells,
@@ -91,9 +107,66 @@ class Rig {
 
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 30));
 
+/// A copy that takes every gesture.
+class TakingStore implements LocalStore {
+  @override
+  Future<({GestureFate fate, SyncOutcome? outcome})> takeGesture({
+    required String id,
+    required String pageId,
+    required int year,
+    required int month,
+    required int day,
+    required String? color,
+    required String? legendId,
+    required String? before,
+    required bool noted,
+  }) async =>
+      (fate: GestureFate.taken, outcome: null);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('a gesture\'s entry goes once a summary that shows it is saved (final review, I1)', () async {
+    final rig = Rig();
+    // The gestures read and remove through the same storage as the summary.
+    final gestures = rig.gestures = WidgetGestures(bridge: rig.bridge, track: (name, {DateTime? day}) async => true);
+    rig.fullCopy();
+    await rig.publisher.sessionStarted('u1');
+    await settle();
+    const key = 'dd_widget_gesture.g1';
+    rig.bridge.entriesStore[key] = jsonEncode({
+      'id': 'g1', 'account': 'u1', 'tracker': 'a', 'day': '2026-12-09', 'c': '#BBBBBB', 'l': null, 'before': null, 'noted': false,
+      't': DateTime(2026, 12, 9, 14).millisecondsSinceEpoch,
+    });
+    await gestures.drainInto(TakingStore(), 'u1');
+    // A summary written before the app shows the copy that took it: the
+    // gesture is not in it, its entry stays.
+    rig.pages.applyBootstrap([pageJson('a', title: 'Humeur !')]);
+    await settle();
+    expect(rig.bridge.saved.length, 2);
+    expect(rig.bridge.entriesStore, contains(key));
+    // The copy is shown: the next summary holds the day, then the entry goes.
+    rig.cells.applyCopy({
+      'a': {
+        2025: YearCells.fromList('a', 2025, []),
+        2026: YearCells.fromList('a', 2026, [CellModel(pageId: 'a', year: 2026, month: 12, day: 9, color: '#BBBBBB', updatedAt: '')]),
+      },
+    });
+    gestures.markShown();
+    await settle();
+    expect(rig.bridge.entriesStore, isEmpty);
+    final removal = rig.bridge.log.indexOf('remove $key');
+    expect(rig.bridge.log.sublist(0, removal), contains('save'));
+    final before = rig.bridge.saved.lastWhere((s) => s != null)!;
+    expect((((jsonDecode(before) as Map)['trackers'] as List).single as Map)['colors'], [
+      {'c': '#BBBBBB', 'l': '', 'id': null},
+    ], reason: 'the summary saved before the removal shows the gesture');
+  });
 
   test('waits for the full copy before the first write', () async {
     final rig = Rig();

@@ -56,3 +56,30 @@ test('the widgets item names the gestures, the reminders\' plan, the comments an
   assert.match(hant, /會留在您的手機上（追蹤器、日期、顏色），直到應用程式開啟/);
   assert.match(hant, /「今天概覽」、「待機模式」/);
 });
+
+// Final review of lot 2 (M3, M4, M1): the locked screen says what the app asks
+// for, true whatever the device does; on Android, what the app keeps of the
+// widgets' days is in the Google backup like the rest of its data; the
+// summary's days run to the end of January of next year.
+test('the widgets item says what the app asks on the locked screen, what Android backs up and the days it holds', () => {
+  const en = item('Widgets:');
+  assert.match(en, /the app asks for the phone to be unlocked before a day is colored from one there/);
+  assert.match(en, /what the widgets read and the days waiting for the app are not in the app's Google backup, but what the app keeps once it has taken them is/);
+  assert.match(en, /the days from December 25 of last year to January 31 of next year/);
+  assert.doesNotMatch(en, /none of it is in the app's Google backup|first asks to unlock|this year's days/);
+  const fr = item('Widgets :');
+  assert.match(fr, /l'app demande que le téléphone soit déverrouillé avant qu'un jour y soit colorié depuis un widget/);
+  assert.match(fr, /ce que lisent les widgets et les jours qui attendent l'app ne sont pas dans la sauvegarde Google de l'app, mais ce que l'app en garde une fois qu'elle les a pris y est/);
+  assert.match(fr, /les jours du 25 décembre de l'an passé au 31 janvier de l'an prochain/);
+  assert.doesNotMatch(fr, /rien de cela n'est dans la sauvegarde Google|demande d'abord de déverrouiller|les jours de l'année/);
+  const hans = item('小组件：');
+  assert.match(hans, /应用会要求先解锁手机，才能在那里通过小组件上色/);
+  assert.match(hans, /小组件读取的内容和等待应用接收的日子不在应用的 Google 备份中，但应用接收之后保留的内容/);
+  assert.match(hans, /从去年12月25日到明年1月31日的日子/);
+  assert.doesNotMatch(hans, /这些都不在应用的 Google 备份中|今年的日子/);
+  const hant = item('小工具：');
+  assert.match(hant, /應用程式會要求先解鎖手機，才能在那裡透過小工具上色/);
+  assert.match(hant, /小工具讀取的內容和等待應用程式接收的日子不在應用程式的 Google 備份中，但應用程式接收之後保留的內容/);
+  assert.match(hant, /從去年12月25日到明年1月31日的日子/);
+  assert.doesNotMatch(hant, /這些都不在應用程式的 Google 備份中|今年的日子/);
+});

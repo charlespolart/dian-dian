@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +16,7 @@ import '../providers/premium_provider.dart';
 import 'events_service.dart';
 import 'reminders.dart';
 import 'widget_bridge.dart';
+import 'widget_gestures.dart';
 
 /// The reminders' cycle (chantier 4, spec « Le cycle, entièrement local »,
 /// amended after the choices review): at each opening, after each day set or
@@ -60,6 +62,11 @@ class ReminderScheduler extends ChangeNotifier {
   /// The home-screen widgets (chantier 12, lot 2): the plan is left for
   /// them, and what a gesture on widget 5 cancelled is read back.
   final WidgetBridge? _widgets;
+
+  /// Takes the widgets' gestures into the copy and shows it: an opening
+  /// plans from a copy that holds them, so it never arms again a reminder
+  /// a gesture made pointless (final review, M2).
+  Future<void> Function()? beforeOpening;
 
   /// A reminder widget 5 cancelled: `dd_widget_cancelled.<id>@<at>`, its
   /// `at` as the plan left it.
@@ -188,6 +195,8 @@ class ReminderScheduler extends ChangeNotifier {
       _applied = null;
       await _reminders.clear();
       await _widgets?.saveReminders(null);
+      // Its reminders are gone: what widget 5 cancelled of them means nothing now.
+      await _widgets?.remove([...(await _cancelled()).values]);
       final p = await SharedPreferences.getInstance();
       await p.remove(_planKey);
       await p.remove(_pastKey);
@@ -261,7 +270,15 @@ class ReminderScheduler extends ChangeNotifier {
   /// An opening of the app (a launch, or a return from the background): what
   /// the reminders gone since say, the day's `app.open`, the permission, the
   /// channel's name, then the plan.
-  Future<void> opened() => _serial(() async {
+  Future<void> opened() async {
+    if (_userId != null) {
+      try {
+        await beforeOpening?.call();
+      } catch (e) {
+        debugPrint('Reminders: widget gestures: $e');
+      }
+    }
+    return _serial(() async {
         if (_userId == null) return;
         final session = _session;
         final now = _clock();
@@ -300,7 +317,8 @@ class ReminderScheduler extends ChangeNotifier {
         if (session != _session) return;
         _applied = null;
         await _reschedule();
-      });
+    });
+  }
 
   Future<void>? _openReport;
 
@@ -363,10 +381,13 @@ class ReminderScheduler extends ChangeNotifier {
           if (d.year == today.year && d.month == today.month && !d.isAfter(today)) d,
     }.length;
     final finalAt = DateTime.tryParse(p.getString(_finalAtKey) ?? '');
+    // The person was there at the last opening, or at the last gesture on
+    // widget 5 the app took — even hidden, on Android (final review, I2).
+    final present = max(p.getInt(_lastOpenKey) ?? now.millisecondsSinceEpoch, p.getInt(WidgetGestures.lastGestureKey) ?? 0);
     final plan = planReminders(
       now: now,
       accountCreatedOn: _createdAt == null ? null : _dayOf(_createdAt!),
-      lastOpen: DateTime.fromMillisecondsSinceEpoch(p.getInt(_lastOpenKey) ?? now.millisecondsSinceEpoch),
+      lastOpen: DateTime.fromMillisecondsSinceEpoch(present),
       trackers: trackers,
       settings: _settings,
       lastFinalAt: finalAt,
