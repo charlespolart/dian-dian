@@ -12,9 +12,9 @@ maquettes : **un premier lot de cinq widgets qui ne font que montrer (1, 2,
 3, 4 et 6), puis le widget 5, « Colorier sans ouvrir », dans un lot à lui**.
 Puis, le même jour : **gratuits, et dans la release en cours** (fin du
 document).
-**Lot 1 construit le 2026-12-09** (plan
-`docs/superpowers/plans/2026-12-09-widgets-lot1.md`, branche
-`feat/widgets`). Ce qui diffère du texte ci-dessous, décidé au plan : sur
+**Lot 1 construit, relu et fusionné le 2026-12-09** (plan
+`docs/superpowers/plans/2026-12-09-widgets-lot1.md`, master 2b8eecb) ;
+le lot 2 a son spec, `docs/superpowers/specs/2026-12-09-widgets-lot2-design.md`. Ce qui diffère du texte ci-dessous, décidé au plan : sur
 Android, des widgets classiques dessinés en une image (pas Glance, qui
 n'affiche pas les polices de l'app) ; les liens par un canal à nous,
 `app.mydiandian/widget_links`, le routage des liens par Flutter coupé sur
