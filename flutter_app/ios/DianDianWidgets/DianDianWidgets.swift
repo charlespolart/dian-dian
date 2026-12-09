@@ -1,8 +1,9 @@
 import SwiftUI
 import WidgetKit
 
-// The home-screen and Lock Screen widgets (chantier 12, lot 1), drawn from
-// the summary the app writes. iOS 17 and later.
+// The home-screen and Lock Screen widgets (chantier 12), drawn from the
+// summary the app writes; widget 5 (lot 2) colours a day without opening
+// the app. iOS 17 and later.
 @main
 struct DianDianWidgetsBundle: WidgetBundle {
   var body: some Widget {
@@ -11,6 +12,7 @@ struct DianDianWidgetsBundle: WidgetBundle {
     MonthWidget()
     YearWidget()
     LockWidget()
+    ColorWidget()
   }
 }
 
@@ -62,6 +64,24 @@ struct YearWidget: Widget {
     .configurationDisplayName("The year")
     .description("One tracker's whole year.")
     .supportedFamilies([.systemLarge])
+    .contentMarginsDisabled()
+  }
+}
+
+struct ColorWidget: Widget {
+  var body: some WidgetConfiguration {
+    AppIntentConfiguration(kind: "DianDianColor", intent: SelectTrackerIntent.self, provider: TrackerProvider()) { entry in
+      ColorView(summary: entry.summary, trackerId: entry.trackerId, today: entry.today) { legend, label in
+        // The tracker the view shows, on the day it shows.
+        let tracker = entry.summary?.tracker(id: entry.trackerId)?.id ?? ""
+        let day = String(format: "%04d-%02d-%02d", entry.today.year ?? 0, entry.today.month ?? 0, entry.today.day ?? 0)
+        return AnyView(Button(intent: ColorIntent(tracker: tracker, legend: legend, day: day)) { label }.buttonStyle(.plain))
+      }
+      .widgetShell(entry.theme)
+    }
+    .configurationDisplayName("Color without opening")
+    .description("Color today in one tap, without opening the app.")
+    .supportedFamilies([.systemMedium])
     .contentMarginsDisabled()
   }
 }

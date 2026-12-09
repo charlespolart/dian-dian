@@ -4,6 +4,9 @@ import Foundation
 /// résumé partagé »): the theme's colours, the words in the app's language,
 /// and the open trackers in the app's order, each with its days from
 /// Dec 25 of last year to Dec 31. Absent: no session (« Ouvrez Dian Dian »).
+/// Lot 2: the account it belongs to, each tracker's whole legend and which
+/// of yesterday and today have a comment; the gestures made on widget 5 are
+/// laid over it at every load, until the app takes them.
 ///
 /// Days are calendar days: every date here is year/month/day components,
 /// counted on a gregorian calendar in UTC — never seconds, whose days are not
@@ -28,13 +31,17 @@ struct WidgetSummary: Decodable {
     let name: String
     let cycle: Bool
     let daily: Bool
-    let colors: [Colour]
+    var colors: [Colour]
     let from: String
-    let days: [Int]
+    var days: [Int]
+    /// Its legend, every colour in order (widget 5's buttons).
+    let legend: [Colour]
+    /// The places in [days] of yesterday and today when they have a comment.
+    let noted: [Int]
     /// [from] read once: the year widget asks for 372 days (final review, m10).
     let start: Date?
 
-    private enum CodingKeys: String, CodingKey { case id, name, cycle, daily, colors, from, days }
+    private enum CodingKeys: String, CodingKey { case id, name, cycle, daily, colors, from, days, legend, noted }
 
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -45,7 +52,20 @@ struct WidgetSummary: Decodable {
       colors = try c.decode([Colour].self, forKey: .colors)
       from = try c.decode(String.self, forKey: .from)
       days = try c.decode([Int].self, forKey: .days)
+      legend = try c.decodeIfPresent([Colour].self, forKey: .legend) ?? []
+      noted = try c.decodeIfPresent([Int].self, forKey: .noted) ?? []
       start = WidgetSummary.parse(from).flatMap(WidgetSummary.date)
+    }
+
+    /// A gesture of widget 5 laid over: the day cleared, or set to [colour]
+    /// — a colour new to the tracker comes with its legend's label.
+    mutating func apply(_ gesture: Gestures.Entry) {
+      guard let day = WidgetSummary.parse(gesture.day), let i = index(of: day) else { return }
+      guard let c = gesture.c else { return days[i] = -1 }
+      if let known = colors.firstIndex(where: { $0.c.uppercased() == c.uppercased() }) { return days[i] = known }
+      let label = legend.first(where: { $0.id == gesture.l }) ?? legend.first(where: { $0.c.uppercased() == c.uppercased() })
+      colors.append(Colour(c: c.uppercased(), l: label?.l ?? "", id: label?.id))
+      days[i] = colors.count - 1
     }
 
     /// The day's place in [days]; nil outside them.
@@ -98,20 +118,28 @@ struct WidgetSummary: Decodable {
   }
 
   let v: Int
+  let account: String?
   let theme: Theme
   let wordsTable: Words
-  let trackers: [Tracker]
+  private(set) var trackers: [Tracker]
 
   private enum CodingKeys: String, CodingKey {
-    case v, theme, trackers
+    case v, account, theme, trackers
     case wordsTable = "words"
   }
 
-  /// The summary in the App Group; nil when absent, unreadable or newer.
+  /// The summary in the App Group, its account's gestures laid over it in
+  /// tap order; nil when absent, unreadable or newer.
   static func load(defaults: UserDefaults? = UserDefaults(suiteName: appGroup)) -> WidgetSummary? {
     guard let text = defaults?.string(forKey: key), let data = text.data(using: .utf8),
-          let summary = try? JSONDecoder().decode(WidgetSummary.self, from: data), summary.v == version
+          var summary = try? JSONDecoder().decode(WidgetSummary.self, from: data), summary.v == version
     else { return nil }
+    if let account = summary.account {
+      for gesture in Gestures.entries(defaults) where gesture.account == account {
+        guard let i = summary.trackers.firstIndex(where: { $0.id == gesture.tracker }) else { continue }
+        summary.trackers[i].apply(gesture)
+      }
+    }
     return summary
   }
 

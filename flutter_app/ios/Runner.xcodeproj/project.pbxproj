@@ -10,6 +10,7 @@
 		0021EC48D58F2E79200C4505 /* Dots.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6AC65BB46F057C946F18983 /* Dots.swift */; };
 		0286DCFE2466F043AD72C32B /* MonthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86C4E4EA6F29134474464C44 /* MonthView.swift */; };
 		02FA12B36CA62B06189F7896 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D795E5F1BA044E53293D8A23 /* PrivacyInfo.xcprivacy */; };
+		0F9694A3771793549C67E4FC /* Gestures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8F3D1F4060370427E90B25 /* Gestures.swift */; };
 		115832BC82B2D23737C9CF0A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 1FEE1FC3D743A9B474DF3BAF /* PrivacyInfo.xcprivacy */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		16AC647C8C11C87BB4521BCC /* TrackerIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47C2406E1C73C7DE386ABFA6 /* TrackerIntent.swift */; };
@@ -21,11 +22,14 @@
 		32E9F703D9D376D5F3CA9ABA /* Dots.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6AC65BB46F057C946F18983 /* Dots.swift */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
+		3D06595E77DF54A078A0051F /* ColorIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1352A574CB94937CD6558C78 /* ColorIntent.swift */; };
 		4980533EAEC76D26AB55E098 /* Provider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10AD6E8EE8CB81819BEBCAB /* Provider.swift */; };
 		54E19E287F665E35925AB86A /* WidgetRenderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6808D10D82CC41B89AD5983 /* WidgetRenderTests.swift */; };
 		5529E5E7E83BF9A6A1908A5C /* TrackersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5B3B4F712CA33F48654F773 /* TrackersView.swift */; };
+		55BCE0FCB1FEC662CA97FE34 /* ColorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5F196661589B6BC3F66516E /* ColorView.swift */; };
 		58524694487C47C03FB62597 /* TrackersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5B3B4F712CA33F48654F773 /* TrackersView.swift */; };
 		5AECFBA13F6A12416F7423C2 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 69C618C18C9C192439F40663 /* Pods_Runner.framework */; };
+		5B4F770CE93ED27CFEA21B42 /* Gestures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8F3D1F4060370427E90B25 /* Gestures.swift */; };
 		5C915445CBAB535F2E8692E4 /* YearView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B8CA57DEFD4EEFCEDFFB285 /* YearView.swift */; };
 		5E1DD750732D3E4E5EB41952 /* DianDianWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6B5F9601F56A4E1201476D35 /* DianDianWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6C90FBE0E8C2E2FB093879E6 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BB539300A1A123FE19F75D1 /* TodayView.swift */; };
@@ -42,11 +46,13 @@
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		ABA5FCFCB8A0C160440DDBC5 /* WidgetGestureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 283F31FFE3FBF3CA87168021 /* WidgetGestureTests.swift */; };
 		B0015872E7FB87583448327F /* LockViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 389FED1FACCD1D66F51EA5BC /* LockViews.swift */; };
 		C0C2F41BD6ADEB9C2CFDE0D6 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2A2CCC124B0ACA27A2FF6574 /* Localizable.xcstrings */; };
 		C757EB2B372CE4D09ACA22C1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A785D4338955347476BFFDD8 /* Theme.swift */; };
 		CDE8965E44D10D6184BC579B /* DianDianWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0B176201051DB9482F76DD /* DianDianWidgets.swift */; };
 		D2D3B58CCCEB227D32345C9F /* WidgetEntriesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFA70C02EF3F309FF2FF0245 /* WidgetEntriesTests.swift */; };
+		DF1072ED0E42EAFA7D5CB309 /* ColorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5F196661589B6BC3F66516E /* ColorView.swift */; };
 		E87B0F0D503DE69FCFED2E49 /* WidgetSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6B626CF6E00E5D249C68695 /* WidgetSummaryTests.swift */; };
 		EB382405591568E761601BF2 /* Summary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5725780F6F5282053DAAF549 /* Summary.swift */; };
 		ED154869B657DD601D2FBB8F /* MonthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86C4E4EA6F29134474464C44 /* MonthView.swift */; };
@@ -99,11 +105,14 @@
 
 /* Begin PBXFileReference section */
 		06F452E38BE8478A7A621924 /* Silkscreen-Bold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = "Silkscreen-Bold.ttf"; path = "../assets/fonts/Silkscreen-Bold.ttf"; sourceTree = SOURCE_ROOT; };
+		1352A574CB94937CD6558C78 /* ColorIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ColorIntent.swift; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		16720691F55E16AAD9DA87FB /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
+		1A8F3D1F4060370427E90B25 /* Gestures.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Gestures.swift; sourceTree = "<group>"; };
 		1F18217F793EA1AC038E82E6 /* WidgetLinksPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetLinksPlugin.swift; sourceTree = "<group>"; };
 		1FEE1FC3D743A9B474DF3BAF /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		283F31FFE3FBF3CA87168021 /* WidgetGestureTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetGestureTests.swift; sourceTree = "<group>"; };
 		29BF0232B55A5CD05B597F28 /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		2A2CCC124B0ACA27A2FF6574 /* Localizable.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		2A7DFABDEDC9151ABCD01D3E /* Silkscreen-Regular.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = "Silkscreen-Regular.ttf"; path = "../assets/fonts/Silkscreen-Regular.ttf"; sourceTree = SOURCE_ROOT; };
@@ -138,6 +147,7 @@
 		9B8CA57DEFD4EEFCEDFFB285 /* YearView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YearView.swift; sourceTree = "<group>"; };
 		A6B626CF6E00E5D249C68695 /* WidgetSummaryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetSummaryTests.swift; sourceTree = "<group>"; };
 		A785D4338955347476BFFDD8 /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		B5F196661589B6BC3F66516E /* ColorView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ColorView.swift; sourceTree = "<group>"; };
 		C18CC461510451184D36760F /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		CA52174995EEC95329C9C9CA /* DianDianWidgets.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = DianDianWidgets.entitlements; sourceTree = "<group>"; };
 		CE0B176201051DB9482F76DD /* DianDianWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DianDianWidgets.swift; sourceTree = "<group>"; };
@@ -213,6 +223,9 @@
 				E5B3B4F712CA33F48654F773 /* TrackersView.swift */,
 				9B8CA57DEFD4EEFCEDFFB285 /* YearView.swift */,
 				2A2CCC124B0ACA27A2FF6574 /* Localizable.xcstrings */,
+				1352A574CB94937CD6558C78 /* ColorIntent.swift */,
+				B5F196661589B6BC3F66516E /* ColorView.swift */,
+				1A8F3D1F4060370427E90B25 /* Gestures.swift */,
 			);
 			name = DianDianWidgets;
 			path = DianDianWidgets;
@@ -235,6 +248,7 @@
 				A6B626CF6E00E5D249C68695 /* WidgetSummaryTests.swift */,
 				E6808D10D82CC41B89AD5983 /* WidgetRenderTests.swift */,
 				DFA70C02EF3F309FF2FF0245 /* WidgetEntriesTests.swift */,
+				283F31FFE3FBF3CA87168021 /* WidgetGestureTests.swift */,
 			);
 			path = RunnerTests;
 			sourceTree = "<group>";
@@ -594,6 +608,9 @@
 				16AC647C8C11C87BB4521BCC /* TrackerIntent.swift in Sources */,
 				58524694487C47C03FB62597 /* TrackersView.swift in Sources */,
 				5C915445CBAB535F2E8692E4 /* YearView.swift in Sources */,
+				3D06595E77DF54A078A0051F /* ColorIntent.swift in Sources */,
+				DF1072ED0E42EAFA7D5CB309 /* ColorView.swift in Sources */,
+				0F9694A3771793549C67E4FC /* Gestures.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -615,6 +632,9 @@
 				5529E5E7E83BF9A6A1908A5C /* TrackersView.swift in Sources */,
 				8134BAC52354B1A420200F5C /* YearView.swift in Sources */,
 				D2D3B58CCCEB227D32345C9F /* WidgetEntriesTests.swift in Sources */,
+				ABA5FCFCB8A0C160440DDBC5 /* WidgetGestureTests.swift in Sources */,
+				55BCE0FCB1FEC662CA97FE34 /* ColorView.swift in Sources */,
+				5B4F770CE93ED27CFEA21B42 /* Gestures.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -188,8 +188,75 @@ final class WidgetRenderTests: XCTestCase {
     XCTAssertEqual(labels.count, 3, "\(labels)")
   }
 
+  // MARK: Widget 5 (lot 2)
+
+  private static let frColor: [String: Any] = fr.merging([
+    "noColour": "Ajoutez des couleurs dans Dian Dian", "a11yPick": "Colorier\u{00A0}: {label}", "a11yPicked": "{label}, choisi",
+    "a11yMore": "Toutes les couleurs, dans Dian Dian", "colourN": "Couleur {n}",
+  ]) { $1 }
+
+  private static let enColor: [String: Any] = fr.merging([
+    "w": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    "W": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    "m": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+    "M": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    "dShort": "{w} {d}", "dMedium": "{w}, {m} {d}", "dLong": "{W}, {M} {d}",
+    "toColour": "To color in", "a11yDay": "{name}, {date}: {label}", "a11yEmpty": "{name}, {date}: not colored yet",
+    "noColour": "Add colors in Dian Dian", "a11yPick": "Color in: {label}", "a11yPicked": "{label}, chosen",
+    "a11yMore": "All the colors, in Dian Dian", "colourN": "Color {n}", "zeroIsOne": false,
+  ]) { $1 }
+
+  /// One tracker « Sport » with [n] colours in its legend (the third without
+  /// a label), today the second colour or empty.
+  private func colourSummary(theme: [String: String], words: [String: Any], n: Int, coloured: Bool, noted: Bool = false) -> WidgetSummary {
+    let palette = ["#FFD43B", "#8CE99A", "#74C0FC", "#E599F7", "#FFA8A8", "#A5D8FF", "#B2F2BB"]
+    let labels = ["Repos", "Séance", "", "Très très long libellé", "Compétition", "Marche", "Vélo"]
+    let legend: [[String: Any]] = (0..<n).map { ["c": palette[$0], "l": labels[$0], "id": "l\($0)"] }
+    var days = Array(repeating: -1, count: 7 + 365)
+    if coloured && n > 1 { days[349] = 0 }
+    let tracker: [String: Any] = [
+      "id": "t0", "name": "Sport", "cycle": false, "daily": true, "colors": coloured && n > 1 ? [legend[1]] : [], "legend": legend,
+      "from": "2025-12-25", "days": days, "noted": noted ? [349] : [],
+    ]
+    let json: [String: Any] = ["v": 1, "account": "u1", "theme": theme, "words": words, "trackers": [tracker]]
+    return try! JSONDecoder().decode(WidgetSummary.self, from: JSONSerialization.data(withJSONObject: json))
+  }
+
+  func testColorWidget() {
+    for (size, sizeName) in [(CGSize(width: 364, height: 170), "max"), (CGSize(width: 321, height: 148), "se")] {
+      for (lang, theme, words) in [("fr", Self.defaultTheme, Self.frColor), ("en", Self.midnight, Self.enColor)] {
+        for n in [3, 5, 7] {
+          for coloured in [false, true] {
+            let s = colourSummary(theme: theme, words: words, n: n, coloured: coloured)
+            render(ColorView(summary: s, trackerId: "t0", today: today), family: "5-color", size: size, theme: WidgetTheme(s),
+                   name: "\(sizeName)-\(lang)-\(n)-\(coloured ? "coloured" : "empty")")
+          }
+        }
+        let none = colourSummary(theme: theme, words: words, n: 0, coloured: false)
+        render(ColorView(summary: none, trackerId: "t0", today: today), family: "5-color", size: size, theme: WidgetTheme(none),
+               name: "\(sizeName)-\(lang)-no-legend")
+      }
+    }
+    let noted = colourSummary(theme: Self.defaultTheme, words: Self.frColor, n: 5, coloured: true, noted: true)
+    render(ColorView(summary: noted, trackerId: "t0", today: today), family: "5-color", size: CGSize(width: 364, height: 170),
+           theme: WidgetTheme(noted), name: "max-fr-noted")
+    render(ColorView(summary: nil, trackerId: nil, today: today), family: "5-color", size: CGSize(width: 364, height: 170),
+           theme: .fallback, name: "no-session")
+  }
+
+  func testColorWidgetSpeaks() {
+    let s = colourSummary(theme: Self.defaultTheme, words: Self.frColor, n: 7, coloured: true)
+    let labels = spoken(ColorView(summary: s, trackerId: "t0", today: today), size: CGSize(width: 364, height: 170))
+    XCTAssertEqual(labels, [
+      "Sport, mercredi 9 décembre\u{00A0}: Séance",
+      "Colorier\u{00A0}: Repos", "Séance, choisi", "Colorier\u{00A0}: Couleur 3", "Colorier\u{00A0}: Très très long libellé",
+      "Toutes les couleurs, dans Dian Dian",
+    ])
+  }
+
   func testLinks() {
     XCTAssertEqual(WidgetLinkURL.make("today", kind: "today", tracker: "t 1").absoluteString, "mydiandian://widget/today?w=today&t=t%201")
     XCTAssertEqual(WidgetLinkURL.make("list", kind: "lock").absoluteString, "mydiandian://widget/list?w=lock")
+    XCTAssertEqual(WidgetLinkURL.make("day", kind: "color", tracker: "t0").absoluteString, "mydiandian://widget/day?w=color&t=t0")
   }
 }

@@ -15,7 +15,7 @@ FONTS = %w[Silkscreen-Regular.ttf Silkscreen-Bold.ttf DotGothic16-Regular.ttf].f
 # Compiled into the extension only: the bundle's @main, the timeline and the
 # intent (WidgetKit's configuration). Every other Swift file is also compiled
 # into RunnerTests, which tests the logic and renders the views.
-EXTENSION_ONLY = %w[DianDianWidgets.swift Provider.swift TrackerIntent.swift].freeze
+EXTENSION_ONLY = %w[DianDianWidgets.swift Provider.swift TrackerIntent.swift ColorIntent.swift].freeze
 
 project = Xcodeproj::Project.open(File.join(IOS, 'Runner.xcodeproj'))
 runner = project.targets.find { |t| t.name == 'Runner' }

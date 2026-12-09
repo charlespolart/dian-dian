@@ -188,6 +188,13 @@ final class WidgetSummaryTests: XCTestCase {
     XCTAssertEqual(s.lock(on: today).total, 1)
     XCTAssertEqual(s.dayLabel(t, today), "T p1, mercredi 9 décembre\u{00A0}: Bien")
     XCTAssertEqual(s.theme.accent, "#8080A8")
+    // Lot 2: widget 5's account, whole legend and noted days.
+    XCTAssertEqual(s.account, "u1")
+    XCTAssertEqual(t.legend.map(\.id), ["l1", "l2", "l4"])
+    XCTAssertEqual(t.legend.map(\.c), ["#FFEC99", "#8CE99A", "#74C0FC"])
+    XCTAssertEqual(t.legend.map(\.l), ["Bof", "Bien", ""])
+    XCTAssertEqual(t.noted, [t.index(of: today)!])
+    XCTAssertEqual(s.trackers[1].noted, [])
   }
 
   func testColourHex() {
