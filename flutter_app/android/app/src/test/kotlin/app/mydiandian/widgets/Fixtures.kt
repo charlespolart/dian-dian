@@ -35,13 +35,32 @@ object Fixtures {
         "toColour" to "待涂色", "noTracker" to "在 Dian Dian 里新建一个追踪器",
     )
 
+    val en: Map<String, Any> = fr + mapOf(
+        "w" to listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
+        "W" to listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
+        "wl" to listOf("M", "T", "W", "T", "F", "S", "S"),
+        "m" to listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+        "M" to listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"),
+        "ml" to listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"),
+        "dShort" to "{w} {d}", "dMedium" to "{w}, {m} {d}", "dLong" to "{W}, {M} {d}",
+        "toColour" to "To color in", "noTracker" to "Create a tracker in Dian Dian",
+        "a11yDay" to "{name}, {date}: {label}", "a11yEmpty" to "{name}, {date}: not colored yet",
+        "a11yMonthOne" to "{name}, {month}: {n} day colored", "a11yMonthMany" to "{name}, {month}: {n} days colored",
+        "a11yYearOne" to "{name}, {year}: {n} day colored", "a11yYearMany" to "{name}, {year}: {n} days colored",
+        "zeroIsOne" to false,
+    )
+
     val colors = listOf("#FFEC99" to "Bof", "#FFD43B" to "Moyen", "#8CE99A" to "Bien", "#74C0FC" to "Calme", "#E599F7" to "Super")
+    val colorsEn = listOf("#FFEC99" to "Meh", "#FFD43B" to "Okay", "#8CE99A" to "Good", "#74C0FC" to "Calm", "#E599F7" to "Great")
 
     /** One tracker: [set] maps a day's index to its colour's. */
-    fun tracker(id: String, name: String = "T $id", cycle: Boolean = false, daily: Boolean = true, set: Map<Int, Int> = emptyMap(), length: Int = 7 + 365) =
+    fun tracker(
+        id: String, name: String = "T $id", cycle: Boolean = false, daily: Boolean = true, set: Map<Int, Int> = emptyMap(), length: Int = 7 + 365,
+        palette: List<Pair<String, String>> = colors,
+    ) =
         JSONObject()
             .put("id", id).put("name", name).put("cycle", cycle).put("daily", daily)
-            .put("colors", JSONArray(colors.mapIndexed { i, (c, l) -> JSONObject().put("c", c).put("l", l).put("id", "l$i") }))
+            .put("colors", JSONArray(palette.mapIndexed { i, (c, l) -> JSONObject().put("c", c).put("l", l).put("id", "l$i") }))
             .put("from", "2025-12-25")
             .put("days", JSONArray((0 until length).map { set[it] ?: -1 }))
 
@@ -57,12 +76,15 @@ object Fixtures {
         WidgetSummary.parse(json(trackers, words, theme))!!
 
     /** Four trackers with a year of days up to yesterday (a few gaps); the third occasional, the fourth with today empty. */
-    fun year(names: List<String>, todayColoured: Boolean, words: Map<String, Any> = fr, theme: Map<String, String> = defaultTheme): WidgetSummary {
+    fun year(
+        names: List<String>, todayColoured: Boolean, words: Map<String, Any> = fr, theme: Map<String, String> = defaultTheme,
+        palette: List<Pair<String, String>> = colors,
+    ): WidgetSummary {
         val today = 7 + 342
         return summary(names.mapIndexed { i, name ->
             val set = (0 until today).filter { (it * 7 + i) % (9 + i) != 0 }.associateWith { (it * 13 + i) % 5 }.toMutableMap()
             if (todayColoured && i != 3) set[today] = 2
-            tracker("t$i", name, daily = i != 2, set = set)
+            tracker("t$i", name, daily = i != 2, set = set, palette = palette)
         }, words, theme)
     }
 }

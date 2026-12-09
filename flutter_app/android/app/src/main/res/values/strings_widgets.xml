@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The home-screen widgets (chantier 12): the texts the app does not write. -->
+<!-- The home-screen widgets (chantier 12): the texts the app does not write
+     (the widgets' own words come from the app, in its language). -->
 <resources>
     <string name="widget_open">Open Dian Dian</string>
+    <string name="widget_choose">Choose the tracker</string>
+    <string name="widget_today_name">Today</string>
+    <string name="widget_trackers_name">My trackers</string>
+    <string name="widget_month_name">The month</string>
+    <string name="widget_year_name">The year</string>
+    <string name="widget_today_description">Today\'s dot of one tracker, and its week.</string>
+    <string name="widget_trackers_description">Up to four trackers and their week.</string>
+    <string name="widget_month_description">One tracker\'s current month.</string>
+    <string name="widget_year_description">One tracker\'s whole year.</string>
 </resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The widgets' tracker picker: its list (ChooseTrackerActivity). -->
+    <item name="widget_choices" type="id" />
+</resources>

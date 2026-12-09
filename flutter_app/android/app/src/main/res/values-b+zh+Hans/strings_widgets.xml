@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The home-screen widgets (chantier 12): the texts the app does not write. -->
+<!-- The home-screen widgets (chantier 12): the texts the app does not write
+     (the widgets' own words come from the app, in its language). -->
 <resources>
     <string name="widget_open">打开 Dian Dian</string>
+    <string name="widget_choose">选择追踪器</string>
+    <string name="widget_today_name">今天</string>
+    <string name="widget_trackers_name">我的追踪器</string>
+    <string name="widget_month_name">本月</string>
+    <string name="widget_year_name">全年</string>
+    <string name="widget_today_description">一个追踪器的今日圆点和本周。</string>
+    <string name="widget_trackers_description">最多四个追踪器及其本周。</string>
+    <string name="widget_month_description">一个追踪器的本月。</string>
+    <string name="widget_year_description">一个追踪器的全年。</string>
 </resources>

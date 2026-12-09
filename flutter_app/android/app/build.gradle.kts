@@ -104,6 +104,9 @@ dependencies {
 // -PwidgetRenderDir=<dir> writes each painted widget there as a PNG.
 tasks.withType<Test>().configureEach {
     systemProperty("widgetRenderDir", (project.findProperty("widgetRenderDir") ?: "").toString())
+    // -PwidgetPreviewDir=<dir>: the widget picker's previews (English sample),
+    // to copy into res/drawable-nodpi.
+    systemProperty("widgetPreviewDir", (project.findProperty("widgetPreviewDir") ?: "").toString())
     // Robolectric loads the merged manifest's receivers; the Amazon IAP SDK's
     // (from purchases_flutter) is old bytecode the JVM's verifier refuses.
     jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote")

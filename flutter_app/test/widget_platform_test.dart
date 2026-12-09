@@ -44,4 +44,68 @@ void main() {
       }
     });
   });
+
+  group('Android', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    String block(String start, String end) {
+      final i = manifest.indexOf(start);
+      expect(i, isNot(-1), reason: start);
+      return manifest.substring(i, manifest.indexOf(end, i) + end.length);
+    }
+
+    test('the widgets\' links reach the app\'s channel, never a Flutter route', () {
+      // FlutterActivity reads its own activity's meta-data (A7).
+      final main = block('<activity\n            android:name=".MainActivity"', '</activity>');
+      expect(main, matches(RegExp(r'<meta-data\s+android:name="flutter_deeplinking_enabled"\s+android:value="false"\s*/>')));
+      final activity = File('android/app/src/main/kotlin/app/mydiandian/MainActivity.kt').readAsStringSync();
+      expect(activity, contains('app.mydiandian/widget_links'));
+      expect(activity, contains('Links.launchLink(intent, savedInstanceState != null)'));
+    });
+
+    test('the four widgets, each with its description', () {
+      for (final (name, xml, configured) in [
+        ('TodayWidget', 'widget_today', true),
+        ('TrackersWidget', 'widget_trackers', false),
+        ('MonthWidget', 'widget_month', true),
+        ('YearWidget', 'widget_year', true),
+      ]) {
+        final receiver = block('<receiver\n            android:name="app.mydiandian.widgets.$name"', '</receiver>');
+        expect(receiver, contains('android:exported="false"'), reason: name);
+        expect(receiver, contains('android.appwidget.action.APPWIDGET_UPDATE'), reason: name);
+        expect(receiver, contains('android:resource="@xml/$xml"'), reason: name);
+        final info = File('android/app/src/main/res/xml/$xml.xml').readAsStringSync();
+        expect(info.contains('android:configure="app.mydiandian.widgets.ChooseTrackerActivity"'), configured, reason: xml);
+        // The picker opens when the widget is added, and again on a long press (A3).
+        expect(info.contains('android:widgetFeatures="reconfigurable"'), configured, reason: xml);
+        expect(info, isNot(contains('configuration_optional')), reason: xml);
+        expect(info, contains('android:updatePeriodMillis="0"'), reason: xml);
+        expect(info, contains('android:previewImage="@drawable/${xml.replaceFirst('widget_', 'widget_preview_')}"'), reason: xml);
+        expect(File('android/app/src/main/res/drawable-nodpi/${xml.replaceFirst('widget_', 'widget_preview_')}.png').existsSync(), isTrue, reason: xml);
+      }
+      final picker = block('<activity\n            android:name="app.mydiandian.widgets.ChooseTrackerActivity"', '</activity>');
+      expect(picker, contains('android:exported="true"'));
+      expect(picker, contains('android.appwidget.action.APPWIDGET_CONFIGURE'));
+    });
+
+    test('redrawn when the clock, the time zone or the language changes (A15)', () {
+      final receiver = block('<receiver\n            android:name="app.mydiandian.widgets.TimeChangedReceiver"', '</receiver>');
+      for (final action in ['android.intent.action.TIME_SET', 'android.intent.action.TIMEZONE_CHANGED', 'android.intent.action.LOCALE_CHANGED']) {
+        expect(receiver, contains(action));
+      }
+      expect(receiver, isNot(contains('DATE_CHANGED')));
+    });
+
+    test('the widgets\' own texts in the four languages', () {
+      final keys = RegExp(r'<string name="([a-z_]+)"');
+      Set<String> of(String dir) => keys.allMatches(File('android/app/src/main/res/$dir/strings_widgets.xml').readAsStringSync()).map((m) => m.group(1)!).toSet();
+      final english = of('values');
+      expect(english, containsAll(['widget_open', 'widget_choose', 'widget_today_name', 'widget_trackers_name', 'widget_month_name', 'widget_year_name']));
+      for (final dir in ['values-fr', 'values-b+zh+Hans', 'values-b+zh+Hant']) {
+        expect(of(dir), english, reason: dir);
+      }
+      final fr = File('android/app/src/main/res/values-fr/strings_widgets.xml').readAsStringSync();
+      expect(fr, contains('Choisir le tracker'));
+      expect(File('android/app/src/main/res/values-b+zh+Hans/strings_widgets.xml').readAsStringSync(), isNot(contains('您')));
+    });
+  });
 }

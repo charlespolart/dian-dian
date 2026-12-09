@@ -1,0 +1,178 @@
+package app.mydiandian.widgets
+
+import android.app.Activity
+import android.app.AlarmManager
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import androidx.test.core.app.ApplicationProvider
+import app.mydiandian.R
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.ZonedDateTime
+
+// Chantier 12, task 7: the widgets drawn on the home screen, the picker, the
+// taps and midnight — through Robolectric's widget host.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class WidgetsTest {
+    private val ctx get() = ApplicationProvider.getApplicationContext<Context>()
+    private val mgr get() = AppWidgetManager.getInstance(ctx)
+    private val host get() = shadowOf(mgr)
+
+    private fun write(json: String?) {
+        ctx.getSharedPreferences(WidgetSummary.PREFS, Context.MODE_PRIVATE).edit().apply {
+            if (json == null) remove(WidgetSummary.KEY) else putString(WidgetSummary.KEY, json)
+        }.commit()
+    }
+
+    private val today = WidgetSummary.today()
+    private fun summary() = Fixtures.json(listOf(
+        Fixtures.tracker("c", "Cycle", cycle = true),
+        Fixtures.tracker("a", "Humeur"),
+        Fixtures.tracker("b", "Sommeil"),
+    ))
+
+    private fun image(id: Int): ImageView = host.getViewFor(id).findViewById(R.id.image)
+
+    @Before
+    fun fresh() {
+        write(summary())
+        ctx.getSharedPreferences(Choice.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @Test
+    fun drawnWithItsTrackerAndItsWords() {
+        val id = host.createWidget(TodayWidget::class.java, R.layout.widget_image)
+        assertNotNull(image(id).drawable)
+        // Not chosen: the first tracker that is not a Cycle.
+        assertTrue(image(id).contentDescription.toString(), image(id).contentDescription.startsWith("Humeur, "))
+        write(null)
+        BaseWidget.updateAll(ctx)
+        assertEquals("Open Dian Dian", image(id).contentDescription)
+    }
+
+    @Test
+    fun thePickerDrawsTheWidgetBeforeItCloses() {
+        val id = host.createWidget(MonthWidget::class.java, R.layout.widget_image)
+        val start = Intent(ctx, ChooseTrackerActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        val picker = Robolectric.buildActivity(ChooseTrackerActivity::class.java, start).setup().get()
+        // Every open tracker is offered, the Cycle included.
+        assertEquals(listOf("Cycle", "Humeur", "Sommeil"), picker.rows().map { it.tag })
+        picker.rows()[2].performClick()
+        assertEquals("b", Choice.get(ctx, id))
+        assertTrue(image(id).contentDescription.toString(), image(id).contentDescription.startsWith("Sommeil, "))
+        assertEquals(Activity.RESULT_OK, shadowOf(picker).resultCode)
+        assertEquals(id, shadowOf(picker).resultIntent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
+        assertTrue(picker.isFinishing)
+
+        // Reconfigured: redrawn at once with the new choice.
+        val again = Robolectric.buildActivity(ChooseTrackerActivity::class.java, start).setup().get()
+        again.rows()[0].performClick()
+        assertEquals("c", Choice.get(ctx, id))
+        assertTrue(image(id).contentDescription.startsWith("Cycle, "))
+    }
+
+    @Test
+    fun aPickerLeftWithoutAChoiceCancels() {
+        val id = host.createWidget(TodayWidget::class.java, R.layout.widget_image)
+        val start = Intent(ctx, ChooseTrackerActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        val picker = Robolectric.buildActivity(ChooseTrackerActivity::class.java, start).setup().get()
+        assertEquals(Activity.RESULT_CANCELED, shadowOf(picker).resultCode)
+        assertNull(Choice.get(ctx, id))
+    }
+
+    @Test
+    fun theTrackersRowsOpenTheirTracker() {
+        val id = host.createWidget(TrackersWidget::class.java, R.layout.widget_image)
+        val view = host.getViewFor(id)
+        val rows = listOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3).map { view.findViewById<View>(it) }
+        fun tapped(v: View): String? {
+            v.performClick()
+            return shadowOf(ctx as android.app.Application).nextStartedActivity?.dataString
+        }
+        assertEquals("mydiandian://widget/today?w=trackers&t=a", tapped(rows[0]))
+        assertEquals("mydiandian://widget/today?w=trackers&t=b", tapped(rows[1]))
+        assertTrue(rows[0].contentDescription.startsWith("Humeur, "))
+        // Two trackers: the other rows open the list, as the rest of the widget.
+        assertEquals("mydiandian://widget/list?w=trackers", tapped(rows[2]))
+        assertEquals("mydiandian://widget/list?w=trackers", tapped(image(id)))
+    }
+
+    @Test
+    fun theOtherWidgetsOpenTheirPeriod() {
+        val year = host.createWidget(YearWidget::class.java, R.layout.widget_image)
+        image(year).performClick()
+        assertEquals("mydiandian://widget/year?w=year&t=a", shadowOf(ctx as android.app.Application).nextStartedActivity?.dataString)
+        val today = host.createWidget(TodayWidget::class.java, R.layout.widget_image)
+        image(today).performClick()
+        assertEquals("mydiandian://widget/today?w=today&t=a", shadowOf(ctx as android.app.Application).nextStartedActivity?.dataString)
+        // No session: the app opens as from its icon.
+        write(null)
+        BaseWidget.updateAll(ctx)
+        image(today).performClick()
+        val started = shadowOf(ctx as android.app.Application).nextStartedActivity
+        assertNotNull(started)
+        assertNull(started.data)
+    }
+
+    @Test
+    fun aDeletedWidgetForgetsItsChoice() {
+        val id = host.createWidget(TodayWidget::class.java, R.layout.widget_image)
+        Choice.set(ctx, id, "b")
+        TodayWidget().onDeleted(ctx, intArrayOf(id))
+        assertNull(Choice.get(ctx, id))
+    }
+
+    @Test
+    fun midnightIsArmedAtEachDraw() {
+        host.createWidget(YearWidget::class.java, R.layout.widget_image)
+        val alarms = shadowOf(ctx.getSystemService(AlarmManager::class.java)).scheduledAlarms
+        assertEquals(1, alarms.size)
+        assertEquals(AlarmManager.RTC, alarms[0].type)
+        assertEquals(Midnight.next(ZonedDateTime.now()).toInstant().toEpochMilli(), alarms[0].triggerAtTime)
+        // The alarm, the clock, the time zone or the language: the four kinds redrawn.
+        val id = host.createWidget(TodayWidget::class.java, R.layout.widget_image)
+        write(Fixtures.json(listOf(Fixtures.tracker("z", "Lecture"))))
+        TimeChangedReceiver().onReceive(ctx, Intent(Intent.ACTION_TIMEZONE_CHANGED))
+        assertTrue(image(id).contentDescription.startsWith("Lecture, "))
+    }
+
+    @Test
+    fun sizes() {
+        // Portrait: min width × max height; landscape: max width × min height (dp → px).
+        val options = Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 200)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
+        }
+        assertEquals(300 to 360, Sizes.of(options, landscape = false, infoPx = null, density = 2f, defaultDp = 110 to 110))
+        assertEquals(400 to 200, Sizes.of(options, landscape = true, infoPx = null, density = 2f, defaultDp = 110 to 110))
+        // First update, no options yet: the provider's minimum, else the kind's default.
+        assertEquals(330 to 330, Sizes.of(Bundle(), landscape = false, infoPx = 330 to 330, density = 3f, defaultDp = 110 to 110))
+        assertEquals(330 to 750, Sizes.of(Bundle(), landscape = false, infoPx = null, density = 3f, defaultDp = 110 to 250))
+        // A bitmap past what a widget may carry is drawn at a lower density.
+        assertEquals(1f, Sizes.fit(1000, 1000, maxBytes = 8_000_000), 0f)
+        val f = Sizes.fit(4000, 4000, maxBytes = 16_000_000)
+        assertTrue(f < 1f && (4000 * f).toInt() * (4000 * f).toInt() * 4 <= 16_000_000)
+    }
+
+    private fun ChooseTrackerActivity.rows(): List<View> {
+        val list = findViewById<ViewGroup>(R.id.widget_choices)
+        return (0 until list.childCount).map { list.getChildAt(it) }
+    }
+}

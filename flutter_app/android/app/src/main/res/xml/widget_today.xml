@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget « Aujourd'hui » (chantier 12): 2×2 cells, resizable, drawn by widgets/TodayWidget.kt. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_image"
+    android:previewImage="@drawable/widget_preview_today"
+    android:description="@string/widget_today_description"
+    android:configure="app.mydiandian.widgets.ChooseTrackerActivity"
+    android:widgetFeatures="reconfigurable"
+    android:widgetCategory="home_screen" />

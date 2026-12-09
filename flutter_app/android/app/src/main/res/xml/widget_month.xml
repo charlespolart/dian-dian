@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget « Le mois » (chantier 12): 2×2 cells, resizable, drawn by widgets/MonthWidget.kt. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_image"
+    android:previewImage="@drawable/widget_preview_month"
+    android:description="@string/widget_month_description"
+    android:configure="app.mydiandian.widgets.ChooseTrackerActivity"
+    android:widgetFeatures="reconfigurable"
+    android:widgetCategory="home_screen" />

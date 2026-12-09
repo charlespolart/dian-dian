@@ -106,6 +106,20 @@ class PainterTest {
     }
 
     @Test
+    fun previews() {
+        // The widget picker's previews, at 2× (drawable-nodpi), an English sample.
+        val dir = System.getProperty("widgetPreviewDir")?.takeIf { it.isNotEmpty() } ?: return
+        val s = Fixtures.year(listOf("Mood", "Sleep", "Sport", "Reading"), true, Fixtures.en, palette = Fixtures.colorsEn)
+        File(dir).mkdirs()
+        for ((name, bitmap) in listOf(
+            "today" to Painter.today(ctx, s, "t0", today, 340, 340, 2f),
+            "trackers" to Painter.trackers(ctx, s, today, 728, 340, 2f),
+            "month" to Painter.month(ctx, s, "t0", today, 340, 340, 2f),
+            "year" to Painter.year(ctx, s, "t0", today, 728, 764, 2f),
+        )) File(dir, "widget_preview_$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
     fun aZeroSizeDrawsNothingButDoesNotThrow() {
         val b = Painter.today(ctx, null, null, today, 0, 0, density)
         assertEquals(1, b.width)
