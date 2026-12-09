@@ -19,7 +19,9 @@
 -- tip.shown / done / dismissed.<tip>[.notebook], since chantier 5 lot 2
 -- stats.opened.<free|premium>, stats.form_answered and
 -- stats.safety_net.<daily|occasional>, since chantier 6 the Premium pop-up's
--- upsell.<trigger>.shown | tapped | dismissed and its walls upsell_<reason>)
+-- upsell.<trigger>.shown | tapped | dismissed and its walls upsell_<reason>,
+-- since chantier 12 widget.installed.<kind> — the kinds on the home screen,
+-- once a day per device — and widget.opened.<kind>)
 -- are listed in docs/REGISTRE.md, fiche 7.
 
 \pset format aligned
@@ -54,7 +56,7 @@ WHERE NOT (u.vip OR coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.em
 GROUP BY 1, 2, 3
 ORDER BY 1, 2, 4 DESC;
 
-\echo === Parcours d'achat par mur et plateforme, 90 derniers jours (chantier 2) : affiché → formule choisie → achat lancé → issue ===
+\echo === Parcours d’achat par mur et plateforme, 90 derniers jours (chantier 2) : affiché → formule choisie → achat lancé → issue ===
 -- Only the apps that send their version (this release on): an older app's
 -- paywall.<wall> meant the gate before the paywall, not the paywall itself.
 WITH steps AS (
@@ -113,7 +115,7 @@ FROM pop LEFT JOIN walls
   ON walls.mur = 'upsell_' || regexp_replace(pop.raison, '_[0-9]+$', '') AND walls.platform IS NOT DISTINCT FROM pop.platform
 ORDER BY pop.montree DESC;
 
-\echo === Pop-up Premium : part des comptes qui colorient un jour dans les 7 jours qui suivent le jour de sa première apparition, contre les 7 jours qui le précèdent, et leurs jours d'activité moyens (Cycle exclu) ===
+\echo === Pop-up Premium : part des comptes qui colorient un jour dans les 7 jours qui suivent le jour de sa première apparition, contre les 7 jours qui le précèdent, et leurs jours d’activité moyens (Cycle exclu) ===
 -- Each account counted once per trigger, from its first shown. The day it
 -- showed is in neither window: the pop-up comes seconds after a cell of today
 -- was written, so it would fill « before » and « after » with that session.
@@ -142,3 +144,53 @@ SELECT raison, count(*) AS comptes,
        round(avg(avant), 2) AS jours_actifs_avant,
        round(avg(apres), 2) AS jours_actifs_apres
 FROM around GROUP BY raison ORDER BY comptes DESC;
+
+\echo === Widgets (chantier 12) par semaine, 16 dernières : comptes qui en ont posé, ouvertures de l’app par un widget ===
+-- kind: today, trackers, month, year, lock. iOS says which kinds are placed,
+-- not how many of each: comptes_avec counts accounts, never widgets.
+SELECT date_trunc('week', e.created_at)::date AS semaine,
+       split_part(e.name, '.', 3)                                                AS sorte,
+       count(DISTINCT e.user_id) FILTER (WHERE split_part(e.name, '.', 2) = 'installed') AS comptes_avec,
+       count(*) FILTER (WHERE split_part(e.name, '.', 2) = 'opened')                    AS ouvertures,
+       count(DISTINCT e.user_id) FILTER (WHERE split_part(e.name, '.', 2) = 'opened')   AS comptes_ouvrant
+FROM events e JOIN users u ON u.id = e.user_id
+WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+  AND e.name ~ '^widget\.(installed|opened)\.[a-z]+$'
+  AND e.created_at >= date_trunc('week', now()) - interval '15 weeks'
+GROUP BY 1, 2
+ORDER BY 1, 2;
+
+\echo === Retour à J7 et J30, avec ou sans widget (spec des widgets, « Mesure ») ===
+-- Each account's day 0: its first app.open from an app that has the widgets
+-- (the lowest version that ever reported one). Back at J7: an app.open in the
+-- days 7 to 13 after; at J30: in the days 30 to 36. Only the accounts whose
+-- window is over. « avec » = a widget reported at least once, whenever: the
+-- people who place one are not a random draw — a difference here is a hint,
+-- not a proof.
+WITH since AS (
+  SELECT min(string_to_array(app_version, '.')::int[]) AS v
+  FROM events WHERE name LIKE 'widget.installed.%' AND app_version ~ '^\d+\.\d+\.\d+$'),
+people AS (
+  SELECT e.user_id,
+         min(date_trunc('day', e.created_at)) AS day0
+  FROM events e JOIN users u ON u.id = e.user_id, since
+  WHERE NOT (coalesce(u.email, '') ILIKE '%@example.com' OR coalesce(u.email, '') ILIKE '%@overridedev.com' OR coalesce(u.email, '') = 'demo@diandian.app' OR coalesce(u.email, '') ILIKE '%@mydiandian.app')
+    AND e.name = 'app.open' AND e.app_version ~ '^\d+\.\d+\.\d+$'
+    AND string_to_array(e.app_version, '.')::int[] >= since.v
+  GROUP BY 1),
+marked AS (
+  SELECT p.user_id, p.day0,
+         EXISTS (SELECT 1 FROM events w WHERE w.user_id = p.user_id AND w.name LIKE 'widget.installed.%') AS widget,
+         EXISTS (SELECT 1 FROM events a WHERE a.user_id = p.user_id AND a.name = 'app.open'
+                  AND a.created_at >= p.day0 + interval '7 days' AND a.created_at < p.day0 + interval '14 days') AS back_j7,
+         EXISTS (SELECT 1 FROM events a WHERE a.user_id = p.user_id AND a.name = 'app.open'
+                  AND a.created_at >= p.day0 + interval '30 days' AND a.created_at < p.day0 + interval '37 days') AS back_j30
+  FROM people p)
+SELECT CASE WHEN widget THEN 'avec' ELSE 'sans' END AS widget,
+       count(*) FILTER (WHERE day0 < now() - interval '14 days') AS comptes_j7,
+       round(100.0 * count(*) FILTER (WHERE day0 < now() - interval '14 days' AND back_j7)
+             / nullif(count(*) FILTER (WHERE day0 < now() - interval '14 days'), 0), 1) AS pct_j7,
+       count(*) FILTER (WHERE day0 < now() - interval '37 days') AS comptes_j30,
+       round(100.0 * count(*) FILTER (WHERE day0 < now() - interval '37 days' AND back_j30)
+             / nullif(count(*) FILTER (WHERE day0 < now() - interval '37 days'), 0), 1) AS pct_j30
+FROM marked GROUP BY 1 ORDER BY 1;

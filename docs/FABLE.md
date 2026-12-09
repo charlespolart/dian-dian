@@ -81,7 +81,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 | 9 | Entrer sans mur : compte sans identité créé en coulisse, écran d'accueil à quatre boutons, e-mail par code, créer son compte ou rejoindre le sien, Premium sans compte (achat, restauration, reprise des trackers par l'achat), annonces entre deux téléphones, clé dans le trousseau iCloud, écran « Mes données », clé de restauration Android en dernier lot | `2026-11-25-account-later-design.md` ; cas illustrés `2026-11-26-sans-compte-hors-ligne-stories.html` | 10 (il s'appuie sur la copie du téléphone) ; passe avant 2 (le paywall doit connaître le compte invisible) | à estimer, gros ; le plan commence par les vérifications RevenueCat en bac à sable et sur appareils |
 | 10 | Utiliser l'app sans réseau, avec ou sans compte : copie complète sur le téléphone, file des modifications, « le serveur gagne » en cas de conflit, sessions qui durent | `2026-11-26-offline-sync-design.md` ; mêmes cas illustrés | 3 | fait le 2026-11-27 (plan `docs/superpowers/plans/2026-11-27-offline-sync.md`), relu, fusionné ; essais sur deux téléphones à la fin de la release |
 | 11 | Consentement publicitaire : le formulaire de Google affiché avant la première bannière AdMob d'un compte gratuit là où il est requis (Espace économique européen, Royaume-Uni, Suisse), « Choix publicitaires » dans les réglages, rien pour un compte Premium ; pas d'écran de suivi d'Apple (le formulaire ne le demande pas : aucun message « IDFA » publié dans AdMob — décidé le 2026-12-07). Ajouté le 2026-11-26 : l'app affichait la publicité sans rien demander | `2026-12-07-ad-consent-design.md` ; le constat et ses sources : `docs/REGISTRE.md`, fiche 9 | 9 (son écran d'accueil décide du moment où la première bannière peut apparaître) ; le message de consentement publié dans AdMob (fait le 2026-11-26) | construit le 2026-12-07 (spec `docs/superpowers/specs/2026-12-07-ad-consent-design.md`, plan `docs/superpowers/plans/2026-12-07-ad-consent.md`) ; essais sur appareil à la fin de la release |
-| 12 | Widgets de l'écran d'accueil (iPhone et Android), gratuits : lot 1, cinq widgets qui montrent (Aujourd'hui, Mes trackers, Le mois, L'année, et l'écran verrouillé sur iPhone), un toucher ouvre l'app au bon endroit ; lot 2, « Colorier sans ouvrir ». Ajouté le 2026-12-09 : une personne les a demandés par le formulaire de contact ; Charles : gratuits, dans la release en cours | `2026-12-09-widgets-design.md` ; maquettes https://claude.ai/artifact/VdYChGARsQ6MSNZCBFyPXs | lot 1 : 10 (la copie du téléphone), 7 (la vue Mois, pour le widget « Le mois ») ; lot 2 : le lot 1, et son propre spec (le geste entre dans la file hors ligne) | à construire ; une étape de Charles au premier `make prod-ios` (Xcode enregistre l'App Group et l'extension) ; essais sur appareil à la fin de la release |
+| 12 | Widgets de l'écran d'accueil (iPhone et Android), gratuits : lot 1, cinq widgets qui montrent (Aujourd'hui, Mes trackers, Le mois, L'année, et l'écran verrouillé sur iPhone), un toucher ouvre l'app au bon endroit ; lot 2, « Colorier sans ouvrir ». Ajouté le 2026-12-09 : une personne les a demandés par le formulaire de contact ; Charles : gratuits, dans la release en cours | `2026-12-09-widgets-design.md` ; maquettes https://claude.ai/artifact/VdYChGARsQ6MSNZCBFyPXs | lot 1 : 10 (la copie du téléphone), 7 (la vue Mois, pour le widget « Le mois ») ; lot 2 : le lot 1, et son propre spec (le geste entre dans la file hors ligne) | lot 1 construit le 2026-12-09 (plan `docs/superpowers/plans/2026-12-09-widgets-lot1.md`) ; lot 2 : son spec, puis sa construction, dans la release ; une étape de Charles avant le premier `make prod-ios` (« Ce que Charles fait de son côté ») ; « Quoi de neuf » et notes des stores de la release : annoncer le zoom et les widgets ; essais sur appareil à la fin de la release |
 | — | Registre RGPD du projet et politique de confidentialité, en quatre langues ; purge des événements produit au-delà de 13 mois. **Construit le 2026-11-26** : `docs/REGISTRE.md` (onze fiches, les écarts connus), la politique réécrite, la purge, un moyen de tenir une opposition aux événements, les polices du site servies par le site | plan `docs/superpowers/plans/2026-11-26-rgpd-register.md` | — | fait |
 
 Chaque spec finit par une section « Relecture » (du 2026-11-23, ou du
@@ -681,6 +681,57 @@ La liste à faire à la fin :
   - `backend/scripts/prod-events.sql` lit ensuite les pop-ups par raison
     (montrée, touchée, plus tard, achats sur leur mur) et le coloriage 7
     jours après contre 7 jours avant.
+- chantier 12, lot 1 (widgets), sur un iPhone (iOS 17 ou plus) et un
+  Android, en français et en chinois, avec un compte qui a des trackers
+  (dont un Cycle et un « seulement quand ») :
+  - ajouter chacun : sur iPhone « Aujourd'hui », « Mes trackers », « Le
+    mois », « L'année » et, sur l'écran verrouillé, le cercle et la bande ;
+    sur Android les quatre, depuis le sélecteur de widgets (leurs aperçus,
+    leurs noms et descriptions dans la langue du téléphone). Sur Android,
+    le choix du tracker s'ouvre à l'ajout (1, 3, 4), le widget est dessiné
+    dès qu'on choisit, « Annuler » ou le retour n'ajoute rien ; un appui
+    long, « Reconfigurer », rouvre le choix et redessine aussitôt. Sur
+    iPhone, « Modifier le widget » propose tous les trackers ouverts, le
+    Cycle compris ; sans choix, le premier qui n'est pas un Cycle ;
+  - l'aspect, à côté des maquettes : les polices de l'app (Silkscreen pour
+    les noms, DotGothic16), le point du jour en grand et son libellé, « À
+    colorier » en pointillé, l'anneau du jour, les jours à venir pâles ;
+    les thèmes clairs et Minuit ; sur Android, chaque widget agrandi et
+    réduit (le contenu reste centré, « Mes trackers » garde ses quatre
+    lignes) ; un tracker au nom long coupé par « … » ;
+  - toucher chacun, l'app tuée, puis l'app en arrière-plan : « Aujourd'hui »
+    d'un tracker « tous les jours » pas encore colorié ouvre la fenêtre du
+    jour, sinon la vue Année ; « Mes trackers » ouvre le tracker de la
+    ligne touchée, la liste ailleurs ; « Le mois » la vue Mois de ce mois,
+    « L'année » la vue Année de cette année, même quand ce tracker est déjà
+    à l'écran sur une autre année ; l'écran verrouillé, la liste. Sur
+    Android, rouvrir ensuite l'app depuis les Récents ne refait pas le
+    toucher ;
+  - un jour colorié dans l'app : le widget suit en quelques secondes, et
+    dès que l'app passe en arrière-plan ; le thème et la langue changés
+    dans l'app : les widgets suivent ; la langue du téléphone changée :
+    « Ouvrez Dian Dian » suit sur Android ;
+  - minuit, l'app fermée : le lendemain matin le jour a avancé (la semaine,
+    l'anneau, « À colorier ») ; le 31 décembre au soir (date du
+    téléphone), le 1er janvier la semaine montre encore lun. 28 – jeu. 31,
+    le mois et l'année repartent vides ; sur Android, l'heure ou le fuseau
+    changés dans les réglages du téléphone redessinent les widgets ;
+  - se déconnecter : tous les widgets disent « Ouvrez Dian Dian » ; se
+    reconnecter à un autre compte : ses trackers, jamais ceux du premier ;
+    un tracker choisi puis supprimé ou verrouillé (compte gratuit au-delà
+    de 3) : le widget prend le premier tracker ouvert qui n'est pas un
+    Cycle ; seulement des Cycle : « Créez un tracker dans Dian Dian » ;
+  - un tracker Cycle n'est jamais dans « Mes trackers » ni compté par
+    l'écran verrouillé ; il n'apparaît que dans un widget où on l'a choisi ;
+  - StandBy (iPhone en charge, à l'horizontale, verrouillé) : noms, libellés
+    et points masqués selon le réglage du téléphone ;
+  - VoiceOver et TalkBack : chaque widget lu comme une phrase (« Humeur,
+    mercredi 9 décembre : Bien », « Humeur, décembre : 8 jours coloriés »),
+    « Mes trackers » une phrase par ligne, l'écran verrouillé « 2 trackers
+    sur 4 coloriés aujourd'hui » ;
+  - `backend/scripts/prod-events.sql` lit ensuite les sortes de widgets
+    posées par semaine, les ouvertures par un widget, et le retour à J7 et
+    J30 avec ou sans widget.
 
 ## Le repli du trousseau synchronisé (chantier 9, lot 5)
 
@@ -882,6 +933,18 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   `network_mode: host` pour Caddy, ou l'IPv6 de Docker.
 
 ## Ce que Charles fait de son côté (hors code)
+
+- Chantier 12 (widgets), avant le premier `make prod-ios` de la release :
+  ouvrir `flutter_app/ios/Runner.xcworkspace` dans Xcode, cible Runner
+  puis cible DianDianWidgets, onglet « Signing & Capabilities » : équipe
+  MKW79AHB7A, signature automatique, et « App Groups » coché avec
+  `group.app.mydiandian` sur les deux. Xcode enregistre alors le groupe et
+  l'identifiant `app.mydiandian.widgets` dans le compte développeur et
+  refait les profils ; rien à ajouter dans App Store Connect (l'extension
+  part dans l'app). Sans cette étape, l'archive échoue à la signature.
+- Notes de la release (« Quoi de neuf », `flutter_app/lib/data/whats_new.dart`,
+  et notes des stores, `flutter_app/docs/changelogs/X.Y.Z.md`, quatre
+  langues) : annoncer le zoom (mois, semaine) et les widgets, gratuits.
 
 - Chantier 9, lot 2 : enregistrer chez Apple le domaine d'envoi des
   e-mails (« Sign in with Apple for Email Communication » : le domaine

@@ -12,6 +12,16 @@ maquettes : **un premier lot de cinq widgets qui ne font que montrer (1, 2,
 3, 4 et 6), puis le widget 5, « Colorier sans ouvrir », dans un lot à lui**.
 Puis, le même jour : **gratuits, et dans la release en cours** (fin du
 document).
+**Lot 1 construit le 2026-12-09** (plan
+`docs/superpowers/plans/2026-12-09-widgets-lot1.md`, branche
+`feat/widgets`). Ce qui diffère du texte ci-dessous, décidé au plan : sur
+Android, des widgets classiques dessinés en une image (pas Glance, qui
+n'affiche pas les polices de l'app) ; les liens par un canal à nous,
+`app.mydiandian/widget_links`, le routage des liens par Flutter coupé sur
+les deux systèmes ; la mesure compte les sortes de widgets posées (iOS ne
+dit pas combien de chaque). Les décisions du constructeur sont à la fin
+du plan (« Rulings »).
+
 Le reste de ce document est l'avis de Fable : chaque choix qui n'est pas de
 Charles est marqué *(choix de Fable)*. Les principaux (l'approche native,
 iOS 17 pour l'extension, le widget 2 sans réglage, Cycle seulement choisi,
