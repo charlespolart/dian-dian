@@ -201,8 +201,14 @@ devenir anxiogène (ton cozy / pixel-art). À reprendre par un spec
   Pour la série, la recherche recommande de compter les **jours coloriés**
   (rattraper un jour répare la série) et de ne jamais afficher de remise à
   zéro : à reprendre au spec de la série.
-- **Widgets** (iOS WidgetKit, Android) en dernier : point du jour, série,
-  mini-grille du mois, avatar.
+- **Widgets — spécifié le 2026-12-09** :
+  `docs/superpowers/specs/2026-12-09-widgets-design.md` (maquettes :
+  https://claude.ai/artifact/VdYChGARsQ6MSNZCBFyPXs). Demandés par une
+  personne le 2026-12-08. Décidé par Charles le 2026-12-09 : lot 1, cinq
+  widgets qui montrent (Aujourd'hui, Mes trackers, Le mois, L'année, écran
+  verrouillé sur iPhone) ; lot 2, « Colorier sans ouvrir » ; gratuits ; dans
+  la release en cours (FABLE, chantier 12). Série et avatar : avec la série
+  et les avatars, pas avant.
 
 Détail des décisions et du catalogue dans la note de reprise (mémoire de
 session, `handoff_engagement_roadmap`) ; à finir de recopier ici au spec.
