@@ -297,8 +297,8 @@ fait que lire.
 ## Mesure
 
 *(choix de Fable)* Par les événements existants (fiche 7) :
-- une fois par jour, à l'ouverture, les widgets installés (combien de chaque
-  sorte), lus par `home_widget` ;
+- une fois par jour, à l'ouverture, les sortes de widgets installées (iOS
+  ne dit pas combien de chaque), lues par `home_widget` ;
 - `widget.opened` avec la sorte du widget, à chaque ouverture de l'app par
   un widget.
 Rien d'autre : ni le tracker choisi, ni son contenu. Question à suivre :
