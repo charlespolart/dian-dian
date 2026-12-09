@@ -57,6 +57,11 @@ android {
         }
     }
 
+    // The widgets' tests (chantier 12) read the app's resources under Robolectric.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     buildTypes {
         release {
             signingConfig = if (hasReleaseKeystore) {
@@ -86,7 +91,26 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
     // RestoreKeyCodeTest (the JVM, no phone): ./gradlew :app:testDebugUnitTest
     testImplementation("junit:junit:4.13.2")
+    // The widgets' summary and painter (chantier 12): org.json and the
+    // Canvas need Android's classes, drawn natively (PNGs to look at).
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.test:core:1.7.0")
     // java.time for flutter_local_notifications (the reminders), the version
     // its README names for 23.x.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
+
+// The widgets' renders (chantier 12): ./gradlew :app:testDebugUnitTest
+// -PwidgetRenderDir=<dir> writes each painted widget there as a PNG.
+tasks.withType<Test>().configureEach {
+    systemProperty("widgetRenderDir", (project.findProperty("widgetRenderDir") ?: "").toString())
+    // Robolectric loads the merged manifest's receivers; the Amazon IAP SDK's
+    // (from purchases_flutter) is old bytecode the JVM's verifier refuses.
+    jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote")
+}
+// The unit tests package the merged assets, Flutter's included: they wait
+// for Flutter's copy of them (Gradle refuses an undeclared order).
+tasks.configureEach {
+    val variant = Regex("package(\\w+)UnitTestForUnitTest").matchEntire(name)?.groupValues?.get(1) ?: return@configureEach
+    dependsOn("copyFlutterAssets$variant")
 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home-screen widgets (chantier 12): the texts the app does not write. -->
+<resources>
+    <string name="widget_open">打开 Dian Dian</string>
+</resources>
