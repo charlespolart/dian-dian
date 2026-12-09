@@ -85,6 +85,7 @@ working against the new backend.
 - `scripts/sync-scenarios.ts`: K1 (two invisible accounts joined by the key, the other device of the one that goes continues on the one that stays) and K2 (an invisible account on two devices: one creates the account, the other goes on apart then signs in — nothing doubled).
 
 ### Fixed
+- `scripts/smoke.ts` looked for the policy's date of December 8 in the four languages; the policy changed again on December 9 (widgets), so the smoke stopped there and its later checks no longer ran.
 - An account's language as the app records it (`zhCN`, `zhTW`, its own names) is read as Chinese (`lib/emailTexts.ts` `accountMailLang`): the e-mails of a Chinese account came in English whenever the request named no language (app 1.4.0 names none, e.g. the deletion confirmation).
 - `scripts/prod-events.sql` leaves out the VIP accounts in every section, as the other stats scripts do (Charles, 2026-12-09): seven sections left out the test accounts alone, so their counts and the older sections' did not count the same people. `prodScripts.test.ts` checks it for every script.
 - `scripts/prod-events.sql`: three section titles with a straight apostrophe broke psql's `\echo` (« unterminated quoted string ») and were cut; they use ’ now.

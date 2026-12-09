@@ -1868,8 +1868,8 @@ async function main() {
 
     // The privacy policy says what the site counts and where to object, in its four languages.
     for (const [lang, title, tag, updated] of [
-      ['en', 'Website Audience Measurement', 'campaign tag', 'December 8, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '8 décembre 2026'],
-      ['zh-CN', '网站访问统计', '推广标记', '2026年12月8日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月8日'],
+      ['en', 'Website Audience Measurement', 'campaign tag', 'December 9, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '9 décembre 2026'],
+      ['zh-CN', '网站访问统计', '推广标记', '2026年12月9日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月9日'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       assert.ok(policy.includes(title), `the ${lang} policy has its audience section`);
