@@ -662,7 +662,7 @@ class LocalStore {
           return (fate: GestureFate.already, outcome: null);
         }
         await txn.insert('widget_gestures', {'id': id, 'at': DateTime.now().millisecondsSinceEpoch});
-        final data = <String, dynamic>{'pageId': pageId, 'year': year, 'month': month, 'day': day, if (color != null) 'color': color};
+        final data = <String, dynamic>{'pageId': pageId, 'year': year, 'month': month, 'day': day, 'color': ?color};
         final kind = color == null ? 'cell.clear' : 'cell.set';
         Future<SyncOutcome> setAside(String status, {Object? current, String? title}) async {
           final o = SyncOutcome(kind: kind, data: data, status: status, current: current, pageTitle: title);
