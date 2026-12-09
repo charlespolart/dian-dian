@@ -256,6 +256,9 @@ class _AppShellState extends State<AppShell> {
   // One session start per authentication: show the copy + first sync + land
   // on the right screen. Reset on logout.
   bool _sessionStarted = false;
+  // The launch settled without a session: the widgets' summary checked once
+  // (chantier 12, final review I1).
+  bool _widgetsSettled = false;
   // The account whose copy the started session shows: joining an account
   // changes it under a session still started (chantier 9, lot 3).
   String? _sessionUserId;
@@ -1226,7 +1229,18 @@ class _AppShellState extends State<AppShell> {
       unawaited(_reminders.sessionEnded());
       unawaited(_widgets.sessionEnded());
     }
-    if (auth.isAuthenticated) _remindersEndSeen = null;
+    // A launch that settles without a session: a summary a previous run left
+    // (the app killed during a sign-out) goes now, and the widgets say
+    // « Ouvrez Dian Dian » — never the last account's trackers (chantier 12,
+    // final review I1). Once a run; ending a session removes it on its own.
+    if (!auth.isLoading && !auth.isAuthenticated && !_sessionStarted && !_widgetsSettled) {
+      _widgetsSettled = true;
+      unawaited(_widgets.sessionEnded());
+    }
+    if (auth.isAuthenticated) {
+      _remindersEndSeen = null;
+      _widgetsSettled = true;
+    }
     if (!auth.isAuthenticated &&
         _screen != AppScreen.welcome &&
         _screen != AppScreen.email) {

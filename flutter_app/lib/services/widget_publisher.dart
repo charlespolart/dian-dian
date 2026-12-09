@@ -104,13 +104,20 @@ class WidgetPublisher {
     });
   }
 
-  /// An opening (a launch or a return): the day's report, then the summary
-  /// — a new day can move it to a new year.
-  Future<void> opened() => _serial(() async {
-        if (_userId == null) return;
-        await _report();
-        await _write();
-      });
+  /// An opening (a launch or a return): the summary — a new day can move
+  /// it to a new year — and the day's report. The report waits on the
+  /// network, so it stays out of the queue: a slow one must hold back
+  /// neither a write, the flush on hiding, nor the removal at a sign-out
+  /// (final review, I1).
+  Future<void> opened() {
+    if (_userId == null) return _queue;
+    return Future.wait([_serial(_write), _reportOnce()]);
+  }
+
+  Future<void>? _reporting;
+
+  /// One report at a time: an opening during a slow one does not add another.
+  Future<void> _reportOnce() => _reporting ??= _report().catchError((Object e) => debugPrint('Widgets: $e')).whenComplete(() => _reporting = null);
 
   /// Going to the background: a write still waiting goes now, so a day
   /// coloured just before shows on the home screen.

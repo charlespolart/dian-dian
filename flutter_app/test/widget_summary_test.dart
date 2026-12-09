@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:dian_dian/data/widget_summary.dart';
 import 'package:dian_dian/models/cell_model.dart';
 import 'package:dian_dian/models/legend_model.dart';
@@ -39,6 +42,28 @@ Map<String, dynamic> _summary({
 List<Map<String, dynamic>> _trackers(Map<String, dynamic> s) => (s['trackers'] as List).cast<Map<String, dynamic>>();
 
 void main() {
+  test('the golden summary the natives read (test/fixtures/widget_summary_golden.json)', () {
+    // Final review: Swift's WidgetSummaryTests and Kotlin's SummaryTest read
+    // this very file — a key renamed here fails there, not on a phone.
+    final s = _summary(
+      pages: [_page('p1', 0), _page('p2', 1, template: 'cycle'), _page('p3', 2, cadence: Cadence.occasional), _page('p4', 3)],
+      cells: {
+        'p1': [_cell('p1', 2025, 12, 31, '#FFEC99'), _cell('p1', 2026, 12, 8, '#123456'), _cell('p1', 2026, 12, 9, '#8ce99a')],
+        'p2': [_cell('p2', 2026, 12, 9, '#E599F7')],
+      },
+      legends: {
+        'p1': [_legend('l1', 'p1', '#FFEC99', 'Bof'), _legend('l2', 'p1', '#8CE99A', 'Bien')],
+        'p2': [_legend('l3', 'p2', '#E599F7', 'Règles')],
+      },
+      locked: {'p4'},
+    );
+    final json = '${jsonEncode(s)}\n';
+    final file = File('test/fixtures/widget_summary_golden.json');
+    if (Platform.environment['UPDATE_WIDGET_GOLDEN'] == '1') file.writeAsStringSync(json);
+    expect(file.readAsStringSync(), json,
+        reason: 'the summary changed: write it again with UPDATE_WIDGET_GOLDEN=1, then run the Swift and Kotlin golden tests');
+  });
+
   test('the key the natives read', () {
     expect(widgetSummaryKey, 'dd_widget_summary');
   });

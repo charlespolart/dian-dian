@@ -1,6 +1,7 @@
 package app.mydiandian.widgets
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,6 +75,45 @@ class SummaryTest {
         assertNull(WidgetSummary.parse("""{"v":2,"theme":{},"words":{},"trackers":[]}"""))
         assertEquals(listOf("a"), WidgetSummary.parse(Fixtures.json(listOf(Fixtures.tracker("a"))))?.trackers?.map { it.id })
         assertEquals("dd_widget_summary", WidgetSummary.KEY)
+    }
+
+    @Test
+    fun theGoldenSummaryFromDart() {
+        // Written by the Dart test « the golden summary the natives read »:
+        // a key renamed there fails here (final review).
+        val json = java.io.File(System.getProperty("user.dir"), "../../test/fixtures/widget_summary_golden.json").readText()
+        val s = WidgetSummary.parse(json)!!
+        val today = day(2026, 12, 9)
+        assertEquals(listOf("p1", "p2", "p3"), s.trackers.map { it.id })
+        assertEquals(listOf("T p1", "T p2", "T p3"), s.trackers.map { it.name })
+        assertEquals(listOf(false, true, false), s.trackers.map { it.cycle })
+        assertEquals(listOf(true, true, false), s.trackers.map { it.daily })
+        val t = s.trackers[0]
+        fun colour(d: LocalDate) = t.color(d)?.let { t.colors[it] }
+        assertEquals(WidgetSummary.color("#8CE99A"), colour(today)?.c)
+        assertEquals("Bien", colour(today)?.l)
+        assertEquals("Bof", colour(day(2025, 12, 31))?.l)
+        assertEquals(WidgetSummary.color("#123456") to "", colour(day(2026, 12, 8))?.let { it.c to it.l })
+        assertNull(colour(day(2026, 12, 10)))
+        assertEquals("l2", colour(today)?.id)
+        assertEquals("Règles", s.trackers[1].let { c -> c.colors[c.color(today)!!].l })
+        assertEquals(listOf("p1", "p3"), s.listed.map { it.id })
+        assertEquals("p1", s.tracker(null)?.id)
+        assertEquals(1 to 1, s.lock(today))
+        assertEquals("T p1, mercredi 9 décembre\u00A0: Bien", s.dayLabel(t, today))
+        assertEquals(WidgetSummary.color("#8080A8"), s.theme.accent)
+    }
+
+    @Test
+    fun aBadColourIsGray() {
+        // Final review, m2: one colour the app could not write as #RRGGBB
+        // greys that dot, as on iOS — never every widget back to « Ouvrez ».
+        val t = Fixtures.tracker("a", palette = listOf("" to "Vide", "#12" to "Court", "nope!!" to "Pas hex", "#8CE99A" to "Bien"))
+        val s = WidgetSummary.parse(Fixtures.json(listOf(t), theme = Fixtures.defaultTheme + ("accent" to "bleu")))
+        assertNotNull(s)
+        val gray = WidgetSummary.color("#8E8E93")
+        assertEquals(listOf(gray, gray, gray, WidgetSummary.color("#8CE99A")), s!!.trackers.single().colors.map { it.c })
+        assertEquals(gray, s.theme.accent)
     }
 
     @Test

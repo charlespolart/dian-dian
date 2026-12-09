@@ -87,7 +87,7 @@ struct LockWidget: Widget {
     StaticConfiguration(kind: "DianDianLock", provider: StaticProvider()) { entry in
       LockView(entry: entry)
     }
-    .configurationDisplayName("Dian Dian")
+    .configurationDisplayName("Lock Screen")
     .description("How many trackers are colored in today.")
     .supportedFamilies([.accessoryCircular, .accessoryRectangular])
     .contentMarginsDisabled()

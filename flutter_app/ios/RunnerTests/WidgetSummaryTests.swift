@@ -158,6 +158,38 @@ final class WidgetSummaryTests: XCTestCase {
     XCTAssertEqual(en.plural("left", 0), "0 trackers to color")
   }
 
+  func testGoldenSummaryFromDart() throws {
+    // Written by the Dart test « the golden summary the natives read »: a key
+    // renamed there fails here (final review).
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let json = try String(contentsOf: root.appendingPathComponent("test/fixtures/widget_summary_golden.json"), encoding: .utf8)
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: "widget-golden-test"))
+    defaults.set(json, forKey: WidgetSummary.key)
+    defer { defaults.removePersistentDomain(forName: "widget-golden-test") }
+    let s = try XCTUnwrap(WidgetSummary.load(defaults: defaults))
+    let today = day(2026, 12, 9)
+    XCTAssertEqual(s.trackers.map(\.id), ["p1", "p2", "p3"])
+    XCTAssertEqual(s.trackers.map(\.name), ["T p1", "T p2", "T p3"])
+    XCTAssertEqual(s.trackers.map(\.cycle), [false, true, false])
+    XCTAssertEqual(s.trackers.map(\.daily), [true, true, false])
+    let t = s.trackers[0]
+    func colour(_ d: DateComponents) -> WidgetSummary.Colour? { t.color(on: d).map { t.colors[$0] } }
+    XCTAssertEqual(colour(today)?.c, "#8CE99A")
+    XCTAssertEqual(colour(today)?.l, "Bien")
+    XCTAssertEqual(colour(today)?.id, "l2")
+    XCTAssertEqual(colour(day(2025, 12, 31))?.l, "Bof")
+    XCTAssertEqual(colour(day(2026, 12, 8))?.c, "#123456")
+    XCTAssertEqual(colour(day(2026, 12, 8))?.l, "")
+    XCTAssertNil(colour(day(2026, 12, 10)))
+    XCTAssertEqual(s.trackers[1].color(on: today).map { s.trackers[1].colors[$0].l }, "Règles")
+    XCTAssertEqual(s.listed.map(\.id), ["p1", "p3"])
+    XCTAssertEqual(s.tracker(id: nil)?.id, "p1")
+    XCTAssertEqual(s.lock(on: today).done, 1)
+    XCTAssertEqual(s.lock(on: today).total, 1)
+    XCTAssertEqual(s.dayLabel(t, today), "T p1, mercredi 9 décembre\u{00A0}: Bien")
+    XCTAssertEqual(s.theme.accent, "#8080A8")
+  }
+
   func testColourHex() {
     XCTAssertEqual(WidgetSummary.rgb("#8CE99A").map { [$0.r, $0.g, $0.b] }, [0x8C, 0xE9, 0x9A])
     XCTAssertNil(WidgetSummary.rgb("nope"))

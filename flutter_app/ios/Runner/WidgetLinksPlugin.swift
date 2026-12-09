@@ -1,7 +1,8 @@
 import Flutter
 import UIKit
 
-/// The home-screen widgets' links (chantier 12): `mydiandian://widget/…`.
+/// The home-screen widgets' links (chantier 12): `mydiandian://widget/…`;
+/// and the removal of their summary at a session's end.
 /// home_widget only claims links carrying its own `homeWidget` item, so the
 /// widgets' taps come here: the one that launched the app is kept for
 /// `takeLaunch`, the later ones are sent as `opened`. Flutter's own deep
@@ -18,6 +19,9 @@ final class WidgetLinksPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDel
     registrar.addSceneDelegate(instance)
   }
 
+  static let appGroup = "group.app.mydiandian"
+  static let summaryKey = "dd_widget_summary"
+
   static func isWidgetLink(_ url: URL) -> Bool {
     url.scheme == "mydiandian" && url.host == "widget"
   }
@@ -27,6 +31,11 @@ final class WidgetLinksPlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDel
     case "takeLaunch":
       result(launch?.absoluteString)
       launch = nil
+    case "removeSummary":
+      // The widgets' summary at a session's end: home_widget 0.9.4 would
+      // store the null as NSNull, which UserDefaults refuses by killing the app.
+      UserDefaults(suiteName: Self.appGroup)?.removeObject(forKey: Self.summaryKey)
+      result(nil)
     default:
       result(FlutterMethodNotImplemented)
     }

@@ -180,10 +180,14 @@ class WidgetSummary(val theme: Theme, val words: Words, val trackers: List<Track
             return grid
         }
 
-        /** `#RRGGBB` → an opaque colour. */
+        /** iOS's system gray: a colour that is not `#RRGGBB` (final review, m2). */
+        private const val GRAY = 0xFF8E8E93.toInt()
+
+        /** `#RRGGBB` → an opaque colour; anything else greys, as on iOS, never the whole summary. */
         fun color(hex: String): Int {
-            val v = hex.removePrefix("#").toLong(16).toInt()
-            return v or (0xFF shl 24)
+            val s = hex.removePrefix("#")
+            val v = if (s.length == 6) s.toLongOrNull(16) else null
+            return if (v == null) GRAY else v.toInt() or (0xFF shl 24)
         }
     }
 }

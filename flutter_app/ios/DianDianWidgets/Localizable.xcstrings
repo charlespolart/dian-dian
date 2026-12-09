@@ -23,28 +23,6 @@
         }
       }
     },
-    "Dian Dian": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dian Dian"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dian Dian"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dian Dian"
-          }
-        }
-      }
-    },
     "How many trackers are colored in today.": {
       "localizations": {
         "fr": {
@@ -63,6 +41,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "今天有幾個追蹤器已塗色。"
+          }
+        }
+      }
+    },
+    "Lock Screen": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écran verrouillé"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁定屏幕"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鎖定畫面"
           }
         }
       }

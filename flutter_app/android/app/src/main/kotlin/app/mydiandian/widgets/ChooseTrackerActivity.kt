@@ -2,6 +2,7 @@ package app.mydiandian.widgets
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -29,7 +30,9 @@ class ChooseTrackerActivity : Activity() {
         super.onCreate(savedInstanceState)
         setResult(RESULT_CANCELED)
         widgetId = intent?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+        // Exported for the launcher: only an id of our widgets with a tracker
+        // gets the list (final review, m3).
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID || !ours(widgetId)) {
             finish()
             return
         }
@@ -42,6 +45,11 @@ class ChooseTrackerActivity : Activity() {
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         setContentView(content(s))
         window.setLayout((resources.displayMetrics.widthPixels * 0.86f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun ours(id: Int): Boolean {
+        val mgr = AppWidgetManager.getInstance(this)
+        return CHOOSING.any { id in mgr.getAppWidgetIds(ComponentName(this, it)) }
     }
 
     private fun choose(trackerId: String?) {
@@ -114,4 +122,8 @@ class ChooseTrackerActivity : Activity() {
         return root
     }
 
+    companion object {
+        /** The widgets that show one tracker: theirs to choose. */
+        private val CHOOSING = listOf(TodayWidget::class.java, MonthWidget::class.java, YearWidget::class.java)
+    }
 }

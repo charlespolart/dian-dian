@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +42,19 @@ void main() {
       expect(info, contains('com.apple.widgetkit-extension'));
       for (final region in ['fr', '"zh-Hans"', '"zh-Hant"']) {
         expect(project, contains('\t\t\t\t$region,\n'), reason: region);
+      }
+    });
+
+    test('the gallery names the five widgets as the plan does, in the four languages', () {
+      // Final review, m4: the lock widget is « Écran verrouillé », not the app's name.
+      final swift = File('ios/DianDianWidgets/DianDianWidgets.swift').readAsStringSync();
+      final names = [for (final m in RegExp(r'configurationDisplayName\("([^"]+)"\)').allMatches(swift)) m.group(1)!];
+      expect(names, ['Today', 'My trackers', 'The month', 'The year', 'Lock Screen']);
+      final strings = (jsonDecode(File('ios/DianDianWidgets/Localizable.xcstrings').readAsStringSync()) as Map)['strings'] as Map;
+      String? of(String key, String lang) => ((((strings[key] as Map?)?['localizations'] as Map?)?[lang] as Map?)?['stringUnit'] as Map?)?['value'] as String?;
+      expect([for (final n in names) of(n, 'fr')], ["Aujourd'hui", 'Mes trackers', 'Le mois', "L'année", 'Écran verrouillé']);
+      for (final lang in ['zh-Hans', 'zh-Hant']) {
+        expect([for (final n in names) of(n, lang)], everyElement(isNotNull), reason: lang);
       }
     });
   });

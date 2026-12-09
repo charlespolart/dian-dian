@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +51,8 @@ class Rig {
   final theme = ThemeProvider();
   DateTime now = DateTime(2026, 12, 9, 14);
   bool trackWorks = true;
+  // A report on a slow network: set, the events wait for it.
+  Completer<bool>? network;
   late final WidgetPublisher publisher = WidgetPublisher(
     bridge: bridge,
     pages: pages,
@@ -60,6 +63,7 @@ class Rig {
     theme: theme,
     clock: () => now,
     track: (e) async {
+      if (network != null && !await network!.future) return false;
       if (trackWorks) events.add(e);
       return trackWorks;
     },
@@ -243,6 +247,49 @@ void main() {
     expect(widgetKindOf(androidClassName: '.widgets.TrackersWidget'), 'trackers');
     expect(widgetKindOf(iOSKind: 'Other', androidClassName: '.Other'), isNull);
     expect(widgetAndroidClasses.values, everyElement(startsWith('app.mydiandian.widgets.')));
+  });
+
+  test('a report waiting on a slow network holds back neither the writes nor the removal', () async {
+    // Final review, I1: the day's report goes over the network; the summary
+    // is written, flushed and removed on the phone, whatever it waits for.
+    final rig = Rig()..fullCopy();
+    rig.bridge.installed = {'today', 'year'};
+    rig.network = Completer<bool>();
+    unawaited(rig.publisher.sessionStarted('u1'));
+    await settle();
+    expect(rig.bridge.log, ['save', 'refresh'], reason: 'the first write');
+    rig.cells.setContext(pageId: 'a', year: 2026);
+    await rig.cells.setCell(12, 9, '#AAAAAA');
+    await rig.publisher.flush();
+    expect(rig.bridge.log, ['save', 'refresh', 'save', 'refresh'], reason: 'the flush on going to the background');
+    unawaited(rig.publisher.opened());
+    unawaited(rig.publisher.sessionEnded());
+    await settle();
+    expect(rig.bridge.log.sublist(4), ['remove', 'refresh'], reason: 'the sign-out');
+    expect(rig.events, isEmpty);
+    rig.network!.complete(true);
+    await settle();
+    expect(rig.events.toSet(), {'widget.installed.today', 'widget.installed.year'});
+  });
+
+  test('an account switch writes the new account\'s trackers, once', () async {
+    final rig = Rig()..fullCopy();
+    await rig.publisher.sessionStarted('u1');
+    await settle();
+    await rig.publisher.sessionEnded();
+    rig.pages.clear();
+    rig.cells.clear();
+    await settle();
+    rig.bridge.log.clear();
+    rig.bridge.saved.clear();
+    await rig.publisher.sessionStarted('u2');
+    rig.pages.applyBootstrap([pageJson('b', title: 'Sommeil')]);
+    rig.cells.applyCopy({
+      'b': {2025: YearCells.fromList('b', 2025, []), 2026: YearCells.fromList('b', 2026, [])},
+    });
+    await settle();
+    expect(rig.bridge.log, ['save', 'refresh']);
+    expect([for (final t in rig.last['trackers'] as List) (t as Map)['name']], ['Sommeil']);
   });
 
   test('the summary is keyed for the natives', () {

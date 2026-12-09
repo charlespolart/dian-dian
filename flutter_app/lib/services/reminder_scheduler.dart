@@ -242,11 +242,11 @@ class ReminderScheduler extends ChangeNotifier {
         await p.remove(_pastKey);
         await p.setInt(_lastOpenKey, now.millisecondsSinceEpoch);
 
-        // The day's opening, noted only once the server has it.
-        final today = _dayOf(now);
-        if (p.getString(_openDayKey) != today.toIso8601String() && await _track('app.open')) {
-          await p.setString(_openDayKey, today.toIso8601String());
-        }
+        // The day's opening, noted only once the server has it — sent beside
+        // the queue: a slow network must hold back neither the plan, the
+        // removal at a sign-out, nor the landing that waits for this opening
+        // to read the tap that launched the app (widgets final review, I1).
+        unawaited(_reportOpen(_dayOf(now)));
 
         // The permission, as the phone says it now — theirs to count only
         // while the reminders are on (final review, M10).
@@ -264,6 +264,18 @@ class ReminderScheduler extends ChangeNotifier {
         _applied = null;
         await _reschedule();
       });
+
+  Future<void>? _openReport;
+
+  /// One `app.open` at a time: an opening during a slow one adds none.
+  Future<void> _reportOpen(DateTime today) => _openReport ??= () async {
+        final p = await SharedPreferences.getInstance();
+        if (p.getString(_openDayKey) != today.toIso8601String() && await _track('app.open')) {
+          await p.setString(_openDayKey, today.toIso8601String());
+        }
+      }()
+          .catchError((Object e) => debugPrint('Reminders: $e'))
+          .whenComplete(() => _openReport = null);
 
   DateTime _dayOf(DateTime instant) {
     final local = tz.TZDateTime.from(instant, _location ?? tz.UTC);

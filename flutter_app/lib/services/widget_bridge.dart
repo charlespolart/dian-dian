@@ -76,8 +76,17 @@ class HomeWidgetBridge implements WidgetBridge {
     }
   }
 
+  /// Our widgets' channel (also the links'): on iOS it removes the summary.
+  static const _ours = MethodChannel('app.mydiandian/widget_links');
+
+  /// Written by home_widget; removed by our channel on iOS, where
+  /// home_widget 0.9.4 hands the null to UserDefaults as NSNull and the app
+  /// dies (final review: found by the iOS tests' host).
   @override
-  Future<void> save(String? json) => _call(() => HomeWidget.saveWidgetData<String>(widgetSummaryKey, json));
+  Future<void> save(String? json) => _call<void>(() async {
+        if (json == null && defaultTargetPlatform == TargetPlatform.iOS) return _ours.invokeMethod<void>('removeSummary');
+        await HomeWidget.saveWidgetData<String>(widgetSummaryKey, json);
+      });
 
   @override
   Future<void> refresh() => _call<void>(() async {

@@ -98,6 +98,22 @@ class WidgetsTest {
     }
 
     @Test
+    fun thePickerOnlyServesOurOwnWidgets() {
+        // Final review, m3: the picker is exported (the launcher starts it);
+        // an id that is not one of our three widgets with a tracker lists
+        // nothing and writes nothing.
+        val list = host.createWidget(TrackersWidget::class.java, R.layout.widget_image)
+        for (id in listOf(4242, list)) {
+            val start = Intent(ctx, ChooseTrackerActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            val picker = Robolectric.buildActivity(ChooseTrackerActivity::class.java, start).setup().get()
+            assertTrue(picker.isFinishing)
+            assertNull(picker.findViewById<View>(R.id.widget_choices))
+            assertEquals(Activity.RESULT_CANCELED, shadowOf(picker).resultCode)
+            assertNull(Choice.get(ctx, id))
+        }
+    }
+
+    @Test
     fun theTrackersRowsOpenTheirTracker() {
         val id = host.createWidget(TrackersWidget::class.java, R.layout.widget_image)
         val view = host.getViewFor(id)

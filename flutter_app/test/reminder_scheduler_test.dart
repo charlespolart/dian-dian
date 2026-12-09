@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +36,8 @@ class Rig {
   final language = LanguageProvider();
   tz.TZDateTime now;
   late final ReminderScheduler scheduler;
+  // A slow network: set, the events wait for it.
+  Completer<bool>? network;
 
   Rig({required List<Map<String, dynamic>> trackers, Map<String, List<DateTime>> days = const {}, bool fullCopy = true, tz.TZDateTime? at})
       : now = at ?? tz.TZDateTime(paris, 2026, 12, 8, 14) {
@@ -60,6 +63,7 @@ class Rig {
       language: language,
       clock: () => now,
       track: (e) async {
+        if (network != null && !await network!.future) return false;
         events.add(e);
         return true;
       },
@@ -294,6 +298,23 @@ void main() {
     other.events.clear();
     await Future.wait([other.scheduler.opened(), other.scheduler.opened()]);
     expect(other.events.where((e) => e == 'app.open'), hasLength(1), reason: 'two openings at once: the 9th counted once');
+  });
+
+  test('a slow network holds back neither the landing, the plan nor the removal at a sign-out', () async {
+    // Widgets final review, I1: the day's app.open goes over the network; the
+    // session's start (which the launch's reminder and widget taps wait for),
+    // the plan and the removal are the phone's own work.
+    final rig = Rig(trackers: [trackerJson('Humeur', 'evening')]);
+    rig.network = Completer<bool>();
+    await rig.start().timeout(const Duration(seconds: 2));
+    expect(rig.scheduled, ['1 evening 12-8', '2 evening 12-9', '3 evening 12-10', '9 last 12-18']);
+    await rig.scheduler.opened().timeout(const Duration(seconds: 2));
+    await rig.scheduler.sessionEnded().timeout(const Duration(seconds: 2));
+    expect(rig.scheduled, isEmpty);
+    expect(rig.events, isEmpty);
+    rig.network!.complete(true);
+    await settle();
+    expect(rig.events.where((e) => e == 'app.open'), hasLength(1), reason: 'sent once, when the network answers');
   });
 
   test('M6: the settings are read before the session\'s plan, whoever comes first', () async {

@@ -140,6 +140,54 @@ final class WidgetRenderTests: XCTestCase {
     render(LockCircleView(summary: none, today: today), family: "6-lock-circle", size: CGSize(width: 72, height: 72), theme: nil, name: "no-tracker")
   }
 
+  /// SwiftUI builds its accessibility tree only for an app whose
+  /// accessibility is on: turned on here, in the tests only, as
+  /// AccessibilitySnapshot does (libAccessibility's switch).
+  private static let accessibilityOn: Bool = {
+    guard let lib = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW),
+          let set = dlsym(lib, "_AXSApplicationAccessibilitySetEnabled") else { return false }
+    unsafeBitCast(set, to: (@convention(c) (Bool) -> Void).self)(true)
+    return true
+  }()
+
+  /// What VoiceOver finds in [view], hosted in a window: each element's label.
+  private func spoken<V: View>(_ view: V, size: CGSize) -> [String] {
+    XCTAssertTrue(Self.accessibilityOn)
+    let host = UIHostingController(rootView: view.frame(width: size.width, height: size.height))
+    let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+    window.rootViewController = host
+    window.isHidden = false
+    host.view.layoutIfNeeded()
+    RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+    _ = host.view.accessibilityElementCount()
+    RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+    var labels: [String] = []
+    func walk(_ node: NSObject, depth: Int) {
+      guard depth < 40 else { return }
+      if node.isAccessibilityElement, let label = node.accessibilityLabel, !label.isEmpty { return labels.append(label) }
+      let count = node.accessibilityElementCount()
+      if count != NSNotFound, count > 0 {
+        (0..<count).compactMap { node.accessibilityElement(at: $0) as? NSObject }.forEach { walk($0, depth: depth + 1) }
+      } else if let children = node.accessibilityElements as? [NSObject], !children.isEmpty {
+        children.forEach { walk($0, depth: depth + 1) }
+      } else if let v = node as? UIView {
+        v.subviews.forEach { walk($0, depth: depth + 1) }
+      }
+    }
+    walk(host.view, depth: 0)
+    window.isHidden = true
+    return labels
+  }
+
+  func testTrackersHeaderIsTheDate() {
+    // Final review, m5: VoiceOver reads widget 2's header as the date, as on
+    // Android — never the date then seven letters.
+    let s = summary(theme: Self.defaultTheme, words: Self.fr, names: ["Humeur", "Sommeil"], todayColoured: true)
+    let labels = spoken(TrackersView(summary: s, today: today), size: CGSize(width: 364, height: 170))
+    XCTAssertEqual(labels.first, "mercredi 9 décembre", "\(labels)")
+    XCTAssertEqual(labels.count, 3, "\(labels)")
+  }
+
   func testLinks() {
     XCTAssertEqual(WidgetLinkURL.make("today", kind: "today", tracker: "t 1").absoluteString, "mydiandian://widget/today?w=today&t=t%201")
     XCTAssertEqual(WidgetLinkURL.make("list", kind: "lock").absoluteString, "mydiandian://widget/list?w=lock")

@@ -110,6 +110,8 @@ tasks.withType<Test>().configureEach {
     // Robolectric loads the merged manifest's receivers; the Amazon IAP SDK's
     // (from purchases_flutter) is old bytecode the JVM's verifier refuses.
     jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote")
+    // The widgets' summary written by the Dart tests, read by SummaryTest: a new one runs it again.
+    inputs.file(rootProject.file("../test/fixtures/widget_summary_golden.json"))
 }
 // The unit tests package the merged assets, Flutter's included: they wait
 // for Flutter's copy of them (Gradle refuses an undeclared order).

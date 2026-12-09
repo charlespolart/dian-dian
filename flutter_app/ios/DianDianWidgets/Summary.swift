@@ -31,10 +31,27 @@ struct WidgetSummary: Decodable {
     let colors: [Colour]
     let from: String
     let days: [Int]
+    /// [from] read once: the year widget asks for 372 days (final review, m10).
+    let start: Date?
+
+    private enum CodingKeys: String, CodingKey { case id, name, cycle, daily, colors, from, days }
+
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      id = try c.decode(String.self, forKey: .id)
+      name = try c.decode(String.self, forKey: .name)
+      cycle = try c.decode(Bool.self, forKey: .cycle)
+      daily = try c.decode(Bool.self, forKey: .daily)
+      colors = try c.decode([Colour].self, forKey: .colors)
+      from = try c.decode(String.self, forKey: .from)
+      days = try c.decode([Int].self, forKey: .days)
+      start = WidgetSummary.parse(from).flatMap(WidgetSummary.date)
+    }
 
     /// The day's place in [days]; nil outside them.
     func index(of day: DateComponents) -> Int? {
-      guard let start = WidgetSummary.parse(from), let n = WidgetSummary.daysBetween(start, day), n >= 0, n < days.count else {
+      guard let start, let d = WidgetSummary.date(day), let n = WidgetSummary.utc.dateComponents([.day], from: start, to: d).day,
+            n >= 0, n < days.count else {
         return nil
       }
       return n
@@ -100,11 +117,12 @@ struct WidgetSummary: Decodable {
 
   // MARK: Days
 
-  static var utc: Calendar {
+  /// Made once: the widgets ask it for every dot (final review, m10).
+  static let utc: Calendar = {
     var c = Calendar(identifier: .gregorian)
     c.timeZone = TimeZone(identifier: "UTC")!
     return c
-  }
+  }()
 
   /// Today's date where the phone is.
   static func today(now: Date = Date(), timeZone: TimeZone = .current) -> DateComponents {
@@ -120,7 +138,7 @@ struct WidgetSummary: Decodable {
     return DateComponents(year: parts[0], month: parts[1], day: parts[2])
   }
 
-  private static func date(_ day: DateComponents) -> Date? {
+  static func date(_ day: DateComponents) -> Date? {
     utc.date(from: DateComponents(year: day.year, month: day.month, day: day.day))
   }
 

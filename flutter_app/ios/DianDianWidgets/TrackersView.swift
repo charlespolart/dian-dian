@@ -32,6 +32,9 @@ struct TrackersView: View {
               .frame(width: 22)
           }
         }
+        // Read as the date, as on Android — not the date then seven letters (final review, m5).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(s.format(s.words("dLong"), day: today))
       }
       ForEach(s.listed) { t in
         Link(destination: WidgetLinkURL.make("today", kind: "trackers", tracker: t.id)) {
