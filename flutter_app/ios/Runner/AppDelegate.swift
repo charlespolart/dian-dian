@@ -17,5 +17,9 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // The home-screen widgets' links (chantier 12).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WidgetLinksPlugin") {
+      WidgetLinksPlugin.register(with: registrar)
+    }
   }
 }

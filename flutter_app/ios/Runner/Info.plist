@@ -40,7 +40,17 @@
 				<string>com.googleusercontent.apps.1095494651933-1urfthmoit2psn69l0he340fdg14didm</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.mydiandian.widgets</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>mydiandian</string>
+			</array>
+		</dict>
 	</array>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>
