@@ -70,12 +70,15 @@ import 'widgets/premium_notice_dialog.dart';
 import 'services/reminders.dart';
 import 'services/reminder_scheduler.dart';
 import 'services/widget_bridge.dart';
+import 'services/widget_links.dart';
 import 'services/widget_publisher.dart';
 import 'data/reminder_plan.dart';
 import 'models/tracker_settings.dart';
 import 'widgets/reminder_prompt.dart';
 import 'data/reminder_proposer.dart';
 import 'data/window_days.dart';
+import 'data/widget_link.dart';
+import 'data/zoom.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -332,6 +335,18 @@ class _AppShellState extends State<AppShell> {
   late final TipJournal _tips = context.read<TipJournal>();
   StreamSubscription<ReminderMoment>? _reminderTaps;
 
+  /// The home-screen widgets' links (chantier 12), and one tapped before
+  /// the landing's windows were said.
+  late final WidgetLinks _widgetLinks = WidgetLinks();
+  StreamSubscription<Uri>? _widgetTaps;
+  Uri? _pendingWidget;
+
+  /// The tracker a widget opened on this month or this year, once per tap
+  /// (amendment A1): also moves the tracker already open.
+  String? _openPeriodFor;
+  ZoomPeriod? _openPeriod;
+  int _openPeriodTap = 0;
+
   /// A reminder tapped before the landing's windows were said.
   ReminderMoment? _pendingTap;
 
@@ -478,6 +493,7 @@ class _AppShellState extends State<AppShell> {
     // meanwhile is not lost (final review, M15); the settings are read
     // whatever the plugin does (M6).
     _reminderTaps = Reminders().taps.listen(_onReminderTap);
+    _widgetTaps = _widgetLinks.taps.listen(_onWidgetLink);
     _cellsHeard = context.read<CellsProvider>()..addListener(_onCellChange);
     unawaited(_reminders.load());
     try {
@@ -505,6 +521,60 @@ class _AppShellState extends State<AppShell> {
     final pending = launch ?? _pendingTap;
     _pendingTap = null;
     if (pending != null && mounted) _onReminderTap(pending);
+    // Then the widget that started the app, or one tapped meanwhile.
+    final tapped = await _widgetLinks.takeLaunch() ?? _pendingWidget;
+    _pendingWidget = null;
+    if (tapped != null && mounted) _onWidgetLink(tapped);
+  }
+
+  /// A tapped widget (chantier 12, spec « Le toucher »): as a reminder —
+  /// ignored without a session, waiting for the landing's windows.
+  void _onWidgetLink(Uri uri) {
+    final link = WidgetLink.parse(uri);
+    if (link == null || !mounted || !context.read<AuthProvider>().isAuthenticated) return;
+    if (!_landed) {
+      _pendingWidget = uri;
+      return;
+    }
+    unawaited(_openForWidget(link));
+  }
+
+  Future<void> _openForWidget(WidgetLink link) async {
+    // Counted once, when acted on.
+    unawaited(EventsService().track('widget.opened.${link.kind.name}'));
+    // A window open: the tap waits for it to close.
+    while (mounted && Navigator.of(context).canPop()) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    if (!mounted || !context.read<AuthProvider>().isAuthenticated) return;
+    final pages = context.read<PagesProvider>().pages;
+    final cells = context.read<CellsProvider>();
+    final legends = context.read<LegendsProvider>();
+    final now = DateTime.now();
+    final open = widgetOpenFor(
+      link,
+      pages: pages,
+      locked: context.read<PremiumProvider>().lockedTrackerIds(pages),
+      hasLegend: (id) => legends.legendsFor(id).isNotEmpty,
+      colouredToday: (id) => cells.yearsOf(id)[now.year]?.get(now.month, now.day) != null,
+    );
+    final pageId = open.pageId;
+    if (pageId == null) {
+      if (_screen != AppScreen.pageList) _navigate(AppScreen.pageList);
+      return;
+    }
+    cells.setContext(pageId: pageId, year: now.year);
+    legends.setPageId(pageId);
+    _selectedYear = now.year;
+    if (open.todayWindow) {
+      _openTodayFor = pageId;
+      _openTodayTap++;
+    } else {
+      _openPeriodFor = pageId;
+      _openPeriod = open.month ? ZoomPeriod.month(now.year, now.month) : ZoomPeriod.year(now.year);
+      _openPeriodTap++;
+    }
+    _navigate(AppScreen.tracker, pageId: pageId);
   }
 
   /// A tapped reminder: the day it asks for — its one empty tracker of that
@@ -1024,6 +1094,7 @@ class _AppShellState extends State<AppShell> {
         _upsell.cancel();
         UpsellDialog.dismiss();
         _pendingTap = null;
+        _pendingWidget = null;
         _tips.sessionEnded();
         context.read<PagesProvider>().cancelPendingDelete();
         _clearLastTracker();
@@ -1115,6 +1186,7 @@ class _AppShellState extends State<AppShell> {
       _upsell.cancel();
       UpsellDialog.dismiss();
       _pendingTap = null;
+      _pendingWidget = null;
       _tips.sessionEnded();
       _remindersEndSeen = auth.sessionEnded;
       context.read<PagesProvider>().cancelPendingDelete();
@@ -1147,6 +1219,7 @@ class _AppShellState extends State<AppShell> {
     if (!auth.isAuthenticated && !closesStarted && auth.sessionEnded != null && !identical(auth.sessionEnded, _remindersEndSeen)) {
       _remindersEndSeen = auth.sessionEnded;
       _pendingTap = null;
+      _pendingWidget = null;
       _reminderProposer.cancel();
       _upsell.cancel();
       UpsellDialog.dismiss();
@@ -1198,6 +1271,7 @@ class _AppShellState extends State<AppShell> {
       // Today's editor opens only on the tracker a reminder opened, once.
       if (screen != AppScreen.tracker || pageId != _openTodayFor) _openTodayFor = null;
       if (screen != AppScreen.tracker || pageId != _monthFor) _monthFor = null;
+      if (screen != AppScreen.tracker || pageId != _openPeriodFor) _openPeriodFor = null;
     });
     if (screen == AppScreen.tracker && pageId != null) {
       _saveLastTracker(pageId, _selectedYear);
@@ -1220,6 +1294,7 @@ class _AppShellState extends State<AppShell> {
     _engine?.removeListener(_afterSync);
     _lifecycle.dispose();
     unawaited(_reminderTaps?.cancel());
+    unawaited(_widgetTaps?.cancel());
     _cellsHeard?.removeListener(_onCellChange);
     _reminderProposer.cancel();
     _upsell.cancel();
@@ -1391,6 +1466,8 @@ class _AppShellState extends State<AppShell> {
             initialYear: _selectedYear,
             openToday: _openTodayFor != null && _openTodayFor == _activePageId ? _openTodayTap : 0,
             startOnMonth: _monthFor != null && _monthFor == _activePageId,
+            openPeriodTap: _openPeriodFor != null && _openPeriodFor == _activePageId ? _openPeriodTap : 0,
+            openPeriod: _openPeriod,
             onBack: () => _navigate(AppScreen.pageList),
             onOpenSettings: () => _navigate(AppScreen.settings),
             onYearChanged: (year) {

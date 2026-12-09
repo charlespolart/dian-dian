@@ -89,6 +89,8 @@ class TrackerScreen extends StatefulWidget {
     this.now = DateTime.now,
     this.openToday = 0,
     this.startOnMonth = false,
+    this.openPeriodTap = 0,
+    this.openPeriod,
   });
 
   /// Opened on this month's Month view, not the year (the notebook's
@@ -100,6 +102,12 @@ class TrackerScreen extends StatefulWidget {
   /// none: each new one opens it, also on the tracker already open the
   /// next day; a mere rebuild never does.
   final int openToday;
+
+  /// Opened from a home-screen widget (chantier 12): [openPeriod], this
+  /// month or this year, shown — also on the tracker already open, on
+  /// another year or level. A count of the taps, 0 for none, as [openToday].
+  final int openPeriodTap;
+  final ZoomPeriod? openPeriod;
 
   /// Today, for the STATS block of a tracker « seulement quand » (tests).
   final DateTime Function() now;
@@ -247,7 +255,12 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   void initState() {
     super.initState();
     final now = widget.now();
-    _zoom = ZoomController(widget.startOnMonth ? ZoomPeriod.month(now.year, now.month) : ZoomPeriod.year(widget.initialYear), pageId: widget.pageId, now: widget.now)
+    final start = widget.openPeriodTap != 0 && widget.openPeriod != null
+        ? widget.openPeriod!
+        : widget.startOnMonth
+            ? ZoomPeriod.month(now.year, now.month)
+            : ZoomPeriod.year(widget.initialYear);
+    _zoom = ZoomController(start, pageId: widget.pageId, now: widget.now)
       ..onChanged = _onZoom
       ..onHalf = _onHalf;
     _fold = AnimationController(vsync: this, value: 1)
@@ -414,6 +427,20 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
     super.didUpdateWidget(old);
     // A reminder tapped while this tracker was already open.
     if (widget.openToday != 0 && widget.openToday != old.openToday) WidgetsBinding.instance.addPostFrameCallback((_) => _openTodayFromReminder());
+    // A widget tapped while this tracker was already open (amendment A1).
+    final period = widget.openPeriod;
+    if (widget.openPeriodTap != 0 && widget.openPeriodTap != old.openPeriodTap && period != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_showPeriod(period)));
+    }
+  }
+
+  /// [period] shown, once the zoom is free (a path or a gesture under way).
+  Future<void> _showPeriod(ZoomPeriod period) async {
+    if (!mounted) return;
+    await _whenFree();
+    if (!mounted || period == _zoom.period) return;
+    _zoom.goTo(period);
+    await context.read<SyncService>().ensureYear(period.year);
   }
 
   void _openTodayFromReminder() {

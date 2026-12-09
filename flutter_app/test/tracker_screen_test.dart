@@ -71,6 +71,7 @@ class TrackerHarness {
     ValueChanged<int>? onYearChanged,
     int moreLegends = 0,
     bool startOnMonth = false,
+    ValueNotifier<(int, ZoomPeriod?)>? openPeriod,
   }) {
     final client = MockClient((req) async => http.Response('{"error":"x"}', 404));
     final api = ApiService.custom(client: client, tokens: FakeTokens());
@@ -127,11 +128,14 @@ class TrackerHarness {
         if (journal != null) ChangeNotifierProvider<TipJournal>.value(value: journal!),
       ],
       child: MaterialApp(
-        home: ValueListenableBuilder<int>(
-          valueListenable: openToday ?? ValueNotifier(0),
-          builder: (_, tap, _) => TrackerScreen(
-              anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now, openToday: tap, onYearChanged: onYearChanged,
-              startOnMonth: startOnMonth),
+        home: ValueListenableBuilder<(int, ZoomPeriod?)>(
+          valueListenable: openPeriod ?? ValueNotifier((0, null)),
+          builder: (_, period, _) => ValueListenableBuilder<int>(
+            valueListenable: openToday ?? ValueNotifier(0),
+            builder: (_, tap, _) => TrackerScreen(
+                anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now, openToday: tap, onYearChanged: onYearChanged,
+                startOnMonth: startOnMonth, openPeriodTap: period.$1, openPeriod: period.$2),
+          ),
         ),
       ),
     );
@@ -979,6 +983,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('24 Nov 2026'), findsOneWidget, reason: 'the reminder is not lost');
       expect(zoom(tester).period, ZoomPeriod.month(2026, 11), reason: 'and the view went to today');
+    });
+
+    // Chantier 12, amendment A1: a widget tapped while its tracker is on screen.
+    testWidgets('a widget tap moves the open tracker to its period', (tester) async {
+      tabletPortrait(tester);
+      final period = ValueNotifier<(int, ZoomPeriod?)>((0, null));
+      final years = <int>[];
+      final h = TrackerHarness(now: () => now, year: 2025, days: {2025: [], 2026: []}, openPeriod: period, onYearChanged: years.add);
+      await tester.pumpWidget(h.widget);
+      await tester.pumpAndSettle();
+      expect(zoom(tester).period, ZoomPeriod.year(2025), reason: 'restored on another year');
+      period.value = (1, ZoomPeriod.month(2026, 11));
+      await tester.pumpAndSettle();
+      expect(zoom(tester).period, ZoomPeriod.month(2026, 11), reason: 'widget 3: this month');
+      await tester.tap(find.byKey(const Key('zoom.level.year')));
+      await tester.pumpAndSettle();
+      expect(zoom(tester).period.level, ZoomLevel.year);
+      period.notifyListeners(); // a rebuild, the same tap
+      await tester.pumpAndSettle();
+      expect(zoom(tester).period.level, ZoomLevel.year, reason: 'never on a mere rebuild');
+      period.value = (2, ZoomPeriod.year(2026));
+      await tester.pumpAndSettle();
+      expect(zoom(tester).period, ZoomPeriod.year(2026), reason: 'widget 4: this year');
+      expect(years.last, 2026);
+      expect(find.byType(CellEditorDialog), findsNothing);
+    });
+
+    testWidgets('a tracker opened by a widget starts on its period', (tester) async {
+      tabletPortrait(tester);
+      final h = TrackerHarness(now: () => now, year: 2026, days: {2025: [], 2026: []}, openPeriod: ValueNotifier((1, ZoomPeriod.month(2026, 11))));
+      await tester.pumpWidget(h.widget);
+      await tester.pumpAndSettle();
+      expect(zoom(tester).period, ZoomPeriod.month(2026, 11));
     });
 
     testWidgets('today is the screen\'s clock: the grid\'s ring and Aujourd\'hui\'s dot (amendment 5)', (tester) async {
