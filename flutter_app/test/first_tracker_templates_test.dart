@@ -36,7 +36,9 @@ void main() {
     expect([other.settings.cadence, other.settings.scale, other.settings.reminder, other.settings.template], [Cadence.daily, null, Reminder.evening, null]);
     for (final lang in Language.values) {
       expect(LanguageProvider.translationFor(lang, other.titleKey), isNotNull, reason: '$lang');
-      expect(LanguageProvider.translationFor(lang, 'firstTracker.colors'), isNotNull, reason: '$lang');
+      for (final k in ['firstTracker.colors', 'firstTracker.colorNameHint', 'firstTracker.colorsMax', 'firstTracker.colorTaken', 'legend.colorN']) {
+        expect(LanguageProvider.translationFor(lang, k), isNotNull, reason: '$lang $k');
+      }
       for (var i = 0; i < 3; i++) {
         expect(LanguageProvider.translationFor(lang, 'firstTracker.tpl.other.$i'), isNull, reason: '$lang: the old default answer $i is gone');
       }

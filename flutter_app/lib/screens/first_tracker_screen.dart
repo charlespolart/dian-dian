@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -70,7 +71,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   FirstTrackerTemplate? _template;
   bool _titleOpen = false;
   final _titleController = TextEditingController();
-  // Screen 2: the title is renamed by tapping it — the same gesture as in
+  // « And today? »: the title is renamed by tapping it — the same gesture as in
   // the tracker, which nobody guesses otherwise.
   bool _renaming = false;
   final _renameController = TextEditingController();
@@ -80,6 +81,10 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   final List<({String color, String label})> _own = [];
   String? _pick;
   final _nameController = TextEditingController();
+  final _inputKey = GlobalKey();
+
+  /// A faded colour was touched: one line says another answer has it.
+  bool _takenTouched = false;
 
   /// Page + legends once the server has them; created at most once.
   CreatedPage? _created;
@@ -95,8 +100,10 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   @override
   void initState() {
     super.initState();
-    // Continue enables as soon as the custom title is not blank.
+    // Continue enables as soon as the custom title is not blank, and on
+    // « Your colors » as soon as a name is typed (it goes with Continue).
     _titleController.addListener(() => setState(() {}));
+    _nameController.addListener(() => setState(() {}));
   }
 
   @override
@@ -166,41 +173,60 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
 
   bool _taken(String color) => _own.any((l) => l.color == color);
 
-  /// The first palette colour no answer has yet.
-  String? get _freeColor {
-    for (final row in AppTheme.defaultPalette) {
-      for (final c in row) {
-        if (!_taken(c)) return c;
-      }
-    }
-    return null;
+  /// The colour the next answer gets: one of each hue first, never the
+  /// palest (review of 2026-12-10).
+  String? get _freeColor => AppTheme.firstFreeColor(_taken);
+
+  /// The colour picked for the next answer: the one touched while it is
+  /// free, else the next free one.
+  String? get _picked {
+    final pick = _pick;
+    return pick != null && !_taken(pick) ? pick : _freeColor;
   }
 
   void _pickOwn(String color) {
-    if (_taken(color)) return; // one colour per answer
     context.read<AudioService?>()?.play(SoundCue.select);
-    setState(() => _pick = color);
+    // One colour per answer: a faded one is refused, a line says why.
+    setState(() {
+      _takenTouched = _taken(color);
+      if (!_takenTouched) _pick = color;
+    });
   }
 
   void _addOwn() {
     final label = _nameController.text.trim();
-    final pick = _pick;
-    final color = pick != null && !_taken(pick) ? pick : _freeColor;
+    final color = _picked;
     if (label.isEmpty || color == null || _own.length >= _maxOwn) return;
     context.read<AudioService?>()?.play(SoundCue.legendAdd);
     setState(() {
       _own.add((color: color, label: label));
       _nameController.clear();
       _pick = _freeColor;
+      _takenTouched = false;
     });
+    // The field moves down by the answer just shown: keep it above the
+    // keyboard for the next name (after the caret's own reveal, which would
+    // stop this scroll).
+    WidgetsBinding.instance.addPostFrameCallback((_) => scheduleMicrotask(() {
+          final input = _inputKey.currentContext;
+          if (!mounted || input == null) return;
+          Scrollable.ensureVisible(input,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200));
+        }));
   }
 
   void _removeOwn(int index) {
-    context.read<AudioService?>()?.play(SoundCue.press);
-    setState(() => _own.removeAt(index));
+    // PressScale already sounds the touch.
+    setState(() {
+      _own.removeAt(index);
+      _takenTouched = false;
+    });
   }
 
+  /// A name typed and not added goes with Continue: nothing typed is lost.
   void _continueWithColors() {
+    if (_nameController.text.trim().isNotEmpty) _addOwn();
     if (_own.isEmpty) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _step = _Step.today);
@@ -230,9 +256,9 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   }
 
   /// The page this flow would create, if it already exists: same title and
-  /// exactly the template's legends. Happens when a POST was committed but
-  /// its response never arrived (the WS echo brought the page), or when
-  /// another device ran the flow: adopt it rather than create a twin.
+  /// exactly the legends it would make ([_drafts]). Happens when the copy
+  /// already holds it — another device ran the flow, or an earlier run of
+  /// this one — : adopt it rather than create a twin.
   CreatedPage? _adoptable(
     LanguageProvider lang,
     PagesProvider pages,
@@ -440,7 +466,9 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   /// « Autre… »: its colours, one per answer, made here (Charles,
   /// 2026-12-10) — the palette, a name, « + Ajouter », and the ones made.
   Widget _buildColors(LanguageProvider lang) {
-    final pick = _pick != null && !_taken(_pick!) ? _pick : _freeColor;
+    final pick = _picked;
+    final full = _own.length >= _maxOwn;
+    var n = 0;
     return _Card(
       children: [
         Text(
@@ -456,7 +484,8 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          lang.t('legend.firstHint'),
+          // At twelve, the palette and the field are gone: the line says why.
+          lang.t(full ? 'firstTracker.colorsMax' : 'legend.firstHint'),
           style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted),
           textAlign: TextAlign.center,
         ),
@@ -467,10 +496,11 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
             color: _own[i].color,
             label: _own[i].label,
             removeKey: Key('firstTracker.remove.$i'),
+            removeLabel: '${lang.t('common.delete')} ${_own[i].label}',
             onRemove: () => _removeOwn(i),
           ),
         if (_own.isNotEmpty) const SizedBox(height: 8),
-        if (_own.length < _maxOwn) ...[
+        if (!full) ...[
           for (final row in AppTheme.defaultPalette)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -481,6 +511,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
                     _PaletteDot(
                       key: Key('firstTracker.palette.$c'),
                       color: c,
+                      label: lang.t('legend.colorN').replaceAll('{n}', '${++n}'),
                       selected: c == pick,
                       taken: _taken(c),
                       onTap: () => _pickOwn(c),
@@ -488,8 +519,17 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
                 ],
               ),
             ),
+          if (_takenTouched) ...[
+            const SizedBox(height: 4),
+            Text(
+              lang.t('firstTracker.colorTaken'),
+              style: AppFonts.dot(fontSize: 11, color: AppColors.btnResetText),
+              textAlign: TextAlign.center,
+            ),
+          ],
           const SizedBox(height: 12),
           IntrinsicHeight(
+            key: _inputKey,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -500,10 +540,15 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
                     inputFormatters: const [Utf16LengthLimit(30)],
                     style: AppFonts.dot(fontSize: 14, color: AppColors.inputText),
                     decoration: InputDecoration(
-                      hintText: lang.t('tracker.legendPlaceholder'),
+                      hintText: lang.t('firstTracker.colorNameHint'),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       isDense: true,
                     ),
+                    // ✓ adds the answer and keeps the keyboard for the next
+                    // name; on an empty field it closes it.
+                    onEditingComplete: () {
+                      if (_nameController.text.trim().isEmpty) FocusManager.instance.primaryFocus?.unfocus();
+                    },
                     onSubmitted: (_) => _addOwn(),
                   ),
                 ),
@@ -534,7 +579,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
         const SizedBox(height: 16),
         _PrimaryButton(
           label: lang.t('firstTracker.continue'),
-          enabled: _own.isNotEmpty,
+          enabled: _own.isNotEmpty || _nameController.text.trim().isNotEmpty,
           onTap: _continueWithColors,
         ),
       ],
@@ -670,7 +715,7 @@ String _uuidV4() {
 Color _hex(String hex) =>
     Color(int.parse('FF${hex.replaceFirst('#', '')}', radix: 16));
 
-/// The shell card used by both screens.
+/// The shell card used by every screen of the flow.
 class _Card extends StatelessWidget {
   final List<Widget> children;
   const _Card({required this.children});
@@ -761,7 +806,8 @@ class _PrimaryButton extends StatelessWidget {
   }
 }
 
-/// Template tile: name + its legend dots (empty dots and "+ Title" for Other…).
+/// Template tile: name + its legend dots; « Other… » has none, « + Title »
+/// instead (its colours are made on « Your colors »).
 class _Tile extends StatelessWidget {
   final String label;
   final List<String> colors;
@@ -806,25 +852,21 @@ class _Tile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (final c in colors)
-                    Container(
-                      width: 12,
-                      height: 12,
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: placeholder ? AppColors.dotEmpty : _hex(c),
-                        border: placeholder
-                            ? Border.all(color: AppColors.dotBorder, width: 0.5)
-                            : null,
+              if (colors.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final c in colors)
+                      Container(
+                        width: 12,
+                        height: 12,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: _hex(c)),
                       ),
-                    ),
-                ],
-              ),
+                  ],
+                ),
+              ],
               if (placeholder) ...[
                 const SizedBox(height: 6),
                 Text(
@@ -847,15 +889,27 @@ const _maxOwn = 12;
 /// faded when an answer has it (as in the legend window).
 class _PaletteDot extends StatelessWidget {
   final String color;
+
+  /// « Color 7 »: what VoiceOver reads, with its state.
+  final String label;
   final bool selected;
   final bool taken;
   final VoidCallback onTap;
 
-  const _PaletteDot({super.key, required this.color, required this.selected, required this.taken, required this.onTap});
+  const _PaletteDot({super.key, required this.color, required this.label, required this.selected, required this.taken, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      label: label,
+      selected: selected,
+      enabled: !taken,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+      // The whole box takes the touch, not only the circle.
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 1),
@@ -878,6 +932,7 @@ class _PaletteDot extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -887,9 +942,12 @@ class _OwnColor extends StatelessWidget {
   final String color;
   final String label;
   final Key removeKey;
+
+  /// « Delete Enough »: what VoiceOver reads on ×.
+  final String removeLabel;
   final VoidCallback onRemove;
 
-  const _OwnColor({super.key, required this.color, required this.label, required this.removeKey, required this.onRemove});
+  const _OwnColor({super.key, required this.color, required this.label, required this.removeKey, required this.removeLabel, required this.onRemove});
 
   @override
   Widget build(BuildContext context) {
@@ -909,12 +967,15 @@ class _OwnColor extends StatelessWidget {
             Expanded(child: Text(label, style: AppFonts.dot(fontSize: 14, color: AppColors.text))),
             Semantics(
               button: true,
+              label: removeLabel,
+              excludeSemantics: true,
+              onTap: onRemove,
               child: PressScale(
                 key: removeKey,
                 behavior: HitTestBehavior.opaque,
                 onTap: onRemove,
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14), // 44 × 44
                   child: Icon(Icons.close, size: 16, color: AppColors.textMuted),
                 ),
               ),

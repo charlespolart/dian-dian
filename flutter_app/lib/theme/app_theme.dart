@@ -276,6 +276,26 @@ class AppTheme {
     ['#E8456B', '#E06A20', '#E6B800', '#2E7D32', '#1976D2', '#6A1FC0'],
   ];
 
+  /// The colours new answers are given, in order — one of each hue, strong
+  /// enough never to pass for an empty day — before the palette's first
+  /// free one (review of 2026-12-10: the palette's first row is its
+  /// palest). All six are in [defaultPalette].
+  static const List<String> answerColors = ['#7BC47F', '#FFE066', '#FF7AA0', '#74C0FC', '#B197FC', '#FFA364'];
+
+  /// The colour a new answer gets in [palette]: the first of [answerColors]
+  /// it holds that [taken] does not refuse, else its first free one; null
+  /// when every colour is taken.
+  static String? firstFreeColor(bool Function(String hex) taken, {List<List<String>> palette = defaultPalette}) {
+    final all = [for (final row in palette) ...row];
+    for (final c in answerColors) {
+      if (all.contains(c) && !taken(c)) return c;
+    }
+    for (final c in all) {
+      if (!taken(c)) return c;
+    }
+    return null;
+  }
+
   static ThemeData themeDataFor(AppThemeType type) {
     final c = AppColors.colorsFor(type);
     return ThemeData(

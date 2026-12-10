@@ -354,7 +354,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('+ Add'));
       await tester.pumpAndSettle();
-      expect(h.sink.changes.single.$2['color'], '#FFE8D6', reason: 'added in the first free colour, never in a taken one');
+      expect(h.sink.changes.single.$2['color'], '#7BC47F', reason: 'added in the first free answer colour (review of 2026-12-10), never in a taken one');
 
       // Editing Good: Great's colour is refused.
       await tester.tap(find.text('Good'));
@@ -420,6 +420,32 @@ void main() {
       for (final gone in ['Yes · A little · No', 'A lot · A little · None', 'One color', 'Or your own colors']) {
         expect(find.text(gone), findsNothing, reason: gone);
       }
+    });
+
+    // Review of 2026-12-10: the palette's first row is its palest, close to
+    // an empty day; each answer now gets a colour of each hue, and the pick
+    // moves on after each one added.
+    testWidgets('an empty legend: the answers added get a colour of each hue, the pick moving on', (tester) async {
+      final h = await openOrder(tester, legends: const [], days: false);
+      for (final n in ['A', 'B']) {
+        await tester.enterText(find.byType(TextField), n);
+        await tester.ensureVisible(find.text('+ Add'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('+ Add'));
+        await tester.pumpAndSettle();
+      }
+      expect([for (final c in h.sink.changes) c.$2['color']], ['#7BC47F', '#FFE066']);
+      expect(find.text('This color is already in the legend.'), findsNothing, reason: 'the second went in a free colour, not the first\'s');
+    });
+
+    testWidgets('VoiceOver reads each colour of the palette and what × takes back; × is 44 points', (tester) async {
+      final handle = tester.ensureSemantics();
+      await openOrder(tester, days: false);
+      expect(tester.getSemantics(find.byKey(const Key('palette.0,0'))), isSemantics(isButton: true, hasTapAction: true, label: 'Color 1', hasEnabledState: true, isEnabled: true, hasSelectedState: true));
+      final cross = find.bySemanticsLabel('Delete Great');
+      expect(cross, findsOneWidget);
+      expect(tester.getSize(find.ancestor(of: find.byIcon(Icons.close), matching: find.byType(PressScale)).first), const Size(44, 44));
+      handle.dispose();
     });
 
     testWidgets('a legend with colours: no such line', (tester) async {

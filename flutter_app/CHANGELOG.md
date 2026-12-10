@@ -109,10 +109,18 @@ count of the tagged commit (same on iOS and Android).
 - « Autre… » on the first-tracker screen (Charles, 2026-12-10: Oui / Un peu
   / Non by default read as odd): after the title, a « Vos couleurs » step in
   the same card, before « Et aujourd'hui ? » — the legend window's palette
-  (a colour an answer has is faded and refused, the next free one picked
-  after each), a name (30 UTF-16 units), « + Ajouter » or the keyboard's ✓,
-  the answers made with × to take one back, 12 at most; « Continuer » once
-  there is one; today is then coloured with them. The tracker is every day,
+  (a colour an answer has is faded and refused, « Une autre réponse a déjà
+  cette couleur. »), a name (30 UTF-16 units, « ex. : Oui »), « + Ajouter »
+  or the keyboard's ✓ (which keeps the keyboard for the next name), the
+  answers made with × to take one back, 12 at most (then the palette and
+  the field give way to « 12 couleurs au plus. »); « Continuer » once there
+  is one, or a name typed, which it adds; today is then coloured with them.
+  Each new answer, here and in the legend window, gets a colour of each hue
+  in turn (`AppTheme.answerColors`: green, yellow, pink, blue, purple,
+  orange) before the palette's first free one — no longer its palest row,
+  close to an empty day. VoiceOver reads each palette colour (« Couleur 7 »,
+  selected or not, refused when taken) and each × (« Supprimer Assez bu »),
+  44 points, in both places. The tracker is every day,
   reminded in the evening, without a template and its order not set (the
   legend window asks it, as for one's own made with « + »). The tile loses
   its three grey dots; the texts `firstTracker.tpl.other.0`–`2` are gone,
