@@ -148,11 +148,14 @@ count of the tagged commit (same on iOS and Android).
 - The ads, for everyone (Charles, 2026-12-10: they earned next to nothing and gave people a reason to leave in their first days, while the goal is to keep them; the free version keeps its limits, not a banner). Gone: the ads SDK (`google_mobile_ads`, and with it Google's consent SDK), the banner on the list and the tracker and the room kept for it above the system bar (the list's + button, the undo bar and a free account's grid now sit where a Premium account's do), its close button's paywall (`Wall.noAds`, `paywall.no_ads`), « Sans publicité » among the paywall's benefits, the consent form built for this release (chantier 11, spec `docs/superpowers/specs/2026-12-07-ad-consent-design.md`; never shipped) and its settings row « Choix publicitaires », the landscape banner's slot left of the tracker's shell, and AdMob's ids in `ios/Runner/Info.plist` (`GADApplicationIdentifier`, `GADDelayAppMeasurementInit`, `SKAdNetworkItems`) and the Android manifest (`APPLICATION_ID`, `DELAY_APP_MEASUREMENT_INIT`), whose manifest now removes the `AD_ID` permission whatever a library would merge in; the iOS build's `CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES` (Podfile and `ios/Flutter/*.xcconfig`), only there for the ads SDK's headers; and `PremiumProvider.premiumKnown`, which only held the consent back until the Premium state was known. `test/no_ads_test.dart` keeps them out. The privacy policy (backend 1.3.1) says the app shows no ads since 2.0.0.
 
 ### Fixed
-- A legend row lines up (Charles, 2026-12-10: « moche les alignements »): ✎
-  and × sit on one axis, centred in the row (✎ was on the name's line, ×
-  in the middle); TOP / BOTTOM / APART is a tag right after the name (it was
-  under the dot); the « in the scale » chip starts where the names start (it
-  was at the bottom right). ✎ opens the editor like the name's line.
+- A legend row is one line (Charles, 2026-12-10: « moche les alignements »,
+  then « les btn in the scale on peut peut-être les sortir, on comprend même
+  pas que c'est cliquable »): the dot, the name and, in a scale, its TOP /
+  BOTTOM / APART tag right after it (it was under the dot); ✎ and × on the
+  name's axis (✎ was on the first line, × in the middle). The « in the scale
+  » / « out of the scale » chip under each name is gone: the colour's window
+  (tap the row or ✎) has a switch « Dans l'échelle » (« Sinon à part : ni en
+  haut ni en bas, comme Repos ou Malade. ») when the tracker is a scale.
 - First tracker, « Et aujourd'hui ? »: choosing a colour no longer makes the
   card jump. « Pas aujourd'hui » is now a button without fill the size of
   « Ouvrir mon tracker » that replaces it, and the chosen answer's half-point

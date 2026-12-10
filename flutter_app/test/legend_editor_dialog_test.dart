@@ -307,9 +307,11 @@ void main() {
       expect(find.textContaining('Check the order'), findsNothing);
     });
 
-    // Charles, 2026-12-10: « moche les alignements » — the pencil on the first
-    // line, the chip at the bottom right, × in the middle, TOP under the dot.
-    testWidgets('a legend row lines up: ✎ and × on one axis, the marker on the name\'s line, the chip under the name', (tester) async {
+    // Charles, 2026-12-10: « moche les alignements », then « trop moche … les
+    // btn in the scale on peut peut-être les sortir, on comprend même pas que
+    // c'est cliquable »: one line per colour, the scale's tag after the name,
+    // ✎ and × on its axis; « in the scale » is set in the colour's window.
+    testWidgets('a legend row is one line: the name, its tag, ✎ and × on one axis; no chip in the list', (tester) async {
       tester.view.physicalSize = const Size(1179, 2556);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
@@ -321,23 +323,44 @@ void main() {
       ]);
       Finder row(String label) => find.ancestor(of: find.text(label), matching: find.byKey(const Key('legend.row')));
       Finder inRow(String label, Finder f) => find.descendant(of: row(label), matching: f);
-      final chipLefts = <double>{};
-      for (final (label, marker, chip) in [('Great', 'TOP', 'in the scale'), ('Okay', null, 'in the scale'), ('Low', 'BOTTOM', 'in the scale'), ('Sick', 'APART', 'out of the scale')]) {
+      expect(find.text('in the scale'), findsNothing);
+      expect(find.text('out of the scale'), findsNothing);
+      for (final (label, marker) in [('Great', 'TOP'), ('Okay', null), ('Low', 'BOTTOM'), ('Sick', 'APART')]) {
         final name = tester.getRect(find.text(label));
         final edit = tester.getCenter(inRow(label, find.byIcon(Icons.edit)));
         final cross = tester.getCenter(inRow(label, find.byIcon(Icons.close)));
         expect(edit.dy, closeTo(cross.dy, 0.5), reason: '$label: ✎ and × on one axis');
+        expect(edit.dy, closeTo(name.center.dy, 1), reason: '$label: on the name\'s line');
         final box = tester.getRect(row(label)); // its 4-point margin below included
-        expect(edit.dy, closeTo((box.top + box.bottom - 4) / 2, 1), reason: '$label: centred in the row');
+        expect(name.center.dy, closeTo((box.top + box.bottom - 4) / 2, 1), reason: '$label: one line, centred');
         if (marker != null) {
           expect(tester.getCenter(inRow(label, find.text(marker))).dy, closeTo(name.center.dy, 1), reason: '$label: $marker on the name\'s line');
           expect(tester.getRect(inRow(label, find.text(marker))).left, greaterThan(name.left), reason: '$label: $marker after the name');
         }
-        final chipBox = tester.getRect(find.ancestor(of: inRow(label, find.text(chip)), matching: find.byType(Container)).first);
-        expect(chipBox.top, greaterThan(name.bottom), reason: '$label: the chip under the name');
-        chipLefts.add(chipBox.left - name.left);
       }
-      expect(chipLefts, {0.0}, reason: 'every chip starts where the names start');
+    });
+
+    testWidgets('the colour\'s window: « In the scale » on for a colour in it, off when apart; absent without a scale', (tester) async {
+      await openOrder(tester, page: {'scale': true}, days: false, legends: [
+        legendJson('l1', 'p', '#FFEC99', 0, label: 'Great'),
+        {...legendJson('l2', 'p', '#74C0FC', 1, label: 'Sick'), 'inScale': false},
+      ]);
+      await tester.tap(find.text('Great'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sick'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    });
+
+    testWidgets('different kinds: the colour\'s window has no « In the scale »', (tester) async {
+      await openOrder(tester, page: {'scale': false}, days: false);
+      await tester.tap(find.text('Great'));
+      await tester.pumpAndSettle();
+      expect(find.text('In the scale'), findsNothing);
+      expect(find.byType(Switch), findsNothing);
     });
 
     testWidgets('opened to check the order (the tracker settings): the line is there from the start', (tester) async {
@@ -345,7 +368,7 @@ void main() {
       expect(find.textContaining('Check the order'), findsOneWidget);
     });
 
-    testWidgets('with a scale: TOP on the first in the scale, BOTTOM on its last, APART aside; the chip puts a colour apart and back', (tester) async {
+    testWidgets('with a scale: TOP on the first in the scale, BOTTOM on its last, APART aside; the colour\'s window puts it apart and back', (tester) async {
       final h = await openOrder(tester, page: {'scale': true}, legends: [
         legendJson('l1', 'p', '#FFEC99', 0, label: 'Great'),
         legendJson('l2', 'p', '#FFD43B', 1, label: 'Good'),
@@ -355,15 +378,22 @@ void main() {
       expect(inRow('Great', 'TOP'), findsOneWidget);
       expect(inRow('Good', 'BOTTOM'), findsOneWidget);
       expect(inRow('Sick', 'APART'), findsOneWidget);
-      expect(inRow('Sick', 'out of the scale'), findsOneWidget);
-      await tester.tap(inRow('Good', 'in the scale'));
-      await tester.pumpAndSettle();
+      Future<void> toggleIn(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.text('In the scale'), findsOneWidget);
+        expect(find.text('Otherwise apart: neither top nor bottom, like Rest or Sick.'), findsOneWidget);
+        await tester.tap(find.byType(Switch));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+      }
+      await toggleIn('Good');
       expect(h.sink.log, [['legend.settings', {'id': 'l2', 'inScale': false}]]);
       expect(inRow('Good', 'APART'), findsOneWidget);
       expect(inRow('Great', 'TOP'), findsOneWidget);
       expect(find.text('BOTTOM'), findsNothing, reason: 'one colour left in the scale: its top only');
-      await tester.tap(inRow('Sick', 'out of the scale'));
-      await tester.pumpAndSettle();
+      await toggleIn('Sick');
       expect(h.sink.log.last, ['legend.settings', {'id': 'l3', 'inScale': true}]);
     });
 

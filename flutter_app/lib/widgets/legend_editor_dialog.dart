@@ -239,6 +239,29 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
             ),
           ],
         ),
+        // A scale: this colour in it, or apart (it was a chip on each row of
+        // the list, not understood as a button; Charles, 2026-12-10).
+        if (_page?.scale == true) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(lang.t('legend.inScaleTitle'), style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+                    Text(lang.t('legend.inScaleHint'), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+                  ],
+                ),
+              ),
+              Switch(
+                value: (legend as LegendModel).inScale,
+                activeTrackColor: AppColors.accent,
+                onChanged: (_) => _toggleInScale(legend),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
         CustomPaint(
           size: const Size(double.infinity, 1),
@@ -315,8 +338,6 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
                 index: i,
                 legend: legends[i],
                 marker: _markerOf(legends[i] as LegendModel, lang),
-                chip: scale ? lang.t((legends[i] as LegendModel).inScale ? 'legend.inScale' : 'legend.outOfScale') : null,
-                onChip: () => _toggleInScale(legends[i] as LegendModel),
                 isDragging: _draggingIndex == i,
                 parseHex: _parseHex,
                 onDragStarted: () {
@@ -1140,19 +1161,12 @@ class _HuePainter extends CustomPainter {
 /// tracker list: drag the handle (a copy of the row follows the finger),
 /// the row under it highlights, the dragged row greys out. Tapping the dot
 /// + label opens the legend's editor (label + color).
-/// Where a legend's name starts after its dot: its chip starts there too.
-const double _nameIndent = 24;
-
 class _DraggableLegendTile extends StatelessWidget {
   final int index;
   final dynamic legend;
 
   /// TOP, BOTTOM or APART (a scale); null otherwise.
   final String? marker;
-
-  /// « in the scale » / « out of the scale » (a scale), toggled by a tap.
-  final String? chip;
-  final VoidCallback onChip;
   final bool isDragging;
   final Color Function(String) parseHex;
   final VoidCallback onDragStarted;
@@ -1168,8 +1182,6 @@ class _DraggableLegendTile extends StatelessWidget {
     required this.index,
     required this.legend,
     this.marker,
-    this.chip,
-    required this.onChip,
     required this.isDragging,
     required this.parseHex,
     required this.onDragStarted,
@@ -1230,81 +1242,53 @@ class _DraggableLegendTile extends StatelessWidget {
                 childWhenDragging: handleBox,
                 child: handleBox,
               ),
-            // The name's line (tap: its editor), and under the name the chip
-            // of a scale. ✎ and × sit on one axis, centred in the row
-            // (Charles, 2026-12-10: « moche les alignements »).
+            // One line: the dot, the name and, in a scale, its tag; tap: the
+            // colour's window, where it is put in or out of the scale.
+            // ✎ and × on the name's axis (Charles, 2026-12-10).
             Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    button: true,
-                    child: PressScale(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: ghost ? null : onTap,
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(4, 8, 0, chip != null ? 4 : 8),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: parseHex(legend.color),
-                              ),
-                            ),
-                            const SizedBox(width: _nameIndent - 14),
-                            Flexible(
-                              child: MarqueeText(
-                                text: legend.label,
-                                style: AppFonts.dot(
-                                  fontSize: 13,
-                                  color: AppColors.text,
-                                ),
-                              ),
-                            ),
-                            // A scale: TOP, BOTTOM or APART, a tag on the name.
-                            if (marker != null) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                decoration: BoxDecoration(
-                                  border: Border.all(color: AppColors.accent),
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                                child: Text(marker!, style: AppFonts.pixel(fontSize: 8, color: AppColors.accent)),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  // The chip that puts the colour apart or back in the scale,
-                  // where the names start.
-                  if (chip != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4 + _nameIndent, 0, 0, 8),
-                      child: Semantics(
-                        button: true,
-                        child: PressScale(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: ghost ? null : onChip,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: AppColors.shell,
-                              border: Border.all(color: AppColors.inputBorder),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(chip!, style: AppFonts.dot(fontSize: 10, color: AppColors.text)),
+              child: Semantics(
+                button: true,
+                child: PressScale(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: ghost ? null : onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 0, 8),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 14,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: parseHex(legend.color),
                           ),
                         ),
-                      ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: MarqueeText(
+                            text: legend.label,
+                            style: AppFonts.dot(
+                              fontSize: 13,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ),
+                        // A scale: TOP, BOTTOM or APART, a tag on the name.
+                        if (marker != null) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                              border: Border.all(color: AppColors.accent),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: Text(marker!, style: AppFonts.pixel(fontSize: 8, color: AppColors.accent)),
+                          ),
+                        ],
+                      ],
                     ),
-                ],
+                  ),
+                ),
               ),
             ),
             // ✎ opens the editor too (the name's line says it to a screen

@@ -291,7 +291,10 @@ Histoires 3 à 7. `LegendEditorDialog` gagne :
   ne la posent pas.
 - **Du plus au moins** : HAUT sur la première couleur de l'échelle, BAS sur
   la dernière, À PART sur une couleur hors échelle ; sur chaque ligne, une
-  puce « dans l'échelle » / « hors échelle » qui se touche pour basculer ;
+  puce « dans l'échelle » / « hors échelle » qui se touche pour basculer
+  (*Charles, 2026-12-10* : la puce n'était pas comprise comme un bouton ;
+  l'interrupteur « Dans l'échelle » est dans la fenêtre de la couleur, la
+  ligne ne garde que l'étiquette HAUT / BAS / À PART) ;
   on glisse pour ranger ; un bouton **« ⇅ Inverser l'ordre »** retourne la
   liste. Une échelle rangée à l'envers retournerait toutes les phrases
   (« monte » au lieu de « baisse ») : d'où les repères.
