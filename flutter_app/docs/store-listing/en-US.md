@@ -9,24 +9,40 @@ Dian Dian - Year Tracker
 Color your year, day by day
 
 ### Promotional text (170)
-Track your year in colors. Create custom trackers, color-code each day, and watch your habits come to life with beautiful dot grids.
+> Set on the 2.0.0 release day, not before: it says there are no ads, and 1.4.0 shows some until then (live text until then: commit 0077fa8).
+
+New in 2.0: home-screen widgets, works offline, no account needed, and no ads. Track your year in colors, one dot a day.
 
 ### Keywords (100)
 year,tracker,habit,pixel,mood,journal,daily,color,dot,grid,planner,streak,log,wellness,period,sleep
 
+> Proposed with 2.0.0, for Charles to decide: `log,grid` replaced by `widget` (year,tracker,habit,pixel,mood,journal,daily,color,dot,planner,streak,widget,wellness,period,sleep).
+
 ### Description (4000)
 ```text
-Dian Dian is a visual year tracker where every day becomes a colorful dot. Track anything — mood, habits, reading, fitness, periods — and watch your year fill up with color.
+Dian Dian is a visual year tracker where every day becomes a colorful dot. Track anything — mood, habits, reading, fitness, sleep, periods — and watch your year fill up with color.
 
 Your year at a glance:
 - 12×31 grid showing every day of the year
 - Custom color legends for each tracker
 - Quick-fill: select a legend, then tap to color days instantly
 - Add comments to remember what made each day special
-- Stats & insights: streaks, distribution, monthly progress
+- Zoom from the whole year to a month or a week
+- Stats page: streaks, distribution, monthly progress
+- Gentle reminders in the morning or the evening
 - Export your tracker as a shareable image
 - 7 themes including dark mode
 - Available in English, French, 简体中文, and 繁體中文
+
+On your home screen:
+- Widgets show your trackers at a glance
+- Color today's dot without opening the app
+
+Your way:
+- No ads, for everyone
+- No account needed to start
+- Works offline: everything is saved on your phone and syncs as soon as the network is back
+- Create an account (email code, Apple or Google) to find your trackers on all your devices
 
 Premium unlocks:
 - Unlimited trackers (free: 3)
@@ -34,9 +50,8 @@ Premium unlocks:
 - Animated cursors
 - Image export
 - Detailed statistics
-- No ads
 
-Your data syncs across all your devices in real time. Simple, beautiful, and private.
+Simple, beautiful, and private.
 
 Terms of Use (EULA): https://diandian.overridedev.com/terms
 ```
@@ -61,10 +76,22 @@ YOUR YEAR AT A GLANCE
 • Custom color legends for each tracker
 • Quick-fill: select a legend, then tap to color days instantly
 • Add comments to remember what made each day special
+• Zoom from the whole year to a month or a week
 • Stats & insights: streaks, distribution, monthly progress
+• Gentle reminders in the morning or the evening
 • Export your tracker as a shareable image
 • 7 themes including dark mode
 • Available in English, French, 简体中文 and 繁體中文
+
+ON YOUR HOME SCREEN
+• Widgets show your trackers at a glance
+• Color today's dot without opening the app
+
+YOUR WAY
+• No ads, for everyone
+• No account needed to start
+• Works offline: everything is saved on your phone and syncs as soon as the network is back
+• Create an account (email code or Google) to find your trackers on all your devices
 
 HOW IT WORKS
 1. Create a tracker and define your color legend (green = gym, blue = reading — whatever you like).
@@ -84,9 +111,8 @@ PREMIUM UNLOCKS
 • Animated cursors
 • Image export
 • Detailed statistics
-• No ads
 
-Your data syncs across all your devices in real time. Simple, beautiful, and private.
+Simple, beautiful, and private.
 
 Made with care by OVERRIDE — one pixel at a time.
 
