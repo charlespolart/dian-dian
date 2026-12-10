@@ -63,6 +63,9 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
   TrackerTemplate? _sheet;
   Cadence _sheetCadence = Cadence.daily;
   Reminder _sheetReminder = Reminder.evening;
+  /// The reminder « Seulement quand » turned to No, given back by « Tous
+  /// les jours » unless another one was chosen meanwhile (Charles, 2026-12-10).
+  Reminder? _sheetReminderBefore;
   bool _sheetEstimate = false;
 
   @override
@@ -110,6 +113,7 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
       _sheetName.text = t.title(lang.lang);
       _sheetCadence = t.cadence;
       _sheetReminder = t.reminder;
+      _sheetReminderBefore = null;
       _sheetEstimate = t.estimate;
     });
   }
@@ -370,13 +374,27 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
           reminderHints: false,
           // « Seulement quand » has no reminder (the plan's amendment).
           onChanged: (c) => setState(() {
+            if (c == _sheetCadence) return;
             _sheetCadence = c;
-            if (c == Cadence.occasional) _sheetReminder = Reminder.none;
+            if (c == Cadence.occasional) {
+              if (_sheetReminder != Reminder.none) _sheetReminderBefore = _sheetReminder;
+              _sheetReminder = Reminder.none;
+            } else {
+              _sheetReminder = _sheetReminderBefore ?? _sheetReminder;
+              _sheetReminderBefore = null;
+            }
           }),
         ),
         const SizedBox(height: 8),
         SettingTitle(lang.t('reminder.title')),
-        ReminderChoices(value: _sheetReminder, lang: lang, onChanged: (r) => setState(() => _sheetReminder = r)),
+        ReminderChoices(
+          value: _sheetReminder,
+          lang: lang,
+          onChanged: (r) => setState(() {
+            _sheetReminder = r;
+            _sheetReminderBefore = null;
+          }),
+        ),
         if (t.id == 'cycle' && _sheetCadence == Cadence.occasional) ...[
           const SizedBox(height: 8),
           Row(

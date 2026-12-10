@@ -12,6 +12,9 @@ count of the tagged commit (same on iOS and Android).
 
 ## [Unreleased]
 
+### Fixed
+- Back to « Tous les jours » gives the reminder back (found on the device by Charles, 2026-12-10): « Seulement les jours où ça arrive » turns it to No, and coming back left it there — on a template's sheet of « Nouveau tracker » (Sleep's morning, the others' evening) and in a tracker's settings (as « Rétablir » would). A reminder chosen meanwhile stays (`create_tracker_dialog_test`, `tracker_settings_sheet_test`).
+
 ## [2.0.0] - 2026-12-10
 
 ### Added

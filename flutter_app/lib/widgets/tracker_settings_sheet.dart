@@ -90,8 +90,11 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
     if (page.cadence == cadence) return;
     // « Seulement quand » has no reminder: it would ring on the days without.
     final silence = cadence == Cadence.occasional && page.reminder != Reminder.none;
+    // Back to « Tous les jours » gives back the reminder it turned to No, as
+    // « Rétablir » would (Charles, 2026-12-10).
+    final back = cadence == Cadence.daily && page.reminder == Reminder.none ? _reminderBefore : null;
     setState(() => _reminderBefore = silence ? page.reminder : null);
-    await context.read<PagesProvider>().updateSettings(widget.pageId, cadence: cadence, reminder: silence ? Reminder.none : null, confirmFill: true);
+    await context.read<PagesProvider>().updateSettings(widget.pageId, cadence: cadence, reminder: silence ? Reminder.none : back, confirmFill: true);
   }
 
   Future<void> _undoReminder() async {

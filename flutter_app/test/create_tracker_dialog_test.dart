@@ -112,6 +112,25 @@ void main() {
     expect([h.created['title'], h.created['cadence'], h.created['reminder'], h.created['template']], ['Running', 'occasional', 'none', 'exercise']);
   });
 
+  testWidgets('back to « Every day » on a template\'s sheet brings its reminder back (Charles, 2026-12-10)', (tester) async {
+    final h = await open(tester);
+    await tapText(tester, 'Sleep');
+    await tapText(tester, 'Only the days it happens');
+    await tapText(tester, 'Every day, even the days without');
+    await tapText(tester, '+ Create');
+    expect([h.created['cadence'], h.created['reminder']], ['daily', 'morning'], reason: 'Sleep reminds in the morning');
+  });
+
+  testWidgets('a reminder chosen while « Only the days it happens » stays when back to « Every day »', (tester) async {
+    final h = await open(tester);
+    await tapText(tester, 'Mood');
+    await tapText(tester, 'Only the days it happens');
+    await tapText(tester, 'No');
+    await tapText(tester, 'Every day, even the days without');
+    await tapText(tester, '+ Create');
+    expect([h.created['cadence'], h.created['reminder']], ['daily', 'none']);
+  });
+
   testWidgets('the reminder of a template\'s sheet can be changed', (tester) async {
     final h = await open(tester);
     await tapText(tester, 'Mood');

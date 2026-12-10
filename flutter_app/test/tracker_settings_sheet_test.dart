@@ -126,6 +126,15 @@ void main() {
     expect(find.textContaining('Reminder set to No'), findsNothing);
   });
 
+  testWidgets('back to « Every day » right after « Only when it happens » brings the reminder back (Charles, 2026-12-10)', (tester) async {
+    final h = await open(tester, page: {'cadence': 'daily', 'reminder': 'evening'});
+    await tapText(tester, 'Only when it happens');
+    await tapText(tester, 'Every day');
+    expect(h.settings, {'id': 'p', 'cadence': 'daily', 'reminder': 'evening', 'fillConfirmed': true});
+    expect(h.pages.pages.single.reminder, Reminder.evening);
+    expect(find.textContaining('Reminder set to No'), findsNothing);
+  });
+
   testWidgets('back to « Every day » brings no reminder back', (tester) async {
     final h = await open(tester, page: {'cadence': 'occasional', 'reminder': 'none'});
     await tapText(tester, 'Every day');
