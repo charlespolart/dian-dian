@@ -6,9 +6,13 @@ Sources : la recherche `docs/research/reports/Prix abonnement et achat à vie.md
 occidental, relevé de 36 apps le 2026-11-22) et l'audit de prod
 `docs/research/audit-2026-11-22.md`.
 
-**État** : grille décidée le 2026-11-23, à appliquer dans les stores par
-Charles le 1er décembre. Dans les stores, seule la configuration Android a
-changé (essais ajoutés le 2026-11-23) ; aucun prix n'a bougé.
+**État** : grille décidée le 2026-11-23. Sur l'App Store, les nouveaux
+prix sont programmés pour le **11 décembre 2026**, dans 173 des 175 pays,
+le prix maintenu pour les abonnés existants (vu par Charles dans App Store
+Connect le 2026-12-10). Jusque-là, le paywall affiche les anciens prix : il
+lit ceux du store et n'en écrit aucun, et son badge d'économie suivra seul
+(62 % aujourd'hui, 58 % ensuite). Sur Google Play, seuls les essais ont
+changé (ajoutés le 2026-11-23).
 
 ## En bref
 
