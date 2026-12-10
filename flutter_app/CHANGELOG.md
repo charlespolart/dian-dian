@@ -68,7 +68,10 @@ count of the tagged commit (same on iOS and Android).
 
 ### Changed
 - The order of the colours says what it is for (Charles, 2026-12-10: « on
-  comprend pas à quoi ça sert de choisir ça »): each answer gains a line —
+  comprend pas à quoi ça sert de choisir ça », « on comprend pas que c'est
+  un settings qui influe les stats »): in the legend window the card opens
+  with « Pour des stats justes », the title the Stats page gives the same
+  question; each answer gains a line —
   « Stats : niveau et tendance » for « Du plus au moins », « Stats : combien
   de fois chacune » for « Des sortes différentes » — in the legend window,
   on the Stats page and in the tracker's settings; in the legend window the

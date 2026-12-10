@@ -262,8 +262,11 @@ void main() {
     testWidgets('two colours never ordered: the card under the list asks how they go', (tester) async {
       final h = await openOrder(tester);
       expect(find.text('Great, Good: these colors go…'), findsOneWidget);
-      // Each answer says what it changes (Charles, 2026-12-10: « on comprend
-      // pas à quoi ça sert de choisir ça »).
+      // The card says first that it is for the stats, as the Stats page's
+      // question does (Charles, 2026-12-10: « on comprend pas que c'est un
+      // settings qui influe les stats »), then each answer what it changes.
+      expect(find.text('For accurate stats'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('For accurate stats')).dy, lessThan(tester.getTopLeft(find.text('Great, Good: these colors go…')).dy));
       expect(find.text('like Heavy → Medium → Light\nStats: level and trend'), findsOneWidget);
       expect(find.text('like Running, Weights, Yoga\nStats: how often each'), findsOneWidget);
       expect(find.text(answer), findsOneWidget);

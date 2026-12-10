@@ -663,6 +663,14 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
       ),
       child: Column(
         children: [
+          // First, what the card is for: the same title as the Stats page's
+          // question (Charles, 2026-12-10).
+          Text(
+            lang.t('statsPage.form.title'),
+            textAlign: TextAlign.center,
+            style: AppFonts.pixel(fontSize: 10, color: AppColors.title),
+          ),
+          const SizedBox(height: 6),
           Text(
             lang.t('legend.order.question').replaceAll('{a}', first).replaceAll('{b}', second),
             textAlign: TextAlign.center,
