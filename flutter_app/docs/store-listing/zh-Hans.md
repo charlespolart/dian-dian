@@ -14,7 +14,7 @@
 2.0 新功能：主屏幕小组件、离线使用、无需账户，而且不再有广告。用色彩记录你的一年，每天一个点。
 
 ### Keywords (100)
-> Not recorded yet: keywords are not public. Copy them from App Store Connect.
+习惯,打卡,心情,情绪,日记,像素,手账,自律,生理期,经期,睡眠,小组件,目标,健康,日历,统计,计划
 
 ### Description (4000)
 ```text
