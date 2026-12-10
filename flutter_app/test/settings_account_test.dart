@@ -22,6 +22,7 @@ import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/screens/identity_flow.dart';
 import 'package:dian_dian/services/purchase_service.dart';
 import 'package:dian_dian/widgets/account_section.dart';
+import 'package:dian_dian/widgets/purchase_rows.dart';
 import 'package:dian_dian/widgets/top_bar.dart';
 
 import 'auth_fakes.dart';
@@ -108,7 +109,11 @@ void main() {
         ChangeNotifierProvider.value(value: cells),
         ChangeNotifierProvider(create: (_) => premium ?? PremiumProvider()),
       ],
-      child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: AccountSection(onLogout: () async => logouts++)))),
+      // The settings' purchase rows (under Premium since 2.0.1) and the account section.
+      child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: Column(children: [
+        PurchaseRows(tile: (label, onTap) => TextButton(onPressed: onTap, child: Text(label))),
+        AccountSection(onLogout: () async => logouts++),
+      ])))),
     ));
     await tester.pumpAndSettle();
     expect(auth.isAuthenticated, isTrue);

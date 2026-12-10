@@ -79,9 +79,11 @@ BubblePlacement placeBubble({
   }
   if (!fitted) rect = Offset(clampX(rect.left), clampY(rect.top)) & bubble; // no room anywhere: on screen at least
   final horizontal = chosen == AxisDirection.left || chosen == AxisDirection.right;
+  // Its base on the straight edge, past the corners ([_bubbleOutline]).
+  const end = _bubbleRadius + _arrowHalf;
   final arrow = horizontal
-      ? (anchor.center.dy - rect.top).clamp(10.0, math.max(10.0, bubble.height - 20))
-      : (anchor.center.dx - rect.left).clamp(10.0, math.max(10.0, bubble.width - 20));
+      ? (anchor.center.dy - rect.top).clamp(end, math.max(end, bubble.height - end))
+      : (anchor.center.dx - rect.left).clamp(end, math.max(end, bubble.width - end));
   return BubblePlacement(rect, chosen, arrow.toDouble(), fitted: fitted);
 }
 
@@ -172,7 +174,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
   Timer? _successTimer;
 
   /// The side the bubble took, known at layout: the arrow points back.
-  final _bubbleSide = ValueNotifier(AxisDirection.right);
+  final _bubblePlaced = ValueNotifier<(AxisDirection, double)>((AxisDirection.right, 0));
 
   /// The bubble found no clear room: its body lets touches through.
   final _bubbleFitted = ValueNotifier(true);
@@ -235,7 +237,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
     _arrive.dispose();
     _leave.dispose();
     _finger.dispose();
-    _bubbleSide.dispose();
+    _bubblePlaced.dispose();
     _bubbleFitted.dispose();
     super.dispose();
   }
@@ -276,7 +278,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
                 targets: widget.placeAround ?? targets,
                 side: widget.side,
                 safe: MediaQuery.paddingOf(context),
-                placed: _bubbleSide,
+                placed: _bubblePlaced,
                 avoid: widget.avoid,
                 fitted: _bubbleFitted,
               ),
@@ -291,10 +293,6 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
                     // success has nothing to touch: it takes none.
                     child: IgnorePointer(ignoring: success, child: _PassThrough(fitted: _bubbleFitted, child: _bubble(success))),
                   ),
-                ),
-                LayoutId(
-                  id: _Slot.arrow,
-                  child: IgnorePointer(child: ScaleTransition(scale: scale, child: _Arrow(color: success ? AppColors.okText : AppColors.accent, side: _bubbleSide))),
                 ),
               ],
             ),
@@ -316,14 +314,17 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
       liveRegion: true,
       child: Material(
       type: MaterialType.transparency,
-      child: Container(
-      padding: const EdgeInsets.fromLTRB(13, 10, 13, 10),
-      decoration: BoxDecoration(
-        color: AppColors.shell,
-        border: Border.all(color: edge, width: 1.5),
-        borderRadius: BorderRadius.circular(11),
-        boxShadow: [BoxShadow(color: AppColors.title.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 4))],
+      // The bubble and its arrow, one line (2.0.1, device test: the arrow read
+      // closed, the bubble's edge drawn across its base).
+      child: CustomPaint(
+      painter: _BubblePainter(
+        edge: edge,
+        fill: AppColors.shell,
+        shadow: BoxShadow(color: AppColors.title.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 4)),
+        placed: _bubblePlaced,
       ),
+      child: Padding(
+      padding: const EdgeInsets.fromLTRB(13, 10, 13, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -370,6 +371,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
             ),
         ],
       ),
+    ),
     ),
     ),
     ),
@@ -462,7 +464,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
       );
 }
 
-enum _Slot { bubble, arrow }
+enum _Slot { bubble }
 
 /// When the bubble did not [fitted] (read at each touch, set at layout:
 /// nothing to rebuild), a hit on [child] counts only where a [_TakesTouch]
@@ -507,7 +509,7 @@ class _BubbleLayout extends MultiChildLayoutDelegate {
   final List<Rect> targets;
   final AxisDirection side;
   final EdgeInsets safe;
-  final ValueNotifier<AxisDirection> placed;
+  final ValueNotifier<(AxisDirection, double)> placed;
   final List<Rect> avoid;
   final ValueNotifier<bool> fitted;
   _BubbleLayout({required this.targets, required this.side, required this.safe, required this.placed, required this.avoid, required this.fitted});
@@ -518,16 +520,7 @@ class _BubbleLayout extends MultiChildLayoutDelegate {
     final bubble = layoutChild(_Slot.bubble, BoxConstraints.tightFor(width: width).copyWith(maxHeight: size.height));
     final p = placeBubble(targets: targets, bubble: bubble, screen: size, safe: safe, side: side, avoid: avoid);
     positionChild(_Slot.bubble, p.rect.topLeft);
-    layoutChild(_Slot.arrow, BoxConstraints.tight(const Size(_Arrow.size, _Arrow.size)));
-    const half = _Arrow.size / 2;
-    final centre = switch (p.side) {
-      AxisDirection.right => Offset(p.rect.left, p.rect.top + p.arrow),
-      AxisDirection.left => Offset(p.rect.right, p.rect.top + p.arrow),
-      AxisDirection.down => Offset(p.rect.left + p.arrow, p.rect.top),
-      AxisDirection.up => Offset(p.rect.left + p.arrow, p.rect.bottom),
-    };
-    positionChild(_Slot.arrow, centre - const Offset(half, half));
-    placed.value = p.side; // repaints the arrow, after this layout
+    placed.value = (p.side, p.arrow); // repaints the outline, after this layout
     fitted.value = p.fitted;
   }
 
@@ -535,51 +528,56 @@ class _BubbleLayout extends MultiChildLayoutDelegate {
   bool shouldRelayout(_BubbleLayout old) => old.targets != targets || old.side != side || old.safe != safe || old.avoid != avoid;
 }
 
-/// The bubble's arrow: a 9 pt square turned 45°, half outside the bubble.
-class _Arrow extends StatelessWidget {
-  static const size = 13.0;
-  final Color color;
-  final ValueNotifier<AxisDirection> side;
-  const _Arrow({required this.color, required this.side});
+/// The bubble's corners, its line, and its arrow: 7 pt each side of its
+/// centre on the facing edge, 7 pt out, pointing back at the target.
+const double _bubbleRadius = 11, _edgeWidth = 1.5, _arrowHalf = 7;
 
-  @override
-  Widget build(BuildContext context) => CustomPaint(painter: _ArrowPainter(color: color, side: side));
+/// The bubble's outline in its own box, the arrow on the edge facing its
+/// target ([side]: where the bubble sits; [arrow]: the arrow's centre along
+/// that edge): one line, so the inside runs into the arrow. The line's
+/// middle is half its width inside the box, as a box's border is.
+Path _bubbleOutline(Size size, AxisDirection side, double arrow) {
+  const i = _edgeWidth / 2, r = _bubbleRadius - i, h = _arrowHalf, corner = Radius.circular(r);
+  final l = i, t = i, rt = size.width - i, b = size.height - i;
+  final horizontal = side == AxisDirection.left || side == AxisDirection.right;
+  const end = _bubbleRadius + _arrowHalf;
+  final a = arrow.clamp(end, math.max(end, (horizontal ? size.height : size.width) - end)).toDouble();
+  final path = Path()..moveTo(l + r, t);
+  if (side == AxisDirection.down) path..lineTo(a - h, t)..lineTo(a, t - h)..lineTo(a + h, t);
+  path..lineTo(rt - r, t)..arcToPoint(Offset(rt, t + r), radius: corner);
+  if (side == AxisDirection.left) path..lineTo(rt, a - h)..lineTo(rt + h, a)..lineTo(rt, a + h);
+  path..lineTo(rt, b - r)..arcToPoint(Offset(rt - r, b), radius: corner);
+  if (side == AxisDirection.up) path..lineTo(a + h, b)..lineTo(a, b + h)..lineTo(a - h, b);
+  path..lineTo(l + r, b)..arcToPoint(Offset(l, b - r), radius: corner);
+  if (side == AxisDirection.right) path..lineTo(l, a + h)..lineTo(l - h, a)..lineTo(l, a - h);
+  return path
+    ..lineTo(l, t + r)
+    ..arcToPoint(Offset(l + r, t), radius: corner)
+    ..close();
 }
 
-class _ArrowPainter extends CustomPainter {
-  final Color color;
-  final ValueNotifier<AxisDirection> side;
-  _ArrowPainter({required this.color, required this.side}) : super(repaint: side);
+/// The bubble's shadow, fill and line, the arrow with them; painted under
+/// its content, the arrow beyond its box.
+class _BubblePainter extends CustomPainter {
+  final Color edge, fill;
+  final BoxShadow shadow;
+  final ValueNotifier<(AxisDirection, double)> placed;
+  _BubblePainter({required this.edge, required this.fill, required this.shadow, required this.placed}) : super(repaint: placed);
 
   @override
   void paint(Canvas canvas, Size size) {
-    // The bubble sits on this side of its target: the arrow points back.
-    final c = size.center(Offset.zero);
-    const h = 6.4;
-    final (tip, a, b) = switch (side.value) {
-      AxisDirection.right => (c + const Offset(-h, 0), c + const Offset(0, -h), c + const Offset(0, h)),
-      AxisDirection.left => (c + const Offset(h, 0), c + const Offset(0, -h), c + const Offset(0, h)),
-      AxisDirection.down => (c + const Offset(0, -h), c + const Offset(-h, 0), c + const Offset(h, 0)),
-      AxisDirection.up => (c + const Offset(0, h), c + const Offset(-h, 0), c + const Offset(h, 0)),
-    };
-    final fill = Path()
-      ..moveTo(a.dx, a.dy)
-      ..lineTo(tip.dx, tip.dy)
-      ..lineTo(b.dx, b.dy)
-      ..close();
-    canvas.drawPath(fill, Paint()..color = AppColors.shell);
-    final edge = Path()
-      ..moveTo(a.dx, a.dy)
-      ..lineTo(tip.dx, tip.dy)
-      ..lineTo(b.dx, b.dy);
-    canvas.drawPath(edge, Paint()
-      ..color = color
+    final (side, arrow) = placed.value;
+    final outline = _bubbleOutline(size, side, arrow);
+    canvas.drawPath(outline.shift(shadow.offset), shadow.toPaint());
+    canvas.drawPath(outline, Paint()..color = fill);
+    canvas.drawPath(outline, Paint()
+      ..color = edge
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5);
+      ..strokeWidth = _edgeWidth);
   }
 
   @override
-  bool shouldRepaint(_ArrowPainter old) => old.color != color || old.side != side;
+  bool shouldRepaint(_BubblePainter old) => old.edge != edge || old.fill != fill || old.shadow != shadow || old.placed != placed;
 }
 
 /// The frames: a dashed (or, at the success, solid) 2 pt line 3 pt around

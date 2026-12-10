@@ -27,6 +27,7 @@ import '../widgets/connection_needed_dialog.dart';
 import '../widgets/session_dialogs.dart';
 import '../widgets/account_section.dart';
 import '../widgets/ad_choices_row.dart';
+import '../widgets/purchase_rows.dart';
 import '../widgets/reminders_settings.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -86,17 +87,19 @@ class SettingsScreen extends StatelessWidget {
                       children: [
                         const SizedBox(height: 8),
 
-                        // Language section
-                        _buildSectionTitle(lang.t('settings.language')),
-                        const SizedBox(height: 8),
-                        _buildLanguageSelector(context, lang),
-
-                        const SizedBox(height: 24),
-
-                        // Premium section
+                        // Premium first, the purchase's rows under it (2.0.1: the order made
+                        // logical — « Restaurer les achats » was under the account).
                         _buildSectionTitle(lang.t('settings.premium')),
                         const SizedBox(height: 8),
                         _buildPremiumTile(context, lang),
+                        PurchaseRows(tile: (label, onTap) => _buildLinkTile(label: label, onTap: onTap)),
+
+                        const SizedBox(height: 24),
+
+                        // Language, theme, cursor: how the app speaks and looks.
+                        _buildSectionTitle(lang.t('settings.language')),
+                        const SizedBox(height: 8),
+                        _buildLanguageSelector(context, lang),
 
                         const SizedBox(height: 24),
 
@@ -202,7 +205,12 @@ class SettingsScreen extends StatelessWidget {
 
                         const SizedBox(height: 24),
 
-                        // Version
+                        // Account section: its two forms (chantier 9, case 10)
+                        AccountSection(onLogout: () => _handleLogout(context, lang)),
+
+                        const SizedBox(height: 32),
+
+                        // Version: the page's last line (2.0.1).
                         Center(
                           child: FutureBuilder<String>(
                             future: _versionFuture,
@@ -218,11 +226,6 @@ class SettingsScreen extends StatelessWidget {
                             },
                           ),
                         ),
-
-                        const SizedBox(height: 32),
-
-                        // Account section: its two forms (chantier 9, case 10)
-                        AccountSection(onLogout: () => _handleLogout(context, lang)),
 
                         const SizedBox(height: 40),
                       ],
@@ -250,6 +253,7 @@ class SettingsScreen extends StatelessWidget {
     if (premium.isPremium) {
       return Container(
         width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
         decoration: BoxDecoration(
           color: AppColors.shell,

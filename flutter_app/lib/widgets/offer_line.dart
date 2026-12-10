@@ -66,10 +66,10 @@ class _OfferLineState extends State<OfferLine> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_moved) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(lang.t('offer.moved'), style: style)),
+        if (_moved) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(lang.t('offer.moved'), style: style)),
         if (available != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(vertical: 6),
             child: PressScale(
               behavior: HitTestBehavior.opaque,
               onTap: _open,

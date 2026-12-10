@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dian_dian/theme/app_theme.dart';
@@ -83,8 +87,12 @@ void main() {
     final target = Rect.fromLTWH(60, 300, 30, 30);
     final p = place([target], const Size(390, 844), AxisDirection.right);
     expect(p.rect.top + p.arrow, closeTo(target.center.dy, 1));
-    final low = place([Rect.fromLTWH(60, 800, 30, 30)], const Size(390, 844), AxisDirection.right);
-    expect(low.arrow, inInclusiveRange(10, bubble.height - 20));
+    // Its base, 7 pt each side of its centre, on the straight edge, past the
+    // 11 pt corners: the outline runs into it in one line (2.0.1).
+    final low = place([Rect.fromLTWH(60, 820, 30, 30)], const Size(390, 844), AxisDirection.right);
+    expect(low.arrow, bubble.height - 18);
+    final high = place([Rect.fromLTWH(60, 0, 30, 30)], const Size(390, 844), AxisDirection.right);
+    expect(high.arrow, 18);
   });
 
   test('I2: what must stay clear (tip 4\'s colour rows) is never covered when there is room; else it says it did not fit', () {
@@ -248,6 +256,33 @@ void main() {
       expect(bubble.width, lessThanOrEqualTo(230));
       await tester.tap(find.text('COMPRIS'));
       expect(understood, 1);
+    });
+
+    // Device test (2.0.1, Charles: « la bulle, faut que ça soit fait comme un
+    // seul tracé, là la flèche est fermée »): the bubble's edge ran across
+    // the arrow's base. One outline: the inside runs into the arrow.
+    testWidgets('the bubble and its arrow are one outline: no edge across the arrow\'s base', (tester) async {
+      await tester.pumpWidget(RepaintBoundary(key: const Key('shot'), child: overlay()));
+      await tester.pump(const Duration(milliseconds: 250));
+      final bubble = tester.getRect(find.byKey(const Key('tip.bubble')));
+      late ByteData pixels;
+      late int width;
+      await tester.runAsync(() async {
+        final image = await tester.renderObject<RenderRepaintBoundary>(find.byKey(const Key('shot'))).toImage(pixelRatio: 4);
+        width = image.width;
+        pixels = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      });
+      Color at(double x, double y) {
+        final i = ((y * 4).floor() * width + (x * 4).floor()) * 4;
+        return Color.fromARGB(pixels.getUint8(i + 3), pixels.getUint8(i), pixels.getUint8(i + 1), pixels.getUint8(i + 2));
+      }
+      Matcher looks(Color c) => predicate<Color>((p) => (p.r - c.r).abs() + (p.g - c.g).abs() + (p.b - c.b).abs() + (p.a - c.a).abs() < 0.1, '$c');
+      // The bubble sits right of its target: the arrow on its left edge, level with the target's centre.
+      final edge = bubble.left + 0.75; // the middle of the 1.5 pt line
+      expect(at(edge, target.center.dy), looks(AppColors.shell), reason: 'open: no line across the arrow\'s base');
+      expect(at(edge, bubble.bottom - 20), looks(AppColors.accent), reason: 'the edge, away from the arrow');
+      expect(at(bubble.left - 3, target.center.dy), looks(AppColors.shell), reason: 'the arrow, filled');
+      expect(at(bubble.left - 6.25 + 3.5 * 0.7071, target.center.dy - 3.5 * 0.7071), looks(AppColors.accent), reason: 'the arrow\'s own edge');
     });
 
     testWidgets('arrival: a fade and a growth from 0.9 in 200 ms', (tester) async {
