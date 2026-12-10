@@ -2016,6 +2016,7 @@ FadeTransition(opacity: _revealActions, child:                         Row(
         ),
       );
     }
+    final style = AppFonts.dot(fontSize: 12, color: AppColors.subtitle);
     return SwipeNav(
       key: const Key('zoom.period'),
       arrowSize: 11,
@@ -2025,26 +2026,42 @@ FadeTransition(opacity: _revealActions, child:                         Row(
       nextLabel: lang.t('zoom.next'),
       onPrev: () => _zoom.shift(-1),
       onNext: () => _zoom.shift(1),
+      // The box is always three lines high, the most a period takes (a
+      // week): the year's one line and the month's two sit in its middle,
+      // so neither the arrows nor the selector under it move from a view to
+      // another (Charles, 2026-12-10). Three real lines, never a height in
+      // points: it follows the phone's text size.
       center: Flexible(
-        child: SlideSwitcher(
-          direction: direction,
-          distance: 12,
-          child: Semantics(
-            key: ValueKey(p),
-            container: true,
-            label: words,
-            excludeSemantics: true,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final line in periodLines(lang.lang, p))
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(line, maxLines: 1, softWrap: false, style: AppFonts.dot(fontSize: 12, color: AppColors.subtitle)),
-                  ),
-              ],
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            ExcludeSemantics(
+              child: Opacity(
+                opacity: 0,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [for (var i = 0; i < 3; i++) Text('0', maxLines: 1, style: style)]),
+              ),
             ),
-          ),
+            SlideSwitcher(
+              direction: direction,
+              distance: 12,
+              child: Semantics(
+                key: ValueKey(p),
+                container: true,
+                label: words,
+                excludeSemantics: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final line in periodLines(lang.lang, p))
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(line, maxLines: 1, softWrap: false, style: style),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

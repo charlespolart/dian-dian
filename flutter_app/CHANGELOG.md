@@ -14,6 +14,7 @@ count of the tagged commit (same on iOS and Android).
 
 ### Fixed
 - Back to « Tous les jours » gives the reminder back (found on the device by Charles, 2026-12-10): « Seulement les jours où ça arrive » turns it to No, and coming back left it there — on a template's sheet of « Nouveau tracker » (Sleep's morning, the others' evening) and in a tracker's settings (as « Rétablir » would). A reminder chosen meanwhile stays (`create_tracker_dialog_test`, `tracker_settings_sheet_test`).
+- The landscape bar's period keeps one height (found on the device by Charles, 2026-12-10): « 2026 » takes one line, « DÉCEMBRE / 2026 » two, « 7 – 13 / DÉC. / 2026 » three, and the selector under it (ANNÉE · MOIS · SEMAINE) and the arrows moved at every change of view. Its box is now three lines high (three real lines, so it follows the phone's text size), the period in its middle (`tracker_screen_test`).
 
 ## [2.0.0] - 2026-12-10
 

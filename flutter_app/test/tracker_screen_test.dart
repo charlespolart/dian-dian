@@ -1134,6 +1134,24 @@ void main() {
       expect([shell(tester).left, shell(tester).right], [closeTo(atYear.left, 0.01), closeTo(896, 0.01)], reason: 'folded in the month: the same shell');
     });
 
+    testWidgets('landscape: the period\'s box keeps one height, so the selector and the arrows stay put from the year to the month to the week (Charles, 2026-12-10)', (tester) async {
+      landscape(tester);
+      ignoreOverflowUnderTestFont(tester);
+      await tester.pumpWidget(TrackerHarness(now: () => now).widget);
+      await tester.pump();
+      final period = find.byKey(const Key('zoom.period'));
+      final prev = find.bySemanticsLabel('Previous period');
+      Rect at(String key) => tester.getRect(find.byKey(Key(key)));
+      final year = (box: tester.getSize(period).height, level: at('zoom.level.year').top, arrow: tester.getCenter(prev).dy);
+      for (final level in ['zoom.level.month', 'zoom.level.week']) {
+        await tester.tap(find.byKey(Key(level)));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(period).height, closeTo(year.box, 0.01), reason: level);
+        expect(at('zoom.level.year').top, closeTo(year.level, 0.01), reason: '$level: the buttons do not move');
+        expect(tester.getCenter(prev).dy, closeTo(year.arrow, 0.01), reason: '$level: nor the arrows');
+      }
+    });
+
     testWidgets('landscape: folding the bar at the year moves neither the panel nor the banner\'s width — the ad is never reloaded by a fold', (tester) async {
       landscape(tester);
       ignoreOverflowUnderTestFont(tester);
