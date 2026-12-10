@@ -5,8 +5,12 @@ import 'tracker_catalogue.dart';
 
 /// The tiles of the first-tracker flow: five templates of the catalogue, as
 /// they are today (labels and settings, chantier 5), and « Autre… ». The
-/// spec keeps six tiles on the welcome screen; the four new templates are
-/// offered by « + ».
+/// spec keeps six tiles on the welcome screen; the other templates are
+/// offered by « + ». Charles, 2026-12-10, from the first trackers made in
+/// prod since 1.4.0 (157 accounts: Mood 28, Study 21 typed by hand in
+/// « Autre… », Sleep 20, Reading 17, Exercise 8, Habits 5, Cycle 0): Study
+/// replaces Habits, the tiles in that order. Cycle stays in « + »: its
+/// consent window would be the first gesture's.
 class FirstTrackerTemplate {
   final String id;
 
@@ -45,9 +49,9 @@ class FirstTrackerTemplate {
 
 const firstTrackerTemplates = <FirstTrackerTemplate>[
   FirstTrackerTemplate(id: 'mood'),
+  FirstTrackerTemplate(id: 'study'),
   FirstTrackerTemplate(id: 'sleep'),
-  FirstTrackerTemplate(id: 'exercise'),
   FirstTrackerTemplate(id: 'reading'),
-  FirstTrackerTemplate(id: 'habits'),
+  FirstTrackerTemplate(id: 'exercise'),
   FirstTrackerTemplate(id: 'other', customTitle: true),
 ];
