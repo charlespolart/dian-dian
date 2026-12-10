@@ -580,7 +580,9 @@ La liste à faire à la fin :
     j » (ou « jours »), aussi replié ; en janvier, un Cycle de décembre dit
     « 0 fois » et compte ses jours depuis décembre ;
   - l'écran d'accueil d'un nouveau compte : ses six tuiles font les modèles
-    d'aujourd'hui (Sommeil : « 9 h et + »… et rappel le matin) ;
+    d'aujourd'hui (Sommeil : « 9 h et + »… et rappel le matin) ; depuis le
+    2026-12-10 : Humeur, Études, Sommeil, Lecture, Sport, Autre… (Études à la
+    place d'Habitudes, d'après les premiers trackers en prod) ;
   - une copie qui devient un compte (chantier 9, lot 5) et une jointure
     gardent les réglages.
 - chantier 5, lot 2 (page Stats), sur un iPhone et un Android, en français

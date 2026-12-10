@@ -62,6 +62,7 @@ Les builds de la release parlent au serveur de production : les comptes créés 
 - [ ] La liste : le + juste au-dessus de la barre d'accueil (4 au-dessus), et après la suppression d'un tracker la barre « Annuler » centrée sur le + (Charles, 2026-12-10, sur l'iPhone : le + « pas assez en bas », la barre « placée bizarrement »)
 - [x] [sim] Les six tuiles de l'écran d'accueil du nouveau compte → les modèles d'aujourd'hui (Sommeil : « 9 h et + »…, rappel le matin) (chantier 5, lot 1)
   > Simulateur, Fable, 2026-12-09 : les six tuiles vues dans les quatre langues (Humeur, Sommeil, Sport, Lecture, Habitudes, Autre…) ; le rappel du matin de Sommeil n'a pas été ouvert.
+- [ ] Compte neuf → les tuiles Humeur, Études, Sommeil, Lecture, Sport, Autre… dans cet ordre, dans les quatre langues ; Études → « 3 h et + », « 2 h »… pour colorier aujourd'hui (Charles, 2026-12-10 : Études à la place d'Habitudes)
   > Simulateur, Fable, 2026-12-10 : Sommeil : « 9 h et + » … « 5 h et - », et la proposition « Sommeil — le matin, 9 h 00 ».
 - [x] [sim] « + » → les neuf modèles en puces ; fiche Sport : « Seulement les jours… » met le rappel sur Non ; fiche Cycle : « Seulement les jours où ça arrive », rappel Non, « Estimer les prochaines règles » activé (chantier 5, lot 1)
   > Simulateur, Fable, 2026-12-09 : les neuf puces vues dans les quatre langues ; fiche Cycle : « Seulement les jours où ça arrive » choisi, rappel Non, « Estimer les prochaines règles » allumé. La fiche Sport reste à voir.

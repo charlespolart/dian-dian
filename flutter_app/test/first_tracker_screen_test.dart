@@ -103,6 +103,27 @@ void main() {
     expect((await SharedPreferences.getInstance()).getBool('first_tracker_done_u1'), isTrue);
   });
 
+  testWidgets('the tiles, in reading order: Mood, Study, Sleep, Reading, Exercise, Other… — no Habits, no Cycle (Charles, 2026-12-10)', (tester) async {
+    phone(tester);
+    final h = Harness(now: () => oct15);
+    await tester.pumpWidget(h.widget);
+    await tester.pump();
+    final names = ['Mood', 'Study', 'Sleep', 'Reading', 'Exercise', 'Other…'];
+    final at = [for (final n in names) tester.getCenter(find.text(n))];
+    for (var i = 1; i < at.length; i++) {
+      final before = at[i - 1], here = at[i];
+      // Same row: the labels sit within a tile's height (« Other… » stands
+      // higher, its « + Title » under it); else the next row, lower.
+      final sameRow = (here.dy - before.dy).abs() < 40;
+      expect(sameRow ? here.dx > before.dx : here.dy > before.dy, isTrue, reason: '${names[i]} after ${names[i - 1]}');
+    }
+    expect(find.text('Habits'), findsNothing);
+    expect(find.text('Cycle'), findsNothing);
+    await tester.tap(find.text('Study'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 h or more'), findsOneWidget, reason: 'its legend to colour today');
+  });
+
   testWidgets('Open my tracker hands the created page and the current year to the parent', (tester) async {
     phone(tester);
     String? opened;
@@ -201,9 +222,9 @@ void main() {
       legendRows: {'old': <dynamic>[]},
     );
     await tester.pumpWidget(h.widget);
-    await tester.tap(find.text('Habits'));
+    await tester.tap(find.text('Study'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.text('1 h'));
     await tester.pumpAndSettle();
     expect(h.sink.kinds, ['page.delete', 'page.create', 'pages.reorder', 'cell.set']);
     expect(h.of('page.delete').single, {'id': 'old'});
@@ -237,9 +258,9 @@ void main() {
       maxTrackers: 3,
     );
     await tester.pumpWidget(h.widget);
-    await tester.tap(find.text('Habits'));
+    await tester.tap(find.text('Study'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.text('1 h'));
     await tester.pumpAndSettle();
     expect(h.pages.pages.map((p) => p.id), [h.createdId, 'p2', 'p3']);
     expect(h.of('pages.reorder').single, {'ids': [h.createdId, 'p2', 'p3']});

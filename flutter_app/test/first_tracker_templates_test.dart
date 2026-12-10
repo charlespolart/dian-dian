@@ -11,8 +11,12 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   final hex = RegExp(r'^#[0-9A-Fa-f]{6}$');
 
-  test('six tiles: five templates of the catalogue, as they are today, and « Other… » (chantier 5)', () {
-    expect(firstTrackerTemplates.map((t) => t.id), ['mood', 'sleep', 'exercise', 'reading', 'habits', 'other']);
+  // Charles, 2026-12-10, from the first trackers made in prod since 1.4.0:
+  // Study (typed by hand in « Other… ») replaces Habits, the tiles in the
+  // order people pick them; Cycle stays in « + » (its consent window would
+  // be the first gesture's).
+  test('six tiles: five templates of the catalogue in the order people pick them, Study instead of Habits, and « Other… »', () {
+    expect(firstTrackerTemplates.map((t) => t.id), ['mood', 'study', 'sleep', 'reading', 'exercise', 'other']);
     for (final t in firstTrackerTemplates.where((t) => !t.customTitle)) {
       final template = templateById(t.id)!;
       expect(t.template, same(template));

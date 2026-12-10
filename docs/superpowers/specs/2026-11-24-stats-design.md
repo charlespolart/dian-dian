@@ -184,7 +184,7 @@ modèles (avec leurs nouveaux libellés et leurs réglages), et « Autre… »
 (Oui / Un peu / Non) crée un tracker « tous les jours, du plus au moins »,
 sans modèle, rappel le soir. *Mon choix* : la même liste de modèles qu'avec
 « + » ; si la grille de l'accueil ne tient plus sur un petit écran,
-l'accueil garde ses six tuiles et les nouveaux modèles n'apparaissent que
+l'accueil garde ses six tuiles (depuis le 2026-12-10, Études y remplace Habitudes : voir le CHANGELOG) et les nouveaux modèles n'apparaissent que
 dans « + ».
 
 ## Les modèles
