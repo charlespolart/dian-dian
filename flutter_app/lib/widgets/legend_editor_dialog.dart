@@ -75,15 +75,20 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
     _palette = AppTheme.defaultPalette
         .map((row) => List<String>.from(row))
         .toList();
-    // The first colour no legend has yet is the one selected.
-    outer:
+    _selectFree();
+  }
+
+  /// Selects the colour the next legend gets: one of each hue first, never
+  /// the palette's palest (review of 2026-12-10).
+  void _selectFree() {
+    final free = AppTheme.firstFreeColor(_takenBy, palette: _palette);
+    if (free == null) return;
     for (var r = 0; r < _palette.length; r++) {
-      for (var c = 0; c < _palette[r].length; c++) {
-        if (!_takenBy(_palette[r][c])) {
-          _selectedColor = _palette[r][c];
-          _selectedPos = '$r,$c';
-          break outer;
-        }
+      final c = _palette[r].indexOf(free);
+      if (c >= 0) {
+        _selectedColor = free;
+        _selectedPos = '$r,$c';
+        return;
       }
     }
   }
@@ -324,6 +329,7 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
                   _onReorder(fromIndex, i);
                 },
                 onTap: () => _openEdit(i),
+                deleteLabel: '${lang.t('common.delete')} ${legends[i].label}',
                 onDelete: () async {
                   final confirmed = await ConfirmDialog.show(
                     context,
@@ -428,6 +434,8 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
                     await _prov.createLegend(_selectedColor, label);
                     _labelController.clear();
                     _refresh();
+                    // The next legend in a free colour, without a touch.
+                    if (mounted) setState(_selectFree);
                   },
                   child: Container(
                     alignment: Alignment.center,
@@ -500,8 +508,20 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
     // Selection = an accent ring separated from the dot by a shell-colored
     // gap, so it reads on dark blues and purples as well as on pastels.
     // Unselected dots keep the same footprint (transparent ring).
-    return GestureDetector(
+    final parts = pos.split(',');
+    final n = int.parse(parts[0]) * _palette.first.length + int.parse(parts[1]) + 1;
+    return Semantics(
       key: Key('palette.$pos'),
+      button: true,
+      label: context.read<LanguageProvider>().t('legend.colorN').replaceAll('{n}', '$n'),
+      selected: isSelected,
+      enabled: !taken,
+      excludeSemantics: true,
+      onTap: () => _onPaletteColorTap(hex, pos),
+      onLongPress: onLongPress,
+      child: GestureDetector(
+      // The whole box takes the touch, not only the circle.
+      behavior: HitTestBehavior.opaque,
       onTap: () => _onPaletteColorTap(hex, pos),
       onLongPress: onLongPress,
       child: Container(
@@ -527,6 +547,7 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -1125,6 +1146,9 @@ class _DraggableLegendTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onDelete;
 
+  /// « Delete Great »: what VoiceOver reads on ×.
+  final String deleteLabel;
+
   const _DraggableLegendTile({
     required this.index,
     required this.legend,
@@ -1138,6 +1162,7 @@ class _DraggableLegendTile extends StatelessWidget {
     required this.onAccept,
     required this.onTap,
     required this.onDelete,
+    required this.deleteLabel,
   });
 
   /// Three hit zones: the handle (drag at once), the dot + label (tap =
@@ -1281,11 +1306,14 @@ class _DraggableLegendTile extends StatelessWidget {
             ),
             Semantics(
               button: true,
+              label: deleteLabel,
+              excludeSemantics: true,
+              onTap: ghost ? null : onDelete,
               child: PressScale(
                 behavior: HitTestBehavior.opaque,
                 onTap: ghost ? null : onDelete,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 10, 10, 10),
+                  padding: const EdgeInsets.all(14), // 44 × 44
                   child: Icon(
                     Icons.close,
                     size: 16,

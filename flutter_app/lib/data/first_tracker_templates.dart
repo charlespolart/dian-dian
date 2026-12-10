@@ -14,32 +14,30 @@ import 'tracker_catalogue.dart';
 class FirstTrackerTemplate {
   final String id;
 
-  /// « Autre… »: the user types the title; legends are Yes / A little / No.
+  /// « Autre… »: the user types the title and makes the colours on the
+  /// screen (Charles, 2026-12-10: Yes / A little / No by default read as
+  /// odd).
   final bool customTitle;
 
   const FirstTrackerTemplate({required this.id, this.customTitle = false});
 
-  /// « Autre… »'s colours, as in app 1.4.0.
-  static const _otherColors = ['#8CE99A', '#FFEC99', '#FFA8A8'];
-
   /// Its template; null for « Autre… ».
   TrackerTemplate? get template => customTitle ? null : templateById(id);
 
-  List<String> get colors => [for (final l in template?.form(TemplateForm.fresh) ?? const <TemplateLegend>[]) l.color, if (customTitle) ..._otherColors];
+  /// Its legend's colours; none for « Autre… ».
+  List<String> get colors => [for (final l in template?.form(TemplateForm.fresh) ?? const <TemplateLegend>[]) l.color];
 
-  int get legendCount => colors.length;
-
-  /// « Autre… »'s title and labels (≤ 35 and 30 characters in every language).
+  /// « Autre… »'s tile name (≤ 35 characters in every language).
   String get titleKey => 'firstTracker.tpl.$id.title';
-  String labelKey(int index) => 'firstTracker.tpl.$id.$index';
 
   /// The tracker's title, also the tile label.
   String title(LanguageProvider lang) => template?.title(lang.lang) ?? lang.t(titleKey);
 
-  /// The legends to create, in the current language.
+  /// The legends to create, in the current language; none for « Autre… »,
+  /// whose colours are made on the screen.
   List<({String color, String label})> legends(LanguageProvider lang) {
     final t = template;
-    if (t == null) return [for (var i = 0; i < _otherColors.length; i++) (color: _otherColors[i], label: lang.t(labelKey(i)))];
+    if (t == null) return const [];
     return [for (final l in t.form(TemplateForm.fresh)) (color: l.color, label: l.label(lang.lang))];
   }
 
