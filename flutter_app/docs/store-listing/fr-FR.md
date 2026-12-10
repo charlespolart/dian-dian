@@ -14,7 +14,7 @@ Votre année en couleurs
 Nouveau dans la 2.0 : des widgets, le mode hors ligne, plus besoin de compte, et plus aucune publicité. Suivez votre année en couleurs, un point par jour.
 
 ### Keywords (100)
-> Not recorded yet: keywords are not public. Copy them from App Store Connect.
+habitude,humeur,journal,tracker,pixel,quotidien,série,bien-être,règles,sommeil,widget
 
 ### Description (4000)
 ```text
