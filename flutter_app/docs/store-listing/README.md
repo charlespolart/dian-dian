@@ -2,7 +2,8 @@
 
 What the App Store and Google Play listings say, one file per store language:
 `en-US.md`, `fr-FR.md`, `zh-Hans.md`, `zh-Hant.md` (Play's zh-CN and zh-TW).
-The release notes of each version stay in `../changelogs/X.Y.Z.md`.
+The release notes of each version stay in `../changelogs/X.Y.Z.md`; the App
+Review notes of App Store Connect are in `app-review.md`.
 
 **Rule.** A field changed in App Store Connect or the Play Console is changed
 here in the same go, and the other way round; the four languages say the same
@@ -23,4 +24,4 @@ are no ads for anyone since 2.0.0).
 
 **Status, 10 December 2026.** The texts of 2.0.0, pasted at its submission;
 its promotional text goes in on the release day. The texts live before are in
-commit 0077fa8. The fr-FR, zh-Hans and zh-Hant keywords are not recorded yet.
+commit 0077fa8. The keywords of the four languages are set with 2.0.0.
