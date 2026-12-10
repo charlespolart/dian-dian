@@ -53,7 +53,7 @@ void main() {
 
   testWidgets('the path in its order, ✓ for what is known, « SHOW » otherwise, the count and the bar; the four gestures', (tester) async {
     await open(tester);
-    final names = ['Another day', "Today's button", 'The brush', 'A word about the day', 'Open a month', 'Turn the pages', 'Fold the bar', 'The tracker settings',
+    final names = ['Making your colors', 'Another day', "Today's button", 'The brush', 'A word about the day', 'Open a month', 'Turn the pages', 'Fold the bar', 'The tracker settings',
         'A second tracker'];
     var previous = -1.0;
     for (final n in names) {
@@ -61,16 +61,16 @@ void main() {
       expect(y, greaterThan(previous), reason: '$n in order');
       previous = y;
     }
-    expect(find.text('2 of 9 discovered'), findsOneWidget);
+    expect(find.text('2 of 10 discovered'), findsOneWidget);
     expect(find.byKey(const Key('tips.known.other_day')), findsOneWidget);
     expect(find.byKey(const Key('tips.known.comment')), findsOneWidget);
     expect(find.byKey(const Key('tips.show.brush')), findsOneWidget);
     expect(find.byKey(const Key('tips.show.other_day')), findsNothing);
-    expect(find.text('SHOW'), findsNWidgets(7 + 4));
+    expect(find.text('SHOW'), findsNWidgets(8 + 4));
     for (final g in ["Swipe on a day's date", 'Arrange your trackers', 'Rename a tracker', 'Back from the edge']) {
       expect(find.text(g), findsOneWidget, reason: g);
     }
-    expect(tester.widget<FractionallySizedBox>(find.byKey(const Key('tips.bar'))).widthFactor, closeTo(2 / 9, 0.001));
+    expect(tester.widget<FractionallySizedBox>(find.byKey(const Key('tips.bar'))).widthFactor, closeTo(2 / 10, 0.001));
   });
 
   testWidgets('its back is the app\'s « < », not Material\'s bar (2.0.0, device test)', (tester) async {
@@ -128,7 +128,7 @@ void main() {
     journal.note(Usage.fillBrush);
     await tester.pump();
     expect(find.byKey(const Key('tips.known.brush')), findsOneWidget);
-    expect(find.text('3 of 9 discovered'), findsOneWidget);
+    expect(find.text('3 of 10 discovered'), findsOneWidget);
   });
 
   testWidgets('Réglages: « Tips » with the count, opening the notebook', (tester) async {
@@ -149,16 +149,16 @@ void main() {
       child: MaterialApp(home: Scaffold(body: TipsSettingsLine(onShow: (_) {}))),
     ));
     expect(find.text('Tips'), findsOneWidget);
-    expect(find.text('1 of 9'), findsOneWidget);
+    expect(find.text('1 of 10'), findsOneWidget);
     await tester.tap(find.text('Tips'));
     await tester.pumpAndSettle();
-    expect(find.text('1 of 9 discovered'), findsOneWidget);
+    expect(find.text('1 of 10 discovered'), findsOneWidget);
   });
 
   testWidgets('M6: two trackers on the account: « A second tracker » is ticked', (tester) async {
     await open(tester, trackers: 2);
     expect(find.byKey(const Key('tips.known.second_tracker')), findsOneWidget);
-    expect(find.text('3 of 9 discovered'), findsOneWidget);
+    expect(find.text('3 of 10 discovered'), findsOneWidget);
   });
 }
 

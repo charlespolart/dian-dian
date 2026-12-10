@@ -70,6 +70,7 @@ class TrackerHarness {
     bool usages = false,
     ValueChanged<int>? onYearChanged,
     int moreLegends = 0,
+    bool noLegend = false,
     bool startOnMonth = false,
     ValueNotifier<(int, ZoomPeriod?)>? openPeriod,
     String? language,
@@ -82,7 +83,7 @@ class TrackerHarness {
     final legends = LegendsProvider()
       ..applyBootstrap({
         'p0': [
-          {'id': 'l1', 'pageId': 'p0', 'color': '#FFEC99', 'label': 'Sport', 'position': 0, 'createdAt': ''},
+          if (!noLegend) {'id': 'l1', 'pageId': 'p0', 'color': '#FFEC99', 'label': 'Sport', 'position': 0, 'createdAt': ''},
           for (var i = 1; i <= moreLegends; i++) {'id': 'm$i', 'pageId': 'p0', 'color': '#A5D8FF', 'label': 'More $i', 'position': i, 'createdAt': ''},
         ],
       })

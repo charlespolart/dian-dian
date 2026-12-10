@@ -68,6 +68,7 @@ import 'services/tip_journal.dart';
 import 'services/ws_service.dart';
 import 'widgets/purchase_reply_dialog.dart';
 import 'widgets/double_payment_watcher.dart';
+import 'widgets/keyboard_closer.dart';
 import 'data/purchase_replies.dart';
 import 'widgets/premium_notice_dialog.dart';
 import 'services/reminders.dart';
@@ -1385,6 +1386,9 @@ class _AppShellState extends State<AppShell> {
       // A lifetime paid on top of a renewing subscription, said at launch (case 26, chantier 2).
       child: DoublePaymentWatcher(
         enabled: _landed && context.watch<AuthProvider>().isAuthenticated,
+        // A screen swapped takes the keyboard with it (Charles, 2026-12-10).
+        child: CloseKeyboardOnChange(
+        value: (_screen, _activePageId),
         child: DottedBackground(
         child: Consumer<AuthProvider>(
           builder: (context, auth, _) {
@@ -1452,6 +1456,7 @@ class _AppShellState extends State<AppShell> {
               ),
             );
           },
+        ),
         ),
         ),
       ),

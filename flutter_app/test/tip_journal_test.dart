@@ -145,7 +145,7 @@ void main() {
     rig.full = true;
     rig.cells.setContext(pageId: 'p0', year: 2026); // the copy arrives: the cells notify
     expect(rig.journal.record.seeded, isTrue);
-    for (final t in [TipId.otherDay, TipId.todayButton, TipId.brush, TipId.trackerSettings, TipId.comment, TipId.secondTracker]) {
+    for (final t in [TipId.legend, TipId.otherDay, TipId.todayButton, TipId.brush, TipId.trackerSettings, TipId.comment, TipId.secondTracker]) {
       expect(rig.journal.known(t), isTrue, reason: t.wire);
     }
   });

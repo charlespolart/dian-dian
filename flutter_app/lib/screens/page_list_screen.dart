@@ -26,7 +26,6 @@ import '../widgets/download_app_banner.dart';
 import '../widgets/swipe_nav.dart';
 import '../widgets/slide_switcher.dart';
 import '../widgets/create_tracker_dialog.dart';
-import '../widgets/legend_editor_dialog.dart';
 import '../widgets/paywall_dialog.dart';
 import '../widgets/marquee_text.dart';
 import '../widgets/drag_feedback.dart';
@@ -266,14 +265,9 @@ class _PageListScreenState extends State<PageListScreen> {
       // A template's legend is on screen at once, as the first-tracker flow
       // does it: offline, no server read would bring it (final review, I1).
       if (made.legends.isNotEmpty) context.read<LegendsProvider>().setLegends(created.id, made.legends);
-      if (made.custom) {
-        // One's own tracker opens its legend first (chantier 5): ready-made
-        // legends in one gesture, or its own colours; then the tracker.
-        context.read<LegendsProvider>().setPageId(created.id);
-        context.read<CellsProvider>().setContext(pageId: created.id, year: _selectedYear);
-        await LegendEditorDialog.show(context, pageId: created.id);
-        if (!mounted) return;
-      }
+      // One's own tracker opens at once too, without a legend: its tip shows
+      // where the colours are made (Charles, 2026-12-10: a legend window over
+      // the list read as a step back, its « Back » as a cancel).
       _openTracker(created);
     }
   }
