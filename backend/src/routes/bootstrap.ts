@@ -30,7 +30,8 @@ type CompactCell = [number, number, string] | [number, number, string, string];
 // Every page id is present as a key in `legends` and `cells` (possibly an
 // empty array) so the client can treat "key present" as "loaded".
 // `activated`: the account has at least one cell (any page, any year).
-// Each page carries `recentCells` (cells touched in the last 90 days) and
+// Each page carries `recentCells` (its days filled among the last 90, by
+// their own date: lib/premium.ts `pageActivity`) and
 // `lastCellAt`, plus its `keepFree` flag.
 router.get('/', async (req, res) => {
   try {

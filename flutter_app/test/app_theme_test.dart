@@ -1,4 +1,4 @@
-import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dian_dian/theme/app_theme.dart';
@@ -38,5 +38,17 @@ void main() {
     addTearDown(() => AppColors.setTheme(AppThemeType.defaultTheme));
     final c = AppColors.colorsFor(AppThemeType.midnight);
     expect([AppColors.backdrop, AppColors.accentSoft, AppColors.weekend], [c.backdrop, c.accentSoft, c.weekend]);
+  });
+
+  // Seen on the simulator (device check-list, 2026-12-09): Midnight kept the
+  // status bar's dark time and battery on its dark background.
+  test('the status bar reads on every theme: light icons on Midnight and Noir, dark ones elsewhere', () {
+    for (final t in AppThemeType.values) {
+      final s = AppColors.colorsFor(t).overlayStyle;
+      final dark = t == AppThemeType.midnight || t == AppThemeType.noir;
+      expect(s.statusBarIconBrightness, dark ? Brightness.light : Brightness.dark, reason: '$t (Android)');
+      expect(s.statusBarBrightness, dark ? Brightness.dark : Brightness.light, reason: '$t (iOS)');
+      expect(s.statusBarColor, AppColors.colorsFor(t).bg, reason: '$t');
+    }
   });
 }

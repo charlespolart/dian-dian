@@ -286,6 +286,20 @@ class CellsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Takes a deleted legend's days off the active page on screen, all years
+  /// (« … et tous les points associés ? »). Nothing is written: the legend's
+  /// deletion (LegendsProvider.deleteLegend) is the change, and the copy and
+  /// the server clear its days with it. Refused like a recolour (H15).
+  Future<void> clearColor(String color) async {
+    final pageId = _currentPageId;
+    if (pageId == null || !(_sink?.canWrite ?? true)) return;
+    for (final key in _store.keys.toList(growable: false)) {
+      final yc = _store[key]!;
+      if (yc.pageId == pageId) _store[key] = yc.withoutColor(color);
+    }
+    notifyListeners();
+  }
+
   void _recolorPage(String pageId, Map<String, String> colorMap) {
     for (final key in _store.keys.toList(growable: false)) {
       final yc = _store[key]!;

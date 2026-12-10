@@ -90,6 +90,25 @@ void main() {
     expect(r.countIn(2026), 20);
   });
 
+  test('a « tous les jours » tracker: a day noted in another colour (Lecture\'s « Rien ») is no forgotten day, it cuts the episode (simulator pass)', () {
+    // Six weeks of: read, read, Rien, read, read, Rien, Rien — every day noted.
+    final week = ['#FA5252', '#FA5252', '#FFC9C9', '#FA5252', '#FA5252', '#FFC9C9', '#FFC9C9'];
+    final legends = [colour('#FA5252', 0), colour('#FFC9C9', 1, inScale: false, nothing: true)];
+    final noted = days([for (var i = 0; i < 42; i++) (plus(d(2026, 9, 1), i), week[i % 7])]);
+    final r = Rhythm.of(page: tracker(cadence: Cadence.daily, scale: true), legends: legends, cellsByYear: noted, today: d(2026, 10, 12));
+    expect(r.episodes, hasLength(12), reason: 'two runs a week, never one long episode across a « Rien »');
+    expect(r.habitualGap, 3.5);
+    expect(r.unit, RhythmUnit.days);
+    // « Seulement quand »: a day noted apart inside a period (Cycle\'s spotting) still lies inside it.
+    final cycle = [colour('#A61E4D', 0), colour('#FAA2C1', 1, inScale: false)];
+    final spotted = days([
+      for (final (day, color) in periods(d(2026, 1, 3), n: 4)) (day, color),
+      for (var i = 0; i < 4; i++) (plus(d(2026, 1, 5), 28 * i), '#FAA2C1'),
+    ].where((e) => !(e.$2 == '#A61E4D' && [for (var i = 0; i < 4; i++) plus(d(2026, 1, 5), 28 * i)].contains(e.$1))));
+    final c = Rhythm.of(page: tracker(scale: true, template: 'cycle'), legends: cycle, cellsByYear: spotted, today: d(2026, 5, 20));
+    expect(c.episodes, hasLength(4), reason: 'only when: unchanged');
+  });
+
   test('a Migraine every ten days: times; before three gaps, days — except a Cycle, always in times', () {
     final migraine = [for (var i = 0; i < 4; i++) (plus(d(2026, 2, 1), 10 * i), '#C92A2A')];
     final legends = [colour('#C92A2A', 0)];

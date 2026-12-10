@@ -9,6 +9,7 @@ import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/widgets/global_stats_dialog.dart';
+import 'package:dian_dian/widgets/press_scale.dart';
 
 import 'helpers.dart';
 
@@ -45,5 +46,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('7'), findsOneWidget, reason: '4 days of 2024 + 3 of 2026, all on the phone');
     expect(find.text('4'), findsWidgets, reason: 'the best streak, in 2024');
+    // « Back »: a finger's target, not the height of its words (simulator pass).
+    expect(tester.getSize(find.ancestor(of: find.text('Back'), matching: find.byType(PressScale)).first).height, greaterThanOrEqualTo(44));
   });
 }

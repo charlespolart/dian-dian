@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dian_dian/data/tips.dart';
 import 'package:dian_dian/models/cell_model.dart';
 import 'package:dian_dian/services/audio_service.dart';
+import 'package:dian_dian/widgets/marquee_text.dart';
 import 'package:dian_dian/widgets/tip_host.dart';
 import 'package:dian_dian/widgets/tip_overlay.dart';
 
@@ -174,6 +175,34 @@ void main() {
     await still(tester);
     expect(h.journal!.showing, isNull);
     expect(h.tipEvents, isEmpty);
+  });
+
+  testWidgets('a phone: the title renamed shows « THAT\'S IT! » over it, it does not end unseen', (tester) async {
+    // Device check-list, simulator pass: the rename tip ended without its success (the title's field had no target).
+    final h = await open(tester, before: (h) => h.journal!.note(Usage.fillGrid));
+    phone(tester);
+    ignoreOverflowUnderTestFont(tester);
+    await tester.pumpWidget(h.widget);
+    await tester.pump(const Duration(milliseconds: 100));
+    h.journal!.showFromNotebook(TipId.rename);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Tap the title to rename the tracker.'), findsOneWidget);
+    await tester.tap(find.byType(MarqueeText).first);
+    await tester.pump(const Duration(milliseconds: 300));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3); // the keyboard
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Tap the title to rename the tracker.'), findsNothing, reason: 'hidden while the person types');
+    await tester.enterText(find.byType(TextField), 'Mood 2');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    tester.view.resetViewInsets();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text("THAT'S IT!"), findsOneWidget);
+    expect(h.journal!.showing?.success, isTrue, reason: 'not ended unseen');
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(h.journal!.showing, isNull, reason: 'it ends after its 1.2 s');
   });
 
   testWidgets('the notebook\'s tip 1 on a full week: the latest empty day before it (« past days »)', (tester) async {

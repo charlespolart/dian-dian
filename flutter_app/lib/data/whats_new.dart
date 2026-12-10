@@ -44,9 +44,9 @@ const whatsNew = <String, Map<Language, List<String>>>{
     Language.fr: [
       "Premier tracker guidé\u00A0: un modèle, le point du jour, c'est parti.",
       "L'app bouge\u00A0: les trackers s'ouvrent depuis leur carte, les points bondissent.",
-      'De petites bulles sonores et une légère vibration à chaque geste ; les deux se coupent dans les Réglages.',
+      'De petites bulles sonores et une légère vibration à chaque geste\u00A0; les deux se coupent dans les Réglages.',
       'Un petit anneau sur les points qui portent une note.',
-      "Bouton « Aujourd'hui »\u00A0: un tap ouvre la journée en cours.",
+      "Bouton «\u00A0Aujourd'hui\u00A0»\u00A0: un tap ouvre la journée en cours.",
       "Réglages → Contact\u00A0: une idée, un bug ou une question depuis l'app.",
     ],
     Language.en: [
@@ -62,7 +62,7 @@ const whatsNew = <String, Map<Language, List<String>>>{
       '应用会动了：追踪器从卡片中展开，点会轻轻一跳。',
       '每个手势都有轻柔的泡泡音效和轻微震动；两者都可在设置中关闭。',
       '带有备注的点会显示一个小圆环。',
-      '「今天」按钮：一键打开今天。',
+      '“今天”按钮：一键打开今天。',
       '设置 → 联系我们：在应用内发送想法、bug 或问题。',
     ],
     Language.zhTW: [

@@ -82,8 +82,11 @@ class TipsNotebookScreen extends StatelessWidget {
         ),
       );
 
-  Widget _row(BuildContext context, LanguageProvider lang, TipId t, bool known) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
+  // Every line 44 pt high, « MONTRER » a target as tall (it was 23 pt: a tap a
+  // few points off did nothing).
+  Widget _row(BuildContext context, LanguageProvider lang, TipId t, bool known) => ConstrainedBox(
+        key: Key('tips.line.${t.wire}'),
+        constraints: const BoxConstraints(minHeight: 44),
         child: Row(
           children: [
             Container(
@@ -109,14 +112,21 @@ class TipsNotebookScreen extends StatelessWidget {
                   Navigator.of(context).pop();
                   onShow(t);
                 },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Color.lerp(AppColors.accent, AppColors.shell, 0.88),
-                    border: Border.all(color: AppColors.accent),
-                    borderRadius: BorderRadius.circular(6),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Color.lerp(AppColors.accent, AppColors.shell, 0.88),
+                        border: Border.all(color: AppColors.accent),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(lang.t('tips.show'), style: AppFonts.pixel(fontSize: 9, color: AppColors.text)),
+                    ),
                   ),
-                  child: Text(lang.t('tips.show'), style: AppFonts.pixel(fontSize: 9, color: AppColors.text)),
                 ),
               ),
           ],

@@ -11,6 +11,7 @@
  * online keeps today's checks.
  */
 import { ownSubject } from '../lib/rhythmLegend.js';
+import { clearLegendDays } from '../lib/legendDays.js';
 import { and, asc, count, eq, inArray, max, ne, sql } from 'drizzle-orm';
 import { cells, deletions, legends, pages, users } from '../db/schema.js';
 import { daysInMonth } from '../lib/dates.js';
@@ -250,11 +251,16 @@ export async function applyMutation(tx: Tx, userId: string, m: Mutation): Promis
       const rev = await nextRev(tx, userId);
       if (m.kind === 'legend.delete') {
         await tx.delete(legends).where(eq(legends.id, d.id));
+        // Its days go with it (« … et tous les points associés ? »), traced for the other phones.
+        const days = await clearLegendDays(tx, userId, legend!.pageId, d.id, legend!.color, rev);
         // The rhythm's subject it was: back to the default (each phone does the same).
         await tx.update(pages).set({ rhythmLegendId: null }).where(and(eq(pages.id, legend!.pageId), eq(pages.rhythmLegendId, d.id)));
         await trace(tx, [{ userId, kind: 'legend', key: d.id, pageId: legend!.pageId, rev }]);
         await touchPageContent(tx, legend!.pageId, rev);
-        return applied({ element: rev, content: rev, account: rev }, [['legend:deleted', { id: d.id, pageId: legend!.pageId }]]);
+        return applied({ element: rev, content: rev, account: rev }, [
+          ['legend:deleted', { id: d.id, pageId: legend!.pageId }],
+          ...days.map((c): Outgoing => ['cell:deleted', { pageId: legend!.pageId, ...c }]),
+        ]);
       }
       const events: Outgoing[] = [];
       // A colour an earlier legend of the tracker shares (two identical

@@ -7,6 +7,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { broadcast, notifySync } from '../lib/ws.js';
 import { nextRev, touchPageContent, trace } from '../lib/revs.js';
+import { clearLegendDays } from '../lib/legendDays.js';
 import { eq, and, asc } from 'drizzle-orm';
 import { loggableError } from '../lib/pgError.js';
 
@@ -186,7 +187,7 @@ router.patch('/:id', validate(updateLegendSchema), async (req, res) => {
 // Delete legend
 router.delete('/:id', async (req, res) => {
   try {
-    const [legend] = await db.select({ id: legends.id, pageId: legends.pageId })
+    const [legend] = await db.select({ id: legends.id, pageId: legends.pageId, color: legends.color })
       .from(legends)
       .where(eq(legends.id, String(req.params.id)))
       .limit(1);
@@ -199,15 +200,19 @@ router.delete('/:id', async (req, res) => {
       .limit(1);
     if (!page) { res.status(403).json({ error: 'Unauthorized' }); return; }
 
-    await db.transaction(async (tx) => {
+    const days = await db.transaction(async (tx) => {
       const rev = await nextRev(tx, req.userId!);
       await tx.delete(legends).where(eq(legends.id, String(req.params.id)));
+      // Its days go with it, as by sync.
+      const gone = await clearLegendDays(tx, req.userId!, legend.pageId, legend.id, legend.color, rev);
       // The rhythm's subject it was (stats lot 2): back to the default, as by sync.
       await tx.update(pages).set({ rhythmLegendId: null }).where(and(eq(pages.id, legend.pageId), eq(pages.rhythmLegendId, String(req.params.id))));
       await trace(tx, [{ userId: req.userId!, kind: 'legend', key: String(req.params.id), pageId: legend.pageId, rev }]);
       await touchPageContent(tx, legend.pageId, rev);
+      return gone;
     });
     broadcast(req.userId!, 'legend:deleted', { id: String(req.params.id), pageId: legend.pageId });
+    for (const c of days) broadcast(req.userId!, 'cell:deleted', { pageId: legend.pageId, ...c });
     notifySync(req.userId!);
     res.json({ ok: true });
   } catch (err) {

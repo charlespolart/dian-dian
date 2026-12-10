@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountDeletedEmail, codeEmail, emailMergedEmail, providerTakenText, registerClosedText, resolveLang } from './emailTexts.js';
+import { accountDeletedEmail, codeEmail, emailChangedEmail, emailMergedEmail, policyChangedEmail, providerTakenText, registerClosedText, resolveLang, undoPage } from './emailTexts.js';
 
 test('the code e-mail exists in the four languages, with the code in its subject and its body', () => {
   for (const lang of ['en', 'fr', 'zh-CN', 'zh-TW'] as const) {
@@ -60,4 +60,19 @@ test('an account\'s language as the app records it', () => {
   assert.equal(resolveLang(null, 'fr'), 'fr');
   assert.equal(resolveLang(null, null), 'en');
   assert.equal(resolveLang('fr', 'zhCN'), 'fr', 'the request first');
+});
+
+// Found by the device check-list's simulator pass (2026-12-10), as in the
+// app: French puts a non-breaking space before « : ; ? ! % » and after « «,
+// never a plain one that lets the mark fall alone at the start of a line
+// (« Saisissez ce code dans l'app : », the policy e-mail, the address change).
+test('the French e-mails and the undo page: no plain space before : ; ? ! % » nor after «', () => {
+  const texts = [
+    codeEmail('fr', '042137'), accountDeletedEmail('fr'), policyChangedEmail('fr'),
+    emailChangedEmail('fr', 'a***@b.fr', 'https://example.test/undo'), emailMergedEmail('fr', 'a***@b.fr'),
+  ].flatMap((m) => [m.subject, m.html.replace(/<[^>]*>/g, ' ')]);
+  texts.push(providerTakenText('fr', 'apple'), providerTakenText('fr', 'google'), registerClosedText('fr'));
+  for (const entry of Object.values(undoPage)) texts.push((entry as Record<string, string>).fr);
+  const wrong = texts.filter((t) => /[^\s] [:;?!%»]|« [^\s]/.test(t));
+  assert.deepEqual(wrong, []);
 });

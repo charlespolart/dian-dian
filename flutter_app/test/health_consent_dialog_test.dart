@@ -41,7 +41,7 @@ void main() {
         'rien d\'autre ne change', 'moins de 15 ans']) {
       expect(body, contains(part), reason: part);
     }
-    expect(find.text('Acceptez-vous que Dian Dian garde ces données ?'), findsOneWidget);
+    expect(find.text('Acceptez-vous que Dian Dian garde ces données\u00A0?'), findsOneWidget);
     // On the smallest screen the question stays with its answers, the body scrolling above them.
     tester.view.physicalSize = const Size(320, 568) * 2;
     tester.view.devicePixelRatio = 2;

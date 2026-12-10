@@ -218,13 +218,11 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
                 ),
               ),
               const SizedBox(width: 8),
-              PressScale(
-                behavior: HitTestBehavior.opaque,
+              WordButton(
+                label: lang.t('create.take'),
                 onTap: () => _openSheet(proposed),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Text(lang.t('create.take'), style: AppFonts.pixel(fontSize: 11, color: AppColors.accent)),
-                ),
+                style: AppFonts.pixel(fontSize: 11, color: AppColors.accent),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
               ),
             ],
           ),

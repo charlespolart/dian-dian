@@ -90,6 +90,14 @@ void main() {
       expect(f.percent, 0, reason: 'as the sidebar: days noted over the days of the year');
     });
 
+    test('Chiffres, a past year shown: the streak that ended on its 31 December, as the sidebar; a future year: none', () {
+      final t = of(tracker(), five, [...run(d(2024, 12, 25), 7, '#A1'), ...run(d(2025, 12, 1), 5, '#A2'), ...run(d(2026, 3, 1), 9, '#A1')], d(2026, 3, 10));
+      expect(figures(t, year: 2025).streak, 0, reason: '31 December 2025 not noted: no streak that year');
+      expect(figures(t, year: 2024).streak, 7, reason: 'the run that ended on 31 December 2024');
+      expect(figures(t, year: 2027).streak, 0);
+      expect(figures(t, year: 2026).streak, 9);
+    });
+
     test('Chiffres: today not noted yet does not break the streak (it runs to yesterday)', () {
       final t = of(tracker(), five, [...run(d(2026, 3, 1), 9, '#A1')], d(2026, 3, 10));
       expect(figures(t, year: 2026).streak, 9);

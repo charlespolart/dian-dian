@@ -65,14 +65,11 @@ class _ReminderPromptState extends State<ReminderPrompt> {
               child: Text(lang.t('reminderPrompt.yes'), style: AppFonts.pixel(fontSize: 12, color: AppColors.btnAddText)),
             ),
           ),
-          const SizedBox(height: 10),
-          PressScale(
-            behavior: HitTestBehavior.opaque,
+          WordButton(
+            label: lang.t('reminderPrompt.later'),
             onTap: () => Navigator.of(context).pop(const PromptAnswer.later()),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Text(lang.t('reminderPrompt.later'), style: AppFonts.pixel(fontSize: 11, color: AppColors.textMuted)),
-            ),
+            style: AppFonts.pixel(fontSize: 11, color: AppColors.textMuted),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
           ),
         ],
       ),

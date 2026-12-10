@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 enum AppThemeType { defaultTheme, ocean, sakura, forest, sunset, midnight, noir }
 
@@ -42,6 +43,19 @@ class AppThemeColors {
   Color get okText => _awayFrom(btnAddText, bg, 0.15);
   Color get okBg => btnAdd;
   Color get okBorder => btnAddBorder;
+
+  /// A dark background (Midnight, Noir).
+  bool get dark => bg.computeLuminance() < 0.5;
+
+  /// The status bar over this theme: light icons on a dark background
+  /// (Midnight, Noir), dark ones on a light one.
+  SystemUiOverlayStyle get overlayStyle {
+    return SystemUiOverlayStyle(
+      statusBarColor: bg,
+      statusBarIconBrightness: dark ? Brightness.light : Brightness.dark, // Android
+      statusBarBrightness: dark ? Brightness.dark : Brightness.light, // iOS: the background's
+    );
+  }
 
   /// What lies behind the grid's dots: the screen over the shell.
   Color get backdrop => Color.alphaBlend(screen, shell);
@@ -183,6 +197,7 @@ class AppColors {
   static AppThemeColors colorsFor(AppThemeType type) => _themes[type]!;
 
   static Color get bg => _current.bg;
+  static bool get dark => _current.dark;
   static Color get bgDot => _current.bgDot;
   static Color get shell => _current.shell;
   static Color get shellBorder => _current.shellBorder;

@@ -195,6 +195,32 @@ void main() {
       expect(finished, 1);
     });
 
+    testWidgets('« COMPRIS » is a 44 pt target; a tap at its top edge counts', (tester) async {
+      // Device check-list, simulator pass: the word buttons were 20 to 28 pt high.
+      await tester.pumpWidget(overlay());
+      await tester.pump(const Duration(milliseconds: 250));
+      final target = find.byKey(const Key('tip.understood'));
+      expect(tester.getSize(target).height, greaterThanOrEqualTo(44));
+      final r = tester.getRect(target);
+      await tester.tapAt(Offset(r.center.dx, r.top + 2));
+      expect(understood, 1);
+    });
+
+    testWidgets('the success takes no touch: a tap on it reaches what lies under', (tester) async {
+      // Simulator pass: after a swipe on the date, « C'EST ÇA ! » lay a second over the window's first colour.
+      var under = 0;
+      await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(children: [
+          Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => under++)),
+          overlay(success: true),
+        ]),
+      ));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.tapAt(tester.getCenter(find.byKey(const Key('tip.bubble'))));
+      expect(under, 1);
+    });
+
     testWidgets('read aloud: the bubble is announced, « COMPRIS » is a button', (tester) async {
       final semantics = tester.ensureSemantics();
       await tester.pumpWidget(overlay());

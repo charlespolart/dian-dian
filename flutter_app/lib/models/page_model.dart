@@ -9,8 +9,9 @@ class PageModel {
   final List<List<String>>? palette;
   final String createdAt;
 
-  /// Cells touched in the last 90 days (server-computed, all years) and the
-  /// last cell date: what "most active" means for the free-tier lock.
+  /// Its days filled among the last 90, by their own date (the server's and
+  /// the copy's count agree), and the last cell date: what "most active"
+  /// means for the free-tier lock.
   final int recentCells;
   final String? lastCellAt;
 

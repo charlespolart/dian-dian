@@ -34,7 +34,7 @@ function layout(paragraphs: string): string {
 
 const code = {
   subject: { en: '{code} is your Dian Dian code', fr: '{code} est votre code Dian Dian', 'zh-CN': '{code} 是你的点点验证码', 'zh-TW': '{code} 是你的點點驗證碼' },
-  intro: { en: 'Enter this code in the app:', fr: 'Saisissez ce code dans l\'app :', 'zh-CN': '请在应用中输入此验证码：', 'zh-TW': '請在 App 中輸入此驗證碼：' },
+  intro: { en: 'Enter this code in the app:', fr: 'Saisissez ce code dans l\'app\u00A0:', 'zh-CN': '请在应用中输入此验证码：', 'zh-TW': '請在 App 中輸入此驗證碼：' },
   outro: {
     en: 'It expires in 10 minutes. If you did not ask for it, ignore this e-mail.',
     fr: 'Il expire dans 10 minutes. Si vous ne l\'avez pas demandé, ignorez cet e-mail.',
@@ -79,7 +79,7 @@ const policy = {
   },
   intro: {
     en: 'A new version of Dian Dian is on its way, and our privacy policy, rewritten, now says everything the app keeps and why. What changes for you:',
-    fr: 'Une nouvelle version de Dian Dian arrive, et notre politique de confidentialité, réécrite, dit maintenant tout ce que l\'app garde et pourquoi. Ce qui change pour vous :',
+    fr: 'Une nouvelle version de Dian Dian arrive, et notre politique de confidentialité, réécrite, dit maintenant tout ce que l\'app garde et pourquoi. Ce qui change pour vous\u00A0:',
     'zh-CN': '点点的新版本即将推出，我们的隐私政策也已重写，完整说明应用保存了什么、为什么保存。对你来说的变化：',
     'zh-TW': '點點的新版本即將推出，我們的隱私權政策也已重寫，完整說明應用程式保存了什麼、為什麼保存。對你來說的變化：',
   },
@@ -93,15 +93,15 @@ const policy = {
       'The widgets keep a summary of your trackers on your phone.',
     ],
     fr: [
-      'Un tracker Cycle garde des données de santé : l\'app vous demande d\'abord votre accord, et ces données ne servent qu\'à vous.',
-      'Le compte devient facultatif : vous pouvez utiliser l\'app sans compte, ou vous connecter avec un code reçu par e-mail ; une copie de vos trackers reste sur votre téléphone pour que l\'app marche hors ligne.',
-      'L\'app note ce que vous y faites (un écran ouvert, un bouton touché, jamais le contenu de vos trackers) pour s\'améliorer ; vous pouvez nous demander d\'arrêter.',
-      'Premium vous est proposé de temps en temps ; vous pouvez nous demander de ne plus le faire.',
+      'Un tracker Cycle garde des données de santé\u00A0: l\'app vous demande d\'abord votre accord, et ces données ne servent qu\'à vous.',
+      'Le compte devient facultatif\u00A0: vous pouvez utiliser l\'app sans compte, ou vous connecter avec un code reçu par e-mail\u00A0; une copie de vos trackers reste sur votre téléphone pour que l\'app marche hors ligne.',
+      'L\'app note ce que vous y faites (un écran ouvert, un bouton touché, jamais le contenu de vos trackers) pour s\'améliorer\u00A0; vous pouvez nous demander d\'arrêter.',
+      'Premium vous est proposé de temps en temps\u00A0; vous pouvez nous demander de ne plus le faire.',
       'En Europe, l\'app vous demande votre accord pour la publicité de la version gratuite.',
       'Les widgets gardent sur votre téléphone un résumé de vos trackers.',
     ],
     'zh-CN': [
-      '「生理期」追踪器会保存健康数据：应用会先征求你的同意，这些数据只为你所用。',
+      '“生理期”追踪器会保存健康数据：应用会先征求你的同意，这些数据只为你所用。',
       '账户变为可选：你可以不注册直接使用应用，也可以用邮件收到的验证码登录；你的追踪器会在手机上保留一份副本，离线也能使用。',
       '应用会记录你在其中的操作（打开的页面、点按的按钮，绝不包括追踪器的内容），用来改进应用；你可以要求我们停止。',
       '我们会不时向你推荐高级版；你可以要求我们不再推荐。',
@@ -119,7 +119,7 @@ const policy = {
   },
   outro: {
     en: ['We do not sell your data. The whole policy:', 'A question, or you object to one of these uses? Reply to this email.'],
-    fr: ['Nous ne vendons pas vos données. Toute la politique :', 'Une question, ou vous refusez l\'un de ces usages ? Répondez à cet e-mail.'],
+    fr: ['Nous ne vendons pas vos données. Toute la politique\u00A0:', 'Une question, ou vous refusez l\'un de ces usages\u00A0? Répondez à cet e-mail.'],
     'zh-CN': ['我们不会出售你的数据。完整政策：', '有疑问，或不同意其中某项用途？直接回复这封邮件即可。'],
     'zh-TW': ['我們不會出售你的資料。完整政策：', '有疑問，或不同意其中某項用途？直接回覆這封郵件即可。'],
   },
@@ -197,21 +197,21 @@ export const undoPage = {
   title: { en: 'Undo an address change', fr: 'Annuler un changement d\'adresse', 'zh-CN': '撤销邮箱更改', 'zh-TW': '撤銷電子郵件變更' },
   ask: {
     en: 'The address of your account was replaced by {masked}. If it was not you, undo this change: your old address comes back, and every device signed in to this account is signed out.',
-    fr: 'L\'adresse de votre compte a été remplacée par {masked}. Si ce n\'est pas vous, annulez ce changement : votre ancienne adresse sera rétablie, et tous les appareils connectés à ce compte seront déconnectés.',
+    fr: 'L\'adresse de votre compte a été remplacée par {masked}. Si ce n\'est pas vous, annulez ce changement\u00A0: votre ancienne adresse sera rétablie, et tous les appareils connectés à ce compte seront déconnectés.',
     'zh-CN': '你的账户邮箱已被更换为 {masked}。如果不是你本人操作，请撤销此更改：旧邮箱将被恢复，登录此账户的所有设备都会被退出。',
     'zh-TW': '你的帳戶電子郵件已被更換為 {masked}。如果不是你本人操作，請撤銷此變更：舊電子郵件將被恢復，登入此帳戶的所有裝置都會被登出。',
   },
   button: changed.button,
   done: {
     en: 'Your old address is back. Every device was signed out: sign in again with a code sent to this address.',
-    fr: 'Votre ancienne adresse est rétablie. Tous les appareils ont été déconnectés : reconnectez-vous avec un code envoyé à cette adresse.',
+    fr: 'Votre ancienne adresse est rétablie. Tous les appareils ont été déconnectés\u00A0: reconnectez-vous avec un code envoyé à cette adresse.',
     'zh-CN': '你的旧邮箱已恢复。所有设备都已退出登录：请用发送到此邮箱的验证码重新登录。',
     'zh-TW': '你的舊電子郵件已恢復。所有裝置都已登出：請用寄到此電子郵件的驗證碼重新登入。',
   },
   invalid: { en: 'This link no longer works.', fr: 'Ce lien ne vaut plus.', 'zh-CN': '此链接已失效。', 'zh-TW': '此連結已失效。' },
   taken: {
     en: 'Your old address was taken meanwhile: this link can no longer bring it back. Write to us at contact@diandian.overridedev.com.',
-    fr: 'Votre ancienne adresse a été reprise entre-temps : ce lien ne peut plus la rétablir. Écrivez-nous à contact@diandian.overridedev.com.',
+    fr: 'Votre ancienne adresse a été reprise entre-temps\u00A0: ce lien ne peut plus la rétablir. Écrivez-nous à contact@diandian.overridedev.com.',
     'zh-CN': '你的旧邮箱已被他人使用：此链接无法再恢复它。请写信至 contact@diandian.overridedev.com。',
     'zh-TW': '你的舊電子郵件已被他人使用：此連結無法再恢復它。請寫信至 contact@diandian.overridedev.com。',
   },

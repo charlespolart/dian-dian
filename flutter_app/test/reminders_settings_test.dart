@@ -14,6 +14,7 @@ import 'package:dian_dian/services/reminder_scheduler.dart';
 import 'package:dian_dian/services/reminders.dart';
 import 'package:dian_dian/widgets/reminders_settings.dart';
 import 'package:dian_dian/widgets/tracker_setting_choices.dart';
+import 'package:dian_dian/widgets/press_scale.dart';
 
 import 'helpers.dart';
 import 'reminder_fakes.dart';
@@ -124,6 +125,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("The app's notifications are off on this phone."), findsOneWidget);
     expect(rig.device.log, isNot(contains('settings')));
+    // A finger's target (Apple: 44 pt), not the height of its words.
+    expect(tester.getSize(find.ancestor(of: find.text('Turn on'), matching: find.byType(PressScale)).first).height, greaterThanOrEqualTo(44));
     await tester.tap(find.text('Turn on'));
     await tester.pumpAndSettle();
     expect(rig.device.log.last, 'request');

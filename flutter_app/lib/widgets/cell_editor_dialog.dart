@@ -197,10 +197,13 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
     }
   }
 
-  static const List<String> _monthNames = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
+  /// The day as this window last read it: a change made elsewhere (the
+  /// widget, another phone) is followed, never under someone typing, nor
+  /// once this window writes and leaves.
+  late final CellsProvider _cells;
+  String? _shownColor;
+  String _shownComment = '';
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -208,12 +211,21 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
     _month = widget.month;
     _day = widget.day;
     _year = widget.year;
+    _cells = context.read<CellsProvider>()..addListener(_cellsChanged);
     _loadCellData();
   }
 
+  void _cellsChanged() {
+    if (!mounted || _leaving || _editingComment) return;
+    final cell = _cells.getCell(_month, _day, year: _year);
+    if (cell?.color == _shownColor && (cell?.comment ?? '') == _shownComment) return;
+    setState(_loadCellData);
+  }
+
   void _loadCellData() {
-    final cells = context.read<CellsProvider>();
-    final cell = cells.getCell(_month, _day, year: _year);
+    final cell = _cells.getCell(_month, _day, year: _year);
+    _shownColor = cell?.color;
+    _shownComment = cell?.comment ?? '';
     if (cell != null) {
       _selectedColor = cell.color;
       _selectedLegendId = null;
@@ -253,6 +265,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
 
   @override
   void dispose() {
+    _cells.removeListener(_cellsChanged);
     _commentController.dispose();
     _entrance?.removeStatusListener(_entranceDone);
     _tipsArrived.dispose();
@@ -302,7 +315,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
       onPrev: () => _navigateDay(-1),
       onNext: () => _navigateDay(1),
       center: Text(
-        '$_day ${_monthNames[_month - 1]} $_year',
+        LanguageProvider.formatDayWithYear(context.read<LanguageProvider>().lang, DateTime(_year, _month, _day)),
         style: AppFonts.pixel(fontSize: 14, color: AppColors.title),
       ),
     );
@@ -423,11 +436,12 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
           PressScale(
             behavior: HitTestBehavior.opaque,
             onTap: () {
-              // Reload original comment
-              final cells = context.read<CellsProvider>();
-              final cell = cells.getCell(_month, _day, year: _year);
-              _commentController.text = cell?.comment ?? '';
-              setState(() => _editingComment = false);
+              // The day as it is now: its comment, and its colour if it
+              // changed elsewhere while they typed.
+              setState(() {
+                _editingComment = false;
+                _loadCellData();
+              });
             },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -453,7 +467,10 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
               // A comment written (not the colour again: no fill.grid here).
               if (newComment.isNotEmpty && newComment != before) tips?.note(Usage.commentAdd);
               if (!mounted) return;
-              setState(() => _editingComment = false);
+              setState(() {
+                _editingComment = false;
+                _loadCellData(); // its own write: what it shows now
+              });
             },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -490,6 +507,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
           onTap: () async {
             final cells = context.read<CellsProvider>();
             final navigator = Navigator.of(context);
+            _leaving = true;
             await cells.deleteCell(_month, _day, year: _year);
             navigator.pop();
           },
@@ -544,6 +562,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
                   final tips = Provider.of<TipJournal?>(context, listen: false);
                   final navigator = Navigator.of(context);
                   final comment = _commentController.text.trim();
+                  _leaving = true;
                   await cells.setCell(
                     _month,
                     _day,

@@ -49,11 +49,32 @@ void main() {
     await s.applyServer(seed());
     final copy = await s.load();
     expect(copy.pages.single.title, 'Mood');
-    expect(copy.pages.single.recentCells, 1, reason: 'a day changed in the last 90 days');
+    expect(copy.pages.single.recentCells, 0, reason: 'its one day, 1 March 2026, is not among the last 90, though written just now');
     expect(copy.legends[p1]!.single.label, 'Good');
     expect(copy.cells[p1]![2026]!.get(3, 1)!.color, '#AAAAAA');
     expect(await s.lastRev(), 10);
     expect(await s.hasFullCopy(), isTrue);
+  });
+
+  test('a tracker\'s activity: its days filled among the last 90, by their own date, never when they were written — so never more than 90 '
+      '(« 125 jours remplis sur les 90 derniers », simulator pass 2026-12-10)', () async {
+    final s = await memory();
+    final now = DateTime.now();
+    DateTime ago(int n) => DateTime(now.year, now.month, now.day - n);
+    // Every one of these days was written just now.
+    List<dynamic> cell(DateTime d) => [d.year, d.month, d.day, '#AAAAAA', null, 8, 8, now.millisecondsSinceEpoch];
+    final json = seedJson();
+    json['cells'] = {
+      p1: [
+        cell(ago(0)), // today
+        cell(ago(89)), // the oldest of the 90
+        cell(ago(90)), // the day before them
+        cell(ago(400)), // a day of last year, coloured today
+        cell(ago(-3)), // a day ahead
+      ],
+    };
+    await s.applyServer(SyncDelta.fromJson(json));
+    expect((await s.load()).pages.single.recentCells, 2);
   });
 
   test('the copy knows when it last heard the server (« Mes données », case 79; « à jour au 12 mars », case 85)', () async {
@@ -365,6 +386,25 @@ void main() {
     final copy = await s.load();
     expect(copy.pages, isEmpty);
     expect(copy.cells[p1], isNull);
+  });
+
+  test('local effects: a legend deleted takes its days, every year; a colour another legend has keeps them', () async {
+    final s = await memory();
+    await s.applyServer(seed());
+    await s.record('cell.set', {...day(2, color: '#AAAAAA', comment: 'la nuit'), 'year': 2025}, offline: false);
+    await s.record('cell.set', day(3), offline: false);
+    await s.record('legend.delete', {'id': l1}, offline: false);
+    var copy = await s.load();
+    expect(copy.cells[p1]?[2026]?.get(3, 1), isNull);
+    expect(copy.cells[p1]?[2025]?.get(3, 2), isNull);
+    expect(copy.cells[p1]![2026]!.get(3, 3)!.color, '#BBBBBB', reason: 'another colour');
+    const l2 = '33333333-3333-4333-8333-333333333333', l3 = '44444444-4444-4444-8444-444444444444';
+    await s.record('legend.create', {'id': l2, 'pageId': p1, 'color': '#CCCCCC', 'label': 'A'}, offline: false);
+    await s.record('legend.create', {'id': l3, 'pageId': p1, 'color': '#cccccc', 'label': 'B'}, offline: false);
+    await s.record('cell.set', day(4, color: '#CCCCCC'), offline: false);
+    await s.record('legend.delete', {'id': l2}, offline: false);
+    copy = await s.load();
+    expect(copy.cells[p1]![2026]!.get(3, 4)!.color, '#CCCCCC', reason: "two identical colours: the days are the other one's too");
   });
 
   test('the queue survives closing the app (H4); signing out erases the file', () async {

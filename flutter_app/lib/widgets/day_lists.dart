@@ -337,10 +337,24 @@ class MonthList extends StatelessWidget {
       // A line never overflows its row: the text grows with the system's
       // setting only as far as the row allows.
       final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: math.max(1.0, 0.8 * l.rowHeight / fs));
+      // The label column fits the month's longest label (« 9 h et + »,
+      // « Tristesse » were cut on a phone, the row empty after them): at
+      // least 3.8 em, at most 60 % of the room after the dot; the comments
+      // follow it, in one column.
+      final labels = {for (var d = 1; d <= n; d++) ?read(dayOf(year, month, d)).label};
+      // Measured as the row's Text lays it out: on the ambient style.
+      final style = DefaultTextStyle.of(context).style.merge(AppFonts.dot(fontSize: fs));
+      var widest = 0.0;
+      for (final label in labels) {
+        final p = TextPainter(text: TextSpan(text: label, style: style), textScaler: scaler, maxLines: 1, textDirection: TextDirection.ltr)..layout();
+        widest = math.max(widest, p.width);
+        p.dispose();
+      }
+      final labelWidth = math.max(l.labelWidth, math.min(widest.ceilToDouble() + 1, 0.6 * math.max(0.0, l.width - 8 - l.labelX)));
       return Stack(
         clipBehavior: Clip.none,
         children: [
-          for (var d = 1; d <= n; d++) _row(context, lang, l, scaler, d, n),
+          for (var d = 1; d <= n; d++) _row(context, lang, l, scaler, d, n, labelWidth),
         ],
       );
     });
@@ -360,7 +374,7 @@ class MonthList extends StatelessWidget {
     );
   }
 
-  Widget _row(BuildContext context, Language lang, MonthListLayout l, TextScaler scaler, int d, int n) {
+  Widget _row(BuildContext context, Language lang, MonthListLayout l, TextScaler scaler, int d, int n, double labelWidth) {
     final day = dayOf(year, month, d);
     final info = read(day);
     final motion = rowMotion?.call(d) ?? RowMotion.still;
@@ -407,13 +421,13 @@ class MonthList extends StatelessWidget {
             ],
           ),
         )),
-        at(l.labelX, l.labelWidth, Align(
+        at(l.labelX, labelWidth, Align(
           alignment: Alignment.centerLeft,
           child: Text(info.label ?? '', textScaler: scaler, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false,
               style: AppFonts.dot(fontSize: fs, color: _fade(AppColors.text, text))),
         )),
         Positioned(
-          left: l.commentX,
+          left: l.commentX + labelWidth - l.labelWidth,
           right: 8,
           top: 0,
           bottom: 0,

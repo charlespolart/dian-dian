@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,6 +26,7 @@ import 'package:dian_dian/theme/app_theme.dart';
 import 'package:dian_dian/widgets/legend_editor_dialog.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
 import 'package:dian_dian/widgets/tracker_settings_sheet.dart';
+import 'package:dian_dian/widgets/press_scale.dart';
 
 import 'fake_rc_sdk.dart';
 import 'helpers.dart';
@@ -139,7 +141,7 @@ void main() {
       expect(top(tester, order[i]), greaterThan(top(tester, order[i - 1])), reason: '${order[i]} after ${order[i - 1]}');
     }
     expect(find.text('Mars\u00A0: L2 · sur 10 jours'), findsOneWidget);
-    expect(find.text('Janvier\u00A0: L4 ; mars\u00A0: L2'), findsOneWidget);
+    expect(find.text('Janvier\u00A0: L4\u00A0; mars\u00A0: L2'), findsOneWidget);
     expect(find.byKey(const Key('stats.premiumList')), findsNothing);
   });
 
@@ -211,7 +213,7 @@ void main() {
     expect(form, findsOneWidget);
     expect(tester.getTopLeft(form).dy, lessThan(top(tester, 'figures')));
     expect(find.descendant(of: form, matching: find.text('POUR DES STATS JUSTES')), findsOneWidget);
-    expect(find.descendant(of: form, matching: find.text('Comment coloriez-vous Énergie ?')), findsOneWidget);
+    expect(find.descendant(of: form, matching: find.text('Comment coloriez-vous Énergie\u00A0?')), findsOneWidget);
     expect(find.descendant(of: form, matching: find.text('Plus tard')), findsOneWidget);
     await tester.tap(find.descendant(of: form, matching: find.text('Seulement quand ça arrive')));
     await tester.pumpAndSettle();
@@ -248,6 +250,8 @@ void main() {
 
   testWidgets('« Plus tard »: kept on the phone for the tracker', (tester) async {
     await open(tester, StatsHarness(page: {'cadence': null}, days: history));
+    // A finger's target (Apple: 44 pt), not the height of its words.
+    expect(tester.getSize(find.ancestor(of: find.text('Plus tard'), matching: find.byType(PressScale)).first).height, greaterThanOrEqualTo(44));
     await tester.tap(find.text('Plus tard'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('stats.form')), findsNothing);
@@ -480,7 +484,7 @@ void main() {
     );
     expect(find.text('Modèle Sommeil · phrases écrites pour lui'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('stats.card.monthByMonth')), matching: find.text('Votre nuit moyenne, mois par mois · en heures')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('stats.card.special')), matching: find.text('« 5 h et − »\u00A0: 2 nuits sur 20 en 12 mois')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('stats.card.special')), matching: find.text('«\u00A05 h et −\u00A0»\u00A0: 2 nuits sur 20 en 12 mois')), findsOneWidget);
   });
 
   testWidgets('Lecture with its shape (values in minutes too): its month by month in colours, never « votre nuit moyenne »', (tester) async {
@@ -562,6 +566,35 @@ void main() {
     expect(h.pages.pages.single.id, 'p0');
   });
 
+  testWidgets('« Le compter » on a tracker that estimates: the gap counts back, the window goes (simulator pass)', (tester) async {
+    // Five days every 27–30 days, one 69-day gap; the last start on 20 February: the window holds today.
+    final starts = [DateTime(2025, 6, 26), DateTime(2025, 7, 24), DateTime(2025, 8, 22), DateTime(2025, 9, 21), DateTime(2025, 11, 29), DateTime(2025, 12, 26), DateTime(2026, 1, 23), DateTime(2026, 2, 20)];
+    final days = [for (final s in starts) ...run(s, 5, '#A1')];
+    await open(tester, StatsHarness(page: {'cadence': 'occasional', 'estimate': true}, days: days), premium: true);
+    expect(find.textContaining('sans doute un mois non noté'), findsOneWidget);
+    final count = find.byKey(const Key('stats.count.2025-11-29'));
+    await tester.ensureVisible(count);
+    await tester.pumpAndSettle();
+    // A finger's target (Apple: 44 pt), not the height of its words.
+    expect(tester.getSize(count).height, greaterThanOrEqualTo(44));
+    await tester.tap(count);
+    await tester.pump();
+    expect(find.textContaining('sans doute un mois non noté'), findsNothing);
+  });
+
+  testWidgets('« Les dernières fois »: a long date stays on one line (simulator pass: « 17 septembre »)', (tester) async {
+    final starts = [DateTime(2025, 6, 13), DateTime(2025, 8, 21), DateTime(2025, 9, 17), DateTime(2025, 10, 15), DateTime(2025, 11, 12)];
+    await open(tester, StatsHarness(page: {'cadence': 'occasional'}, days: [for (final s in starts) ...run(s, 5, '#A1')]), premium: true);
+    for (final date in ['17 septembre', '12 novembre', '21 août']) {
+      final paragraph = tester.renderObject<RenderParagraph>(find.descendant(of: find.byKey(const Key('stats.card.rhythm')), matching: find.text(date)));
+      final oneLine = TextPainter(text: paragraph.text, textDirection: TextDirection.ltr, textScaler: paragraph.textScaler)..layout();
+      expect(paragraph.size.height, oneLine.height, reason: '« $date » on one line');
+      final column = tester.getSize(find.ancestor(of: find.text(date), matching: find.byType(SizedBox)).first).width;
+      expect(column, greaterThanOrEqualTo(oneLine.width + 4), reason: '« $date » clear of the dot after it');
+      oneLine.dispose();
+    }
+  });
+
   // Lot 3: the estimate, the band, the links, the weekday note.
   group('lot 3', () {
     // Énergie (p0) and Humeur (p1), every day from 10 January to 20 March
@@ -632,7 +665,7 @@ void main() {
       final card = find.byKey(const Key('stats.card.estimate'));
       expect(find.descendant(of: card, matching: find.text('PROCHAINE FOIS, PROBABLEMENT')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.text('Estimation désactivée.')), findsOneWidget);
-      expect(find.descendant(of: card, matching: find.text('Activée, elle ne dirait rien ici\u00A0: le rythme est trop irrégulier (de 9 à 18 jours entre deux fois).')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Activée, elle ne dirait rien ici\u00A0: le rythme est trop irrégulier ces derniers temps (de 9 à 18 jours entre deux fois).')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.text('Calculé à partir de vos cases. Ni avis médical, ni méthode de contraception.')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.text('Estimer la prochaine fois')), findsOneWidget);
       expect(find.byKey(const Key('stats.example.estimate')), findsNothing);
@@ -640,7 +673,7 @@ void main() {
       await tester.tap(find.byKey(const Key('stats.estimate.switch')));
       await tester.pumpAndSettle();
       expect(h.pages.pages.first.estimate, isTrue);
-      expect(find.descendant(of: card, matching: find.text("Pas d'estimation\u00A0: le rythme est trop irrégulier (de 9 à 18 jours entre deux fois).")), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text("Pas d'estimation\u00A0: le rythme est trop irrégulier ces derniers temps (de 9 à 18 jours entre deux fois).")), findsOneWidget);
       expect(top(tester, 'estimate'), lessThan(top(tester, 'rhythm')));
     });
 

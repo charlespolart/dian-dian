@@ -23,6 +23,7 @@ import '../services/events_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/paywall_dialog.dart';
 import '../widgets/legend_editor_dialog.dart';
+import '../widgets/app_dialog.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/stats_card.dart';
 import '../widgets/tracker_setting_choices.dart';
@@ -341,13 +342,11 @@ class _StatsScreenState extends State<StatsScreen> {
             if (later != null)
               Align(
                 alignment: Alignment.centerRight,
-                child: PressScale(
-                  behavior: HitTestBehavior.opaque,
+                child: WordButton(
+                  label: words.t('statsPage.form.later'),
                   onTap: later,
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Text(words.t('statsPage.form.later'), style: AppFonts.pixel(fontSize: 11, color: AppColors.accent)),
-                  ),
+                  style: AppFonts.pixel(fontSize: 11, color: AppColors.accent),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                 ),
               ),
           ],

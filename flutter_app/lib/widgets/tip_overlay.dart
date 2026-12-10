@@ -4,7 +4,7 @@ import 'dart:ui' as ui show lerpDouble;
 import 'dart:ui' show PathMetric;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show Icons;
+import 'package:flutter/material.dart' show Icons, Material, MaterialType;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -287,8 +287,9 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
                     key: const Key('tip.bubble.grow'),
                     scale: scale,
                     // No clear room (a small phone): the body lets touches reach
-                    // what it covers; « COMPRIS » still takes its own.
-                    child: _PassThrough(fitted: _bubbleFitted, child: _bubble(success)),
+                    // what it covers; « COMPRIS » still takes its own. The
+                    // success has nothing to touch: it takes none.
+                    child: IgnorePointer(ignoring: success, child: _PassThrough(fitted: _bubbleFitted, child: _bubble(success))),
                   ),
                 ),
                 LayoutId(
@@ -305,12 +306,16 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
 
   Widget _bubble(bool success) {
     final edge = success ? AppColors.okText : AppColors.accent;
+    // Its own Material: under a window (the day's), no Scaffold above gives
+    // one, and the text read underlined in yellow (simulator pass).
     return KeyedSubtree(
       key: widget.bubbleKey,
       child: Semantics(
       key: const Key('tip.bubble'),
       container: true,
       liveRegion: true,
+      child: Material(
+      type: MaterialType.transparency,
       child: Container(
       padding: const EdgeInsets.fromLTRB(13, 10, 13, 10),
       decoration: BoxDecoration(
@@ -334,30 +339,38 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
           const SizedBox(height: 6),
           if (!success || widget.successSentence != null)
             Text(success ? widget.successSentence! : widget.sentence, style: AppFonts.dot(fontSize: 14, color: AppColors.text)),
-          if (!success) ...[
-            const SizedBox(height: 8),
+          // « COMPRIS »: a 44 pt target around its 22 pt look (simulator pass).
+          if (!success)
             Align(
               alignment: Alignment.centerRight,
               child: Semantics(
                 button: true,
                 child: _TakesTouch(child: GestureDetector(
+                key: const Key('tip.understood'),
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.onUnderstood,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: AppColors.tab,
-                    border: Border.all(color: AppColors.tabBorder),
-                    borderRadius: BorderRadius.circular(6),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppColors.tab,
+                        border: Border.all(color: AppColors.tabBorder),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(widget.understood, style: AppFonts.pixel(fontSize: 9, color: AppColors.text)),
+                    ),
                   ),
-                  child: Text(widget.understood, style: AppFonts.pixel(fontSize: 9, color: AppColors.text)),
                 ),
               )),
               ),
             ),
-          ],
         ],
       ),
+    ),
     ),
     ),
     );

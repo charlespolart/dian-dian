@@ -199,7 +199,7 @@ class TrackerGrid extends StatelessWidget {
             : null;
 
         // Today's ring would cut through the badge of a commented today: the
-        // chrome draws that badge again, over the ring (as the pop does).
+        // chrome draws that badge again, over the ring.
         final todayHex = showToday ? getCellColor(today.month, today.day) : null;
         // Faded like the dot's own badge under it, when « Voir ces jours »
         // fades today.
@@ -516,15 +516,16 @@ class _GridChrome extends StatelessWidget {
 /// The one animated widget of the grid: the dot that just changed, at its
 /// new colour, 0.6 → 1.15 → 1 over [AppMotion.pop]; an erase shrinks the old
 /// colour to nothing over [AppMotion.quick]. Keyed on the change's seq, so a
-/// new change restarts it.
+/// new change restarts it. Drawn only while it moves: at rest the cell beneath
+/// is the dot, with all it wears (its badge, the estimate's window, a faded
+/// look) — a pop left over it hid each of them in turn.
 class DotPop extends StatefulWidget {
   final Color color;
   final bool erased;
   final double size;
 
   /// The screen colour behind the dot, set when the cell carries a comment
-  /// (null: none): the pop stays over the dot after its bounce, so it wears
-  /// the same badge.
+  /// (null: none): the bouncing dot wears the same badge.
   final Color? commentBackdrop;
 
   /// The change it shows: it bounces the first time a pop of it is built,
@@ -551,6 +552,7 @@ class DotPop extends StatefulWidget {
 
 class _DotPopState extends State<DotPop> {
   late final bool _bounce;
+  bool _done = false;
 
   @override
   void initState() {
@@ -570,12 +572,14 @@ class _DotPopState extends State<DotPop> {
       decoration: BoxDecoration(shape: BoxShape.circle, color: color),
       child: backdrop != null && !erased ? _commentBadge(size, color, backdrop) : null,
     );
-    // Reduced motion, or already shown: the final state at once (a
-    // TweenAnimationBuilder would still paint its first frame at 0.6).
-    if (AppMotion.reduced(context) || !_bounce) return erased ? const SizedBox.shrink() : dot;
+    // Reduced motion, already shown, or bounced: nothing, the cell beneath
+    // is already in its final state (a TweenAnimationBuilder would still
+    // paint its first frame at 0.6).
+    if (AppMotion.reduced(context) || !_bounce || _done) return const SizedBox.shrink();
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: AppMotion.of(context, erased ? AppMotion.quick : AppMotion.pop),
+      onEnd: () => setState(() => _done = true),
       child: dot,
       builder: (context, t, child) {
         final scale = erased ? 1 - AppMotion.exit.transform(t) : DotPop.fillScale.transform(t);

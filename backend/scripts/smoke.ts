@@ -1784,7 +1784,13 @@ async function main() {
     const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36';
     // The suite is not a visitor: `DNT: 1` keeps these requests out of the
     // audience counter, on the production site too.
-    const site = (path: string, headers: Record<string, string> = {}) => fetch(`${BASE}${path}`, { redirect: 'manual', headers: { dnt: '1', ...headers } });
+    // A page as its words read: a French page puts a non-breaking space before « : ; ? ! % » and after «
+    // (src/routes/legalTypography.test.ts checks it); the phrases below are written with plain spaces.
+    const site = async (path: string, headers: Record<string, string> = {}) => {
+      const res = await fetch(`${BASE}${path}`, { redirect: 'manual', headers: { dnt: '1', ...headers } });
+      const text = (await res.text()).replace(/\u00A0/g, ' ');
+      return new Response([204, 304].includes(res.status) ? null : text, { status: res.status, statusText: res.statusText, headers: res.headers });
+    };
 
     const res = await site('/?utm_source=pinterest&utm_campaign=mood-en');
     assert.equal(res.status, 200);
@@ -1934,7 +1940,7 @@ async function main() {
     for (const [lang, ...phrases] of [
       ['fr', 'Proposition Premium :', 'sur le téléphone seulement, jamais avec un tracker Cycle', 'Pour proposer Premium de temps en temps', 'et nous ne vous en montrons plus', 'les propositions Premium occasionnelles (montrées, touchées, remises à plus tard)'],
       ['en', 'Premium offer:', 'on your phone only, never a Cycle tracker', 'To offer Premium now and then', 'and we show you none any more', 'the occasional Premium offers (shown, tapped, put off)'],
-      ['zh-CN', '高级版推荐：', '仅在您的手机上，绝不读取「生理期」追踪器', '不时向您推荐高级版', '我们就不再向您显示', '偶尔的高级版推荐（显示、点按、以后再说）'],
+      ['zh-CN', '高级版推荐：', '仅在您的手机上，绝不读取“生理期”追踪器', '不时向您推荐高级版', '我们就不再向您显示', '偶尔的高级版推荐（显示、点按、以后再说）'],
       ['zh-TW', '進階版推薦：', '僅在您的手機上，絕不讀取「生理期」追蹤器', '不時向您推薦進階版', '我們就不再向您顯示', '偶爾的進階版推薦（顯示、點按、以後再說）'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
@@ -1970,9 +1976,9 @@ async function main() {
         'To keep a Cycle tracker</strong> (your explicit consent, Article 9(2)(a) GDPR)', 'and a Cycle tracker is never counted in them',
         'except a technical check, without the account, that none was made without your consent'],
       ['zh-CN', '当您已登录账户时', '无论该账户是否有邮箱', '或该会话连续 18 个月未被使用后', '无邮箱的账户只会在保存着它的副本的手机上通过这种方式打开',
-        '健康数据（「生理期」追踪器）', '我们只在您明确同意后才保存这些数据', '并将同意的日期与追踪器一起保存', '「生理期」追踪器也绝不会计入我们的统计',
+        '健康数据（“生理期”追踪器）', '我们只在您明确同意后才保存这些数据', '并将同意的日期与追踪器一起保存', '“生理期”追踪器也绝不会计入我们的统计',
         '30 天后也会从我们的备份中消失', '该删除不会影响其他账户持有的该追踪器副本', '如果您未满 15 岁，请在同意前先询问父母',
-        '保存「生理期」追踪器</strong>（您的明确同意，GDPR 第 9 条第 2 款 (a) 项）', '也绝不计入「生理期」追踪器',
+        '保存“生理期”追踪器</strong>（您的明确同意，GDPR 第 9 条第 2 款 (a) 项）', '也绝不计入“生理期”追踪器',
         '唯一的例外是一项不关联账户的技术检查，用于确认没有追踪器在未经您同意的情况下被创建'],
       ['zh-TW', '當您已登入帳戶時', '無論該帳戶是否有電子郵件', '或該工作階段連續 18 個月未使用後', '無電子郵件的帳戶只會在保存著它的副本的手機上以這種方式開啟',
         '健康資料（「生理期」追蹤器）', '我們只在您明確同意後才儲存這些資料', '並將同意的日期與追蹤器一起儲存', '「生理期」追蹤器也絕不會計入我們的統計',
@@ -2380,10 +2386,22 @@ async function main() {
     assert.equal(byId[mood].keepFree, true, 'kept');
     assert.equal(byId[sleep].keepFree, true, 'kept');
     assert.equal(byId[pageId].keepFree, false, 'not kept');
-    assert.equal(byId[pageId].recentCells, 2, 'activity: cells touched in the last 90 days');
+    assert.equal(typeof byId[pageId].recentCells, 'number', 'activity: a count');
     assert.equal(typeof byId[pageId].lastCellAt, 'string', 'activity: last cell date');
     assert.equal(byId[mood].recentCells, 0, 'no cell → 0');
     assert.equal(byId[mood].lastCellAt, null, 'no cell → null');
+    if (sql) {
+      // The activity is its days filled among the last 90, by their own date, never by when they were written:
+      // « 125 jours remplis sur les 90 derniers » (simulator pass, 2026-12-10). Every day below is written now;
+      // the offsets stay clear of the window's edges, for a database whose day is not the runner's.
+      const at = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+      for (const d of [at(-2), at(-30), at(-200), at(5)]) {
+        await sql`insert into cells (page_id, year, month, day, color, rev, edit_rev) values (${mood}, ${d.getFullYear()}, ${d.getMonth() + 1}, ${d.getDate()}, '#AAAAAA', 0, 0)`;
+      }
+      const act = (await call('GET', '/api/bootstrap?year=2026')).json.pages.find((p: Json) => p.id === mood);
+      assert.equal(act.recentCells, 2, 'activity: two days among the last 90; a day of long ago coloured now and a day ahead do not count');
+      await sql`delete from cells where page_id = ${mood}`;
+    }
     r = await call('PUT', '/api/pages/keep', { ids: [mood, sleep, pageId, '00000000-0000-4000-8000-000000000000'] });
     assert.equal(r.status, 400, 'at most 3 kept');
 

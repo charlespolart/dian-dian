@@ -169,7 +169,34 @@ void main() {
     expect(find.byType(DotPop), findsOneWidget);
   });
 
-  testWidgets('the pop over a commented cell wears the badge too: it stays over the dot after its bounce and must not hide it', (tester) async {
+  testWidgets('a window day just coloured keeps its dotted ring: at rest the pop draws nothing over the cell (simulator pass)', (tester) async {
+    const pop = CellChange(pageId: 'a', year: 2026, month: 2, day: 5, color: '#FF0000', erased: false, seq: 1);
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: 260,
+          height: 640,
+          child: TrackerGrid(
+            year: 2026,
+            getCellColor: (m, d) => m == 2 && d == 5 ? '#FF0000' : null,
+            hasComment: (m, d) => m == 2 && d == 5,
+            outlined: (m, d) => m == 2 && d == 5,
+            outlineColor: const Color(0xFF0000AA),
+            onCellPress: (_, _, _) {},
+            pop: pop,
+          ),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.descendant(of: find.byType(DotPop), matching: find.byType(Container)), findsWidgets, reason: 'the bounce draws the dot');
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(DotPop), matching: find.byType(Container)), findsNothing, reason: 'nothing over the cell once it has bounced');
+    expect(find.byKey(const Key('grid.window.2-5')), findsOneWidget, reason: 'the cell beneath wears its window');
+    expect(find.byKey(const Key('dot.comment')), findsOneWidget, reason: 'and its badge, once');
+  });
+
+  testWidgets('the pop over a commented cell wears the badge too while it bounces', (tester) async {
     const pop = CellChange(pageId: 'a', year: 2026, month: 2, day: 5, color: '#FF0000', erased: false, seq: 1);
     Widget host({required bool commented}) => MaterialApp(
           home: Center(
@@ -188,15 +215,15 @@ void main() {
         );
     final popBadge = find.descendant(of: find.byType(DotPop), matching: find.byKey(const Key('dot.comment')));
     await tester.pumpWidget(host(commented: true));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 16));
     expect(find.byType(DotPop), findsOneWidget);
     expect(popBadge, findsOneWidget, reason: 'the pop is drawn like the dot it covers');
     await tester.pumpWidget(host(commented: false));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 16));
     expect(popBadge, findsNothing);
   });
 
-  testWidgets('under reduced motion the pop is the plain dot at once: no bounce, no first frame at 60 %', (tester) async {
+  testWidgets('under reduced motion the pop draws nothing: no bounce, no first frame at 60 %, the cell beneath at once', (tester) async {
     const pop = CellChange(pageId: 'a', year: 2026, month: 2, day: 5, color: '#FF0000', erased: false, seq: 1);
     await tester.pumpWidget(MediaQuery(
       data: const MediaQueryData(disableAnimations: true),
@@ -206,6 +233,7 @@ void main() {
     expect(find.byType(DotPop), findsOneWidget);
     expect(find.descendant(of: find.byType(DotPop), matching: find.byType(TweenAnimationBuilder<double>)), findsNothing);
     expect(find.descendant(of: find.byType(DotPop), matching: find.byType(Transform)), findsNothing);
+    expect(find.descendant(of: find.byType(DotPop), matching: find.byType(Container)), findsNothing, reason: 'the cell beneath is the dot');
   });
 
   testWidgets('a change on another year draws nothing', (tester) async {

@@ -59,5 +59,12 @@ class YearCells {
     return changed ? YearCells._(pageId, year, copy) : this;
   }
 
+  /// Without the days in [color] (a legend deleted takes its days). Returns
+  /// `this` when none was in it.
+  YearCells withoutColor(String color) {
+    if (!_byKey.values.any((c) => c.color == color)) return this;
+    return YearCells._(pageId, year, {for (final e in _byKey.entries) if (e.value.color != color) e.key: e.value});
+  }
+
   List<List<dynamic>> toCompact() => [for (final c in _byKey.values) c.toCompact()];
 }

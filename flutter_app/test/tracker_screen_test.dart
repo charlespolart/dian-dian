@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -72,6 +73,7 @@ class TrackerHarness {
     int moreLegends = 0,
     bool startOnMonth = false,
     ValueNotifier<(int, ZoomPeriod?)>? openPeriod,
+    String? language,
   }) {
     final client = MockClient((req) async => http.Response('{"error":"x"}', 404));
     final api = ApiService.custom(client: client, tokens: FakeTokens());
@@ -118,7 +120,7 @@ class TrackerHarness {
     );
     widget = MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        ChangeNotifierProvider(create: (_) => LanguageProvider()..applyServerSettings(language)),
         ChangeNotifierProvider.value(value: pages),
         ChangeNotifierProvider.value(value: cells),
         ChangeNotifierProvider.value(value: legends),
@@ -617,6 +619,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('stats.since')), findsNothing);
     expect(inStat('stats.count', '0'), findsOneWidget);
+  });
+
+  // Seen on the simulator (device check-list, 2026-12-09): in French on a
+  // phone, « AUJOURD / 'HUI » on two lines under the count.
+  testWidgets('on a phone in French, « aujourd\'hui » stays on one line in the STATS block', (tester) async {
+    phone(tester);
+    ignoreOverflowUnderTestFont(tester);
+    await tester.pumpWidget(TrackerHarness(language: 'fr', page: {'cadence': 'occasional'}, days: {2026: [cycleDay(DateTime(2026, 3, 4))]}, now: () => DateTime(2026, 3, 4)).widget);
+    await tester.pumpAndSettle();
+    final since = inStat('stats.since', "aujourd'hui");
+    expect(since, findsOneWidget);
+    expect(tester.getSize(since).height, tester.getSize(inStat('stats.count', '1')).height, reason: 'one line, as the count');
+  });
+
+  testWidgets('on a phone in French, the today dot\'s « Aujourd\'hui » is whole, never cut to « AUJOURD\'H »', (tester) async {
+    phone(tester);
+    ignoreOverflowUnderTestFont(tester);
+    await tester.pumpWidget(TrackerHarness(language: 'fr').widget);
+    await tester.pumpAndSettle();
+    final label = find.text("Aujourd'hui");
+    expect(label, findsOneWidget);
+    expect(tester.renderObject<RenderParagraph>(label).didExceedMaxLines, isFalse);
   });
 
   testWidgets('folded, the bar shows the count and the days since', (tester) async {

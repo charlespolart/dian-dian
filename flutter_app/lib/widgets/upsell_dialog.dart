@@ -148,19 +148,16 @@ class UpsellDialog extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 10),
           Semantics(
             button: true,
             excludeSemantics: true,
             label: lang.t('upsell.later'),
             onTap: () => Navigator.of(context).pop(false),
-            child: PressScale(
-              behavior: HitTestBehavior.opaque,
+            child: WordButton(
+              label: lang.t('upsell.later'),
               onTap: () => Navigator.of(context).pop(false),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Text(lang.t('upsell.later'), style: AppFonts.pixel(fontSize: 11, color: AppColors.textMuted)),
-              ),
+              style: AppFonts.pixel(fontSize: 11, color: AppColors.textMuted),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
             ),
           ),
         ],

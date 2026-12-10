@@ -36,7 +36,7 @@
         {
           "adHocOffers": [],
           "codeOffers": [],
-          "displayPrice": "1.99",
+          "displayPrice": "2.99",
           "familyShareable": false,
           "groupNumber": 1,
           "internalID": "D1A4D1A4-0000-4000-8000-000000000021",
@@ -61,7 +61,12 @@
           "familyShareable": false,
           "groupNumber": 1,
           "internalID": "D1A4D1A4-0000-4000-8000-000000000022",
-          "introductoryOffer": null,
+          "introductoryOffer": {
+            "internalID": "D1A4D1A4-0000-4000-8000-000000000023",
+            "numberOfPeriods": 1,
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
           "localizations": [
             {
               "description": "All features, yearly",

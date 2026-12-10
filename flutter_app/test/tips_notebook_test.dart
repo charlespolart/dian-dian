@@ -79,6 +79,24 @@ void main() {
     expect(find.text('settings'), findsOneWidget, reason: 'back under it');
   });
 
+  testWidgets('« SHOW » is a 44 pt target the height of its line, every line as tall, known or not', (tester) async {
+    // Device check-list, simulator pass: a tap a few points off « SHOW » (22 pt high) did nothing.
+    final (_, shown) = await open(tester);
+    final show = find.byKey(const Key('tips.show.back_edge'));
+    expect(tester.getSize(show).height, greaterThanOrEqualTo(44));
+    final edge = tester.getRect(show);
+    await tester.tapAt(Offset(edge.center.dx, edge.top + 3));
+    await tester.pumpAndSettle();
+    expect(shown, [TipId.backEdge]);
+  });
+
+  testWidgets('the lines: known and unknown as tall', (tester) async {
+    await open(tester);
+    double line(String wire) => tester.getSize(find.byKey(Key('tips.line.$wire'))).height;
+    expect(line('other_day'), line('brush'));
+    expect(line('other_day'), greaterThanOrEqualTo(44));
+  });
+
   testWidgets("the notebook lists the zoom's three, « SHOW » hands them on", (tester) async {
     final (_, shown) = await open(tester);
     for (final id in [TipId.openMonth, TipId.pageSwipe, TipId.sidebarSwipe]) {

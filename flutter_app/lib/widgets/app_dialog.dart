@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
+import 'press_scale.dart';
 
 /// Where a dialog's scale is anchored for a tap at [origin] on a screen of
 /// [size]: born under the finger, settling at the centre.
@@ -158,6 +159,53 @@ class AppDialog extends StatelessWidget {
                 child: footer,
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A word-button in a dialog's footer (« Retour », « Fermer »), centred.
+class DialogTextButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const DialogTextButton({super.key, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Center(child: WordButton(label: label, onTap: onTap));
+}
+
+/// A button made of words alone (« Retour », « Plus tard », « RÉTABLIR »):
+/// a finger's target, 44 pt high, however small its words (device
+/// check-list, simulator pass: at 20 to 28 pt, taps on its words went by).
+/// [style]: its words' look (the footer's by default); [padding]: around
+/// them, sideways.
+class WordButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  final TextStyle? style;
+  final EdgeInsetsGeometry padding;
+
+  const WordButton({super.key, required this.label, required this.onTap, this.style, this.padding = const EdgeInsets.symmetric(horizontal: 16)});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      child: PressScale(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: padding,
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(label, style: style ?? AppFonts.pixel(fontSize: 12, color: AppColors.accent)),
+            ),
+          ),
         ),
       ),
     );

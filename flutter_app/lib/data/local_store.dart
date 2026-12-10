@@ -208,12 +208,17 @@ class LocalStore {
   // ---------------------------------------------------------------------------
 
   Future<LocalCopy> load() async {
-    final since = DateTime.now().millisecondsSinceEpoch - _activityDays * 24 * 60 * 60 * 1000;
+    // A tracker's activity: its days filled among the last 90 (today and the
+    // 89 before), by their own date — never by when they were written, so a
+    // past day coloured today does not count and the number never passes 90
+    // (« … jours remplis sur les 90 derniers »). The server counts the same.
+    final now = DateTime.now();
+    int key(DateTime d) => d.year * 10000 + d.month * 100 + d.day;
     final activity = {
       for (final r in await _db.rawQuery(
-        'SELECT page_id, SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END) AS recent, MAX(updated_at) AS last '
+        'SELECT page_id, SUM(CASE WHEN year * 10000 + month * 100 + day BETWEEN ? AND ? THEN 1 ELSE 0 END) AS recent, MAX(updated_at) AS last '
         'FROM cells WHERE color IS NOT NULL GROUP BY page_id',
-        [since],
+        [key(DateTime(now.year, now.month, now.day - (_activityDays - 1))), key(now)],
       ))
         r['page_id'] as String: r,
     };
@@ -907,8 +912,20 @@ class LocalStore {
           if (d.containsKey('color')) 'color': _req<String>(d, 'color'),
         }, where: 'id = ?', whereArgs: [id]);
       case 'legend.delete':
-        await txn.delete('legends', where: 'id = ?', whereArgs: [_req<String>(d, 'id')]);
-        await _forgetSubject(txn, _req<String>(d, 'id'));
+        final id = _req<String>(d, 'id');
+        final rows = await txn.query('legends', columns: ['page_id', 'color'], where: 'id = ?', whereArgs: [id]);
+        await txn.delete('legends', where: 'id = ?', whereArgs: [id]);
+        await _forgetSubject(txn, id);
+        // Its days go with it (« … et tous les points associés ? »), as the
+        // server does it; a colour another legend has keeps them, they are
+        // that one's too.
+        if (rows.isEmpty) return;
+        final pageId = rows.first['page_id'] as String, color = rows.first['color'] as String;
+        final shared = await txn.query('legends', columns: ['id'], where: 'page_id = ? AND upper(color) = upper(?)', whereArgs: [pageId, color], limit: 1);
+        if (shared.isEmpty) {
+          await txn.update('cells', {'color': null, 'comment': null, 'updated_at': now.millisecondsSinceEpoch},
+              where: 'page_id = ? AND color = ?', whereArgs: [pageId, color]);
+        }
       case 'legends.reorder':
         final pageId = _req<String>(d, 'pageId');
         final existing = [

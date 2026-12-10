@@ -300,7 +300,7 @@ class _PageListScreenState extends State<PageListScreen> {
     final confirmed = await ConfirmDialog.show(
       context,
       title: lang.t('common.delete'),
-      message: lang.t('tracker.deletePageConfirm'),
+      message: lang.t('tracker.deletePageConfirm').replaceAll('{name}', page.title),
       confirmLabel: lang.t('common.delete'),
       cancelLabel: lang.t('common.cancel'),
       destructive: true,

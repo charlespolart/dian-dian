@@ -188,7 +188,15 @@ class Phone {
         if (d.color !== undefined) l.color = d.color;
         break;
       }
-      case 'legend.delete': this.legends.delete(d.id); break;
+      case 'legend.delete': {
+        // Its days go with it, unless another legend has the colour (as the app does it).
+        const l = this.legends.get(d.id);
+        this.legends.delete(d.id);
+        if (l && !this.legendsOf(l.pageId).some(([, o]) => o.color.toUpperCase() === l.color.toUpperCase())) {
+          for (const [key, c] of this.cells) if (key.startsWith(`${l.pageId}:`) && c.color === l.color) { c.color = null; c.comment = null; }
+        }
+        break;
+      }
       case 'legends.reorder': this.order(new Map(this.legendsOf(d.pageId)), d.ids); break;
       case 'setting.set': this.settings.set(d.key, { value: d.value, rev: this.settings.get(d.key)?.rev ?? 0 }); break;
     }
@@ -725,6 +733,35 @@ async function main() {
     assert.equal(b.cells.get(cellKey(t, Y, 1, 5))?.color, '#8CE99A', 'never a colour no legend has');
     await cleanup(a, b);
     ok('I5 a legend recoloured twice offline: its days follow it');
+  }
+
+  // L1: a legend deleted (« Supprimer cette légende et tous les points associés ? »): its days go with
+  // it, on the other phone too; a colour another legend shares keeps its days; app 1.4.0's route the same.
+  {
+    const t = await newTracker(b, 'Migraine', [{ color: '#E8456B', label: 'Forte' }, { color: '#FF9EB8', label: 'Faible' }]);
+    const [forte, faible] = b.legendsOf(t).map(([id]) => id);
+    await b.change('cell.set', day(t, 3, '#E8456B', 'la nuit'));
+    await b.change('cell.set', day(t, 4, '#E8456B'));
+    await b.change('cell.set', day(t, 5, '#FF9EB8'));
+    await b.change('cell.set', { ...day(t, 6, '#E8456B'), year: Y - 1 });
+    await converge(a, b);
+    await a.change('legend.delete', { id: forte });
+    await converge(a, b);
+    assert.deepEqual([...b.cells].filter(([, c]) => c.color !== null).map(([key, c]) => [key, c.color]),
+      [[cellKey(t, Y, 1, 5), '#FF9EB8']], 'its days, every year, gone on the other phone; the others kept');
+    // Two identical colours (made before the editor forbade them): the days are the other one's too.
+    const u = await newTracker(b, 'Sport', [{ color: '#51CF66', label: 'Course' }, { color: '#51CF66', label: 'Marche' }]);
+    await b.change('cell.set', day(u, 7, '#51CF66'));
+    await converge(a, b);
+    await a.change('legend.delete', { id: a.legendsOf(u)[0][0] });
+    await converge(a, b);
+    assert.equal(b.cells.get(cellKey(u, Y, 1, 7))?.color, '#51CF66', 'a colour another legend has keeps its days');
+    // App 1.4.0 deletes by its route: the same.
+    assert.equal((await http('DELETE', `/api/legends/${faible}`, old)).status, 200);
+    await converge(a, b);
+    assert.equal(a.cells.get(cellKey(t, Y, 1, 5))?.color ?? null, null, "the 1.4.0 route takes the legend's days too");
+    await cleanup(a, b);
+    ok('L1 a legend deleted: its days go with it, everywhere; a colour another legend has keeps them');
   }
 
   // H23: two trackers created offline on two phones go over the free limit: both kept.

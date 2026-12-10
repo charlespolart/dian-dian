@@ -35,7 +35,7 @@ test('the e-mail exists in the four languages and links the policy in its langua
 
 test('the e-mail says what changes, in the app\'s words, and is signed by no one', () => {
   const fr = policyChangedEmail('fr').html;
-  assert.match(fr, /Un tracker Cycle garde des données de santé : l&#39;app vous demande d&#39;abord votre accord/);
+  assert.match(fr, /Un tracker Cycle garde des données de santé\u00A0: l&#39;app vous demande d&#39;abord votre accord/);
   assert.match(fr, /jamais le contenu de vos trackers/);
   assert.match(fr, /vous pouvez nous demander de ne plus le faire/);
   assert.match(fr, /Nous ne vendons pas vos données/);

@@ -10,6 +10,7 @@ import 'package:dian_dian/models/tracker_settings.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/services/reminders.dart';
 import 'package:dian_dian/widgets/reminder_prompt.dart';
+import 'package:dian_dian/widgets/press_scale.dart';
 
 import 'reminder_fakes.dart';
 
@@ -42,13 +43,13 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     for (final text in [
-      'Un petit rappel ?',
+      'Un petit rappel\u00A0?',
       'Seulement quand un tracker attend encore sa couleur du jour. Jamais quand tout est rempli.',
       'Sommeil — le matin, 9 h 00',
       'Humeur — le soir, 20 h 30',
       'Heures et trackers se changent dans Réglages › Rappels.',
       'Nommer mes trackers',
-      'Sinon\u00A0: « Une case attend sa couleur du jour. »',
+      'Sinon\u00A0: «\u00A0Une case attend sa couleur du jour.\u00A0»',
       'Oui, me le rappeler',
       'Pas maintenant',
     ]) {
@@ -71,6 +72,8 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('Nouveau\u00A0: un petit rappel'), findsOneWidget);
+    // A finger's target (Apple: 44 pt), not the height of its words.
+    expect(tester.getSize(find.ancestor(of: find.text('Pas maintenant'), matching: find.byType(PressScale)).first).height, greaterThanOrEqualTo(44));
     await tester.tap(find.text('Pas maintenant'));
     await tester.pumpAndSettle();
     expect(answer!.yes, isFalse);

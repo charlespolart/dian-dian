@@ -39,19 +39,7 @@ class GlobalStatsDialog extends StatelessWidget {
 
     return AppDialog(
       maxWidth: 420,
-      footer: Center(
-        child: PressScale(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(context).pop(),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text(
-              lang.t('settings.back'),
-              style: AppFonts.pixel(fontSize: 12, color: AppColors.accent),
-            ),
-          ),
-        ),
-      ),
+      footer: DialogTextButton(label: lang.t('settings.back'), onTap: () => Navigator.of(context).pop()),
       child: _GlobalStatsContent(lang: lang, pages: pages, year: year),
     );
   }

@@ -119,11 +119,11 @@ void main() {
   test('Tendance: from one label to another, steady, both ends; Sommeil in hours gained or lost', () {
     final fr = StatsWords(Language.fr);
     final up = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A4'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
-    expect(fr.trend(up, trend(t: up, year: 2026)!), 'Janvier\u00A0: L4 ; mars\u00A0: L2');
+    expect(fr.trend(up, trend(t: up, year: 2026)!), 'Janvier\u00A0: L4\u00A0; mars\u00A0: L2');
     final flat = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A2'), ...run(d(2026, 2, 1), 10, '#A2'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
     expect(fr.trend(flat, trend(t: flat, year: 2026)!), 'Depuis janvier\u00A0: stable (L2)');
     final dip = of(tracker(), five, [...run(d(2026, 1, 1), 10, '#A2'), ...run(d(2026, 2, 1), 10, '#A5'), ...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
-    expect(fr.trend(dip, trend(t: dip, year: 2026)!), 'Janvier\u00A0: L2 (10 jours) ; mars\u00A0: L2 (10 jours)');
+    expect(fr.trend(dip, trend(t: dip, year: 2026)!), 'Janvier\u00A0: L2 (10 jours)\u00A0; mars\u00A0: L2 (10 jours)');
     final gained = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 1, 1), 10, '#S3'), ...run(d(2026, 3, 1), 10, '#S1')], d(2026, 3, 20));
     expect(fr.trend(gained, trend(t: gained, year: 2026)!), 'Depuis janvier, vos nuits ont pris 2 h');
     final lost = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 1, 1), 10, '#S1'), ...run(d(2026, 3, 1), 10, '#S3')], d(2026, 3, 20));
@@ -150,24 +150,34 @@ void main() {
     expect(fr.howMany(s, howMany(s, year: 2026)!), 'Jours de sport\u00A0: 12 sur 28 notés en février · 3 par semaine');
     final own = of(tracker(), [colour('#O', 0, label: 'Oui'), colour('#N', 1, inScale: false, nothing: true, label: 'Non')],
         [for (var i = 0; i < 28; i++) (d(2026, 2, 1 + i), i % 7 < 3 ? '#O' : '#N')], d(2026, 3, 1));
-    expect(fr.howMany(own, howMany(own, year: 2026)!), 'Jours sans « Non »\u00A0: 12 sur 28 notés en février · 3 par semaine');
+    expect(fr.howMany(own, howMany(own, year: 2026)!), 'Jours sans «\u00A0Non\u00A0»\u00A0: 12 sur 28 notés en février · 3 par semaine');
   });
 
   test('a template\'s own card: its words, one or other; Dépenses in the month shown', () {
     final fr = StatsWords(Language.fr);
     final s = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 3, 1), 6, '#S1'), ...run(d(2026, 3, 7), 2, '#S4')], d(2026, 3, 20));
-    expect(fr.special(s, special(s, year: 2026)!), '« 5 h et − »\u00A0: 2 nuits sur 8 en 12 mois');
+    expect(fr.special(s, special(s, year: 2026)!), '«\u00A05 h et −\u00A0»\u00A0: 2 nuits sur 8 en 12 mois');
     final one = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 3, 1), 7, '#S1'), (d(2026, 3, 8), '#S4')], d(2026, 3, 20));
-    expect(fr.special(one, special(one, year: 2026)!), '« 5 h et − »\u00A0: 1 nuit sur 8 en 12 mois');
+    expect(fr.special(one, special(one, year: 2026)!), '«\u00A05 h et −\u00A0»\u00A0: 1 nuit sur 8 en 12 mois');
     final r = of(tracker(template: 'exercise'), sport,
         [...run(d(2026, 3, 1), 5, '#E0'), (d(2026, 3, 6), '#E2'), ...run(d(2026, 3, 7), 6, '#E1'), (d(2026, 3, 13), '#E2'), ...run(d(2026, 3, 14), 2, '#E0')], d(2026, 3, 20));
-    expect(fr.special(r, special(r, year: 2026)!), 'Plus longue suite sans « Repos »\u00A0: 6 jours');
+    expect(fr.special(r, special(r, year: 2026)!), 'Plus longue suite sans «\u00A0Repos\u00A0»\u00A0: 6 jours');
     final spend = [
       for (var i = 0; i < 5; i++)
         LegendModel(id: 'm$i', pageId: 'p', color: '#M$i', label: ['100 € et +', '30–99 €', '10–29 €', '1–9 €', '0 €'][i], position: i, createdAt: '', nothing: i == 4, templateSlot: i),
     ];
     final m = of(tracker(template: 'spending'), spend, [...run(d(2025, 12, 1), 5, '#M2'), ...run(d(2025, 12, 6), 3, '#M4')], d(2026, 3, 20));
-    expect(fr.special(m, special(m, year: 2025)!), '« 0 € »\u00A0: 3 jours sur 8 en décembre');
+    expect(fr.special(m, special(m, year: 2025)!), '«\u00A00 €\u00A0»\u00A0: 3 jours sur 8 en décembre');
+  });
+
+  test('a gap set aside (« sans doute un mois non noté ») is out of the range and out of its count', () {
+    // Starts 28, 29, 30 days apart, one 69-day gap, then 27 and 28: the 69 is set aside.
+    final starts = [d(2026, 3, 18), d(2026, 4, 15), d(2026, 5, 14), d(2026, 6, 13), d(2026, 8, 21), d(2026, 9, 17), d(2026, 10, 15)];
+    final t = of(tracker(cadence: Cadence.occasional, createdAt: '2026-01-01T00:00:00Z'), five,
+        [for (final s in starts) ...run(s, 5, '#A1')], d(2026, 12, 10));
+    final card = rhythmCard(t, year: 2026)!;
+    expect(card.recent.where((e) => e.ignored).length, 1);
+    expect(StatsWords(Language.fr).rhythm(t, card), 'En général tous les 28 jours (de 27 à 30 jours, 5 écarts)');
   });
 
   test('the rhythm\'s range collapses when every gap is the same; a progress says where it stands', () {
@@ -233,15 +243,23 @@ void main() {
     expect(fr.freeItem(unknown, CardId.weekday, year: 2026), 'Jour de la semaine', reason: 'no start known, no date made up');
   });
 
+  test('French puts 0 in the singular, as 1 (« 0 jour », CLDR); English does not (simulator pass)', () {
+    expect(StatsWords(Language.fr).count(0, 'day'), '0 jour');
+    expect(StatsWords(Language.fr).count(0, 'night'), '0 nuit');
+    expect(StatsWords(Language.fr).count(2, 'day'), '2 jours');
+    expect(StatsWords(Language.en).count(0, 'day'), '0 days');
+    expect(StatsWords(Language.en).count(1, 'day'), '1 day');
+  });
+
   test('the grid\'s banner (task 7): the card, its days in the year shown, then in the other years', () {
     final fr = StatsWords(Language.fr);
     final h = GridHighlight(days: {DateTime.utc(2025, 12, 30), DateTime.utc(2025, 12, 31), DateTime.utc(2026, 1, 2)}, title: 'Ce mois-ci comparé au mois dernier');
     expect(fr.gridBanner(h, year: 2026), 'Ce mois-ci comparé au mois dernier\u00A0: 1 jour en 2026 · 2 jours en 2025');
     expect(fr.gridBanner(h, year: 2025), 'Ce mois-ci comparé au mois dernier\u00A0: 2 jours en 2025 · 1 jour en 2026');
-    expect(fr.gridBanner(h, year: 2024), 'Ce mois-ci comparé au mois dernier\u00A0: 0 jours en 2024 · 2 jours en 2025 · 1 jour en 2026');
+    expect(fr.gridBanner(h, year: 2024), 'Ce mois-ci comparé au mois dernier\u00A0: 0 jour en 2024 · 2 jours en 2025 · 1 jour en 2026');
     expect(StatsWords(Language.en).gridBanner(h, year: 2026), 'Ce mois-ci comparé au mois dernier: 1 day in 2026 · 2 days in 2025');
     final spread = GridHighlight(days: {DateTime.utc(2025, 5, 1), DateTime.utc(2024, 5, 1)}, title: 'T');
-    expect(fr.gridBanner(spread, year: 2026), 'T\u00A0: 0 jours en 2026 · 1 jour en 2024 · 1 jour en 2025', reason: 'the other years in order');
+    expect(fr.gridBanner(spread, year: 2026), 'T\u00A0: 0 jour en 2026 · 1 jour en 2024 · 1 jour en 2025', reason: 'the other years in order');
     expect(StatsWords(Language.zhTW).gridBanner(h, year: 2026), startsWith('Ce mois-ci comparé au mois dernier：2026年'));
     final nights = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 3, 1), 6, '#S1'), ...run(d(2026, 3, 7), 2, '#S4')], d(2026, 3, 20));
     final n = fr.highlightOf(nights, CardId.special, daysOf(nights, CardId.special, year: 2026)!);
@@ -259,7 +277,7 @@ void main() {
     expect(en.netNothing(lecture, reading), 'No reading that day');
     expect(fr.netNothing(lecture, [...reading, colour('#Z', 9)]), 'Rien ce jour-là', reason: 'its shape left: the general words');
     expect(fr.netNothing(humeur, five), 'Rien ce jour-là');
-    expect(fr.formQuestion(tracker(cadence: null).copyWith(title: 'Pilule')), 'Comment coloriez-vous Pilule ?');
+    expect(fr.formQuestion(tracker(cadence: null).copyWith(title: 'Pilule')), 'Comment coloriez-vous Pilule\u00A0?');
     expect(en.formQuestion(tracker(cadence: null).copyWith(title: 'Pilule')), 'How do you color Pilule?');
   });
 
@@ -270,7 +288,7 @@ void main() {
     test('I2: no sentence needs an elision — a legend\'s own words and the months that start with a vowel', () {
       final t = of(tracker(), ouiNon, [...run(d(2026, 4, 1), 10, '#N'), ...run(d(2026, 6, 1), 6, '#O'), ...run(d(2026, 6, 7), 5, '#U')], d(2026, 6, 30));
       expect(fr.monthLevel(t, monthLevel(t, year: 2026)!), 'Juin\u00A0: entre Oui et Un peu (plus près\u00A0: Oui) · sur 11 jours');
-      expect(fr.trend(t, trend(t: t, year: 2026)!), 'Avril\u00A0: Non ; juin\u00A0: Oui');
+      expect(fr.trend(t, trend(t: t, year: 2026)!), 'Avril\u00A0: Non\u00A0; juin\u00A0: Oui');
       final stable = of(tracker(), ouiNon, [...run(d(2026, 4, 1), 10, '#U'), ...run(d(2026, 6, 1), 10, '#U')], d(2026, 6, 30));
       expect(fr.trend(stable, trend(t: stable, year: 2026)!), 'Depuis avril\u00A0: stable (Un peu)');
       expect(en.trend(stable, trend(t: stable, year: 2026)!), 'Since April: steady (Un peu)');
@@ -338,13 +356,28 @@ void main() {
     test('the estimate: irregular, passed (never « late »), off — and off but irregular says it would say nothing', () {
       final fr = StatsWords(Language.fr);
       const irregular = Estimate(on: true, shortest: 9, longest: 22, irregular: true);
-      expect(fr.estimate(mine, irregular), ["Pas d'estimation\u00A0: le rythme est trop irrégulier (de 9 à 22 jours entre deux fois)."]);
+      expect(fr.estimate(mine, irregular), ["Pas d'estimation\u00A0: le rythme est trop irrégulier ces derniers temps (de 9 à 22 jours entre deux fois)."]);
       final passed = Estimate(on: true, lastStart: DateTime.utc(2026, 9, 22), from: DateTime.utc(2026, 10, 18), to: DateTime.utc(2026, 10, 23), passed: true);
       expect(fr.estimate(mine, passed), ['Pas de fenêtre en ce moment. Dernier début\u00A0: le 22 septembre.']);
       expect(fr.estimate(mine, const Estimate(on: false)), ['Estimation désactivée.']);
       expect(fr.estimate(mine, const Estimate(on: false, shortest: 9, longest: 22, irregular: true)),
-          ['Estimation désactivée.', 'Activée, elle ne dirait rien ici\u00A0: le rythme est trop irrégulier (de 9 à 22 jours entre deux fois).']);
+          ['Estimation désactivée.', 'Activée, elle ne dirait rien ici\u00A0: le rythme est trop irrégulier ces derniers temps (de 9 à 22 jours entre deux fois).']);
       expect(fr.estimate(mine, Estimate(on: true, progress: const Progress(2, 3))), isEmpty, reason: 'the card shows its progress');
+    });
+
+    // Seen on the simulator (2026-12-10): Ragles read « En général tous les
+    // 6 jours (de 3 à 9 jours, 6 écarts) » in its rhythm, then « trop
+    // irrégulier (de 3 à 7 jours entre deux fois) » under it. Both right: the
+    // rhythm spans the year, the estimate the last six gaps — said so.
+    test('the irregular estimate says its range is recent, in four languages', () {
+      const irregular = Estimate(on: true, shortest: 3, longest: 7, irregular: true);
+      const off = Estimate(on: false, shortest: 3, longest: 7, irregular: true);
+      expect(StatsWords(Language.en).estimate(mine, irregular), ['No estimate: the rhythm has been too irregular lately (3 to 7 days from one time to the next).']);
+      expect(StatsWords(Language.en).estimate(mine, off)[1], 'Turned on, it would say nothing here: the rhythm has been too irregular lately (3 to 7 days from one time to the next).');
+      expect(StatsWords(Language.zhCN).estimate(mine, irregular).single, startsWith('无法预估：最近节奏太不规律'));
+      expect(StatsWords(Language.zhCN).estimate(mine, off)[1], startsWith('即使开启，这里也不会显示：最近节奏太不规律'));
+      expect(StatsWords(Language.zhTW).estimate(mine, irregular).single, startsWith('無法預估：最近節奏太不規律'));
+      expect(StatsWords(Language.zhTW).estimate(mine, off)[1], startsWith('即使開啟，這裡也不會顯示：最近節奏太不規律'));
     });
 
     test('the estimate\'s title and switch follow the shape; the mention, in four languages', () {

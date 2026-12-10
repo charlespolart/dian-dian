@@ -29,7 +29,10 @@ class StatsWords {
 
   /// [n] with its noun, one or other: « 1 jour », « 8 nuits ».
   String count(int n, String unit) => '$n ${unitWord(n, unit)}';
-  String unitWord(int n, String unit) => t('statsPage.unit.$unit.${n == 1 ? 'one' : 'other'}');
+  String unitWord(int n, String unit) => t('statsPage.unit.$unit.${_one(n) ? 'one' : 'other'}');
+
+  /// The singular's numbers: 1, and 0 too in French (« 0 jour », CLDR).
+  bool _one(int n) => n == 1 || (n == 0 && lang == Language.fr);
 
   /// Minutes as each language writes a duration.
   String duration(int minutes) {
@@ -198,7 +201,7 @@ class StatsWords {
       final c = count(f.count, f.unit == RhythmUnit.times ? 'time' : 'day');
       return f.since == null ? c : _fill('statsPage.figures.occasional', {'count': c, 'since': f.since!});
     }
-    final noted = _fill('statsPage.noted.${f.noted == 1 ? 'one' : 'other'}', {'n': f.noted});
+    final noted = _fill('statsPage.noted.${_one(f.noted) ? 'one' : 'other'}', {'n': f.noted});
     return _fill('statsPage.figures.daily', {'noted': noted, 'streak': f.streak, 'best': f.best, 'percent': f.percent});
   }
 

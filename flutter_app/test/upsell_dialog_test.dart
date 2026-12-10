@@ -9,6 +9,7 @@ import 'package:dian_dian/data/upsell.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
 import 'package:dian_dian/widgets/upsell_dialog.dart';
+import 'package:dian_dian/widgets/press_scale.dart';
 
 import 'stats_links_test.dart' as links;
 import 'stats_test.dart' show d, five, of, run;
@@ -52,6 +53,8 @@ void main() {
     await open(tester, const UpsellTrackers(count: 3, locked: 0));
     expect(find.text('Trackers illimités'), findsOneWidget);
     expect(find.text('Vous avez vos 3 trackers. Avec Premium, ajoutez-en autant que vous voulez — pour toujours avec l\'achat unique.'), findsOneWidget);
+    // A finger's target (Apple: 44 pt), not the height of its words.
+    expect(tester.getSize(find.ancestor(of: find.text('Plus tard'), matching: find.byType(PressScale)).first).height, greaterThanOrEqualTo(44));
     await tester.tap(find.text('Plus tard'));
     await tester.pumpAndSettle();
     await open(tester, const UpsellTrackers(count: 4, locked: 1));

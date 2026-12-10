@@ -7,6 +7,7 @@ import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/widgets/create_tracker_dialog.dart';
+import 'package:dian_dian/widgets/press_scale.dart';
 
 import 'helpers.dart';
 
@@ -162,7 +163,9 @@ void main() {
     await open(tester, language: Language.fr);
     await tester.enterText(find.byType(TextField), 'HUMEUR');
     await tester.pumpAndSettle();
-    expect(find.text('« Humeur » est aussi un modèle (Génial, Super, Bien, Bof, Mou).'), findsOneWidget);
+    expect(find.text('«\u00A0Humeur\u00A0» est aussi un modèle (Génial, Super, Bien, Bof, Mou).'), findsOneWidget);
+    // A finger's target (Apple: 44 pt), not the height of its words.
+    expect(tester.getSize(find.ancestor(of: find.text('PRENDRE'), matching: find.byType(PressScale)).first).height, greaterThanOrEqualTo(44));
     await tapText(tester, 'PRENDRE');
     expect(find.text('‹ Modèles'), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Humeur');

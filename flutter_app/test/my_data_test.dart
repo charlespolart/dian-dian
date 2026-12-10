@@ -32,7 +32,7 @@ void main() {
     expect(said(d.where), [['Sur cet iPhone', 'oui'], ['Sur le serveur', 'à jour'], ['Compte', 'sans compte']]);
     expect(said(d.change), [
       ['Avec un compte', 'tout revient, iPhone ou Android'],
-      ['Vers un autre iPhone', "vos trackers suivent si « Mots de passe » est activé dans Réglages › votre nom › iCloud, ou si le nouvel iPhone est installé par transfert direct depuis celui-ci. L'app ne peut pas le vérifier."],
+      ['Vers un autre iPhone', "vos trackers suivent si «\u00A0Mots de passe\u00A0» est activé dans Réglages › votre nom › iCloud, ou si le nouvel iPhone est installé par transfert direct depuis celui-ci. L'app ne peut pas le vérifier."],
       ['Vers un Android', 'il faut un compte'],
     ]);
     expect(d.change.first.action, MyDataAction.createAccount, reason: '[ Créer mon compte ]');
@@ -50,8 +50,8 @@ void main() {
   });
 
   test('the « Premium » line only with a purchase and no account, in the store of the phone', () {
-    expect(said(data(paid: true).change).last, ['Premium', '« Restaurer les achats », sur iPhone']);
-    expect(said(data(device: 'android', paid: true).change).last, ['Premium', '« Restaurer les achats », sur Android']);
+    expect(said(data(paid: true).change).last, ['Premium', '«\u00A0Restaurer les achats\u00A0», sur iPhone']);
+    expect(said(data(device: 'android', paid: true).change).last, ['Premium', '«\u00A0Restaurer les achats\u00A0», sur Android']);
     expect(data().change.map((l) => l.label), isNot(contains('Premium')));
     expect(data(invisible: false, email: 'moi@exemple.fr', methods: ['email'], paid: true).change.map((l) => l.label), isNot(contains('Premium')));
   });

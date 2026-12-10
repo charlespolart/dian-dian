@@ -2163,12 +2163,17 @@ FadeTransition(opacity: _revealActions, child:                         Row(
               dot,
               if (showLabel) ...[
                 const SizedBox(height: 4),
-                Text(
-                  label,
-                  // A tight line box, or the theme's line height would leave
-                  // more room under the glyphs than above the dot.
-                  style: AppFonts.pixel(fontSize: fontSize, color: AppColors.accent).copyWith(height: 1.0),
-                  maxLines: 1,
+                // Whole, shrunk to the box if need be: « Aujourd'hui » is wider
+                // than a phone's sidebar in the pixel font.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    // A tight line box, or the theme's line height would leave
+                    // more room under the glyphs than above the dot.
+                    style: AppFonts.pixel(fontSize: fontSize, color: AppColors.accent).copyWith(height: 1.0),
+                    maxLines: 1,
+                  ),
                 ),
               ],
             ],
@@ -2223,9 +2228,15 @@ FadeTransition(opacity: _revealActions, child:                         Row(
       padding: const EdgeInsets.only(bottom: 3),
       child: Column(
         children: [
-          Text(
-            value,
-            style: AppFonts.pixel(fontSize: fontSize, color: AppColors.title),
+          // One line, shrunk to the column if need be: « aujourd'hui » in the
+          // pixel font is wider than a phone's sidebar.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: AppFonts.pixel(fontSize: fontSize, color: AppColors.title),
+            ),
           ),
           Text(
             label,

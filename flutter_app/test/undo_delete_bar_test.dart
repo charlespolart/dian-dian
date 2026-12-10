@@ -62,7 +62,7 @@ void main() {
     SharedPreferences.setMockInitialValues({'app_language': 'fr'});
     await tester.pumpWidget(host(LanguageProvider()));
     await tester.pump();
-    expect(find.text('« Mood » supprimé'), findsOneWidget);
+    expect(find.text('«\u00A0Mood\u00A0» supprimé'), findsOneWidget);
     expect(find.text('Annuler'), findsOneWidget);
     expect(find.text('Undo'), findsNothing);
   });

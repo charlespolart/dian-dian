@@ -114,7 +114,7 @@ void main() {
     sent.clear();
   }
 
-  const sentence = 'Sans compte, vos trackers peuvent ne pas vous suivre sur un autre téléphone. "Mes données" dit ce qu\'il en est.';
+  const sentence = 'Sans compte, vos trackers peuvent ne pas vous suivre sur un autre téléphone. «\u00A0Mes données\u00A0» dit ce qu\'il en est.';
 
   testWidgets('an invisible account: the sentence of case 10, no sign-out, « Supprimer mes données », « Restaurer les achats »', (tester) async {
     await pump(tester, invisible: true);

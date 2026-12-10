@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/legend_model.dart';
 import '../models/page_model.dart';
+import '../models/tracker_settings.dart';
 import '../models/year_cells.dart';
 import 'legend_colors.dart';
 
@@ -75,8 +76,19 @@ class Rhythm {
       if (!d.isAfter(now)) last = d;
     }
 
+    // Only a day not noted lies inside an episode (spec « Un épisode »). In a
+    // « tous les jours » tracker a day noted in another colour — Lecture's
+    // « Rien », another mood — is no forgotten day: it cuts. (« Seulement
+    // quand »: unchanged, a day noted apart inside a period stays inside.)
+    final noted = page.cadence == Cadence.occasional
+        ? const <DateTime>{}
+        : <DateTime>{
+            for (final year in cellsByYear.values)
+              for (final c in year.values)
+                if (!subject.contains(c.color.toUpperCase())) DateTime.utc(c.year, c.month, c.day),
+          };
     final runs = _runs(days, hole: 0);
-    final merged = _runs(days, hole: 1);
+    final merged = _runs(days, hole: 1, cuts: noted);
     final cycle = page.template == 'cycle';
     final mergedGap = _habitualGap(merged, end);
     final episodes = cycle || (mergedGap != null && mergedGap >= _longGap) ? merged : runs;
@@ -114,11 +126,18 @@ class Rhythm {
     return subject;
   }
 
-  /// Consecutive days as runs; [hole]: how many days without may lie inside one.
-  static List<Episode> _runs(List<DateTime> days, {required int hole}) {
+  /// Consecutive days as runs; [hole]: how many days without may lie inside
+  /// one, none of them in [cuts] (days noted in another colour).
+  static List<Episode> _runs(List<DateTime> days, {required int hole, Set<DateTime> cuts = const {}}) {
+    bool cut(DateTime from, DateTime to) {
+      for (var x = DateTime.utc(from.year, from.month, from.day + 1); x.isBefore(to); x = DateTime.utc(x.year, x.month, x.day + 1)) {
+        if (cuts.contains(x)) return true;
+      }
+      return false;
+    }
     final out = <Episode>[];
     for (final d in days) {
-      if (out.isNotEmpty && d.difference(out.last.end).inDays <= hole + 1) {
+      if (out.isNotEmpty && d.difference(out.last.end).inDays <= hole + 1 && !cut(out.last.end, d)) {
         if (d.isAfter(out.last.end)) out[out.length - 1] = Episode(out.last.start, d);
       } else {
         out.add(Episode(d, d));

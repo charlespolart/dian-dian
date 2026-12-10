@@ -330,7 +330,13 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
                     destructive: true,
                   );
                   if (confirmed == true && mounted) {
-                    await _prov.deleteLegend(legends[i].id);
+                    // Its dots go with it, as the confirmation says; a colour
+                    // another legend has keeps them, they are that one's too.
+                    final legend = legends[i] as LegendModel;
+                    final shared = _models.any((l) => l.id != legend.id && l.color.toUpperCase() == legend.color.toUpperCase());
+                    final cells = context.read<CellsProvider>();
+                    await _prov.deleteLegend(legend.id);
+                    if (!shared) await cells.clearColor(legend.color);
                     _refresh();
                   }
                 },
@@ -448,22 +454,7 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
   }
 
   Widget _buildListFooter(LanguageProvider lang) {
-    return Center(
-      child: Semantics(
-        button: true,
-        child: PressScale(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(context).pop(),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text(
-              lang.t('settings.back'),
-              style: AppFonts.pixel(fontSize: 12, color: AppColors.accent),
-            ),
-          ),
-        ),
-      ),
-    );
+    return DialogTextButton(label: lang.t('settings.back'), onTap: () => Navigator.of(context).pop());
   }
 
   // ---------------------------------------------------------------------------

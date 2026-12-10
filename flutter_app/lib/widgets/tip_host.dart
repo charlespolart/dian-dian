@@ -375,9 +375,17 @@ class _TipHostState extends State<TipHost> {
       // tip has only its place).
       final placed = rects != null && rects.every((r) => r != null) && (around == null ? rects.isNotEmpty : around.isNotEmpty && around.every((r) => r != null));
       if (target == null && s.success) {
-        // Its success has nowhere to show (the brush's days all done — M3): it ends.
+        // Its success has nowhere to show (the brush's days all done — M3): it
+        // ends. Asked again once the frame is laid out: this host builds before
+        // its screen, and a target swapped in the same frame (the title back
+        // from its field) is only there then — drawn, not ended unseen.
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _mine && _showing!.success) _journal?.finished();
+          if (!mounted || !_mine || !_showing!.success) return;
+          if (widget.target(_showing!.id) == null) {
+            _journal?.finished();
+          } else {
+            setState(() {});
+          }
         });
       }
       if (target != null && rects != null && placed) {

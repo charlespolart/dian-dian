@@ -196,6 +196,19 @@ void main() {
     expect(sink.changes, isEmpty, reason: 'the legend colour change is the one change (LegendsProvider)');
   });
 
+  test("clearColor takes a deleted legend's days off the page on screen, every year, and writes nothing", () async {
+    final sink = RecordingSink();
+    final p = loaded(sink: sink);
+    p.applyBootstrap(2025, {'a': [[5, 5, '#AAAAAA']], 'b': [[5, 5, '#AAAAAA']]});
+    p.setContext(pageId: 'a', year: 2026);
+    await p.clearColor('#AAAAAA');
+    expect(p.cellsFor('a', 2026)!.get(1, 1), isNull);
+    expect(p.cellsFor('a', 2025)!.get(5, 5), isNull);
+    expect(p.cellsFor('a', 2026)!.get(1, 2)!.color, '#BBBBBB');
+    expect(p.cellsFor('b', 2025)!.get(5, 5)!.color, '#AAAAAA', reason: 'another tracker');
+    expect(sink.changes, isEmpty, reason: 'the legend deleted is the one change (LegendsProvider)');
+  });
+
   test('identity only changes for the touched (page, year)', () async {
     final p = loaded(sink: RecordingSink());
     p.setContext(pageId: 'a', year: 2026);

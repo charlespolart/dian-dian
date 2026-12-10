@@ -76,6 +76,23 @@ void main() {
       expect(dotColor(tester, 'month.dot.2'), const Color(0xFF8CE99A));
     });
 
+    testWidgets('a label as long as « 9 h et + » or « Tristesse » is never cut on a phone: its column fits the month\'s longest, the comment after it', (tester) async {
+      // Device check-list, simulator pass: Sommeil's « 9 h et + » read « 9 h e… » with the row empty after it.
+      final sleep = <DateTime, DayInfo>{
+        d(2026, 11, 5): (color: '#1864AB', label: '9 h et +', comment: 'ok'),
+        d(2026, 11, 6): (color: '#74C0FC', label: '7 h', comment: null),
+        d(2026, 11, 7): (color: '#FFD43B', label: 'Tristesse', comment: null),
+      };
+      await host(tester, MonthList(year: 2026, month: 11, read: (day) => sleep[day] ?? (color: null, label: null, comment: null), today: today, onDay: onDay),
+          size: const Size(273, 600));
+      for (final label in ['9 h et +', 'Tristesse']) {
+        expect(tester.renderObject<RenderParagraph>(find.text(label)).didExceedMaxLines, isFalse, reason: label);
+      }
+      expect(tester.getTopLeft(find.byKey(const Key('month.comment.5'))).dx, greaterThan(tester.getTopRight(find.text('9 h et +')).dx));
+      expect(tester.getTopLeft(find.byKey(const Key('month.comment.5'))).dx, greaterThan(tester.getTopRight(find.text('Tristesse')).dx),
+          reason: 'one comment column for the month');
+    });
+
     testWidgets('the marks: weekend bands, a line after Sunday but the last day, today\'s band and ring, the future faded', (tester) async {
       await host(tester, november());
       expect(find.byKey(const Key('month.weekend.7')), findsOneWidget);

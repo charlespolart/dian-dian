@@ -279,7 +279,10 @@ class _OAuthButtonsState extends State<OAuthButtons> {
   /// Semi-transparent cream overlay so the (mandatory) standard Apple/Google
   /// button styles blend with the app's pixel-art cream palette without
   /// breaking HIG/branding requirements. Every button gets it: same weight.
+  /// Not on Midnight or Noir: their navy or black would grey the buttons
+  /// as if disabled; white is Apple's own style on a dark background.
   Widget _tinted(Widget child) {
+    if (AppColors.dark) return child;
     return Container(
       foregroundDecoration: BoxDecoration(
         color: AppColors.bg.withValues(alpha: 0.35),

@@ -129,7 +129,8 @@ class TrackerDays {
 // ---------------------------------------------------------------------------
 
 /// The figures row: every day — days noted in [year], the current streak up
-/// to today (across years), the best streak of any year, the share of the
+/// to today (across years; a past year: up to its 31 December), the best
+/// streak of any year, the share of the
 /// year (as the sidebar); only when — the count in [year] and the days since.
 class Figures {
   final int noted, streak, best, percent;
@@ -145,14 +146,20 @@ Figures figures(TrackerDays t, {required int year}) {
     return Figures(count: o.count, unit: o.unit, since: o.since);
   }
   final noted = t.colouredDays.where((d) => d.year == year).length;
+  // A past year shown: the streak that ended on its 31 December, as the
+  // sidebar (spec « La période »: the year's cards follow its calendar); a
+  // future year: none.
+  final end = year < t.today.year ? DateTime.utc(year, 12, 31) : t.today;
   var streak = 0;
-  for (var d = t.today; t.noted(d); d = _plus(d, -1)) {
-    streak++;
-  }
-  // A day not noted yet today does not break it: it runs to yesterday.
-  if (streak == 0) {
-    for (var d = _plus(t.today, -1); t.noted(d); d = _plus(d, -1)) {
+  if (year <= t.today.year) {
+    for (var d = end; t.noted(d); d = _plus(d, -1)) {
       streak++;
+    }
+    // A day not noted yet today does not break it: it runs to yesterday.
+    if (streak == 0 && year == t.today.year) {
+      for (var d = _plus(t.today, -1); t.noted(d); d = _plus(d, -1)) {
+        streak++;
+      }
     }
   }
   final sorted = t.colouredDays.toList()..sort();
@@ -917,7 +924,7 @@ RhythmCard? rhythmCard(TrackerDays t, {required int year, String? legendId, Set<
     progress: kept.length >= 3 ? null : Progress(kept.length, 3),
     shortest: counting.isEmpty ? 0 : counting.reduce(math.min),
     longest: counting.isEmpty ? 0 : counting.reduce(math.max),
-    gaps: gaps.length,
+    gaps: counting.length, // as the range: a gap set aside is in neither
     duration: rhythm.unit == RhythmUnit.times && all.isNotEmpty ? _median([for (final e in all.sublist(math.max(0, all.length - 6))) e.days]).round() : null,
     longestWithout: without,
     kept: kept,

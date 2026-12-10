@@ -145,16 +145,7 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
       },
       child: AppDialog(
       // Out of the body that scrolls: always in view (final review, M1).
-      footer: Center(
-        child: PressScale(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => Navigator.of(context).pop(),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text(lang.t('trackerSettings.close'), style: AppFonts.pixel(fontSize: 12, color: AppColors.accent)),
-          ),
-        ),
-      ),
+      footer: DialogTextButton(label: lang.t('trackerSettings.close'), onTap: () => Navigator.of(context).pop()),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -219,13 +210,11 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
                 Row(
                   children: [
                     Expanded(child: Text(lang.t('trackerSettings.reminderOff'), style: AppFonts.dot(fontSize: 11, color: AppColors.text))),
-                    PressScale(
-                      behavior: HitTestBehavior.opaque,
+                    WordButton(
+                      label: lang.t('trackerSettings.undo'),
                       onTap: _undoReminder,
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Text(lang.t('trackerSettings.undo'), style: AppFonts.pixel(fontSize: 11, color: AppColors.accent)),
-                      ),
+                      style: AppFonts.pixel(fontSize: 11, color: AppColors.accent),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
                     ),
                   ],
                 ),

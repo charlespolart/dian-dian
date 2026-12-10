@@ -97,6 +97,19 @@ void main() {
     });
   }
 
+  testWidgets('the bubble in the window reads in its own style: no underline (the window has no Material above it)', (tester) async {
+    // Device check-list, simulator pass: « Glissez sur la date… » underlined in yellow in the day's window.
+    await open(tester, const Size(402, 874), day: 9);
+    final bubble = find.byKey(const Key('tip.bubble'));
+    expect(bubble, findsOneWidget);
+    final texts = tester.widgetList<RichText>(find.descendant(of: bubble, matching: find.byType(RichText))).toList();
+    expect(texts, isNotEmpty);
+    for (final t in texts) {
+      final decoration = (t.text as TextSpan).style?.decoration;
+      expect(decoration == null || decoration == TextDecoration.none, isTrue, reason: '${t.text.toPlainText()}: $decoration');
+    }
+  });
+
   testWidgets('I2: on a roomy phone the tip still comes, clear of the colours', (tester) async {
     final journal = await open(tester, const Size(390, 844), legends: 2);
     expect(find.text(tip4), findsOneWidget);

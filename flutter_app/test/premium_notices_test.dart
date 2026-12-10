@@ -13,14 +13,14 @@ void main() {
   test('43: an invisible account loses Premium to a phone without an account: restore here, or create an account', () {
     final r = say({'kind': 'premium_moved', 'data': {'to': 'invisible', 'store': 'apple', 'canTakeBack': false}})!;
     expect(r.message,
-        'Votre Premium a été restauré sur un autre appareil. Pour le reprendre ici, touchez "Restaurer les achats". '
+        'Votre Premium a été restauré sur un autre appareil. Pour le reprendre ici, touchez «\u00A0Restaurer les achats\u00A0». '
         "Pour l'avoir sur vos deux appareils, créez un compte ici et connectez-vous-y sur l'autre.");
     expect([r.actions, r.chooseOpenTrackers, r.event], [[NoticeAction.create], true, 'premium.moved']);
   });
 
   test('43: …to an attached account: « J\'ai déjà un compte » finds it here, with its trackers', () {
     final r = say({'kind': 'premium_moved', 'data': {'to': 'attached', 'store': 'apple', 'canTakeBack': false}})!;
-    expect(r.message, endsWith('Il est maintenant sur un compte Dian Dian\u00A0: touchez "J\'ai déjà un compte" pour le retrouver ici, avec vos trackers.'));
+    expect(r.message, endsWith('Il est maintenant sur un compte Dian Dian\u00A0: touchez «\u00A0J\'ai déjà un compte\u00A0» pour le retrouver ici, avec vos trackers.'));
     expect(r.actions, [NoticeAction.signIn]);
   });
 
@@ -29,7 +29,7 @@ void main() {
     expect([own.message, own.actions, own.chooseOpenTrackers], ['Votre Premium a été restauré sur un autre appareil.', [NoticeAction.takeBack], true]);
     final restored = say({'kind': 'premium_moved', 'data': {'to': 'attached', 'store': 'google', 'canTakeBack': false}}, invisible: false)!;
     expect(restored.message,
-        'Votre Premium a été restauré sur un autre appareil. Pour le reprendre, touchez "Restaurer les achats" sur un appareil Android connecté à ce compte.');
+        'Votre Premium a été restauré sur un autre appareil. Pour le reprendre, touchez «\u00A0Restaurer les achats\u00A0» sur un appareil Android connecté à ce compte.');
     expect(restored.actions, isEmpty);
   });
 

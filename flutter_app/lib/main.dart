@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -181,28 +182,46 @@ class DianDianApp extends StatelessWidget {
           ),
         ),
       ],
-      child: Consumer<ThemeProvider>(
-        builder: (context, themeProv, _) => MaterialApp(
-          title: 'Dian Dian',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.themeDataFor(themeProv.currentTheme).copyWith(
-            scaffoldBackgroundColor: AppColors.bg,
-            pageTransitionsTheme: const PageTransitionsTheme(
-              builders: {
-                TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
-                TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-                TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
-                TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
-                TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
-              },
-            ),
-          ),
-          builder: (context, child) => CustomCursorOverlay(child: child!),
+      child: Consumer2<ThemeProvider, LanguageProvider>(
+        builder: (context, themeProv, langProv, _) => dianMaterialApp(
+          theme: themeProv.currentTheme,
+          language: langProv.lang,
+          wrap: (child) => CustomCursorOverlay(child: child),
           home: const AppShell(),
         ),
       ),
     );
   }
+}
+
+/// The app's MaterialApp: the theme and its transitions, the status bar of
+/// the theme (light icons on Midnight and Noir), and Material's own words —
+/// the time picker, the text menu — in the app's language.
+MaterialApp dianMaterialApp({required AppThemeType theme, required Language language, required Widget home, Widget Function(Widget child)? wrap}) {
+  return MaterialApp(
+    title: 'Dian Dian',
+    debugShowCheckedModeBanner: false,
+    locale: LanguageProvider.localeOf(language),
+    supportedLocales: [for (final l in Language.values) LanguageProvider.localeOf(l)],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    theme: AppTheme.themeDataFor(theme).copyWith(
+      scaffoldBackgroundColor: AppColors.colorsFor(theme).bg,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+        },
+      ),
+    ),
+    builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppColors.colorsFor(theme).overlayStyle,
+      child: wrap == null ? child! : wrap(child!),
+    ),
+    home: home,
+  );
 }
 
 /// The single root widget that manages all screen transitions.

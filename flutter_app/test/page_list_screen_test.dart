@@ -171,6 +171,27 @@ void main() {
     expect(gridPosition(tester).pixels, closeTo(before, 1));
   });
 
+  // Seen on the simulator (device check-list, 2026-12-09): « Supprimer cette
+  // page ? » — the app says « tracker » everywhere else.
+  testWidgets('the deletion asks about the tracker, not a « page »', (tester) async {
+    final h = ListHarness();
+    await tester.pumpWidget(h.widget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete "T0"?'), findsOneWidget);
+    expect(find.textContaining('page'), findsNothing);
+  });
+
+  // Seen on the simulator (2026-12-10): the cards had moved, the cross of the
+  // tracker beside was touched, and « Supprimer ce tracker ? » never said which.
+  test('the deletion names its tracker, in the four languages', () {
+    expect(LanguageProvider.textOf(Language.fr, 'tracker.deletePageConfirm'), 'Supprimer «\u00A0{name}\u00A0»\u00A0?');
+    expect(LanguageProvider.textOf(Language.en, 'tracker.deletePageConfirm'), 'Delete "{name}"?');
+    expect(LanguageProvider.textOf(Language.zhCN, 'tracker.deletePageConfirm'), '删除“{name}”？');
+    expect(LanguageProvider.textOf(Language.zhTW, 'tracker.deletePageConfirm'), '刪除「{name}」？');
+  });
+
   testWidgets('a confirmed deletion is committed even if the list unmounts during the shrink', (tester) async {
     final h = ListHarness();
     await tester.pumpWidget(h.widget);

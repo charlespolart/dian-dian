@@ -12,6 +12,7 @@ import '../services/events_service.dart';
 import '../services/reminder_scheduler.dart';
 import '../services/reminders.dart';
 import '../theme/app_theme.dart';
+import 'app_dialog.dart';
 import 'press_scale.dart';
 import 'reminder_prompt.dart';
 
@@ -98,16 +99,11 @@ class _RemindersSettingsState extends State<RemindersSettings> {
           if (scheduler.granted == false) ...[
             const SizedBox(height: 4),
             Text(lang.t('remindersSettings.blocked'), style: AppFonts.dot(fontSize: 12, color: AppColors.text)),
-            PressScale(
-              behavior: HitTestBehavior.opaque,
+            WordButton(
+              label: lang.t(_askedHere ? 'remindersSettings.openSettings' : 'remindersSettings.allow'),
               onTap: () => _allow(scheduler),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text(
-                  lang.t(_askedHere ? 'remindersSettings.openSettings' : 'remindersSettings.allow'),
-                  style: AppFonts.pixel(fontSize: 11, color: AppColors.accent),
-                ),
-              ),
+              style: AppFonts.pixel(fontSize: 11, color: AppColors.accent),
+              padding: EdgeInsets.zero,
             ),
           ],
           const SizedBox(height: 4),

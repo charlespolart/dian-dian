@@ -685,8 +685,28 @@ class _Recent extends StatelessWidget {
   final ValueChanged<DateTime>? onCount;
   const _Recent({required this.t, required this.words, required this.recent, required this.onCount});
 
+  /// The date column: as wide as the list's longest date and a 6 pt gap
+  /// (« 17 septembre » no longer breaks in two nor touches its dot), 74 at
+  /// least so the dots line up as before, two fifths of the screen at most
+  /// when the text is very large.
+  double _dateWidth(BuildContext context, TextStyle style) {
+    final scaler = MediaQuery.textScalerOf(context);
+    // Measured as the Text lays it out: the inherited style merged under its own.
+    final effective = DefaultTextStyle.of(context).style.merge(style);
+    var widest = 74.0;
+    for (final e in recent) {
+      final painter = TextPainter(text: TextSpan(text: words.date(e.start), style: effective), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
+      widest = math.max(widest, painter.width.ceilToDouble() + 6);
+      painter.dispose();
+    }
+    return math.min(widest, MediaQuery.sizeOf(context).width * 0.4);
+  }
+
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) {
+    final dateStyle = AppFonts.dot(fontSize: 12, color: AppColors.text);
+    final dateWidth = _dateWidth(context, dateStyle);
+    return Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -699,7 +719,7 @@ class _Recent extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Row(
                   children: [
-                    SizedBox(width: 74, child: Text(words.date(e.start), style: AppFonts.dot(fontSize: 12, color: AppColors.text))),
+                    SizedBox(width: dateWidth, child: Text(words.date(e.start), style: dateStyle)),
                     if (e.intensity != null) ...[_Dot(color: _colorOf(e.intensity!.color), size: 8), const SizedBox(width: 4)],
                     Expanded(
                       child: Text(
@@ -717,9 +737,16 @@ class _Recent extends StatelessWidget {
                         key: Key('stats.count.${e.start.toIso8601String().substring(0, 10)}'),
                         behavior: HitTestBehavior.opaque,
                         onTap: () => onCount!(e.start),
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: Text(words.t('statsPage.rhythm.count'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+                        // A finger's target (44 pt), not the height of its words.
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 12),
+                            child: Center(
+                              widthFactor: 1,
+                              child: Text(words.t('statsPage.rhythm.count'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+                            ),
+                          ),
                         ),
                       ),
                   ],
@@ -727,5 +754,6 @@ class _Recent extends StatelessWidget {
               ),
           ],
         ),
-      );
+    );
+  }
 }

@@ -9,6 +9,7 @@ import 'package:dian_dian/providers/legends_provider.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/widgets/legend_editor_dialog.dart';
+import 'package:dian_dian/widgets/press_scale.dart';
 
 import 'helpers.dart';
 
@@ -64,6 +65,11 @@ void main() {
     expect(find.text('Good'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
     expect(find.byKey(const Key('legend.editLabel')), findsNothing);
+  });
+
+  testWidgets('« Back » closing the legend is a finger\'s target, not the height of its words (simulator pass)', (tester) async {
+    await open(tester);
+    expect(tester.getSize(find.ancestor(of: find.text('Back'), matching: find.byType(PressScale)).first).height, greaterThanOrEqualTo(44));
   });
 
   testWidgets('every legend row carries a small pencil: a hint that the row opens its editor', (tester) async {
@@ -131,6 +137,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('legend.editLabel')), findsNothing, reason: 'cross: delete, not edit');
     expect(find.text('Delete'), findsWidgets, reason: 'the delete confirmation is up');
+  });
+
+  testWidgets('deleting a legend takes its dots with it, as its confirmation says (simulator pass)', (tester) async {
+    final h = await open(tester);
+    h.cells.setContext(pageId: 'p', year: 2025);
+    h.cells.applyBootstrap(2025, {'p': [[6, 6, '#FFEC99']]});
+    h.cells.setContext(pageId: 'p', year: 2026);
+    await h.cells.setCell(1, 2, '#FFD43B');
+    await tester.tap(find.byIcon(Icons.close).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this legend and all associated dots?'), findsOneWidget);
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(h.cells.getCell(1, 1), isNull, reason: "Great's dot");
+    expect(h.cells.cellsFor('p', 2025)?.get(6, 6), isNull, reason: 'every year');
+    expect(h.cells.getCell(1, 2)?.color, '#FFD43B', reason: "Good's dot stays");
+    expect(h.sink.changes.where((c) => c.$1 == 'cell.clear'), isEmpty, reason: 'the legend deleted is the one change');
   });
 
   testWidgets('dragging the handle reorders at once, no long press needed', (tester) async {

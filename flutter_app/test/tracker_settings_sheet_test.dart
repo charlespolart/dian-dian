@@ -11,6 +11,7 @@ import 'package:dian_dian/providers/legends_provider.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/widgets/tracker_setting_choices.dart';
+import 'package:dian_dian/widgets/press_scale.dart';
 import 'package:dian_dian/widgets/tracker_settings_sheet.dart';
 
 import 'helpers.dart';
@@ -89,6 +90,8 @@ void main() {
     ];
     final ys = [for (final t in order) tester.getTopLeft(find.text(t)).dy];
     expect(ys, [...ys]..sort(), reason: 'top to bottom: $order');
+    // « Close »: a finger's target, not the height of its words (simulator pass).
+    expect(tester.getSize(find.ancestor(of: find.text('Close'), matching: find.byType(PressScale)).first).height, greaterThanOrEqualTo(44));
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Reading');
     expect(selected(tester, 'Every day'), isTrue);
     expect(selected(tester, 'From more to less'), isTrue);
@@ -115,6 +118,8 @@ void main() {
     await tapText(tester, 'Only when it happens');
     expect(h.settings, {'id': 'p', 'cadence': 'occasional', 'reminder': 'none', 'fillConfirmed': true});
     expect(find.text('Reminder set to No: it would ring on the days without.'), findsOneWidget);
+    // A finger's target (Apple: 44 pt), not the height of its words.
+    expect(tester.getSize(find.ancestor(of: find.text('UNDO'), matching: find.byType(PressScale)).first).height, greaterThanOrEqualTo(44));
     await tapText(tester, 'UNDO');
     expect(h.settings, {'id': 'p', 'reminder': 'evening'});
     expect(h.pages.pages.single.reminder, Reminder.evening);
@@ -162,6 +167,8 @@ void main() {
   testWidgets('the estimate: only for a tracker « only when »; a Cycle keeping its shape says the periods', (tester) async {
     final h = await open(tester, page: {'cadence': 'occasional'});
     expect(find.text('Estimate the next time'), findsOneWidget);
+    await tester.ensureVisible(find.byType(Switch));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(h.settings, {'id': 'p', 'estimate': true});
