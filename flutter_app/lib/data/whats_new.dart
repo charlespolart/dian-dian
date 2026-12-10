@@ -6,7 +6,7 @@ import '../providers/language_provider.dart';
 /// (`docs/changelogs/<version>.md`). `release-app.sh` refuses to tag a
 /// version without an entry here. A version with no entry shows nothing.
 const whatsNew = <String, Map<Language, List<String>>>{
-  '1.5.0': {
+  '2.0.0': {
     Language.fr: [
       "Des widgets sur l'écran d'accueil\u00A0: vos trackers d'un coup d'œil, et le point du jour colorié sans ouvrir l'app.",
       'Hors ligne, tout est enregistré sur le téléphone et part dès que le réseau revient.',

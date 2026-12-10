@@ -40,21 +40,21 @@ void main() {
       }
     });
 
-    test('1.5.0, the single release, has six bullets in every language, the same in each', () {
+    test('2.0.0, the single release, has six bullets in every language, the same in each', () {
       for (final lang in Language.values) {
-        final bullets = whatsNewFor('1.5.0', lang);
+        final bullets = whatsNewFor('2.0.0', lang);
         expect(bullets, isNotNull, reason: '$lang');
         expect(bullets!.length, 6, reason: '$lang');
       }
-      final fr = whatsNewFor('1.5.0', Language.fr)!;
+      final fr = whatsNewFor('2.0.0', Language.fr)!;
       expect(fr.first, startsWith('Des widgets'));
       for (final b in fr) {
         expect(RegExp(r' [:;?!]').hasMatch(b), isFalse, reason: 'a non-breaking space before « : » ; ? ! — $b');
         expect(RegExp(r"\b(tu|ton|ta|tes|toi)\b").hasMatch(b), isFalse, reason: b);
       }
-      expect(whatsNewFor('1.5.0', Language.en)!.join(' '), isNot(contains('colour')), reason: 'English spells color');
+      expect(whatsNewFor('2.0.0', Language.en)!.join(' '), isNot(contains('colour')), reason: 'English spells color');
       for (final lang in [Language.zhCN, Language.zhTW]) {
-        expect(whatsNewFor('1.5.0', lang)!.join(), isNot(contains('您')), reason: '$lang says 你');
+        expect(whatsNewFor('2.0.0', lang)!.join(), isNot(contains('您')), reason: '$lang says 你');
       }
     });
 

@@ -1,4 +1,4 @@
-# Vérifications sur appareil — release 1.5.0
+# Vérifications sur appareil — release 2.0.0
 
 Faire les sessions dans l'ordre : chacune part de l'état laissé par la précédente. Cocher chaque ligne ; son détail est dans `docs/FABLE.md`, « Les essais sur appareil, à la fin de la release », au chantier indiqué entre parenthèses.
 « [sim] » : la ligne peut se faire sur le simulateur iOS avec le backend local (le « mode avion » y est le backend arrêté) ; Fable la passe d'avance et note le résultat sous la ligne. Le simulateur suit l'horloge du Mac : la part d'une ligne qui attend le lendemain ou une heure précise reste pour le téléphone. Sur Android, tout se fait sur le téléphone.
