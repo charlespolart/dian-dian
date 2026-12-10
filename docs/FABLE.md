@@ -1014,6 +1014,9 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   Yearly).
 - Google Play : bannière d'essai à vérifier sur un téléphone, abonnement à
   renommer « Dian Dian Premium », délai de grâce, packages RevenueCat.
+  **FAIT le 2026-12-10** : le nom, et les packages (chacun porte son
+  produit Play, lu par l'API de RevenueCat). Restent le délai de grâce et
+  la bannière (session 7).
 - Chantier 9, lot 4, dans RevenueCat avant les essais en bac à sable : le
   réglage de restauration « Transfer to new App User ID » (Project
   settings → General), l'achat à vie Android non consommable (ci-dessous),

@@ -126,6 +126,13 @@ médiane) ; un an de mensuel (35,88 $) coûte à peu près le lifetime.
   d'essai par l'app (décidé le 2026-11-23 : aucun gain démontré) ; Google
   Play prévient déjà par e-mail quand un essai va finir, Apple ne documente
   aucun rappel (vérifié le 2026-11-23).
+- **Fait le 2026-12-10** : l'abonnement s'appelle « Dian Dian Premium »
+  (`dian_dian_premium`, deux forfaits de base, deux offres) ; l'offering
+  courante de RevenueCat (`default`) a ses trois packages, chacun avec son
+  produit Play (`dian_dian_premium:monthly`, `dian_dian_premium:yearly`,
+  `dian_dian_premium_lifetime`), App Store et Test Store (lu par l'API, en
+  lecture seule). Reste : le délai de grâce, et la bannière d'essai sur un
+  téléphone (session 7 des essais).
 - Google Play génère les prix locaux une fois, au taux du jour, et ne les
   réajuste jamais (les modèles de prix, retirés le 2025-10-27, partageaient
   un prix entre produits, ils ne suivaient pas le change) : recopier à la
