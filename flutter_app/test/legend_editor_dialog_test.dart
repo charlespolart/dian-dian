@@ -307,6 +307,39 @@ void main() {
       expect(find.textContaining('Check the order'), findsNothing);
     });
 
+    // Charles, 2026-12-10: « moche les alignements » — the pencil on the first
+    // line, the chip at the bottom right, × in the middle, TOP under the dot.
+    testWidgets('a legend row lines up: ✎ and × on one axis, the marker on the name\'s line, the chip under the name', (tester) async {
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await openOrder(tester, page: {'scale': true}, days: false, legends: [
+        legendJson('l1', 'p', '#FFEC99', 0, label: 'Great'),
+        legendJson('l2', 'p', '#FFD43B', 1, label: 'Okay'),
+        legendJson('l3', 'p', '#FAB005', 2, label: 'Low'),
+        {...legendJson('l4', 'p', '#74C0FC', 3, label: 'Sick'), 'inScale': false},
+      ]);
+      Finder row(String label) => find.ancestor(of: find.text(label), matching: find.byKey(const Key('legend.row')));
+      Finder inRow(String label, Finder f) => find.descendant(of: row(label), matching: f);
+      final chipLefts = <double>{};
+      for (final (label, marker, chip) in [('Great', 'TOP', 'in the scale'), ('Okay', null, 'in the scale'), ('Low', 'BOTTOM', 'in the scale'), ('Sick', 'APART', 'out of the scale')]) {
+        final name = tester.getRect(find.text(label));
+        final edit = tester.getCenter(inRow(label, find.byIcon(Icons.edit)));
+        final cross = tester.getCenter(inRow(label, find.byIcon(Icons.close)));
+        expect(edit.dy, closeTo(cross.dy, 0.5), reason: '$label: ✎ and × on one axis');
+        final box = tester.getRect(row(label)); // its 4-point margin below included
+        expect(edit.dy, closeTo((box.top + box.bottom - 4) / 2, 1), reason: '$label: centred in the row');
+        if (marker != null) {
+          expect(tester.getCenter(inRow(label, find.text(marker))).dy, closeTo(name.center.dy, 1), reason: '$label: $marker on the name\'s line');
+          expect(tester.getRect(inRow(label, find.text(marker))).left, greaterThan(name.left), reason: '$label: $marker after the name');
+        }
+        final chipBox = tester.getRect(find.ancestor(of: inRow(label, find.text(chip)), matching: find.byType(Container)).first);
+        expect(chipBox.top, greaterThan(name.bottom), reason: '$label: the chip under the name');
+        chipLefts.add(chipBox.left - name.left);
+      }
+      expect(chipLefts, {0.0}, reason: 'every chip starts where the names start');
+    });
+
     testWidgets('opened to check the order (the tracker settings): the line is there from the start', (tester) async {
       await openOrder(tester, page: {'scale': true}, verifyOrder: true);
       expect(find.textContaining('Check the order'), findsOneWidget);
