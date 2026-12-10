@@ -70,18 +70,23 @@ class _StatsSummaryDialogState extends State<StatsSummaryDialog> {
 
   Future<void> _open(PageModel page) async {
     final highlight = await StatsScreen.open(context, pageId: page.id, year: widget.year, now: widget.now);
-    if (highlight == null || !mounted) return;
+    if (!mounted) return;
+    // « Le compter » on the page changed only the phone's preferences: read
+    // them again, so the row says what the page said (review, 2026-12-10).
+    setState(() {});
+    if (highlight == null) return;
     Navigator.of(context).pop();
     widget.onOpenTracker(page, highlight);
   }
 
-  /// [page]'s sentence: what its Stats page says first, or that nothing is
-  /// noted yet.
-  String _sentence(PageModel page, LegendsProvider legends, CellsProvider cells, bool premium, StatsWords words, SharedPreferences prefs) {
+  /// [page]'s line: what its Stats page says first, or that nothing is
+  /// noted yet. A free account's figures need no extras.
+  Headline _line(PageModel page, LegendsProvider legends, CellsProvider cells, bool premium, StatsWords words, SharedPreferences prefs) {
     final t = TrackerDays.of(page: page, legends: legends.legendsFor(page.id), cellsByYear: cells.yearsOf(page.id), today: widget.now());
-    if (t.colouredDays.isEmpty) return words.t('statsSummary.empty');
+    if (t.colouredDays.isEmpty) return (text: words.t('statsSummary.empty'), note: null);
     final counted = StatsScreen.countedOf(prefs, page.id);
-    return headline(t, year: widget.year, premium: premium, words: words, extras: extrasOf(t, year: widget.year, counted: counted), counted: counted);
+    final extras = premium ? extrasOf(t, year: widget.year, counted: counted) : StatsExtras.none;
+    return headline(t, year: widget.year, premium: premium, words: words, extras: extras, counted: counted);
   }
 
   @override
@@ -128,7 +133,7 @@ class _StatsSummaryDialogState extends State<StatsSummaryDialog> {
             if (prefs != null)
               for (final (i, page) in pages.indexed) ...[
                 if (i > 0) Container(height: 1, color: AppColors.shellBorder),
-                _row(page, locked.contains(page.id) ? null : _sentence(page, legends, cells, premium.isPremium, words, prefs), lang),
+                _row(page, locked.contains(page.id) ? null : _line(page, legends, cells, premium.isPremium, words, prefs), lang),
               ],
           ],
         ),
@@ -136,10 +141,11 @@ class _StatsSummaryDialogState extends State<StatsSummaryDialog> {
     );
   }
 
-  /// One tracker: its name on one line, its sentence under it; a locked one,
-  /// its lock instead. One button for a screen reader.
-  Widget _row(PageModel page, String? sentence, LanguageProvider lang) {
-    final isLocked = sentence == null;
+  /// One tracker: its name on one line, its sentence under it (and its
+  /// note, smaller); a locked one, its lock instead. One button for a
+  /// screen reader.
+  Widget _row(PageModel page, Headline? line, LanguageProvider lang) {
+    final isLocked = line == null;
     return MergeSemantics(
       key: Key('statsSummary.row.${page.id}'),
       child: Semantics(
@@ -156,9 +162,13 @@ class _StatsSummaryDialogState extends State<StatsSummaryDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(page.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppFonts.pixel(fontSize: 11, color: AppColors.title)),
-                      if (sentence != null) ...[
+                      if (line != null) ...[
                         const SizedBox(height: 4),
-                        Text(sentence, style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+                        Text(line.text, style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+                        if (line.note case final note?) ...[
+                          const SizedBox(height: 4),
+                          Text(note, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+                        ],
                       ],
                     ],
                   ),

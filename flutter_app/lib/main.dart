@@ -1295,6 +1295,12 @@ class _AppShellState extends State<AppShell> {
         _revealPageId = null;
         _screen = AppScreen.welcome;
         _activePageId = null;
+        // Nothing a tracker was to open with outlives the session: the next
+        // login reopens its last tracker plain (review, 2026-12-10).
+        _openTodayFor = null;
+        _monthFor = null;
+        _openPeriodFor = null;
+        _highlightFor = null;
         _selectedYear = DateTime.now().year;
         // Next login holds the splash until its own session start lands.
         _restoreInProgress = true;

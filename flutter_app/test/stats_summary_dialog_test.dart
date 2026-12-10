@@ -41,10 +41,10 @@ class SummaryHarness {
 
   /// Énergie (five levels, every day) holds [days]; Lecture, first in the
   /// list, holds none; [more] trackers follow, created later.
-  SummaryHarness({List<(DateTime, String)> days = const [], int more = 0, String energy = 'Énergie'}) {
+  SummaryHarness({List<(DateTime, String)> days = const [], int more = 0, String energy = 'Énergie', Map<String, dynamic> energyPage = const {}}) {
     final pages = PagesProvider(audio: AudioService.silent())
       ..applyBootstrap([
-        {...pageJson('p0', title: energy, position: 1, createdAt: '2025-01-01T09:00:00Z'), 'cadence': 'daily', 'scale': true},
+        {...pageJson('p0', title: energy, position: 1, createdAt: '2025-01-01T09:00:00Z'), 'cadence': 'daily', 'scale': true, ...energyPage},
         {...pageJson('p1', title: 'Lecture', position: 0, createdAt: '2025-01-02T09:00:00Z'), 'cadence': 'daily', 'scale': true},
         for (var i = 0; i < more; i++) {...pageJson('m$i', title: 'Plus $i', position: 2 + i, createdAt: '2025-02-0${i + 1}T09:00:00Z'), 'cadence': 'daily', 'scale': true},
       ]);
@@ -152,6 +152,34 @@ void main() {
     expect(row('p0'), findsNothing, reason: 'the summary closed');
     expect(h.opened?.$1.id, 'p0');
     expect(h.opened?.$2.days, hasLength(10));
+  });
+
+  // Every five weeks or so, the gap of 2025-11-29 apart (review, 2026-12-10).
+  final episodes = [
+    for (final s in [DateTime(2025, 6, 26), DateTime(2025, 7, 24), DateTime(2025, 8, 22), DateTime(2025, 9, 21), DateTime(2025, 11, 29), DateTime(2025, 12, 26), DateTime(2026, 1, 23), DateTime(2026, 2, 20)]) ...run(s, 5, '#A1'),
+  ];
+  const onlyWhen = {'cadence': 'occasional', 'estimate': true};
+  String rowText(WidgetTester tester, String id) =>
+      tester.widgetList<Text>(find.descendant(of: row(id), matching: find.byType(Text))).map((t) => t.data).join(' | ');
+
+  testWidgets('the estimate says what it is — its card\'s title — and keeps its mention, as on the page', (tester) async {
+    await open(tester, SummaryHarness(days: episodes, energyPage: onlyWhen), premium: true);
+    expect(rowText(tester, 'p0'), 'Énergie | Prochaine fois, probablement · Entre le 19 mars et le 22 mars | Calculé à partir de vos cases. Ni avis médical, ni méthode de contraception.');
+  });
+
+  testWidgets('« Le compter » on a page opened from here: back, the row follows', (tester) async {
+    await open(tester, SummaryHarness(days: episodes, energyPage: onlyWhen), premium: true);
+    await tester.tap(row('p0'));
+    await tester.pumpAndSettle();
+    final count = find.byKey(const Key('stats.count.2025-11-29'));
+    await tester.ensureVisible(count);
+    await tester.pumpAndSettle();
+    await tester.tap(count);
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(rowText(tester, 'p0'), isNot(contains('Entre le 19 mars')));
+    expect(rowText(tester, 'p0'), contains('irrégulier'));
   });
 
   testWidgets('free, beyond three trackers: a locked one shows its lock and no sentence, and opens its wall', (tester) async {
