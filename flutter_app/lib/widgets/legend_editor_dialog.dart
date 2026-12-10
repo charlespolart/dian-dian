@@ -1140,6 +1140,9 @@ class _HuePainter extends CustomPainter {
 /// tracker list: drag the handle (a copy of the row follows the finger),
 /// the row under it highlights, the dragged row greys out. Tapping the dot
 /// + label opens the legend's editor (label + color).
+/// Where a legend's name starts after its dot: its chip starts there too.
+const double _nameIndent = 24;
+
 class _DraggableLegendTile extends StatelessWidget {
   final int index;
   final dynamic legend;
@@ -1227,93 +1230,93 @@ class _DraggableLegendTile extends StatelessWidget {
                 childWhenDragging: handleBox,
                 child: handleBox,
               ),
+            // The name's line (tap: its editor), and under the name the chip
+            // of a scale. ✎ and × sit on one axis, centred in the row
+            // (Charles, 2026-12-10: « moche les alignements »).
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-              Semantics(
-                button: true,
-                child: PressScale(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: ghost ? null : onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 14,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: parseHex(legend.color),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: MarqueeText(
-                            text: legend.label,
-                            style: AppFonts.dot(
-                              fontSize: 13,
-                              color: AppColors.text,
+                  Semantics(
+                    button: true,
+                    child: PressScale(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: ghost ? null : onTap,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(4, 8, 0, chip != null ? 4 : 8),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 14,
+                              height: 14,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: parseHex(legend.color),
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        // The hint that the row opens its editor.
-                        Icon(Icons.edit, size: 12, color: AppColors.accent),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              // A scale (chantier 5): its marker, and the chip that puts the
-              // colour apart or back in the scale.
-              if (marker != null || chip != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
-                  child: Row(
-                    children: [
-                      if (marker != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                          decoration: BoxDecoration(
-                            border: Border.all(color: AppColors.accent),
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                          child: Text(marker!, style: AppFonts.pixel(fontSize: 8, color: AppColors.accent)),
-                        ),
-                      // The chip takes what is left, wrapping its words when that is little.
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: chip == null
-                              ? null
-                              : Semantics(
-                                  button: true,
-                                  child: PressScale(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: ghost ? null : onChip,
-                                    child: Container(
-                                      margin: const EdgeInsets.only(left: 6),
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.shell,
-                                        border: Border.all(color: AppColors.inputBorder),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(chip!, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 10, color: AppColors.text)),
-                                    ),
-                                  ),
+                            const SizedBox(width: _nameIndent - 14),
+                            Flexible(
+                              child: MarqueeText(
+                                text: legend.label,
+                                style: AppFonts.dot(
+                                  fontSize: 13,
+                                  color: AppColors.text,
                                 ),
+                              ),
+                            ),
+                            // A scale: TOP, BOTTOM or APART, a tag on the name.
+                            if (marker != null) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: AppColors.accent),
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                                child: Text(marker!, style: AppFonts.pixel(fontSize: 8, color: AppColors.accent)),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  // The chip that puts the colour apart or back in the scale,
+                  // where the names start.
+                  if (chip != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4 + _nameIndent, 0, 0, 8),
+                      child: Semantics(
+                        button: true,
+                        child: PressScale(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: ghost ? null : onChip,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.shell,
+                              border: Border.all(color: AppColors.inputBorder),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(chip!, style: AppFonts.dot(fontSize: 10, color: AppColors.text)),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
+              ),
+            ),
+            // ✎ opens the editor too (the name's line says it to a screen
+            // reader already).
+            ExcludeSemantics(
+              child: PressScale(
+                behavior: HitTestBehavior.opaque,
+                onTap: ghost ? null : onTap,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 14, 4, 14),
+                  child: Icon(Icons.edit, size: 12, color: AppColors.accent),
+                ),
               ),
             ),
             Semantics(
