@@ -10,6 +10,8 @@ working against the new backend.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-10
+
 ### Changed
 - No ads for anyone from app 2.0.0 (Charles, 2026-12-10). The privacy policy (four languages, dated 10 December 2026) says the app shows none since 2.0.0 and makes no ad request to Google, and what the versions up to 1.4.0 still installed do until they are updated: Google's ads SDK starts when the app opens, whatever the account, banners for accounts that are not Premium, what AdMob may collect, and no consent asked first (section 8); section 3 names that processing instead of the legal basis « To fund the free version », and Google's consent form and « Ad privacy choices » (chantier 11, never shipped) are gone; section 4 speaks of the advertising of the app's older versions. The e-mail of the new policy says « The new version shows no ads. » instead of the consent the free version was to ask (the version installed may still be 1.4.0 the day it goes out). `/app-ads.txt` stays while versions up to 1.4.0 are installed. The app 2.0.0 needs this version for its policy, not for its API: 1.3.0 serves it otherwise.
 
