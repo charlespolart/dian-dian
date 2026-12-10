@@ -67,6 +67,14 @@ count of the tagged commit (same on iOS and Android).
 - The tracker zoom (chantier 7; spec `docs/superpowers/specs/2026-11-25-tracker-zoom-design.md`, plan `docs/superpowers/plans/2026-12-08-tracker-zoom.md`). A tracker shows its year, a month or a week (`lib/data/zoom.dart`): by the selector YEAR · MONTH · WEEK under the period in the bar (Y · M · W folded), by a month's letter in the grid, or by two fingers spread or pinched on the grid, a pill saying where letting go leads (`lib/widgets/zoom_stage.dart`: `ZoomController`, `ZoomStage`). From the year to a month the grid's columns part and the month's dots land on its rows (`YearPathPainter`, `lib/widgets/zoom_paths.dart`); from a month to a week its rows do. The month (`MonthList`) and the week (`WeekList`, `lib/widgets/day_lists.dart`) colour a day at a touch as the grid does — the brush or the editor — in the day's own year: in the week of 28 December, 1 January is coloured in the next year and pops there. One finger sideways turns the page (year, month or week), as the period's arrows do; Aujourd'hui goes to today's period at the level shown, then opens today. The year follows into the list (`onYearChanged`). In a month or a week the shell takes the whole width; in landscape it grows rightward only, the left panel where the year puts it. A finger past 9 px, a second finger or a path playing makes no touch colour a day or open a month. The Cycle's estimated window keeps its dotted rings in the month's and the week's dots, and along the path from the year. The bar folds and unfolds by a swipe on it too, under the finger (`foldCommits`), and the edge's way back leaves a folded bar alone (`BackSwipe.excludes`, `TrackerScreen.foldedBarHit`). A tracker always opens on the year, the bar unfolded; the last month opened in each year is kept for the session only. Usages for the tips: `zoom.pinch`, `zoom.selector`, `zoom.letter`, `page.swipe`, `page.arrows`, `view.zoomed`, `sidebar.swipe`, `sidebar.chevron`. Under reduced motion the paths last zero, and the page and the bar still follow the finger. Texts in French, English, simplified and traditional Chinese.
 
 ### Changed
+- The order of the colours says what it is for (Charles, 2026-12-10: « on
+  comprend pas à quoi ça sert de choisir ça »): each answer gains a line —
+  « Stats : niveau et tendance » for « Du plus au moins », « Stats : combien
+  de fois chacune » for « Des sortes différentes » — in the legend window,
+  on the Stats page and in the tracker's settings; in the legend window the
+  two answers are as tall as each other. The legend window's name field
+  suggests « ex. : Oui » like « Vos couleurs » (it was « ex: 1-5 pages », a
+  reading tracker's).
 - Reminders: the switch « Nommer mes trackers » / « Name my trackers » read
   as « give my trackers a name » (Charles, 2026-12-10); it is now « Afficher
   le nom des trackers dans les rappels » / « Show tracker names in

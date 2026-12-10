@@ -669,12 +669,16 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
             style: AppFonts.dot(fontSize: 12, color: AppColors.text),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              option(lang.t('legend.order.scale'), lang.t('legend.order.scaleHint'), true),
-              const SizedBox(width: 8),
-              option(lang.t('legend.order.kinds'), lang.t('legend.order.kindsHint'), false),
-            ],
+          // The two answers as tall as each other, whichever wraps more.
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                option(lang.t('legend.order.scale'), lang.t('legend.order.scaleHint'), true),
+                const SizedBox(width: 8),
+                option(lang.t('legend.order.kinds'), lang.t('legend.order.kindsHint'), false),
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           _note(lang.t('tracker.changeAnytime')),
