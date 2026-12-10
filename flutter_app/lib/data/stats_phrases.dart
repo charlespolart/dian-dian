@@ -205,6 +205,24 @@ class StatsWords {
     return _fill('statsPage.figures.daily', {'noted': noted, 'streak': f.streak, 'best': f.best, 'percent': f.percent});
   }
 
+  /// The figures as the Stats page's tiles, as the validated mockup draws
+  /// them (Charles, 2026-12-11): each its number and its words; the streak
+  /// says the record under it when the record is longer.
+  List<({String value, String label, String? note})> figureTiles(TrackerDays d, Figures f) {
+    if (d.occasional) {
+      final unit = f.unit == RhythmUnit.times ? 'time' : 'day';
+      return [
+        (value: '${f.count}', label: unitWord(f.count, unit), note: null),
+        if (f.since != null) (value: _fill('statsPage.tile.days', {'n': f.since!}), label: t('statsPage.tile.since.$unit'), note: null),
+      ];
+    }
+    return [
+      (value: '${f.noted}', label: t('statsPage.tile.noted.${unitOf(d)}.${_one(f.noted) ? 'one' : 'other'}'), note: null),
+      (value: '${f.streak}', label: t('statsPage.tile.streak'), note: f.best > f.streak ? _fill('statsPage.tile.best', {'n': f.best}) : null),
+      (value: _fill('statsPage.tile.percent', {'n': f.percent}), label: t('statsPage.tile.year'), note: null),
+    ];
+  }
+
   String sinceLast(SinceLast s) {
     final label = s.legend.label;
     if (s.daysAgo == null) return _fill('statsPage.since.never', {'label': label});
