@@ -23,7 +23,9 @@
 -- since chantier 12 widget.installed.<kind> — the kinds on the home screen,
 -- once a day per device — and widget.opened.<kind>, and since its lot 2
 -- widget.colored — one per day coloured from a widget, sent at the next
--- opening, that day in events.day)
+-- opening, that day in events.day, and since app 2.0.1
+-- stats_summary.opened.<free|premium> — « Mes stats », the list's summary;
+-- paywall.global_stats then comes from its « Voir toutes mes stats » only)
 -- are listed in docs/REGISTRE.md, fiche 7.
 
 \pset format aligned

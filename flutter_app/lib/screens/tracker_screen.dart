@@ -91,6 +91,7 @@ class TrackerScreen extends StatefulWidget {
     this.startOnMonth = false,
     this.openPeriodTap = 0,
     this.openPeriod,
+    this.highlight,
   });
 
   /// Opened on this month's Month view, not the year (the notebook's
@@ -108,6 +109,11 @@ class TrackerScreen extends StatefulWidget {
   /// another year or level. A count of the taps, 0 for none, as [openToday].
   final int openPeriodTap;
   final ZoomPeriod? openPeriod;
+
+  /// Opened from « Mes stats » with the days a Stats page handed back
+  /// (« Voir ces jours dans la grille › »): put forward at once. Read once,
+  /// when the screen mounts.
+  final GridHighlight? highlight;
 
   /// Today, for the STATS block of a tracker « seulement quand » (tests).
   final DateTime Function() now;
@@ -254,6 +260,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   @override
   void initState() {
     super.initState();
+    _highlight = widget.highlight;
     final now = widget.now();
     final start = widget.openPeriodTap != 0 && widget.openPeriod != null
         ? widget.openPeriod!
@@ -1128,7 +1135,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
                   onTap: _showDetailedStats,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                    child: Icon(Icons.bar_chart, size: 18, color: AppColors.accent),
+                    child: Icon(Icons.bar_chart, size: 18, color: AppColors.accent, semanticLabel: context.read<LanguageProvider>().t('tracker.stats')),
                   ),
                 ),
                 Builder(
@@ -1606,7 +1613,7 @@ FadeTransition(opacity: _revealActions, child:                         Row(
                               onTap: _showDetailedStats,
                               child: Padding(
                                 padding: const EdgeInsets.all(6),
-                                child: Icon(Icons.bar_chart, size: 20, color: AppColors.accent),
+                                child: Icon(Icons.bar_chart, size: 20, color: AppColors.accent, semanticLabel: context.read<LanguageProvider>().t('tracker.stats')),
                               ),
                             ),
                             const SizedBox(width: 8),

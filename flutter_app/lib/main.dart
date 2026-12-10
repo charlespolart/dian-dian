@@ -9,6 +9,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/first_tracker_decision.dart';
+import 'data/stats_cards.dart';
 import 'data/sync_engine.dart';
 import 'data/tips.dart';
 import 'data/whats_new.dart';
@@ -396,6 +397,11 @@ class _AppShellState extends State<AppShell> {
   /// The tracker the notebook opens on this month's Month view (tips 6 and
   /// 7), once: cleared as [_openTodayFor] is.
   String? _monthFor;
+
+  /// The days « Mes stats » handed to the tracker it opens (« Voir ces jours
+  /// dans la grille › »), for that tracker only, once.
+  String? _highlightFor;
+  GridHighlight? _highlight;
   int _openTodayTap = 0;
 
   /// The last coloured day seen, for the reminders' prompt.
@@ -1325,6 +1331,7 @@ class _AppShellState extends State<AppShell> {
       if (screen != AppScreen.tracker || pageId != _openTodayFor) _openTodayFor = null;
       if (screen != AppScreen.tracker || pageId != _monthFor) _monthFor = null;
       if (screen != AppScreen.tracker || pageId != _openPeriodFor) _openPeriodFor = null;
+      if (screen != AppScreen.tracker || pageId != _highlightFor) _highlightFor = null;
     });
     if (screen == AppScreen.tracker && pageId != null) {
       _saveLastTracker(pageId, _selectedYear);
@@ -1522,6 +1529,7 @@ class _AppShellState extends State<AppShell> {
             startOnMonth: _monthFor != null && _monthFor == _activePageId,
             openPeriodTap: _openPeriodFor != null && _openPeriodFor == _activePageId ? _openPeriodTap : 0,
             openPeriod: _openPeriod,
+            highlight: _highlightFor != null && _highlightFor == _activePageId ? _highlight : null,
             onBack: () => _navigate(AppScreen.pageList),
             onOpenSettings: () => _navigate(AppScreen.settings),
             onYearChanged: (year) {
@@ -1540,8 +1548,10 @@ class _AppShellState extends State<AppShell> {
           revealPageId: _revealPageId,
           selectedYear: _selectedYear,
           onYearChanged: (year) => _selectedYear = year,
-          onSelectPage: (id, year) {
+          onSelectPage: (id, year, {highlight}) {
             _selectedYear = year;
+            _highlightFor = highlight == null ? null : id;
+            _highlight = highlight;
             _navigate(AppScreen.tracker, pageId: id);
           },
           onOpenSettings: () => _navigate(AppScreen.settings),

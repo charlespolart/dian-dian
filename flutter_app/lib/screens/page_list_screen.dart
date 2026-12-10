@@ -6,6 +6,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
 import '../models/legend_model.dart';
+import '../data/stats_cards.dart';
 import '../data/tracker_lock.dart';
 import '../data/tips.dart';
 import '../models/page_model.dart';
@@ -22,7 +23,6 @@ import '../theme/app_theme.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/ad_banner.dart';
 import '../widgets/download_app_banner.dart';
-import '../widgets/global_stats_dialog.dart';
 import '../widgets/swipe_nav.dart';
 import '../widgets/slide_switcher.dart';
 import '../widgets/create_tracker_dialog.dart';
@@ -32,6 +32,7 @@ import '../widgets/marquee_text.dart';
 import '../widgets/drag_feedback.dart';
 import '../widgets/keep_trackers_dialog.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/stats_summary_dialog.dart';
 import '../theme/motion.dart';
 import '../widgets/appear.dart';
 import '../widgets/morph_anchors.dart';
@@ -81,7 +82,9 @@ double revealScrollOffset({
 }
 
 class PageListScreen extends StatefulWidget {
-  final void Function(String id, int year) onSelectPage;
+  /// Opens a tracker; [highlight]: the days a Stats page opened from « Mes
+  /// stats » handed back (« Voir ces jours dans la grille › »).
+  final void Function(String id, int year, {GridHighlight? highlight}) onSelectPage;
   final VoidCallback onOpenSettings;
   final int selectedYear;
   final ValueChanged<int> onYearChanged;
@@ -275,7 +278,7 @@ class _PageListScreenState extends State<PageListScreen> {
     }
   }
 
-  void _openTracker(PageModel page) {
+  void _openTracker(PageModel page, {GridHighlight? highlight}) {
     // Free-tier guard: trackers beyond the first 3 (by createdAt) are locked.
     final premium = context.read<PremiumProvider>();
     final pages = context.read<PagesProvider>().pages;
@@ -292,7 +295,7 @@ class _PageListScreenState extends State<PageListScreen> {
     context.read<LegendsProvider>().setPageId(page.id);
     context.read<SyncService>().ensureYear(_selectedYear);
 
-    widget.onSelectPage(page.id, _selectedYear);
+    widget.onSelectPage(page.id, _selectedYear, highlight: highlight);
   }
 
   Future<void> _deletePage(PageModel page) async {
@@ -415,20 +418,27 @@ class _PageListScreenState extends State<PageListScreen> {
                           ),
                         ),
                       ),
-                    // Global stats button
-                    PressScale(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () =>
-                          GlobalStatsDialog.show(context, year: _selectedYear),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 14,
+                    // « Mes stats »: one sentence per tracker (Charles, 2026-12-10)
+                    Semantics(
+                      button: true,
+                      child: PressScale(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => StatsSummaryDialog.show(
+                          context,
+                          year: _selectedYear,
+                          onOpenTracker: (page, highlight) => _openTracker(page, highlight: highlight),
                         ),
-                        child: Icon(
-                          Icons.bar_chart,
-                          size: 24,
-                          color: AppColors.accent,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 14,
+                          ),
+                          child: Icon(
+                            Icons.bar_chart,
+                            size: 24,
+                            color: AppColors.accent,
+                            semanticLabel: context.read<LanguageProvider>().t('statsSummary.title'),
+                          ),
                         ),
                       ),
                     ),

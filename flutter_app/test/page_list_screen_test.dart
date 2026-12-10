@@ -5,6 +5,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dian_dian/data/stats_cards.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/legends_provider.dart';
@@ -18,6 +19,7 @@ import 'package:dian_dian/services/sync_service.dart';
 import 'package:dian_dian/services/tip_journal.dart';
 import 'package:dian_dian/services/ws_service.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
+import 'package:dian_dian/widgets/stats_summary_dialog.dart';
 
 import 'helpers.dart';
 
@@ -30,6 +32,9 @@ class ListHarness {
   late final PremiumProvider premium;
   late final SyncService sync;
   final selected = <String>[];
+
+  /// The days « Mes stats » handed to each tracker it opened.
+  final highlights = <String, GridHighlight?>{};
   late final Widget widget;
 
   /// The tips' journal, when asked for (chantier 8), and its events.
@@ -82,7 +87,10 @@ class ListHarness {
         home: PageListScreen(
           selectedYear: 2026,
           onYearChanged: (_) {},
-          onSelectPage: (id, _) => selected.add(id),
+          onSelectPage: (id, _, {highlight}) {
+            selected.add(id);
+            highlights[id] = highlight;
+          },
           onOpenSettings: () {},
           revealPageId: revealPageId,
           entrance: ListEntrance.none,
@@ -101,6 +109,25 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     AdService().disable();
+  });
+
+  testWidgets('the stats icon, « My stats » for a screen reader, opens the summary; a tracker it opens with a page\'s days gets them', (tester) async {
+    phone(tester);
+    StatsSummaryDialog.track = (e) async {};
+    addTearDown(() => StatsSummaryDialog.track = StatsSummaryDialog.defaultTrack);
+    final semantics = tester.ensureSemantics();
+    final h = ListHarness();
+    await tester.pumpWidget(h.widget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('My stats'));
+    await tester.pumpAndSettle();
+    expect(find.byType(StatsSummaryDialog), findsOneWidget);
+    final highlight = GridHighlight(days: {DateTime.utc(2026, 3, 1)}, title: 'March');
+    tester.widget<StatsSummaryDialog>(find.byType(StatsSummaryDialog)).onOpenTracker(h.pages.pages.firstWhere((p) => p.id == 'p1'), highlight);
+    await tester.pumpAndSettle();
+    expect(h.selected, ['p1']);
+    expect(h.highlights['p1'], same(highlight));
+    semantics.dispose();
   });
 
   // Edge to edge (Android 15+, iPhone), the screen runs under the system bar:

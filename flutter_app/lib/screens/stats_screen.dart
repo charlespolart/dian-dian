@@ -63,9 +63,22 @@ class StatsScreen extends StatefulWidget {
   static Future<GridHighlight?> open(BuildContext context, {required String pageId, required int year, DateTime Function() now = DateTime.now}) =>
       Navigator.of(context).push<GridHighlight>(MaterialPageRoute<GridHighlight>(builder: (_) => StatsScreen(pageId: pageId, year: year, now: now)));
 
+  /// The gaps counted back on [pageId]'s page (« Le compter »), as the phone
+  /// keeps them (`stats_counted_<id>`, the start after each gap); « Mes
+  /// stats » reads them too.
+  static Set<DateTime> countedOf(SharedPreferences prefs, String pageId) => {
+        for (final s in prefs.getStringList('stats_counted_$pageId') ?? const <String>[]) ?_dayOf(s),
+      };
+
   @override
   State<StatsScreen> createState() => _StatsScreenState();
 }
+
+/// A day the phone kept as text (« 2026-03-01 »), at midnight UTC.
+DateTime? _dayOf(String? s) => switch (DateTime.tryParse(s ?? '')) {
+      final d? => DateTime.utc(d.year, d.month, d.day),
+      null => null,
+    };
 
 /// Another tracker of the account, as the providers hold it (lot 3's links).
 typedef _Other = ({PageModel page, List<LegendModel> legends, Map<int, YearCells> years});
@@ -235,16 +248,11 @@ class _StatsScreenState extends State<StatsScreen> {
 
   Future<void> _loadPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getStringList(_countedKey) ?? const [];
-    DateTime? day(String? s) => switch (DateTime.tryParse(s ?? '')) {
-          final d? => DateTime.utc(d.year, d.month, d.day),
-          null => null,
-        };
     if (!mounted) return;
     setState(() {
-      _counted = {for (final s in saved) ?day(s)};
-      _later = day(prefs.getString('stats_later_${widget.pageId}'));
-      _laterOrder = day(prefs.getString('stats_later_order_${widget.pageId}'));
+      _counted = StatsScreen.countedOf(prefs, widget.pageId);
+      _later = _dayOf(prefs.getString('stats_later_${widget.pageId}'));
+      _laterOrder = _dayOf(prefs.getString('stats_later_order_${widget.pageId}'));
       _prefsRead = true;
     });
   }

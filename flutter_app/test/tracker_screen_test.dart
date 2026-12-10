@@ -31,6 +31,7 @@ import 'package:dian_dian/widgets/swipe_nav.dart';
 import 'package:dian_dian/widgets/tracker_grid.dart';
 import 'package:dian_dian/services/tip_journal.dart';
 import 'package:dian_dian/data/tips.dart';
+import 'package:dian_dian/data/stats_cards.dart';
 import 'package:dian_dian/data/zoom.dart';
 import 'package:dian_dian/widgets/day_lists.dart';
 import 'package:dian_dian/widgets/tip_host.dart';
@@ -74,6 +75,7 @@ class TrackerHarness {
     bool startOnMonth = false,
     ValueNotifier<(int, ZoomPeriod?)>? openPeriod,
     String? language,
+    GridHighlight? highlight,
   }) {
     final client = MockClient((req) async => http.Response('{"error":"x"}', 404));
     final api = ApiService.custom(client: client, tokens: FakeTokens());
@@ -136,7 +138,7 @@ class TrackerHarness {
             valueListenable: openToday ?? ValueNotifier(0),
             builder: (_, tap, _) => TrackerScreen(
                 anchors: anchors, pageId: 'p0', initialYear: year, onBack: onBack ?? () {}, onOpenSettings: () {}, entrance: entrance, now: now ?? DateTime.now, openToday: tap, onYearChanged: onYearChanged,
-                startOnMonth: startOnMonth, openPeriodTap: period.$1, openPeriod: period.$2),
+                startOnMonth: startOnMonth, openPeriodTap: period.$1, openPeriod: period.$2, highlight: highlight),
           ),
         ),
       ),
@@ -732,6 +734,17 @@ void main() {
       await fromStats(tester);
       expect(find.byType(StatsScreen), findsNothing);
       expect(find.text(banner), findsOneWidget);
+      expect(look(tester, 1, 3), DayLook.plain);
+      expect(look(tester, 1, 15), DayLook.faded);
+    });
+
+    testWidgets('opened from « Mes stats » with a page\'s days (« Voir ces jours dans la grille › »): the grid puts them forward from the start', (tester) async {
+      tabletPortrait(tester);
+      final days = {for (var d = 1; d <= 8; d++) DateTime.utc(2026, 1, d)};
+      final h = TrackerHarness(days: twoYears(), now: () => DateTime(2026, 1, 20, 12), highlight: GridHighlight(days: days, title: 'This month against last month'));
+      await tester.pumpWidget(h.widget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('grid.highlight')), findsOneWidget);
       expect(look(tester, 1, 3), DayLook.plain);
       expect(look(tester, 1, 15), DayLook.faded);
     });
