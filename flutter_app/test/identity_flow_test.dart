@@ -14,6 +14,7 @@ import 'package:dian_dian/screens/identity_flow.dart';
 import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/widgets/oauth_buttons.dart';
 import 'package:dian_dian/widgets/top_bar.dart';
+import 'package:dian_dian/widgets/dotted_background.dart';
 
 import 'auth_fakes.dart';
 import 'helpers.dart';
@@ -126,6 +127,7 @@ void main() {
   testWidgets('its back is the app\'s « < », not Material\'s arrow (2.0.1, device test)', (tester) async {
     await pump(tester, IdentityDoor.create);
     expect(find.byIcon(Icons.arrow_back), findsNothing);
+    expect(find.descendant(of: find.byType(IdentityFlowScreen), matching: find.byType(DottedBackground)), findsOneWidget, reason: 'the dotted paper, as every screen');
     await tester.tap(find.byType(BackChevron));
     await tester.pumpAndSettle();
     expect(closed, 1);

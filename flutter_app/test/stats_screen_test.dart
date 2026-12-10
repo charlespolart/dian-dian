@@ -28,6 +28,7 @@ import 'package:dian_dian/widgets/paywall_dialog.dart';
 import 'package:dian_dian/widgets/tracker_settings_sheet.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
 import 'package:dian_dian/widgets/top_bar.dart';
+import 'package:dian_dian/widgets/dotted_background.dart';
 
 import 'fake_rc_sdk.dart';
 import 'helpers.dart';
@@ -187,6 +188,7 @@ void main() {
   testWidgets('its back is the app\'s « < », not Material\'s bar (2.0.1, device test)', (tester) async {
     await open(tester, StatsHarness(days: history), premium: true);
     expect(find.byType(AppBar), findsNothing);
+    expect(find.descendant(of: find.byType(StatsScreen), matching: find.byType(DottedBackground)), findsOneWidget, reason: 'the dotted paper, as every screen');
     await tester.tap(find.byType(BackChevron));
     await tester.pumpAndSettle();
     expect(find.byType(StatsScreen), findsNothing);

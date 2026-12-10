@@ -11,6 +11,7 @@ import '../providers/premium_provider.dart';
 import '../services/api_service.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/dotted_background.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/top_bar.dart';
 import 'account_exists_screen.dart';
@@ -76,8 +77,7 @@ class _MyDataScreenState extends State<MyDataScreen> {
       t: lang.t,
       date: lang.shortDate,
     );
-    return Scaffold(
-      backgroundColor: AppColors.bg,
+    return PaperPage(
       body: SafeArea(
         child: Column(
           children: [

@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../widgets/app_dialog.dart';
 import '../widgets/code_dialog.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/dotted_background.dart';
 import '../widgets/message_dialog.dart';
 import '../widgets/oauth_buttons.dart';
 import '../widgets/password_notice_dialog.dart';
@@ -192,8 +193,7 @@ class _IdentityFlowScreenState extends State<IdentityFlowScreen> {
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
     final title = widget.intro ?? lang.t(widget.door == IdentityDoor.create ? 'identity.create' : 'identity.signIn');
-    return Scaffold(
-      backgroundColor: AppColors.bg,
+    return PaperPage(
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -21,6 +21,7 @@ import 'package:dian_dian/services/purchase_service.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
 import 'package:dian_dian/screens/stats_summary_screen.dart';
 import 'package:dian_dian/widgets/top_bar.dart';
+import 'package:dian_dian/widgets/dotted_background.dart';
 
 import 'fake_rc_sdk.dart';
 import 'helpers.dart';
@@ -165,6 +166,7 @@ void main() {
     // 2.0.1: the app's back, as on every screen — not Material's bar (device test).
     expect(find.byType(AppBar), findsNothing);
     expect(find.byType(BackChevron), findsOneWidget);
+    expect(find.descendant(of: find.byType(StatsSummaryScreen), matching: find.byType(DottedBackground)), findsOneWidget, reason: 'the dotted paper, as every screen');
     await tester.tap(row('p0'));
     await tester.pumpAndSettle();
     expect(tester.widget<StatsScreen>(find.byType(StatsScreen)).pageId, 'p0');

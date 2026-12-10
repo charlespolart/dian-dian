@@ -17,6 +17,7 @@ import '../providers/pages_provider.dart';
 import '../providers/premium_provider.dart';
 import '../services/events_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/dotted_background.dart';
 import '../widgets/paywall_dialog.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/top_bar.dart';
@@ -135,8 +136,7 @@ class _StatsSummaryScreenState extends State<StatsSummaryScreen> {
     final locked = premium.lockedTrackerIds(pages);
     final words = StatsWords(lang.lang);
     final prefs = _prefs;
-    return Scaffold(
-      backgroundColor: AppColors.bg,
+    return PaperPage(
       // The app's back and title, as on every screen (2.0.1, device test: Material's bar was larger, silent).
       body: SafeArea(
         child: Column(

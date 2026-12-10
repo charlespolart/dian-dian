@@ -12,6 +12,7 @@ import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
 import '../providers/pages_provider.dart';
 import '../providers/premium_provider.dart';
+import '../widgets/dotted_background.dart';
 import '../widgets/keep_trackers_dialog.dart';
 import '../widgets/message_dialog.dart';
 import '../widgets/press_scale.dart';
@@ -273,8 +274,7 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
     final summary = _summary;
     return PopScope(
       canPop: !_busy,
-      child: Scaffold(
-        backgroundColor: AppColors.bg,
+      child: PaperPage(
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),

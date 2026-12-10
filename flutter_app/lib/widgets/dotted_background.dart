@@ -16,6 +16,27 @@ class DottedBackground extends StatelessWidget {
   }
 }
 
+/// A full screen pushed over the app (`Navigator.push`): it covers the
+/// home's paper, so it brings its own — every full screen is the dotted
+/// paper, the list, the tracker and the settings as the screens over them;
+/// only windows (dialogs) are plain (2.0.1, Charles: « pk y a 2 types de
+/// pages ? »). The paper fills the screen, so its grid lies on the home's.
+class PaperPage extends StatelessWidget {
+  final Widget body;
+
+  const PaperPage({super.key, required this.body});
+
+  @override
+  Widget build(BuildContext context) {
+    // Around the Scaffold, as the home's: the route makes it the whole screen,
+    // whatever size its body takes (a body sized to its content kept the paper
+    // to that size); the Scaffold transparent over it, its body laid out as before.
+    return DottedBackground(
+      child: Scaffold(backgroundColor: Colors.transparent, body: body),
+    );
+  }
+}
+
 class _DottedPainter extends CustomPainter {
   static const double _spacing = 24.0;
   static const double _radius = 2.0;

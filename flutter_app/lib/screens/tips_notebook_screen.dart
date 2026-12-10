@@ -5,6 +5,7 @@ import '../data/tips.dart';
 import '../providers/language_provider.dart';
 import '../services/tip_journal.dart';
 import '../theme/app_theme.dart';
+import '../widgets/dotted_background.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/top_bar.dart';
 
@@ -23,8 +24,7 @@ class TipsNotebookScreen extends StatelessWidget {
     bool known(TipId t) => journal?.known(t) ?? false;
     final path = TipId.path;
     final found = path.where(known).length;
-    return Scaffold(
-      backgroundColor: AppColors.bg,
+    return PaperPage(
       // The app's back and title, as on every screen (2.0.1, device test: Material's bar was larger, silent).
       body: SafeArea(
         child: Column(

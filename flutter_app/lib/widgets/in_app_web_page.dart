@@ -3,6 +3,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../providers/language_provider.dart';
 import '../theme/app_theme.dart';
+import 'dotted_background.dart';
 import 'top_bar.dart';
 
 /// Appends `?lang=<code>` to a dian-dian legal/about URL so the backend can
@@ -70,8 +71,7 @@ class _InAppWebPageState extends State<_InAppWebPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.bg,
+    return PaperPage(
       body: SafeArea(
         child: Column(
           children: [

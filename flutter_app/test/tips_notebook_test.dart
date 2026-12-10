@@ -11,6 +11,7 @@ import 'package:dian_dian/screens/tips_notebook_screen.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/tip_journal.dart';
 import 'package:dian_dian/widgets/top_bar.dart';
+import 'package:dian_dian/widgets/dotted_background.dart';
 
 import 'helpers.dart';
 
@@ -75,6 +76,7 @@ void main() {
   testWidgets('its back is the app\'s « < », not Material\'s bar (2.0.1, device test)', (tester) async {
     await open(tester);
     expect(find.byType(AppBar), findsNothing);
+    expect(find.descendant(of: find.byType(TipsNotebookScreen), matching: find.byType(DottedBackground)), findsOneWidget, reason: 'the dotted paper, as every screen');
     await tester.tap(find.byType(BackChevron));
     await tester.pumpAndSettle();
     expect(find.text('settings'), findsOneWidget);

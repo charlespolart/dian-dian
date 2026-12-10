@@ -18,6 +18,7 @@ import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/widgets/keep_trackers_dialog.dart';
 import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/services/keychain_keys.dart';
+import 'package:dian_dian/widgets/dotted_background.dart';
 
 import 'auth_fakes.dart';
 import 'helpers.dart';
@@ -145,6 +146,12 @@ void main() {
   }
 
   List<String> paths() => sent.map((r) => r.url.path).toList();
+
+  testWidgets('the dotted paper, as every screen (2.0.1)', (tester) async {
+    await pump(tester);
+    await open(tester);
+    expect(find.descendant(of: find.byType(AccountExistsScreen), matching: find.byType(DottedBackground)), findsOneWidget);
+  });
 
   testWidgets('what is on each side and what will happen, after the queue left (the spec\'s screen)', (tester) async {
     await pump(tester);

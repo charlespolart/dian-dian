@@ -24,6 +24,7 @@ import '../theme/app_theme.dart';
 import '../widgets/paywall_dialog.dart';
 import '../widgets/legend_editor_dialog.dart';
 import '../widgets/app_dialog.dart';
+import '../widgets/dotted_background.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/stats_card.dart';
 import '../widgets/top_bar.dart';
@@ -179,13 +180,12 @@ class _StatsScreenState extends State<StatsScreen> {
     final locked = premium.lockedTrackerIds(pages.pages);
     if (page == null || (auth != null && !auth.isAuthenticated) || locked.contains(page.id)) {
       _close();
-      return Scaffold(backgroundColor: AppColors.bg);
+      return const PaperPage(body: SizedBox.shrink());
     }
     final others = [for (final p in pages.pages) if (p.id != page.id) (page: p, legends: legends.legendsFor(p.id), years: cells.yearsOf(p.id))];
     final c = _compute(page, legends.legendsFor(page.id), cells.yearsOf(page.id), premium.isPremium, others, locked);
     final words = StatsWords(lang.lang);
-    return Scaffold(
-      backgroundColor: AppColors.bg,
+    return PaperPage(
       // The app's back and title, as on every screen (2.0.1, device test: Material's bar was larger, silent).
       body: SafeArea(
         child: Column(
