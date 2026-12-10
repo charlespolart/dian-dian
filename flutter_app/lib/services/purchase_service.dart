@@ -20,7 +20,11 @@ class SdkInfo {
   /// cancel (`store` `apple`|`google`, `product`, `cancelUrl`) — the shape the
   /// server's `double` has (case 26, [doubleOf]). Null otherwise.
   final Map<String, dynamic>? double;
-  const SdkInfo({required this.appUserId, required this.premium, required this.stateKey, this.double});
+
+  /// The entitlement is in a store trial: when it started (the Stats badge
+  /// « essai, jour 4 »). Null otherwise.
+  final DateTime? trialSince;
+  const SdkInfo({required this.appUserId, required this.premium, required this.stateKey, this.double, this.trialSince});
 }
 
 /// Whether a lifetime is held: the `premium` entitlement has no end — a
@@ -104,6 +108,7 @@ class _PurchasesSdk implements RcSdk {
         ),
         subscriptions: info.subscriptionsByProductIdentifier.values,
       ),
+      trialSince: premium?.periodType == PeriodType.trial ? DateTime.tryParse(premium!.latestPurchaseDate)?.toLocal() : null,
     );
   }
 

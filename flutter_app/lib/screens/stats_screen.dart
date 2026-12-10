@@ -28,6 +28,7 @@ import '../widgets/app_dialog.dart';
 import '../widgets/dotted_background.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/stats_card.dart';
+import '../widgets/stats_parts.dart';
 import '../widgets/top_bar.dart';
 import '../widgets/tracker_setting_choices.dart';
 import '../widgets/tracker_settings_sheet.dart';
@@ -192,14 +193,23 @@ class _StatsScreenState extends State<StatsScreen> {
         bottom: false, // the scroll runs to the edge (edgeScrollPadding)
         child: Column(
           children: [
-            TopBar(onBack: () => Navigator.of(context).maybePop(), title: page.title),
+            // The mockups' head: « STATS · SOMMEIL », the year at its right.
+            TopBar(
+              onBack: () => Navigator.of(context).maybePop(),
+              title: '${words.t('statsPage.top')} · ${page.title}',
+              trailing: Text('${widget.year}', style: AppFonts.pixel(fontSize: 11, color: AppColors.textMuted)),
+            ),
             Expanded(
               child: SingleChildScrollView(
                 padding: edgeScrollPadding(context, const EdgeInsets.fromLTRB(16, 0, 16, 24)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(words.badge(c.days), key: const Key('stats.badge'), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+                    StatsPill(
+                      key: const Key('stats.badge'),
+                      text: words.badge(c.days, trialDay: premium.isPremium ? premium.trialDay(widget.now()) : null),
+                      dashed: words.badgeDashed(c.days),
+                    ),
                     const SizedBox(height: 10),
                     if (_topCard(c, words, lang, pages, cells) case final top?) ...[top, const SizedBox(height: 10)],
                     for (final id in c.cards)

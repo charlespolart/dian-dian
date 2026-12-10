@@ -138,6 +138,7 @@ class PremiumProvider extends ChangeNotifier {
     if (_account != userId) {
       _account = userId;
       _double = null;
+      _trialSince = null;
       _provisional = prefs.getString(_provisionalKey(userId));
       _refused = prefs.getString(_refusedKey(userId));
       _arrivalAsked = prefs.getString(_arrivalKey(userId));
@@ -190,6 +191,7 @@ class PremiumProvider extends ChangeNotifier {
     // next account would take it for its own (review, m2).
     _serverPremium = false;
     _double = null; // nothing of that customer is said any more (review, m2)
+    _trialSince = null;
     await prefs.remove(_prefKey);
     await prefs.remove(_prefAccountKey);
     notifyListeners();
@@ -200,15 +202,30 @@ class PremiumProvider extends ChangeNotifier {
   Map<String, dynamic>? get double => _double;
   Map<String, dynamic>? _double;
 
+  /// The day of a store trial on [now] (its first day is 1), from what the
+  /// SDK says of the account; null when not in a trial (the Stats badge
+  /// « essai, jour 4 »).
+  int? trialDay(DateTime now) {
+    final since = _trialSince;
+    if (since == null) return null;
+    return DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(since.year, since.month, since.day)).inDays + 1;
+  }
+
+  DateTime? _trialSince;
+
   /// What the SDK says of the account: a « yes » the server has not given
   /// lights Premium provisionally and asks the server (an arrival without a
   /// gesture, case 31) — once per state of the SDK; a « no » changes nothing.
   /// Its word on a double payment is kept for the account ([double]).
   Future<void> _onInfo(SdkInfo info) async {
     final account = _account;
-    if (account != null && info.appUserId == account && !_sameDouble(info.double, _double)) {
-      _double = info.double;
-      notifyListeners();
+    if (account != null && info.appUserId == account) {
+      final trial = info.premium ? info.trialSince : null;
+      if (!_sameDouble(info.double, _double) || trial != _trialSince) {
+        _double = info.double;
+        _trialSince = trial;
+        notifyListeners();
+      }
     }
     if (account == null || info.appUserId != account || !info.premium || info.stateKey == null) return;
     if (_serverPremium || info.stateKey == _refused) return;

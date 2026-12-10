@@ -57,6 +57,7 @@ class StatsHarness {
     Map<String, List<(DateTime, String)>> otherDays = const {},
     Map<String, List<Map<String, dynamic>>> moreLegends = const {},
     ChangeSink? sink,
+    FakeSdk? sdk,
   }) {
     pages = PagesProvider(sink: sink)..applyBootstrap([{...pageJson('p0', title: 'Énergie', createdAt: '2025-01-01T09:00:00Z'), 'cadence': 'daily', 'scale': true, ...page}, ...morePages]);
     final legends = LegendsProvider()
@@ -73,7 +74,7 @@ class StatsHarness {
       return {for (final e in byYear.entries) e.key: YearCells.fromList(id, e.key, e.value)};
     }
     cells.applyCopy({'p0': yearsOf('p0', days), for (final e in otherDays.entries) e.key: yearsOf(e.key, e.value)});
-    premium = PremiumProvider(purchases: PurchaseService.custom(sdk: FakeSdk(), apiKeyAvailable: true), verify: (_) async => const {}, retryEvery: null);
+    premium = PremiumProvider(purchases: PurchaseService.custom(sdk: sdk ?? FakeSdk(), apiKeyAvailable: true), verify: (_) async => const {}, retryEvery: null);
     lang = LanguageProvider();
     widget = MultiProvider(
       providers: [
@@ -136,7 +137,7 @@ void main() {
   testWidgets('Premium: under the title its badge, then the cards in the stories\' order; stats.opened.premium', (tester) async {
     await open(tester, StatsHarness(days: history), premium: true);
     expect(events, ['stats.opened.premium']);
-    expect(find.text('Énergie'), findsOneWidget);
+    expect(find.text('Stats · Énergie'), findsOneWidget);
     expect(find.text('Tracker perso · phrases avec ses libellés'), findsOneWidget);
     final order = ['figures', 'monthLevel', 'trend', 'weekday', 'monthByMonth', 'sinceLast', 'monthVsLast', 'lastYear'];
     for (var i = 1; i < order.length; i++) {
@@ -515,6 +516,46 @@ void main() {
     for (final day in ['L', 'J', 'V', 'D']) {
       expect(find.descendant(of: find.byKey(const Key('stats.weekdays')), matching: find.text(day)), findsWidgets, reason: day);
     }
+  });
+
+  testWidgets('the mockups\' head: « Stats · Énergie » in the top bar, the year at its right', (tester) async {
+    await open(tester, StatsHarness());
+    expect(find.descendant(of: find.byType(TopBar), matching: find.text('Stats · Énergie')), findsOneWidget);
+    expect(find.descendant(of: find.byType(TopBar), matching: find.text('2026')), findsOneWidget);
+  });
+
+  testWidgets('the badge is a pill: solid for a template\'s shape, dashed for one\'s own; only when says so', (tester) async {
+    final sleep = ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'];
+    await open(
+      tester,
+      StatsHarness(
+        page: {'template': 'sleep', 'templateForm': 'new'},
+        legendRows: [for (var i = 0; i < 5; i++) {...legendJson('s$i', 'p0', '#B${i + 1}', i, label: sleep[i]), 'inScale': true, 'templateSlot': i}],
+      ),
+    );
+    expect(find.byKey(const Key('stats.badge.solid')), findsOneWidget);
+    expect(find.byKey(const Key('stats.badge.dashed')), findsNothing);
+  });
+
+  testWidgets('one\'s own tracker, only when: a dashed pill, « Tracker perso · seulement quand ça arrive »', (tester) async {
+    await open(tester, StatsHarness(page: {'cadence': 'occasional'}));
+    expect(find.byKey(const Key('stats.badge.dashed')), findsOneWidget);
+    expect(find.text('Tracker perso · seulement quand ça arrive'), findsOneWidget);
+  });
+
+  testWidgets('in a store trial the badge counts its day: « Modèle Sommeil · essai, jour 4 »', (tester) async {
+    final sleep = ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'];
+    final sdk = FakeSdk()
+      ..premium = true
+      ..trialSince = DateTime(2026, 3, 17, 15);
+    final h = StatsHarness(
+      sdk: sdk,
+      page: {'template': 'sleep', 'templateForm': 'new'},
+      legendRows: [for (var i = 0; i < 5; i++) {...legendJson('s$i', 'p0', '#B${i + 1}', i, label: sleep[i]), 'inScale': true, 'templateSlot': i}],
+    );
+    await tester.runAsync(() => h.premium.onAccount('u1', serverKnows: true));
+    await open(tester, h);
+    expect(find.text('Modèle Sommeil · essai, jour 4'), findsOneWidget);
   });
 
   testWidgets('Sommeil with its shape: its badge, « Votre nuit moyenne, mois par mois · en heures », its short nights', (tester) async {

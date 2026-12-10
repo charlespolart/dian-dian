@@ -90,14 +90,30 @@ class StatsWords {
     return shape.badge == ShapeBadge.template ? shape.template : null;
   }
 
-  String badge(TrackerDays d) {
+  /// Under the title: where the words come from; in a store trial its day
+  /// instead (« Modèle Sommeil · essai, jour 4 »), for only when that it is
+  /// (« Tracker perso · seulement quand ça arrive »).
+  String badge(TrackerDays d, {int? trialDay}) {
     final shape = shapeOf(d.page, d.legends);
+    final name = shape.template?.title(lang) ?? '';
+    final suffix = trialDay != null ? _fill('statsPage.badge.trial', {'n': trialDay}) : d.occasional ? t('statsPage.badge.occasional') : null;
+    if (suffix != null) {
+      final head = switch (shape.badge) {
+        ShapeBadge.template => _fill('statsPage.badge.templateName', {'name': name}),
+        ShapeBadge.left => _fill('statsPage.badge.left', {'name': name}),
+        ShapeBadge.custom => t('statsPage.badge.customName'),
+      };
+      return '$head · $suffix';
+    }
     return switch (shape.badge) {
-      ShapeBadge.template => _fill('statsPage.badge.template', {'name': shape.template!.title(lang)}),
-      ShapeBadge.left => _fill('statsPage.badge.left', {'name': shape.template!.title(lang)}),
+      ShapeBadge.template => _fill('statsPage.badge.template', {'name': name}),
+      ShapeBadge.left => _fill('statsPage.badge.left', {'name': name}),
       ShapeBadge.custom => t('statsPage.badge.custom'),
     };
   }
+
+  /// The badge's border: dashed but for a template with its shape.
+  bool badgeDashed(TrackerDays d) => shapeOf(d.page, d.legends).badge != ShapeBadge.template;
 
   String title(String card) => t('statsPage.title.$card');
 
