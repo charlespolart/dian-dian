@@ -86,10 +86,14 @@ void main() {
     ]);
     final order = [
       'Template Reading · its sentences stay', 'Edit the legend ›', 'You color it…', 'Its colors go…', 'Reminder',
-      'Everything can be changed anytime; the stats are recalculated at once.', 'Close',
+      'Everything can be changed anytime; the stats are recalculated at once.',
     ];
     final ys = [for (final t in order) tester.getTopLeft(find.text(t)).dy];
     expect(ys, [...ys]..sort(), reason: 'top to bottom: $order');
+    // « Close » stays at the bottom of the sheet; the closing line scrolls above it.
+    await tester.ensureVisible(find.text(order.last));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text(order.last)).dy, lessThan(tester.getTopLeft(find.text('Close')).dy));
     // « Close »: a finger's target, not the height of its words (simulator pass).
     expect(tester.getSize(find.ancestor(of: find.text('Close'), matching: find.byType(PressScale)).first).height, greaterThanOrEqualTo(44));
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Reading');

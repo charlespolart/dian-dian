@@ -262,8 +262,10 @@ void main() {
     testWidgets('two colours never ordered: the card under the list asks how they go', (tester) async {
       final h = await openOrder(tester);
       expect(find.text('Great, Good: these colors go…'), findsOneWidget);
-      expect(find.text('like Heavy → Medium → Light'), findsOneWidget);
-      expect(find.text('like Running, Weights, Yoga'), findsOneWidget);
+      // Each answer says what it changes (Charles, 2026-12-10: « on comprend
+      // pas à quoi ça sert de choisir ça »).
+      expect(find.text('like Heavy → Medium → Light\nStats: level and trend'), findsOneWidget);
+      expect(find.text('like Running, Weights, Yoga\nStats: how often each'), findsOneWidget);
       expect(find.text(answer), findsOneWidget);
       await tester.tap(find.text('Different kinds'));
       await tester.pumpAndSettle();
@@ -446,6 +448,16 @@ void main() {
       expect(cross, findsOneWidget);
       expect(tester.getSize(find.ancestor(of: find.byIcon(Icons.close), matching: find.byType(PressScale)).first), const Size(44, 44));
       handle.dispose();
+    });
+
+    testWidgets('the two answers of the order are as tall as each other; the name field suggests « ex. : Oui »', (tester) async {
+      tester.view.physicalSize = const Size(1179, 2556); // an iPhone: « From more to less » wraps, « Different kinds » not
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await openOrder(tester, language: Language.fr, legends: [legendJson('l1', 'p', '#7BC47F', 0, label: 'Oui'), legendJson('l2', 'p', '#FFE066', 1, label: 'Lol')], days: false);
+      Rect box(String title) => tester.getRect(find.ancestor(of: find.text(title), matching: find.byType(PressScale)).first);
+      expect(box('Du plus au moins').height, box('Des sortes différentes').height);
+      expect(find.text('ex.\u00A0: Oui'), findsOneWidget, reason: '« ex: 1-5 pages » fit only a reading tracker');
     });
 
     testWidgets('a legend with colours: no such line', (tester) async {

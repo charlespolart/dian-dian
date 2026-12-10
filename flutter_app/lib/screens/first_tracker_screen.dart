@@ -540,7 +540,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
                     inputFormatters: const [Utf16LengthLimit(30)],
                     style: AppFonts.dot(fontSize: 14, color: AppColors.inputText),
                     decoration: InputDecoration(
-                      hintText: lang.t('firstTracker.colorNameHint'),
+                      hintText: lang.t('tracker.legendPlaceholder'),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       isDense: true,
                     ),
