@@ -11,6 +11,7 @@ import 'package:dian_dian/providers/auth_provider.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/screens/email_flow_screen.dart';
 import 'package:dian_dian/services/api_service.dart';
+import 'package:dian_dian/widgets/top_bar.dart';
 
 import 'auth_fakes.dart';
 import 'helpers.dart';
@@ -210,6 +211,19 @@ void main() {
     await tester.tap(find.text('Plus tard'));
     await tester.pumpAndSettle();
     expect(auth.isAuthenticated, isTrue);
+  });
+
+  testWidgets('the app\'s « < » goes back a step, then to the welcome screen; no Material arrow (2.0.1, device test)', (tester) async {
+    await pump(tester);
+    expect(find.byIcon(Icons.arrow_back), findsNothing);
+    await askCode(tester);
+    await tester.tap(find.byType(BackChevron));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('email.address')), findsOneWidget);
+    expect(backs, 0);
+    await tester.tap(find.byType(BackChevron));
+    await tester.pumpAndSettle();
+    expect(backs, 1);
   });
 
   testWidgets('the system back goes back a step, then to the welcome screen', (tester) async {

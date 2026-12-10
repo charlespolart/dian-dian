@@ -6,6 +6,7 @@ import '../providers/language_provider.dart';
 import '../services/tip_journal.dart';
 import '../theme/app_theme.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/top_bar.dart';
 
 /// Réglages › Astuces (chantier 8, spec « Le carnet d'astuces »; the
 /// mock-ups): the path's tips in order, ✓ for those known, « MONTRER »
@@ -24,43 +25,47 @@ class TipsNotebookScreen extends StatelessWidget {
     final found = path.where(known).length;
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        elevation: 0,
-        foregroundColor: AppColors.accent,
-        title: Text(lang.t('settings.tips').toUpperCase(), style: AppFonts.pixel(fontSize: 14, color: AppColors.title)),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          _group(
-            title: lang.t('settings.tips').toUpperCase(),
-            children: [
-              Text(lang.t('tips.found').replaceAll('{n}', '$found').replaceAll('{total}', '${path.length}'), style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: Container(
-                  height: 6,
-                  color: AppColors.dotEmpty,
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    key: const Key('tips.bar'),
-                    widthFactor: path.isEmpty ? 0 : found / path.length,
-                    child: Container(color: AppColors.accent),
+      // The app's back and title, as on every screen (2.0.1, device test: Material's bar was larger, silent).
+      body: SafeArea(
+        child: Column(
+          children: [
+            TopBar(onBack: () => Navigator.of(context).maybePop(), title: lang.t('settings.tips').toUpperCase()),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                children: [
+                  _group(
+                    title: lang.t('settings.tips').toUpperCase(),
+                    children: [
+                      Text(lang.t('tips.found').replaceAll('{n}', '$found').replaceAll('{total}', '${path.length}'), style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: Container(
+                          height: 6,
+                          color: AppColors.dotEmpty,
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            key: const Key('tips.bar'),
+                            widthFactor: path.isEmpty ? 0 : found / path.length,
+                            child: Container(color: AppColors.accent),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final t in path) _row(context, lang, t, known(t)),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  _group(
+                    title: lang.t('tips.others'),
+                    children: [for (final t in TipId.gestures) _row(context, lang, t, known(t))],
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              for (final t in path) _row(context, lang, t, known(t)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _group(
-            title: lang.t('tips.others'),
-            children: [for (final t in TipId.gestures) _row(context, lang, t, known(t))],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

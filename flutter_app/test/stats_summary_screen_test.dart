@@ -20,6 +20,7 @@ import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/purchase_service.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
 import 'package:dian_dian/screens/stats_summary_screen.dart';
+import 'package:dian_dian/widgets/top_bar.dart';
 
 import 'fake_rc_sdk.dart';
 import 'helpers.dart';
@@ -161,10 +162,13 @@ void main() {
 
   testWidgets('a tracker tapped opens its Stats page; back, the summary is still there', (tester) async {
     await open(tester, SummaryHarness(days: history), premium: true);
+    // 2.0.1: the app's back, as on every screen — not Material's bar (device test).
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(BackChevron), findsOneWidget);
     await tester.tap(row('p0'));
     await tester.pumpAndSettle();
     expect(tester.widget<StatsScreen>(find.byType(StatsScreen)).pageId, 'p0');
-    await tester.pageBack();
+    await tester.tap(find.byType(BackChevron).last);
     await tester.pumpAndSettle();
     expect(find.byType(StatsScreen), findsNothing);
     expect(row('p0'), findsOneWidget);
@@ -208,7 +212,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(count);
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await tester.tap(find.byType(BackChevron).last);
     await tester.pumpAndSettle();
     expect(rowText(tester, 'p0'), isNot(contains('Entre le 19 mars')));
     expect(rowText(tester, 'p0'), contains('irrégulier'));

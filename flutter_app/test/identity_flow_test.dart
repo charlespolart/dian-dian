@@ -13,6 +13,7 @@ import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/screens/identity_flow.dart';
 import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/widgets/oauth_buttons.dart';
+import 'package:dian_dian/widgets/top_bar.dart';
 
 import 'auth_fakes.dart';
 import 'helpers.dart';
@@ -121,6 +122,14 @@ void main() {
     await tester.tap(find.text('Continuer'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('its back is the app\'s « < », not Material\'s arrow (2.0.1, device test)', (tester) async {
+    await pump(tester, IdentityDoor.create);
+    expect(find.byIcon(Icons.arrow_back), findsNothing);
+    await tester.tap(find.byType(BackChevron));
+    await tester.pumpAndSettle();
+    expect(closed, 1);
+  });
 
   testWidgets('« Créer mon compte » with an address that has no account: attached, said, the key gone (case 14)', (tester) async {
     await pump(tester, IdentityDoor.create);

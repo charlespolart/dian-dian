@@ -10,6 +10,7 @@ import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/screens/tips_notebook_screen.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/tip_journal.dart';
+import 'package:dian_dian/widgets/top_bar.dart';
 
 import 'helpers.dart';
 
@@ -69,6 +70,14 @@ void main() {
       expect(find.text(g), findsOneWidget, reason: g);
     }
     expect(tester.widget<FractionallySizedBox>(find.byKey(const Key('tips.bar'))).widthFactor, closeTo(2 / 9, 0.001));
+  });
+
+  testWidgets('its back is the app\'s « < », not Material\'s bar (2.0.1, device test)', (tester) async {
+    await open(tester);
+    expect(find.byType(AppBar), findsNothing);
+    await tester.tap(find.byType(BackChevron));
+    await tester.pumpAndSettle();
+    expect(find.text('settings'), findsOneWidget);
   });
 
   testWidgets('« SHOW » closes the notebook and hands the tip over', (tester) async {

@@ -14,6 +14,7 @@ import '../widgets/password_field.dart';
 import '../widgets/password_notice_dialog.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/refusal_text.dart';
+import '../widgets/top_bar.dart';
 
 /// « Continuer avec un e-mail » (chantier 9, lot 2, cases 70 to 76): one
 /// path for creating an account and signing in. The address, then the code
@@ -222,11 +223,8 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
         body: SafeArea(
           child: Stack(
             children: [
-              Positioned(
-                top: 8,
-                left: 8,
-                child: IconButton(icon: Icon(Icons.arrow_back, color: AppColors.textMuted), onPressed: _back),
-              ),
+              // The app's back, where a top bar has it (2.0.1, device test: Material's arrow was another, silent).
+              Positioned(top: 2, left: 12, child: BackChevron(onTap: _back)),
               Positioned(top: 8, right: 16, child: LanguageDropdown(lang: lang)),
               Center(
                 child: SingleChildScrollView(

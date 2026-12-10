@@ -14,6 +14,15 @@ lit ceux du store et n'en écrit aucun, et son badge d'économie suivra seul
 (62 % aujourd'hui, 58 % ensuite). Sur Google Play, seuls les essais ont
 changé (ajoutés le 2026-11-23).
 
+Les deux pays qui manquent au mensuel (export « Confirmer le changement de
+prix » du 2026-12-10, 175 lignes) : la **Colombie** (9 900 COP) et le
+**Monténégro** (1,99 €), dont le nouveau prix égale l'ancien. App Store
+Connect ne compte pas un prix inchangé comme un changement. L'annuel couvre
+bien les 175. Le même export donne le mensuel américain à **1,99 $** avant
+la hausse, et non 2,99 $ comme le disait la colonne « Aujourd'hui » ; le
+paywall du bac à sable (boutique en dollars) montrait aussi le lifetime à
+24,99 $, et non 22,99 $.
+
 ## En bref
 
 Garder la formule hybride, abonnement plus achat à vie, et monter les prix :
@@ -23,7 +32,7 @@ le pic du Nouvel An, relecture début mars.
 
 | Formule | Aujourd'hui | Nouveau | Statut |
 |---|---|---|---|
-| Mensuel (essai 7 j) | 2,99 $ · 1,99 € | **2,99 $ · 2,99 €** | décidé |
+| Mensuel (essai 7 j) | 1,99 $ · 1,99 € (2,99 $ écrit ici jusqu'au 2026-12-10, à tort) | **2,99 $ · 2,99 €** | décidé |
 | Annuel (essai 7 j) | 8,99 $ · 9,99 € | **14,99 $ · 14,99 €** | décidé |
 | Lifetime | 22,99 $ · 24,99 € | **29,99 $ · 29,99 €** | décidé le 2026-11-23 (le rapport disait 34,99 $) |
 

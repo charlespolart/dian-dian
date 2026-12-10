@@ -1,9 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../providers/language_provider.dart';
 import '../theme/app_theme.dart';
 import 'press_scale.dart';
 
-/// Shared top bar with back button and title, used on tracker and settings screens.
+/// The back of every screen: « < » in the pixel font, a finger's target,
+/// the press sound ([PressScale]), « Retour » to a screen reader. Never
+/// Material's own back (2.0.1, device test: larger, another arrow, silent).
+class BackChevron extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const BackChevron({super.key, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: Provider.of<LanguageProvider?>(context)?.t('settings.back'),
+      child: PressScale(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          // « Retour » is said, not « < ».
+          child: ExcludeSemantics(child: Text('<', style: AppFonts.pixel(fontSize: 20, color: AppColors.accent))),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared top bar: the back and the title — the tracker's, the settings', and
+/// every screen pushed over them.
 class TopBar extends StatelessWidget {
   final VoidCallback onBack;
   final String title;
@@ -22,20 +51,7 @@ class TopBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       child: Row(
         children: [
-          PressScale(
-            behavior: HitTestBehavior.opaque,
-            onTap: onBack,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                '<',
-                style: AppFonts.pixel(
-                  fontSize: 20,
-                  color: AppColors.accent,
-                ),
-              ),
-            ),
-          ),
+          BackChevron(onTap: onBack),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

@@ -19,6 +19,7 @@ import '../services/events_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/paywall_dialog.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/top_bar.dart';
 import 'stats_screen.dart';
 
 /// « Mes stats » (Charles, 2026-12-10), in place of the global stats that
@@ -136,37 +137,41 @@ class _StatsSummaryScreenState extends State<StatsSummaryScreen> {
     final prefs = _prefs;
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        elevation: 0,
-        foregroundColor: AppColors.accent,
-        title: Text(lang.t('statsSummary.title'), style: AppFonts.pixel(fontSize: 14, color: AppColors.title)),
-      ),
-      body: prefs == null
-          ? const SizedBox.shrink()
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              children: [
-                for (final page in pages) ...[
-                  locked.contains(page.id)
-                      ? _card(page, lang)
-                      : _card(page, lang, line: _line(page, legends, cells, premium.isPremium, words, prefs), week: _week(cells.yearsOf(page.id))),
-                  const SizedBox(height: 10),
-                ],
-                if (!premium.isPremium)
-                  PressScale(
-                    key: const Key('statsSummary.seeAll'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => PaywallDialog.show(context, wall: Wall.globalStats),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(8)),
-                      child: Text(lang.t('statsPage.seeAll'), style: AppFonts.pixel(fontSize: 11, color: Colors.white)),
+      // The app's back and title, as on every screen (2.0.1, device test: Material's bar was larger, silent).
+      body: SafeArea(
+        child: Column(
+          children: [
+            TopBar(onBack: () => Navigator.of(context).maybePop(), title: lang.t('statsSummary.title')),
+            Expanded(
+              child: prefs == null
+                  ? const SizedBox.shrink()
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      children: [
+                        for (final page in pages) ...[
+                          locked.contains(page.id)
+                              ? _card(page, lang)
+                              : _card(page, lang, line: _line(page, legends, cells, premium.isPremium, words, prefs), week: _week(cells.yearsOf(page.id))),
+                          const SizedBox(height: 10),
+                        ],
+                        if (!premium.isPremium)
+                          PressScale(
+                            key: const Key('statsSummary.seeAll'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => PaywallDialog.show(context, wall: Wall.globalStats),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(8)),
+                              child: Text(lang.t('statsPage.seeAll'), style: AppFonts.pixel(fontSize: 11, color: Colors.white)),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-              ],
             ),
+          ],
+        ),
+      ),
     );
   }
 

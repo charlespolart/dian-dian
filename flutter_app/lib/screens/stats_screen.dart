@@ -26,6 +26,7 @@ import '../widgets/legend_editor_dialog.dart';
 import '../widgets/app_dialog.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/stats_card.dart';
+import '../widgets/top_bar.dart';
 import '../widgets/tracker_setting_choices.dart';
 import '../widgets/tracker_settings_sheet.dart';
 
@@ -185,23 +186,27 @@ class _StatsScreenState extends State<StatsScreen> {
     final words = StatsWords(lang.lang);
     return Scaffold(
       backgroundColor: AppColors.bg,
-      appBar: AppBar(
-        backgroundColor: AppColors.bg,
-        elevation: 0,
-        foregroundColor: AppColors.accent,
-        title: Text(page.title, style: AppFonts.pixel(fontSize: 14, color: AppColors.title), overflow: TextOverflow.ellipsis),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      // The app's back and title, as on every screen (2.0.1, device test: Material's bar was larger, silent).
+      body: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(words.badge(c.days), key: const Key('stats.badge'), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
-            const SizedBox(height: 10),
-            if (_topCard(c, words, lang, pages, cells) case final top?) ...[top, const SizedBox(height: 10)],
-            for (final id in c.cards)
-              if (_card(c, words, id) case final card?) ...[card, const SizedBox(height: 10)],
-            if (!c.premium) _freeList(c, words, lang),
+            TopBar(onBack: () => Navigator.of(context).maybePop(), title: page.title),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(words.badge(c.days), key: const Key('stats.badge'), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+                    const SizedBox(height: 10),
+                    if (_topCard(c, words, lang, pages, cells) case final top?) ...[top, const SizedBox(height: 10)],
+                    for (final id in c.cards)
+                      if (_card(c, words, id) case final card?) ...[card, const SizedBox(height: 10)],
+                    if (!c.premium) _freeList(c, words, lang),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),

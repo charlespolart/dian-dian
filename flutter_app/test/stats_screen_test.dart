@@ -27,6 +27,7 @@ import 'package:dian_dian/widgets/legend_editor_dialog.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
 import 'package:dian_dian/widgets/tracker_settings_sheet.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
+import 'package:dian_dian/widgets/top_bar.dart';
 
 import 'fake_rc_sdk.dart';
 import 'helpers.dart';
@@ -181,6 +182,15 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('stats.card.monthLevel')), findsOneWidget);
     expect(find.byKey(const Key('stats.premiumList')), findsNothing);
+  });
+
+  testWidgets('its back is the app\'s « < », not Material\'s bar (2.0.1, device test)', (tester) async {
+    await open(tester, StatsHarness(days: history), premium: true);
+    expect(find.byType(AppBar), findsNothing);
+    await tester.tap(find.byType(BackChevron));
+    await tester.pumpAndSettle();
+    expect(find.byType(StatsScreen), findsNothing);
+    expect(find.text('open'), findsOneWidget);
   });
 
   testWidgets('it closes itself when its tracker goes', (tester) async {

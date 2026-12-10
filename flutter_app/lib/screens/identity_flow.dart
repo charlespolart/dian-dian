@@ -16,6 +16,7 @@ import '../widgets/oauth_buttons.dart';
 import '../widgets/password_notice_dialog.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/refusal_text.dart';
+import '../widgets/top_bar.dart';
 
 /// The two doors of an invisible account (chantier 9, lot 3, cases 14 to
 /// 17): « Créer mon compte » promises a new account, « J'ai déjà un compte »
@@ -194,59 +195,61 @@ class _IdentityFlowScreenState extends State<IdentityFlowScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: IconButton(
-                  icon: Icon(Icons.arrow_back, color: AppColors.text),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: widget.intro == null ? AppFonts.pixel(fontSize: 18, color: AppColors.text) : AppFonts.dot(fontSize: 15, color: AppColors.text),
-              ),
-              const SizedBox(height: 32),
-              OAuthButtons(
-                windows: widget.windows,
-                onToken: _byProvider,
-                onError: (message) => MessageDialog.show(context, message: message),
-                trailing: [
-                  AuthChoice(
-                    key: const ValueKey('identity.email'),
-                    icon: Icon(Icons.mail_outline, size: 18, color: Colors.black),
-                    label: lang.t('welcome.email'),
-                    onPressed: _byEmail,
-                  ),
-                ],
-              ),
-              if (_otherDevice) ...[
-                const SizedBox(height: 20),
-                Text(lang.t('identity.otherDevice'), textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
-              ],
-              if (widget.onLater != null) ...[
-                const SizedBox(height: 24),
-                Center(
-                  child: PressScale(
-                    onTap: () {
-                      widget.onLater!();
-                      Navigator.of(context).pop();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Text(lang.t('invite.later'), style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The app's back, where every screen has it (2.0.1, device test: Material's arrow was another, silent).
+            TopBar(onBack: () => Navigator.of(context).maybePop(), title: ''),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 24),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: widget.intro == null ? AppFonts.pixel(fontSize: 18, color: AppColors.text) : AppFonts.dot(fontSize: 15, color: AppColors.text),
                     ),
-                  ),
+                    const SizedBox(height: 32),
+                    OAuthButtons(
+                      windows: widget.windows,
+                      onToken: _byProvider,
+                      onError: (message) => MessageDialog.show(context, message: message),
+                      trailing: [
+                        AuthChoice(
+                          key: const ValueKey('identity.email'),
+                          icon: Icon(Icons.mail_outline, size: 18, color: Colors.black),
+                          label: lang.t('welcome.email'),
+                          onPressed: _byEmail,
+                        ),
+                      ],
+                    ),
+                    if (_otherDevice) ...[
+                      const SizedBox(height: 20),
+                      Text(lang.t('identity.otherDevice'), textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+                    ],
+                    if (widget.onLater != null) ...[
+                      const SizedBox(height: 24),
+                      Center(
+                        child: PressScale(
+                          onTap: () {
+                            widget.onLater!();
+                            Navigator.of(context).pop();
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Text(lang.t('invite.later'), style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-            ],
-          ),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -22,6 +22,7 @@ import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/screens/identity_flow.dart';
 import 'package:dian_dian/services/purchase_service.dart';
 import 'package:dian_dian/widgets/account_section.dart';
+import 'package:dian_dian/widgets/top_bar.dart';
 
 import 'auth_fakes.dart';
 import 'fake_offers.dart';
@@ -233,7 +234,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(IdentityFlowScreen), findsOneWidget);
     expect(tester.widget<IdentityFlowScreen>(find.byType(IdentityFlowScreen)).door, IdentityDoor.create);
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byType(BackChevron));
     await tester.pumpAndSettle();
     await tester.tap(find.text("J'ai déjà un compte"));
     await tester.pumpAndSettle();
