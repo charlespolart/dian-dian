@@ -18,16 +18,16 @@ import 'press_scale.dart';
 import 'tracker_setting_choices.dart';
 import 'utf16_length_limit.dart';
 
-/// A tracker just made: a template's opens as it is, with [legends]; one's
-/// own opens its legend first ([custom]).
+/// A tracker just made, opened at once: a template's with its [legends];
+/// one's own without, its tip showing where they are made (Charles,
+/// 2026-12-10).
 class NewTracker {
   final PageModel page;
-  final bool custom;
 
   /// The legends made with it (a template's), for the screen at once: no
   /// server read brings them while offline (final review, I1).
   final List<LegendModel> legends;
-  const NewTracker(this.page, {required this.custom, this.legends = const []});
+  const NewTracker(this.page, {this.legends = const []});
 }
 
 /// « Nouveau tracker » (chantier 5, spec « La création »): start from a
@@ -173,7 +173,7 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
       ),
     );
     if (!mounted) return;
-    Navigator.of(context).pop(created == null ? null : NewTracker(created.page, custom: false, legends: created.legends));
+    Navigator.of(context).pop(created == null ? null : NewTracker(created.page, legends: created.legends));
   }
 
   Future<void> _createCustom() async {
@@ -194,7 +194,7 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
     final page = await context.read<PagesProvider>().createPage(title, settings: NewTrackerSettings.custom(cadence));
     if (page != null) _track('tracker_created.custom.${cadence.name}');
     if (!mounted) return;
-    Navigator.of(context).pop(page == null ? null : NewTracker(page, custom: true));
+    Navigator.of(context).pop(page == null ? null : NewTracker(page));
   }
 
   @override

@@ -162,6 +162,19 @@ void main() {
     expect(h.tipEvents, ['tip.shown.legend', 'tip.done.legend']);
   });
 
+  testWidgets('another tip took the opening: the legend tip still comes; a touch elsewhere, and not again (review of 2026-12-10, C1)', (tester) async {
+    await open(tester, noLegend: true, before: (h) {
+      h.journal!.showFromNotebook(TipId.reorder);
+      h.journal!.ignored();
+    });
+    await still(tester);
+    expect(find.text('Tap here to create your colors: one per answer.'), findsOneWidget);
+    await tester.tapAt(tester.getCenter(find.text('Add legends to get started')));
+    await still(tester);
+    await still(tester);
+    expect(find.text('Tap here to create your colors: one per answer.'), findsNothing);
+  });
+
   testWidgets('tip 8: ten coloured days and four usage days: the settings wheel', (tester) async {
     final h = await open(tester, days: [for (var d = 1; d <= 10; d++) cell(11, d), cell(12, 3), cell(12, 4), cell(12, 5), cell(12, 6), cell(12, 7), cell(12, 8), cell(12, 9)], before: (h) {
       // Seven days this month: tip 5 (lot 2) comes before 8 in the path.

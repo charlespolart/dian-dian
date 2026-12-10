@@ -499,6 +499,21 @@ void main() {
     expect(rec.players.played, [SoundCue.dialogOpen, SoundCue.stepNext, SoundCue.stepPrev]);
   });
 
+  testWidgets('a day of a tracker without a legend: its window\'s « Edit » opens the legend, the legend tip\'s gesture (review of 2026-12-10)', (tester) async {
+    tabletPortrait(tester);
+    final h = TrackerHarness(noLegend: true, usages: true);
+    await tester.pumpWidget(h.widget);
+    // « Edit » pulses on a tracker without a legend: no settling, steps of time.
+    CellEditorDialog.show(tester.element(find.byType(TrackerGrid)), month: 12, day: 9, year: 2026);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Edit').last);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('One color per answer:\ntap a color, type its name,\nthen +\u00A0Add.'), findsOneWidget, reason: 'the legend');
+    expect(h.noted, contains(Usage.legendEditor));
+  });
+
   testWidgets('the editor\'s arrow crosses into the next year and colours that year\'s day (chantier 7)', (tester) async {
     tabletPortrait(tester);
     final h = TrackerHarness(days: {2026: [], 2027: []});

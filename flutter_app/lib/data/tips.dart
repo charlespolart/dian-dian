@@ -278,19 +278,20 @@ class TipFacts {
   });
 }
 
-/// The tip that may show now, or null (spec, « Les neuf astuces du chemin »,
-/// and the legend tip of 2026-12-10
+/// The tip that may show now, or null (spec, « Les neuf astuces du chemin »
 /// and « Le rythme »): the first of the path whose conditions hold, unless
 /// this opening had its tip, another window showed today (tip 1 passes
 /// under [firstDayException]), the record says no, or the screen cannot
-/// show it now ([skip]: its target out of sight). The legend tip, a step
-/// rather than a lesson, passes the rhythm: one per opening, a window today,
-/// two showings two days apart.
+/// show it now ([skip]: its target out of sight). The legend tip of
+/// 2026-12-10, a step rather than a lesson, has an opening of its own
+/// ([stepTaken]: it came in this one) and passes the rest of the rhythm: a
+/// window today, two showings two days apart.
 TipId? nextTip({
   required TipFacts facts,
   required TipRecord record,
   required DateTime now,
   required bool openingTaken,
+  bool stepTaken = false,
   DateTime? otherWindowOn,
   bool firstDayException = false,
   Set<TipId> skip = const {},
@@ -300,6 +301,7 @@ TipId? nextTip({
     // The legend tip is a step the tracker needs, not a lesson: past the
     // rhythm, as long as the tracker has no legend (Charles, 2026-12-10).
     final step = id == TipId.legend;
+    if (step && stepTaken) continue;
     if (openingTaken && !step) return null;
     if (windowToday && !step && !(firstDayException && id == TipId.otherDay)) continue;
     if (skip.contains(id) || record.known(id)) continue;
@@ -326,6 +328,11 @@ bool _holds(TipId id, TipFacts f, TipRecord r) => switch (id) {
       TipId.secondTracker => f.screen == TipScreen.list && r.usageDays >= 3 && f.cellsTotal >= 5 && f.trackers == 1,
       _ => false,
     };
+
+/// The notebook's « Montrer » on a tracker: one without a legend shows the
+/// legend tip only — the others teach days it cannot colour yet (its days
+/// ask for a legend first); for them, the list.
+bool notebookOnTracker(TipId id, {required bool hasLegend}) => hasLegend || id == TipId.legend;
 
 /// Where the notebook's « Montrer » plays a tip (spec, « Le carnet »): the
 /// tracker on this year, today's window, the list, or this month's Month view.

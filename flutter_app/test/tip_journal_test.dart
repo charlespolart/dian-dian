@@ -166,6 +166,28 @@ void main() {
     expect(rig.journal.propose(trackerFacts(rig)), TipId.otherDay, reason: 'the opening was not spent');
   });
 
+  // Review of 2026-12-10 (C1): the journal held every tip once the opening
+  // was taken, the legend step too.
+  test('the legend step: past another tip\'s opening, once per opening, given back by a window; again at the next opening', () async {
+    final rig = Rig();
+    await rig.journal.sessionStarted('u1');
+    const noLegend = TipFacts(screen: TipScreen.tracker, hasLegend: false, trackers: 1);
+    expect(rig.journal.propose(trackerFacts(rig)), TipId.otherDay);
+    rig.journal.ignored();
+    expect(rig.journal.mayPropose, isTrue, reason: 'the step is still to come');
+    expect(rig.journal.propose(noLegend), TipId.legend);
+    rig.journal.interrupted();
+    expect(rig.journal.propose(noLegend), TipId.legend, reason: 'a window interrupted it: not spent');
+    rig.journal.ignored();
+    expect(rig.journal.mayPropose, isFalse, reason: 'once per opening');
+    expect(rig.journal.propose(noLegend), isNull);
+    expect(rig.journal.propose(trackerFacts(rig)), isNull, reason: 'the opening is still taken');
+    rig.journal.hidden();
+    rig.now = rig.now.add(const Duration(minutes: 31));
+    rig.journal.opened();
+    expect(rig.journal.propose(noLegend), TipId.legend, reason: 'a new opening');
+  });
+
   test('the app hidden: the tip leaves (ignored, no event), a success ends', () async {
     final rig = Rig();
     await rig.journal.sessionStarted('u1');
@@ -302,7 +324,9 @@ void main() {
     expect(rig.journal.mayPropose, isTrue);
     rig.journal.propose(trackerFacts(rig));
     rig.journal.ignored();
-    expect(rig.journal.mayPropose, isFalse, reason: 'the opening is taken');
+    expect(rig.journal.mayPropose, isTrue, reason: 'the legend step may still come (2026-12-10)');
+    rig.journal.note(Usage.legendEditor);
+    expect(rig.journal.mayPropose, isFalse, reason: 'the opening is taken, the step known: no facts to compute');
   });
 
   test('M11: interrupted undoes the showing only, not what was noted meanwhile', () async {

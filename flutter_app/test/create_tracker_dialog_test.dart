@@ -96,7 +96,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(h.closed, isTrue);
     expect(h.created['healthConsent'], true);
-    expect(h.result!.custom, isFalse, reason: 'a template opens the tracker');
+    expect(h.result!.legends, hasLength(3), reason: 'a template opens the tracker with its legend');
     expect({for (final k in ['title', 'cadence', 'scale', 'reminder', 'template', 'templateForm', 'estimate']) k: h.created[k]},
         {'title': 'Cycle', 'cadence': 'occasional', 'scale': true, 'reminder': 'none', 'template': 'cycle', 'templateForm': 'new', 'estimate': true});
     expect((h.created['legends'] as List).map((l) => l['templateSlot']), [0, 1, 2]);
@@ -163,7 +163,7 @@ void main() {
     expect([h.closed, h.sink.log], [false, isEmpty], reason: 'no answer yet');
     await tapText(tester, 'Only the days it happens');
     await tapText(tester, '+ Create');
-    expect(h.result!.custom, isTrue, reason: 'its legend opens next');
+    expect(h.result!.legends, isEmpty, reason: 'one\'s own opens without a legend: its tip shows where they are made');
     expect(h.created, {'id': h.result!.page.id, 'title': 'Pill', 'cadence': 'occasional', 'reminder': 'none'});
     expect(h.events, ['tracker_created.custom.occasional']);
   });

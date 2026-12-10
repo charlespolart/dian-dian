@@ -670,8 +670,8 @@ class _AppShellState extends State<AppShell> {
     final pages = [...context.read<PagesProvider>().pages]..sort((a, b) => a.position.compareTo(b.position));
     final locked = context.read<PremiumProvider>().lockedTrackerIds(pages);
     final pageId = notebookTracker(last: userId == null ? null : prefs.getString(tipKeys(userId)[3]), pageIds: [for (final p in pages) p.id], locked: locked);
-    // No tracker to show it on, or one without a legend (its days ask for one first): the list.
-    if (pageId == null || context.read<LegendsProvider>().legendsFor(pageId).isEmpty) {
+    // No tracker to show it on, or one without a legend for a tip about its days: the list.
+    if (pageId == null || !notebookOnTracker(id, hasLegend: context.read<LegendsProvider>().legendsFor(pageId).isNotEmpty)) {
       _navigate(AppScreen.pageList);
       return;
     }

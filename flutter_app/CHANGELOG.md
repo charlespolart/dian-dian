@@ -21,10 +21,13 @@ count of the tagged commit (same on iOS and Android).
   legend says how one is made (`legend.firstHint`). A tenth tip of the path,
   first of it, « Créer ses couleurs » (`legend`): on a tracker without a
   legend it frames « Éditer » (« Touchez ici pour créer vos couleurs : une par
-  réponse. »); a step rather than a lesson, it passes the rhythm (one per
-  opening, a window today, two showings two days apart) until the legend
-  window is opened or « Compris » touched; held known for old accounts with
-  more than 30 cells. Tests: `tips_test.dart`, `tips_tracker_test.dart`,
+  réponse. »); a step rather than a lesson, it has an opening of its own
+  (it comes after another tip of the same opening, once) and passes the rest
+  of the rhythm (a window today, two showings two days apart) until the
+  legend window is opened, from the tracker or from a day's window, or
+  « Compris » touched; held known for old accounts with more than 30 cells.
+  The notebook's « Montrer » plays it on the last tracker even without a
+  legend (the other tips still go to the list there). Tests: `tips_test.dart`, `tips_tracker_test.dart`,
   `legend_editor_dialog_test.dart`, `page_list_screen_test.dart`,
   `tips_notebook_test.dart` (10 tips on the path).
 

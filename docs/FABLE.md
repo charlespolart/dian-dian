@@ -482,7 +482,7 @@ La liste à faire à la fin :
   - un compte ancien (plus de 30 cases, un commentaire, deux trackers) :
     aucune de ces astuces ; le jour de la mise à jour, l'enchaînement
     nouveautés, rappels, astuces reste espacé ;
-  - Réglages › Astuces : « x sur 9 », « Montrer » pour chaque astuce et
+  - Réglages › Astuces : « x sur 9 » (sur 10 depuis l'astuce des couleurs, 2026-12-10), « Montrer » pour chaque astuce et
     chaque geste (le bord de retour, la date de la fenêtre, la poignée, le
     titre), sa réussite coche la ligne ; un retour par le bord ou le retour
     d'Android note le geste ;
@@ -562,8 +562,9 @@ La liste à faire à la fin :
     activé) ; « Créer » ouvre le tracker, légende comprise ; la fiche de
     Sport : passer à « Seulement les jours… » met le rappel sur Non ;
   - un tracker perso : la question dès le nom tapé, « Créer » attend une
-    réponse ; « sport » propose le modèle ; après « Créer », la légende
-    s'ouvre avec les légendes prêtes, puis le tracker quand on la ferme ;
+    réponse ; « sport » propose le modèle ; après « Créer », le tracker
+    s'ouvre tout de suite, l'astuce des couleurs sur « Éditer » (Charles,
+    2026-12-10 : plus de légende par-dessus la liste ni de légendes prêtes) ;
   - la légende d'un vieux tracker à deux couleurs : la carte « …, … : ces
     couleurs vont… » à chaque ouverture tant qu'on n'a pas répondu ; « Du
     plus au moins » avec des jours : « Vérifiez l'ordre… », HAUT / BAS, la

@@ -68,6 +68,8 @@ class CellEditorDialog extends StatefulWidget {
                   onTap: () {
                     Navigator.of(ctx).pop();
                     if (pageId != null) {
+                      // The legend tip's gesture, by the day's way (review of 2026-12-10).
+                      Provider.of<TipJournal?>(context, listen: false)?.note(Usage.legendEditor);
                       LegendEditorDialog.show(context, pageId: pageId);
                     }
                   },
