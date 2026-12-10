@@ -176,6 +176,40 @@ void main() {
     expect(events, ['stats.opened.free', 'paywall.stats']);
   });
 
+  // Charles, 2026-12-11 (« pk moi j'ai pas les 3 blocs en haut ? »): the
+  // figures are the validated mockup's tiles — a big number, its words under
+  // it — not a card with one line.
+  Finder inFigures(Finder f) => find.descendant(of: find.byKey(const Key('stats.card.figures')), matching: f);
+
+  testWidgets('every day: the figures are three tiles — days noted, in a row (and the record when it is longer), share of the year', (tester) async {
+    await open(tester, StatsHarness(days: [...run(DateTime(2026, 1, 1), 12, '#A4'), ...run(DateTime(2026, 3, 11), 10, '#A2')]));
+    expect(inFigures(find.text('EN CHIFFRES')), findsNothing, reason: 'tiles, no card title');
+    final tiles = [('22', 'jours notés'), ('10', "d'affilée"), ('6\u00A0%', "de l'année")];
+    for (final (n, words) in tiles) {
+      expect(inFigures(find.text(n)), findsOneWidget, reason: n);
+      expect(inFigures(find.text(words)), findsOneWidget, reason: words);
+      expect(tester.getTopLeft(inFigures(find.text(words))).dy, greaterThan(tester.getTopLeft(inFigures(find.text(n))).dy), reason: '$words under $n');
+    }
+    expect(inFigures(find.text('record\u00A0: 12')), findsOneWidget, reason: 'the best streak, under the streak');
+    final lefts = [for (final (n, _) in tiles) tester.getCenter(inFigures(find.text(n))).dx];
+    expect(lefts, orderedEquals([...lefts]..sort()), reason: 'side by side, in the mockup\'s order');
+    expect(tester.getSemantics(inFigures(find.text('22'))).label, contains('22'));
+    expect(inFigures(find.text('Voir ces jours dans la grille ›')), findsOneWidget, reason: 'the link stays, under the tiles');
+  });
+
+  testWidgets('every day: no record line when the current streak is the record', (tester) async {
+    await open(tester, StatsHarness(days: [...run(DateTime(2026, 3, 11), 10, '#A2')]));
+    expect(inFigures(find.textContaining('record')), findsNothing);
+  });
+
+  testWidgets('only when: two tiles — how many, and the days since the last', (tester) async {
+    await open(tester, StatsHarness(page: {'cadence': 'occasional', 'scale': false}, days: [(DateTime(2026, 3, 2), '#A1'), (DateTime(2026, 3, 9), '#A2'), (DateTime(2026, 3, 17), '#A1')]));
+    expect(inFigures(find.text('3')), findsOneWidget);
+    expect(inFigures(find.text('jours')), findsOneWidget);
+    expect(inFigures(find.text('3\u00A0j')), findsOneWidget);
+    expect(inFigures(find.text('depuis le dernier')), findsOneWidget);
+  });
+
   testWidgets('a purchase from the page shows every card at once', (tester) async {
     final h = await open(tester, StatsHarness(days: history));
     expect(find.byKey(const Key('stats.card.monthLevel')), findsNothing);

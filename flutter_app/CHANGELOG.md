@@ -148,6 +148,14 @@ count of the tagged commit (same on iOS and Android).
 - The ads, for everyone (Charles, 2026-12-10: they earned next to nothing and gave people a reason to leave in their first days, while the goal is to keep them; the free version keeps its limits, not a banner). Gone: the ads SDK (`google_mobile_ads`, and with it Google's consent SDK), the banner on the list and the tracker and the room kept for it above the system bar (the list's + button, the undo bar and a free account's grid now sit where a Premium account's do), its close button's paywall (`Wall.noAds`, `paywall.no_ads`), « Sans publicité » among the paywall's benefits, the consent form built for this release (chantier 11, spec `docs/superpowers/specs/2026-12-07-ad-consent-design.md`; never shipped) and its settings row « Choix publicitaires », the landscape banner's slot left of the tracker's shell, and AdMob's ids in `ios/Runner/Info.plist` (`GADApplicationIdentifier`, `GADDelayAppMeasurementInit`, `SKAdNetworkItems`) and the Android manifest (`APPLICATION_ID`, `DELAY_APP_MEASUREMENT_INIT`), whose manifest now removes the `AD_ID` permission whatever a library would merge in; the iOS build's `CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES` (Podfile and `ios/Flutter/*.xcconfig`), only there for the ads SDK's headers; and `PremiumProvider.premiumKnown`, which only held the consent back until the Premium state was known. `test/no_ads_test.dart` keeps them out. The privacy policy (backend 1.3.1) says the app shows no ads since 2.0.0.
 
 ### Fixed
+- A tracker's Stats page opens on the figures as the validated mockup draws
+  them (Charles, 2026-12-11: « pk moi j'ai pas les 3 blocs en haut ? »):
+  tiles side by side, a big number and its words under it — every day:
+  « jours notés » (« nuits notées » for Sleep), « d'affilée » (with « record :
+  N » under it when the record is longer), « de l'année »; only when: how
+  many, and « N j depuis le dernier / la dernière ». It was a card « En
+  chiffres » with one line, a builder's choice nobody approved. « Voir ces
+  jours dans la grille › » stays under the tiles; « Mes stats » keeps its line.
 - No dead band at the bottom of a page (Charles, 2026-12-10: « pk c'est coupé
   en bas ? Il ne devrait pas y avoir de zone morte »): every page that
   scrolls (Réglages, Stats, Mes stats, Astuces, Mes données, the welcome

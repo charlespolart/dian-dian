@@ -56,7 +56,11 @@ Widget? statsCard({
 
   switch (id) {
     case CardId.figures:
-      say(words.figures(t, figures(t, year: year)));
+      return _FigureTiles(
+        key: Key(example ? 'stats.example.figures' : 'stats.card.figures'),
+        tiles: words.figureTiles(t, figures(t, year: year)),
+        seeDays: onSeeDays == null ? null : _seeDays(const Key('stats.seeDays.figures'), words, onSeeDays),
+      );
     case CardId.sinceLast:
       final all = sinceLast(t);
       if (all.isEmpty) return null;
@@ -249,6 +253,57 @@ Widget? statsCard({
       ],
     ),
   );
+}
+
+/// The figures, as the validated mockup draws them (Charles, 2026-12-11:
+/// « pk moi j'ai pas les 3 blocs en haut ? »): side by side, of one height,
+/// each its big number and its words under it; « Voir ces jours » under them.
+class _FigureTiles extends StatelessWidget {
+  final List<({String value, String label, String? note})> tiles;
+  final Widget? seeDays;
+
+  const _FigureTiles({super.key, required this.tiles, this.seeDays});
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, tile) in tiles.indexed) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: MergeSemantics(
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
+                        decoration: BoxDecoration(
+                          color: AppColors.shell,
+                          border: Border.all(color: AppColors.shellBorder),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(tile.value, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 24, color: AppColors.text)),
+                            const SizedBox(height: 2),
+                            Text(tile.label, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+                            if (tile.note case final note?)
+                              Text(note, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          ?seeDays,
+        ],
+      );
 }
 
 Widget _seeDays(Key key, StatsWords words, VoidCallback onTap) => Align(
