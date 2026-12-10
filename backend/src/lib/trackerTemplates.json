@@ -620,7 +620,7 @@
       "forms": {
         "new": [
           {
-            "color": "#A61E4D",
+            "color": "#C92A2A",
             "labels": {
               "en": "Heavy",
               "fr": "Abondantes",
@@ -631,7 +631,7 @@
             "nothing": false
           },
           {
-            "color": "#E64980",
+            "color": "#FA5252",
             "labels": {
               "en": "Medium",
               "fr": "Moyennes",
@@ -642,7 +642,7 @@
             "nothing": false
           },
           {
-            "color": "#FAA2C1",
+            "color": "#FFA8A8",
             "labels": {
               "en": "Light",
               "fr": "Légères",
@@ -688,7 +688,7 @@
       "forms": {
         "new": [
           {
-            "color": "#364FC7",
+            "color": "#5F3DC4",
             "labels": {
               "en": "3 h or more",
               "fr": "3 h et +",
@@ -700,7 +700,7 @@
             "value": 180
           },
           {
-            "color": "#4C6EF5",
+            "color": "#7950F2",
             "labels": {
               "en": "2 h",
               "fr": "2 h",
@@ -712,7 +712,7 @@
             "value": 120
           },
           {
-            "color": "#748FFC",
+            "color": "#9775FA",
             "labels": {
               "en": "1 h",
               "fr": "1 h",
@@ -724,7 +724,7 @@
             "value": 60
           },
           {
-            "color": "#BAC8FF",
+            "color": "#B197FC",
             "labels": {
               "en": "30 min",
               "fr": "30 min",
@@ -736,7 +736,7 @@
             "value": 30
           },
           {
-            "color": "#DBE4FF",
+            "color": "#E5DBFF",
             "labels": {
               "en": "None",
               "fr": "Rien",
@@ -777,7 +777,7 @@
       "forms": {
         "new": [
           {
-            "color": "#D9480F",
+            "color": "#2B8A3E",
             "labels": {
               "en": "$100 or more",
               "fr": "100 € et +",
@@ -788,7 +788,7 @@
             "nothing": false
           },
           {
-            "color": "#F76707",
+            "color": "#40C057",
             "labels": {
               "en": "$30–99",
               "fr": "30–99 €",
@@ -799,7 +799,7 @@
             "nothing": false
           },
           {
-            "color": "#FFA94D",
+            "color": "#69DB7C",
             "labels": {
               "en": "$10–29",
               "fr": "10–29 €",
@@ -810,7 +810,7 @@
             "nothing": false
           },
           {
-            "color": "#FFD8A8",
+            "color": "#B2F2BB",
             "labels": {
               "en": "$1–9",
               "fr": "1–9 €",
@@ -821,7 +821,7 @@
             "nothing": false
           },
           {
-            "color": "#FFE8CC",
+            "color": "#E6F7E9",
             "labels": {
               "en": "$0",
               "fr": "0 €",
@@ -878,7 +878,7 @@
             "nothing": false
           },
           {
-            "color": "#B197FC",
+            "color": "#A5D8FF",
             "labels": {
               "en": "Tired",
               "fr": "Fatigue",
@@ -900,7 +900,7 @@
             "nothing": false
           },
           {
-            "color": "#74C0FC",
+            "color": "#B197FC",
             "labels": {
               "en": "Sadness",
               "fr": "Tristesse",
