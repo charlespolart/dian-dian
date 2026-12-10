@@ -8,7 +8,7 @@ import 'window_days.dart';
 class PromptAnswer {
   final bool yes;
 
-  /// « Nommer mes trackers », as the prompt's switch was left.
+  /// « Afficher le nom des trackers dans les rappels », as the prompt's switch was left.
   final bool nameTrackers;
   const PromptAnswer.yes({required this.nameTrackers}) : yes = true;
   const PromptAnswer.later() : yes = false, nameTrackers = false;

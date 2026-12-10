@@ -91,11 +91,11 @@ void main() {
 
   testWidgets('on: the two hours, the names, each tracker with No / Morning / Evening, the line', (tester) async {
     final rig = await open(tester, enabled: true);
-    for (final text in ['Morning', 'Evening', '9:00 am', '8:30 pm', 'Name my trackers', 'on the lock screen too', 'Each tracker', 'Humeur', 'Sommeil',
+    for (final text in ['Morning', 'Evening', '9:00 am', '8:30 pm', 'Show tracker names in reminders', 'on the lock screen too', 'Each tracker', 'Humeur', 'Sommeil',
         "At most two reminders a day, each only if one of its trackers is still waiting for today's color."]) {
       expect(find.text(text), findsWidgets, reason: text);
     }
-    await tester.tap(find.text('Name my trackers'));
+    await tester.tap(find.text('Show tracker names in reminders'));
     await tester.pumpAndSettle();
     expect(rig.scheduler.settings.nameTrackers, isTrue);
     final humeurRow = find.ancestor(of: find.text('Humeur'), matching: find.byKey(const Key('reminders.tracker')));

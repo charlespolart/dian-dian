@@ -13,7 +13,7 @@ import 'press_scale.dart';
 
 /// The app's screen before the system's dialog (chantier 4, spec « Demander
 /// l'autorisation »): why, the trackers with their moment and hour, where it
-/// all changes, « Nommer mes trackers » (off), « Oui, me le rappeler » and
+/// all changes, « Afficher le nom des trackers dans les rappels » (off), « Oui, me le rappeler » and
 /// « Pas maintenant ». Only « Oui » goes on to the system.
 class ReminderPrompt extends StatefulWidget {
   final List<({String title, Reminder reminder})> trackers;
