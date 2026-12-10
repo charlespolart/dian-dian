@@ -18,16 +18,16 @@ import 'press_scale.dart';
 import 'tracker_setting_choices.dart';
 import 'utf16_length_limit.dart';
 
-/// A tracker just made: a template's opens as it is, with [legends]; one's
-/// own opens its legend first ([custom]).
+/// A tracker just made, opened at once: a template's with its [legends];
+/// one's own without, its tip showing where they are made (Charles,
+/// 2026-12-10).
 class NewTracker {
   final PageModel page;
-  final bool custom;
 
   /// The legends made with it (a template's), for the screen at once: no
   /// server read brings them while offline (final review, I1).
   final List<LegendModel> legends;
-  const NewTracker(this.page, {required this.custom, this.legends = const []});
+  const NewTracker(this.page, {this.legends = const []});
 }
 
 /// « Nouveau tracker » (chantier 5, spec « La création »): start from a
@@ -59,6 +59,12 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
   /// One's own tracker: the answer to « Vous allez le colorier… ».
   Cadence? _cadence;
 
+  /// « Create » touched before the question was answered: a line asks for
+  /// an answer under it (Charles, 2026-12-10, on his iPhone: the question was
+  /// out of sight behind the keyboard and « Create » did nothing).
+  bool _askCadence = false;
+  final _questionKey = GlobalKey();
+
   /// The template whose sheet is open, and what its sheet says.
   TrackerTemplate? _sheet;
   Cadence _sheetCadence = Cadence.daily;
@@ -71,7 +77,7 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
   @override
   void initState() {
     super.initState();
-    _name.addListener(() => setState(() {}));
+    _name.addListener(_onName);
     _sheetName.addListener(() => setState(() {}));
     WidgetsBinding.instance.addPostFrameCallback((_) => _focusOnceSettled());
   }
@@ -93,6 +99,29 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
       if (mounted) _focus.requestFocus();
     };
     animation.addStatusListener(listener);
+  }
+
+  /// The first letter of a name shows the question under the field: it
+  /// scrolls into view, the keyboard taking half the screen. After the
+  /// frame's callbacks, the field's own (it keeps its caret in view) would
+  /// otherwise stop the scroll where it started.
+  bool _named = false;
+  void _onName() {
+    final named = _name.text.trim().isNotEmpty;
+    if (named && !_named) WidgetsBinding.instance.addPostFrameCallback((_) => scheduleMicrotask(_showQuestion));
+    _named = named;
+    setState(() {});
+  }
+
+  void _showQuestion() {
+    final question = _questionKey.currentContext;
+    if (!mounted || question == null) return;
+    Scrollable.ensureVisible(
+      question,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
   }
 
   @override
@@ -144,18 +173,28 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
       ),
     );
     if (!mounted) return;
-    Navigator.of(context).pop(created == null ? null : NewTracker(created.page, custom: false, legends: created.legends));
+    Navigator.of(context).pop(created == null ? null : NewTracker(created.page, legends: created.legends));
   }
 
   Future<void> _createCustom() async {
     final title = _name.text.trim();
     final cadence = _cadence;
-    if (title.isEmpty || cadence == null || _busy) return;
+    if (_busy) return;
+    if (title.isEmpty) {
+      _focus.requestFocus();
+      return;
+    }
+    if (cadence == null) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() => _askCadence = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) => scheduleMicrotask(_showQuestion));
+      return;
+    }
     _busy = true;
     final page = await context.read<PagesProvider>().createPage(title, settings: NewTrackerSettings.custom(cadence));
     if (page != null) _track('tracker_created.custom.${cadence.name}');
     if (!mounted) return;
-    Navigator.of(context).pop(page == null ? null : NewTracker(page, custom: true));
+    Navigator.of(context).pop(page == null ? null : NewTracker(page));
   }
 
   @override
@@ -231,13 +270,22 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
             ],
           ),
         ],
-        if (name.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          SettingTitle(lang.t('create.question')),
-          CadenceChoices(value: _cadence, lang: lang, onChanged: (c) => setState(() => _cadence = c)),
-          const SizedBox(height: 4),
-          Text(lang.t('tracker.changeAnytime'), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
-        ],
+        if (name.isNotEmpty)
+          Column(
+            key: _questionKey,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 12),
+              SettingTitle(lang.t('create.question')),
+              CadenceChoices(value: _cadence, lang: lang, onChanged: (c) => setState(() => _cadence = c)),
+              if (_askCadence && _cadence == null) ...[
+                const SizedBox(height: 4),
+                Text(lang.t('create.pickCadence'), style: AppFonts.dot(fontSize: 11, color: AppColors.accent)),
+              ],
+              const SizedBox(height: 4),
+              Text(lang.t('tracker.changeAnytime'), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+            ],
+          ),
       ],
     );
   }

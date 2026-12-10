@@ -295,7 +295,8 @@ void main() {
     expect(fieldFocused(), isTrue);
   });
 
-  // Chantier 5, lot 1: after « Create », a template opens its tracker; one's own opens its legend first.
+  // Chantier 5, lot 1: after « Create », a template opens its tracker; one's own too since Charles, 2026-12-10
+  // (a legend window over the list read as a step back; the tracker's tip shows where the colours are made).
   testWidgets('a template made from « + » opens its tracker at once', (tester) async {
     phone(tester);
     final h = ListHarness(); // two trackers: a free account has room for a third
@@ -315,7 +316,7 @@ void main() {
     expect(find.text('Or your own colors'), findsNothing, reason: 'no legend to open: it has its own');
   });
 
-  testWidgets('one\'s own tracker opens its legend first, with the ready-made ones; then the tracker', (tester) async {
+  testWidgets('one\'s own tracker opens at once, with no legend window over the list, the keyboard closed', (tester) async {
     phone(tester);
     final h = ListHarness(); // two trackers: a free account has room for a third
     await tester.pumpWidget(h.widget);
@@ -328,15 +329,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('+ Create'));
     await tester.tap(find.text('+ Create'));
-    await tester.pumpAndSettle();
-    expect(find.text('Yes · A little · No'), findsOneWidget);
-    expect(h.selected, isEmpty, reason: 'the legend first');
-    await tester.tap(find.text('One color'));
-    await tester.pumpAndSettle();
-    expect(h.legends.legendsFor(h.pages.pages.last.id).single.label, 'Pill');
-    await tester.tap(find.text('Back'));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isFalse, reason: 'the keyboard goes with the window, not after it');
     await tester.pumpAndSettle();
     expect(h.selected, [h.pages.pages.last.id]);
+    expect(find.text('Legend'), findsNothing, reason: 'the tracker first');
   });
 }
 

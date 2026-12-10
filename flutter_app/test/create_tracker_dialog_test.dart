@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
+import 'package:dian_dian/widgets/app_dialog.dart';
 import 'package:dian_dian/widgets/create_tracker_dialog.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
 
@@ -95,7 +96,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(h.closed, isTrue);
     expect(h.created['healthConsent'], true);
-    expect(h.result!.custom, isFalse, reason: 'a template opens the tracker');
+    expect(h.result!.legends, hasLength(3), reason: 'a template opens the tracker with its legend');
     expect({for (final k in ['title', 'cadence', 'scale', 'reminder', 'template', 'templateForm', 'estimate']) k: h.created[k]},
         {'title': 'Cycle', 'cadence': 'occasional', 'scale': true, 'reminder': 'none', 'template': 'cycle', 'templateForm': 'new', 'estimate': true});
     expect((h.created['legends'] as List).map((l) => l['templateSlot']), [0, 1, 2]);
@@ -162,7 +163,7 @@ void main() {
     expect([h.closed, h.sink.log], [false, isEmpty], reason: 'no answer yet');
     await tapText(tester, 'Only the days it happens');
     await tapText(tester, '+ Create');
-    expect(h.result!.custom, isTrue, reason: 'its legend opens next');
+    expect(h.result!.legends, isEmpty, reason: 'one\'s own opens without a legend: its tip shows where they are made');
     expect(h.created, {'id': h.result!.page.id, 'title': 'Pill', 'cadence': 'occasional', 'reminder': 'none'});
     expect(h.events, ['tracker_created.custom.occasional']);
   });
@@ -257,5 +258,78 @@ void main() {
     await tapText(tester, 'Sleep');
     await tapText(tester, '+ Create');
     expect([h.closed, find.text('Health data').evaluate().isEmpty, h.created.containsKey('healthConsent')], [isTrue, isTrue, isFalse]);
+  });
+
+  // Charles, 2026-12-10, on his iPhone: the name typed, the question under it
+  // was out of sight behind the keyboard, and « Create » did nothing.
+  group('the question of the rhythm, keyboard up', () {
+    const pick = 'Choose one of the two answers to create the tracker.';
+
+    Future<CreateHarness> openOnIphone(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1179, 2556); // iPhone 16 Pro
+      tester.view.devicePixelRatio = 3;
+      tester.view.viewPadding = const FakeViewPadding(top: 62 * 3, bottom: 34 * 3);
+      tester.view.padding = const FakeViewPadding(top: 62 * 3, bottom: 34 * 3);
+      addTearDown(tester.view.reset);
+      final h = CreateHarness();
+      await tester.pumpWidget(h.widget);
+      await tester.pump();
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 336 * 3); // the keyboard
+      await tester.pumpAndSettle();
+      return h;
+    }
+
+    bool inView(WidgetTester tester, Finder f) {
+      final viewport = tester.getRect(find.descendant(of: find.byType(AppDialog), matching: find.byType(Scrollable)).first);
+      final r = tester.getRect(f);
+      return r.top >= viewport.top - 0.5 && r.bottom <= viewport.bottom + 0.5;
+    }
+
+    testWidgets('a name typed: the question scrolls into view', (tester) async {
+      await openOnIphone(tester);
+      await tester.enterText(find.byType(TextField), 'Piano');
+      await tester.pumpAndSettle();
+      expect(inView(tester, find.text('Only the days it happens')), isTrue);
+    });
+
+    testWidgets('« Create » without an answer: the keyboard closes, a line asks for one, in view; answered, it goes', (tester) async {
+      final h = await openOnIphone(tester);
+      await tester.enterText(find.byType(TextField), 'Piano');
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.tap(find.text('+ Create'));
+      await tester.pumpAndSettle();
+      expect(h.closed, isFalse);
+      expect(tester.testTextInput.isVisible, isFalse, reason: 'the keyboard out of the way');
+      expect(find.text(pick), findsOneWidget);
+      expect(inView(tester, find.text(pick)), isTrue);
+      await tester.tap(find.text('Every day, even the days without'));
+      await tester.pumpAndSettle();
+      expect(find.text(pick), findsNothing, reason: 'answered');
+      await tester.tap(find.text('+ Create'));
+      await tester.pumpAndSettle();
+      expect([h.closed, h.created['title'], h.created['cadence']], [isTrue, 'Piano', 'daily']);
+    });
+
+    testWidgets('the keyboard\'s ✓ without an answer does the same', (tester) async {
+      final h = await openOnIphone(tester);
+      await tester.enterText(find.byType(TextField), 'Piano');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect([h.closed, tester.testTextInput.isVisible], [isFalse, isFalse]);
+      expect(find.text(pick), findsOneWidget);
+    });
+
+    testWidgets('« Create » without a name: the field takes the keyboard', (tester) async {
+      final h = await openOnIphone(tester);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('+ Create'));
+      await tester.pumpAndSettle();
+      expect([h.closed, tester.testTextInput.isVisible], [isFalse, isTrue]);
+      expect(find.text(pick), findsNothing);
+    });
   });
 }

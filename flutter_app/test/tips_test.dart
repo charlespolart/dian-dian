@@ -41,8 +41,15 @@ TipFacts window({int cellsTotal = 5, bool hasComment = false}) =>
 
 TipFacts list({int cellsTotal = 5, int trackers = 1}) => TipFacts(screen: TipScreen.list, cellsTotal: cellsTotal, trackers: trackers);
 
-TipId? next(TipFacts facts, {TipRecord? record, bool openingTaken = false, DateTime? otherWindowOn, bool firstDayException = false, DateTime? at}) =>
-    nextTip(facts: facts, record: record ?? TipRecord(), now: at ?? now, openingTaken: openingTaken, otherWindowOn: otherWindowOn, firstDayException: firstDayException);
+TipId? next(TipFacts facts, {TipRecord? record, bool openingTaken = false, bool stepTaken = false, DateTime? otherWindowOn, bool firstDayException = false, DateTime? at}) =>
+    nextTip(
+        facts: facts,
+        record: record ?? TipRecord(),
+        now: at ?? now,
+        openingTaken: openingTaken,
+        stepTaken: stepTaken,
+        otherWindowOn: otherWindowOn,
+        firstDayException: firstDayException);
 
 TipRecord used(Map<String, int> counts, {int usageDays = 1}) {
   var r = TipRecord();
@@ -61,7 +68,7 @@ void main() {
   group('the path, in its order', () {
     test('wire names and the usages that end each tip', () {
       expect(TipId.path.map((t) => t.wire),
-          ['other_day', 'today_button', 'brush', 'comment', 'open_month', 'page_swipe', 'sidebar_swipe', 'tracker_settings', 'second_tracker']);
+          ['legend', 'other_day', 'today_button', 'brush', 'comment', 'open_month', 'page_swipe', 'sidebar_swipe', 'tracker_settings', 'second_tracker']);
       expect(TipId.gestures.map((t) => t.wire), ['date_swipe', 'reorder', 'rename', 'back_edge']);
       expect(TipId.otherDay.finalUsages, [Usage.fillGrid, Usage.fillBrush]);
       expect(TipId.trackerSettings.finalUsages, [Usage.trackerSettings]);
@@ -120,8 +127,33 @@ void main() {
     });
 
     test('a tracker without a legend: neither 1 nor 2 (a touched day would ask for a legend first)', () {
-      expect(next(tracker(hasLegend: false)), isNull);
-      expect(next(tracker(hasLegend: false), record: used({Usage.fillGrid: 1}, usageDays: 2)), isNull);
+      expect(next(tracker(hasLegend: false), record: used({Usage.legendEditor: 1})), isNull);
+      expect(next(tracker(hasLegend: false), record: used({Usage.fillGrid: 1, Usage.legendEditor: 1}, usageDays: 2)), isNull);
+    });
+
+    // Charles, 2026-12-10: one's own tracker opens without a legend; a tip
+    // shows where the colours are made, instead of a window over the list.
+    test('the legend tip: a tracker without a legend, first of the path, past the rhythm', () {
+      expect(TipId.path.first, TipId.legend);
+      expect(TipId.legend.wire, 'legend');
+      expect(TipId.legend.finalUsages, [Usage.legendEditor]);
+      expect(next(tracker(hasLegend: false)), TipId.legend);
+      expect(next(tracker(hasLegend: false), openingTaken: true, otherWindowOn: now), TipId.legend, reason: 'a step the tracker needs, not a lesson');
+      final shownTwice = TipRecord().withState(TipId.legend, TipState(shows: 2, lastShown: now));
+      expect(next(tracker(hasLegend: false), record: shownTwice), TipId.legend, reason: 'until a legend exists');
+      expect(next(tracker()), isNot(TipId.legend), reason: 'a legend: not this one');
+      expect(next(tracker(hasLegend: false, daily: false)), TipId.legend, reason: 'an occasional tracker needs colours too');
+      expect(next(tracker(hasLegend: false), record: used({Usage.legendEditor: 1})), isNull, reason: 'known: the legend window was opened');
+      final understood = TipRecord().withState(TipId.legend, TipState(shows: 1, lastShown: now, end: TipEnd.dismissed));
+      expect(next(tracker(hasLegend: false), record: understood), isNull, reason: '« Compris »');
+      expect(next(tracker(hasLegend: false), openingTaken: true, stepTaken: true), isNull, reason: 'once per opening');
+    });
+
+    test('the notebook\'s « Montrer » on a tracker without a legend: the legend tip only (the others teach days it cannot colour yet)', () {
+      expect(notebookOnTracker(TipId.legend, hasLegend: false), isTrue);
+      expect(notebookOnTracker(TipId.otherDay, hasLegend: false), isFalse);
+      expect(notebookOnTracker(TipId.otherDay, hasLegend: true), isTrue);
+      expect(notebookOnTracker(TipId.legend, hasLegend: true), isTrue);
     });
 
     test('trackers « seulement quand ça arrive »: none of 1, 2, 3; 8 still', () {
@@ -199,7 +231,7 @@ void main() {
   group('the old accounts', () {
     test('more than 30 cells: the first three and the settings are known; 30 is not more', () {
       final seeded = TipRecord().seed(cellsTotal: 31, hasComment: false, trackers: 1);
-      for (final t in [TipId.otherDay, TipId.todayButton, TipId.brush, TipId.trackerSettings]) {
+      for (final t in [TipId.legend, TipId.otherDay, TipId.todayButton, TipId.brush, TipId.trackerSettings]) {
         expect(seeded.known(t), isTrue, reason: t.wire);
       }
       expect(seeded.known(TipId.comment), isFalse);
@@ -252,7 +284,7 @@ void main() {
           barUnfolded: barUnfolded,
         );
 
-    test('the path has nine tips, the zoom\'s three after comment, ended by their own gesture', () {
+    test('the path has ten tips, the zoom\'s three after comment, ended by their own gesture', () {
       expect(TipId.path.indexOf(TipId.openMonth), TipId.path.indexOf(TipId.comment) + 1);
       expect([TipId.openMonth, TipId.pageSwipe, TipId.sidebarSwipe].map((t) => t.finalUsages), [
         [Usage.zoomPinch],
@@ -326,7 +358,7 @@ void main() {
   group('the notebook\'s « Montrer »', () {
     test('where each tip plays', () {
       expect({for (final t in TipId.values) t.wire: placeOf(t).name}, {
-        'other_day': 'tracker', 'today_button': 'tracker', 'brush': 'tracker', 'comment': 'todayWindow', 'tracker_settings': 'tracker',
+        'legend': 'tracker', 'other_day': 'tracker', 'today_button': 'tracker', 'brush': 'tracker', 'comment': 'todayWindow', 'tracker_settings': 'tracker',
         'second_tracker': 'list', 'date_swipe': 'todayWindow', 'reorder': 'list', 'rename': 'tracker', 'back_edge': 'tracker',
         'open_month': 'tracker', 'page_swipe': 'month', 'sidebar_swipe': 'month',
       });

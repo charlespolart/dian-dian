@@ -29,9 +29,9 @@ void main() {
 
   var clock = DateTime(2026, 12, 9, 20);
 
-  Future<TrackerHarness> open(WidgetTester tester, {List<CellModel> days = const [], Map<String, dynamic> page = const {}, void Function(TrackerHarness h)? before, AudioService? audio}) async {
+  Future<TrackerHarness> open(WidgetTester tester, {List<CellModel> days = const [], Map<String, dynamic> page = const {}, void Function(TrackerHarness h)? before, AudioService? audio, bool noLegend = false}) async {
     tabletPortrait(tester); // the test font is wider than the app's: a phone's sidebar overflows
-    final h = TrackerHarness(tips: true, now: () => clock, days: {2026: days}, page: page, audio: audio);
+    final h = TrackerHarness(tips: true, now: () => clock, days: {2026: days}, page: page, audio: audio, noLegend: noLegend);
     await tester.runAsync(() => h.journal!.sessionStarted('u1'));
     before?.call(h);
     await tester.pumpWidget(h.widget);
@@ -150,6 +150,29 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(h.journal!.showing, isNull);
     expect(h.tipEvents, ['tip.shown.brush']);
+  });
+
+  testWidgets('a tracker without a legend: « Edit » framed; its touch opens the legend and ends the tip (Charles, 2026-12-10)', (tester) async {
+    final h = await open(tester, noLegend: true);
+    await still(tester);
+    expect(find.text('Tap here to create your colors: one per answer.'), findsOneWidget);
+    expect(framed(tester).contains(tester.getCenter(find.text('Edit'))), isTrue, reason: 'the legend button');
+    await tester.tapAt(framed(tester).center);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(h.tipEvents, ['tip.shown.legend', 'tip.done.legend']);
+  });
+
+  testWidgets('another tip took the opening: the legend tip still comes; a touch elsewhere, and not again (review of 2026-12-10, C1)', (tester) async {
+    await open(tester, noLegend: true, before: (h) {
+      h.journal!.showFromNotebook(TipId.reorder);
+      h.journal!.ignored();
+    });
+    await still(tester);
+    expect(find.text('Tap here to create your colors: one per answer.'), findsOneWidget);
+    await tester.tapAt(tester.getCenter(find.text('Add legends to get started')));
+    await still(tester);
+    await still(tester);
+    expect(find.text('Tap here to create your colors: one per answer.'), findsNothing);
   });
 
   testWidgets('tip 8: ten coloured days and four usage days: the settings wheel', (tester) async {

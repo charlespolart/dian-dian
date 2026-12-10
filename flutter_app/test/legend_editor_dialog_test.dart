@@ -414,37 +414,17 @@ void main() {
       expect(find.text('Mood no longer has the template\'s legend: same calculations, with more general sentences.'), findsOneWidget);
     });
 
-    testWidgets('an empty legend offers ready-made ones in one gesture; the first two go from more to less without a question', (tester) async {
-      final h = await openOrder(tester, legends: const [], days: false);
-      expect(find.text('Or your own colors'), findsOneWidget);
-      await tester.tap(find.text('Yes · A little · No'));
-      await tester.pumpAndSettle();
-      expect(h.sink.log.map((e) => e[0]), ['legend.create', 'legend.create', 'legend.create', 'page.settings']);
-      expect(h.sink.log.take(3).map((e) => (e[1] as Map)['label']), ['Yes', 'A little', 'No']);
-      expect(h.sink.log.last, ['page.settings', {'id': 'p', 'scale': true}]);
-      final colors = [for (final e in h.sink.log.take(3)) (e[1] as Map)['color'] as String];
-      expect(colors.toSet(), hasLength(3), reason: 'three shades of one hue');
-      expect(find.text('TOP'), findsOneWidget);
-      expect(find.text('Yes · A little · No'), findsNothing, reason: 'the legend is no longer empty');
-      expect(find.textContaining('these colors go'), findsNothing, reason: 'no question');
+    testWidgets('an empty legend: no ready-made legends, a line says how to make one (Charles, 2026-12-10)', (tester) async {
+      await openOrder(tester, legends: const [], days: false);
+      expect(find.text('One color per answer:\ntap a color, type its name,\nthen +\u00A0Add.'), findsOneWidget);
+      for (final gone in ['Yes · A little · No', 'A lot · A little · None', 'One color', 'Or your own colors']) {
+        expect(find.text(gone), findsNothing, reason: gone);
+      }
     });
 
-    testWidgets('« A lot · A little · None »', (tester) async {
-      final h = await openOrder(tester, legends: const [], days: false);
-      await tester.tap(find.text('A lot · A little · None'));
-      await tester.pumpAndSettle();
-      expect(h.sink.log.take(3).map((e) => (e[1] as Map)['label']), ['A lot', 'A little', 'None']);
-    });
-
-    testWidgets('« One color » is named after the tracker, cut to 30, and asks nothing', (tester) async {
-      final h = await openOrder(tester, legends: const [], days: false, title: 'Méditation du matin avant le travail');
-      await tester.tap(find.text('One color'));
-      await tester.pumpAndSettle();
-      expect(h.sink.log, hasLength(1));
-      expect((h.sink.log.single[1] as Map)['label'], 'Méditation du matin avant le t');
-      // The long label scrolls after a 2 s delay that nothing cancels: unmounted, it runs out.
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 3));
+    testWidgets('a legend with colours: no such line', (tester) async {
+      await openOrder(tester, days: false);
+      expect(find.text('One color per answer:\ntap a color, type its name,\nthen +\u00A0Add.'), findsNothing);
     });
 
     testWidgets('the hint of the palette speaks the app\'s language', (tester) async {

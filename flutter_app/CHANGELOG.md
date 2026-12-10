@@ -12,7 +12,43 @@ count of the tagged commit (same on iOS and Android).
 
 ## [Unreleased]
 
+### Changed
+
+- One's own tracker (Charles, on his iPhone): after « Créer » it opens at
+  once, like a template, instead of a legend window over the list whose
+  « Retour » read as a cancel. The ready-made legends of chantier 5 (Oui · Un
+  peu · Non, Beaucoup · Un peu · Rien, Une seule couleur) are gone; an empty
+  legend says how one is made (`legend.firstHint`). A tenth tip of the path,
+  first of it, « Créer ses couleurs » (`legend`): on a tracker without a
+  legend it frames « Éditer » (« Touchez ici pour créer vos couleurs : une par
+  réponse. »); a step rather than a lesson, it has an opening of its own
+  (it comes after another tip of the same opening, once) and passes the rest
+  of the rhythm (a window today, two showings two days apart) until the
+  legend window is opened, from the tracker or from a day's window, or
+  « Compris » touched; held known for old accounts with more than 30 cells.
+  The notebook's « Montrer » plays it on the last tracker even without a
+  legend (the other tips still go to the list there). Tests: `tips_test.dart`, `tips_tracker_test.dart`,
+  `legend_editor_dialog_test.dart`, `page_list_screen_test.dart`,
+  `tips_notebook_test.dart` (10 tips on the path).
+
 ### Fixed
+
+- « Nouveau tracker », keyboard up (Charles, on his iPhone): the first letter
+  of a name scrolls the question « Vous allez le colorier… » into view (after
+  the field's own scroll, which kept its caret in view and stopped ours);
+  « Créer » or the keyboard's ✓ without an answer closes the keyboard, brings
+  the question into view and says « Choisissez une des deux réponses pour
+  créer le tracker. »; without a name, the field takes the keyboard. Tests:
+  `create_tracker_dialog_test.dart` (an iPhone 16 Pro with its safe areas and
+  a 336 pt keyboard).
+- The keyboard could stay up while going about the app (Charles, once, after
+  a tracker was made): the shell swaps its screens by hand, with no route
+  each, so nothing let the focus go. `CloseKeyboardOnChange`
+  (`lib/widgets/keyboard_closer.dart`) takes it down whenever the screen or
+  the tracker on show changes. Tests: `keyboard_closer_test.dart` (also a
+  window or a page closed, which the navigator already handles).
+- « Ajoute des légendes pour commencer » said « tu » where the app says
+  « vous »: « Ajoutez ».
 
 - The list's bottom row (Charles, on his iPhone): the + button sits 4 above
   the system bar instead of 16 (never less than 16 from the edge of a screen

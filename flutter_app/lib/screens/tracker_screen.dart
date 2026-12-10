@@ -196,6 +196,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   BuildContext? _stageContext;
 
   static const _tipIds = {
+    TipId.legend,
     TipId.otherDay,
     TipId.todayButton,
     TipId.brush,
@@ -208,6 +209,7 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   };
   final _todayKey = GlobalKey();
   final _wheelKey = GlobalKey();
+  final _legendKey = GlobalKey();
   final _titleKey = GlobalKey();
   final _chipKeys = <String, GlobalKey>{};
   (BuildContext, TrackerGridGeometry, int)? _gridBox;
@@ -825,6 +827,9 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
           sentence: sentence,
           finger: TipFinger.swipe(from: from, to: to),
         );
+      case TipId.legend:
+        final r = _rectOf(_legendKey);
+        return r == null ? null : TipTarget(rects: [r], radius: 4, side: _besideOf(r), sentence: lang.t('tip.legend'));
       case TipId.trackerSettings:
         final r = _rectOf(_wheelKey);
         return r == null ? null : TipTarget(rects: [r], radius: 8, side: AxisDirection.down, sentence: lang.t('tip.trackerSettings'));
@@ -1827,6 +1832,7 @@ FadeTransition(opacity: _revealActions, child:                         Row(
                     Center(child: _MaybePulse(
                       pulse: legends.isEmpty,
                       child: PressScale(
+                        key: _legendKey,
                         onTapAt: (at) {
                           _note(Usage.legendEditor);
                           LegendEditorDialog.show(context, pageId: _page.id, origin: at);

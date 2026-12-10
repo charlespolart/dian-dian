@@ -37,6 +37,9 @@ abstract final class Usage {
 /// (shown only from the notebook). Lot 2 (the zoom) put `open_month`,
 /// `page_swipe` and `sidebar_swipe` between `comment` and `tracker_settings`.
 enum TipId {
+  /// A tracker without a legend: where its colours are made (Charles,
+  /// 2026-12-10, instead of a legend window over the list).
+  legend('legend', [Usage.legendEditor]),
   otherDay('other_day', [Usage.fillGrid, Usage.fillBrush]),
   todayButton('today_button', [Usage.fillToday]),
   brush('brush', [Usage.fillBrush]),
@@ -59,7 +62,7 @@ enum TipId {
   /// A usage among these ends the tip (in success while it shows).
   final List<String> finalUsages;
 
-  static const path = [otherDay, todayButton, brush, comment, openMonth, pageSwipe, sidebarSwipe, trackerSettings, secondTracker];
+  static const path = [legend, otherDay, todayButton, brush, comment, openMonth, pageSwipe, sidebarSwipe, trackerSettings, secondTracker];
   static const gestures = [dateSwipe, reorder, rename, backEdge];
 
   static TipId? ofWire(String wire) => values.where((t) => t.wire == wire).firstOrNull;
@@ -163,7 +166,7 @@ class TipRecord {
       ...assumed,
       if (hasComment) TipId.comment,
       if (trackers >= 2) TipId.secondTracker,
-      if (cellsTotal > 30) ...[TipId.otherDay, TipId.todayButton, TipId.brush, TipId.trackerSettings],
+      if (cellsTotal > 30) ...[TipId.legend, TipId.otherDay, TipId.todayButton, TipId.brush, TipId.trackerSettings],
     });
   }
 
@@ -279,30 +282,40 @@ class TipFacts {
 /// and « Le rythme »): the first of the path whose conditions hold, unless
 /// this opening had its tip, another window showed today (tip 1 passes
 /// under [firstDayException]), the record says no, or the screen cannot
-/// show it now ([skip]: its target out of sight).
+/// show it now ([skip]: its target out of sight). The legend tip of
+/// 2026-12-10, a step rather than a lesson, has an opening of its own
+/// ([stepTaken]: it came in this one) and passes the rest of the rhythm: a
+/// window today, two showings two days apart.
 TipId? nextTip({
   required TipFacts facts,
   required TipRecord record,
   required DateTime now,
   required bool openingTaken,
+  bool stepTaken = false,
   DateTime? otherWindowOn,
   bool firstDayException = false,
   Set<TipId> skip = const {},
 }) {
-  if (openingTaken) return null;
   final windowToday = otherWindowOn != null && _dayOf(otherWindowOn) == _dayOf(now);
   for (final id in TipId.path) {
-    if (windowToday && !(firstDayException && id == TipId.otherDay)) continue;
+    // The legend tip is a step the tracker needs, not a lesson: past the
+    // rhythm, as long as the tracker has no legend (Charles, 2026-12-10).
+    final step = id == TipId.legend;
+    if (step && stepTaken) continue;
+    if (openingTaken && !step) return null;
+    if (windowToday && !step && !(firstDayException && id == TipId.otherDay)) continue;
     if (skip.contains(id) || record.known(id)) continue;
     final s = record.state(id);
-    if (s.end != null || s.shows >= 2) continue;
-    if (s.shows == 1 && (s.lastShown == null || _daysBetween(s.lastShown!, now) < 2)) continue;
+    if (s.end != null) continue;
+    if (!step && s.shows >= 2) continue;
+    if (!step && s.shows == 1 && (s.lastShown == null || _daysBetween(s.lastShown!, now) < 2)) continue;
     if (_holds(id, facts, record)) return id;
   }
   return null;
 }
 
 bool _holds(TipId id, TipFacts f, TipRecord r) => switch (id) {
+      TipId.legend => f.screen == TipScreen.tracker && !f.hasLegend,
       TipId.otherDay => f.screen == TipScreen.tracker && f.daily && f.hasLegend && f.recentEmpty.isNotEmpty,
       TipId.todayButton => f.screen == TipScreen.tracker && f.daily && f.hasLegend && r.usageDays >= 2 && f.todayEmpty,
       TipId.brush => f.screen == TipScreen.tracker && f.daily && f.lastColour != null && (f.brushDays.length >= 2 || r.count(Usage.fillGrid) >= 3),
@@ -315,6 +328,11 @@ bool _holds(TipId id, TipFacts f, TipRecord r) => switch (id) {
       TipId.secondTracker => f.screen == TipScreen.list && r.usageDays >= 3 && f.cellsTotal >= 5 && f.trackers == 1,
       _ => false,
     };
+
+/// The notebook's « Montrer » on a tracker: one without a legend shows the
+/// legend tip only — the others teach days it cannot colour yet (its days
+/// ask for a legend first); for them, the list.
+bool notebookOnTracker(TipId id, {required bool hasLegend}) => hasLegend || id == TipId.legend;
 
 /// Where the notebook's « Montrer » plays a tip (spec, « Le carnet »): the
 /// tracker on this year, today's window, the list, or this month's Month view.

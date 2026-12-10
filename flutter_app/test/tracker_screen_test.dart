@@ -70,6 +70,7 @@ class TrackerHarness {
     bool usages = false,
     ValueChanged<int>? onYearChanged,
     int moreLegends = 0,
+    bool noLegend = false,
     bool startOnMonth = false,
     ValueNotifier<(int, ZoomPeriod?)>? openPeriod,
     String? language,
@@ -82,7 +83,7 @@ class TrackerHarness {
     final legends = LegendsProvider()
       ..applyBootstrap({
         'p0': [
-          {'id': 'l1', 'pageId': 'p0', 'color': '#FFEC99', 'label': 'Sport', 'position': 0, 'createdAt': ''},
+          if (!noLegend) {'id': 'l1', 'pageId': 'p0', 'color': '#FFEC99', 'label': 'Sport', 'position': 0, 'createdAt': ''},
           for (var i = 1; i <= moreLegends; i++) {'id': 'm$i', 'pageId': 'p0', 'color': '#A5D8FF', 'label': 'More $i', 'position': i, 'createdAt': ''},
         ],
       })
@@ -496,6 +497,21 @@ void main() {
     tester.widget<SwipeNav>(nav).onPrev();
     await tester.pump();
     expect(rec.players.played, [SoundCue.dialogOpen, SoundCue.stepNext, SoundCue.stepPrev]);
+  });
+
+  testWidgets('a day of a tracker without a legend: its window\'s « Edit » opens the legend, the legend tip\'s gesture (review of 2026-12-10)', (tester) async {
+    tabletPortrait(tester);
+    final h = TrackerHarness(noLegend: true, usages: true);
+    await tester.pumpWidget(h.widget);
+    // « Edit » pulses on a tracker without a legend: no settling, steps of time.
+    CellEditorDialog.show(tester.element(find.byType(TrackerGrid)), month: 12, day: 9, year: 2026);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Edit').last);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('One color per answer:\ntap a color, type its name,\nthen +\u00A0Add.'), findsOneWidget, reason: 'the legend');
+    expect(h.noted, contains(Usage.legendEditor));
   });
 
   testWidgets('the editor\'s arrow crosses into the next year and colours that year\'s day (chantier 7)', (tester) async {

@@ -63,6 +63,11 @@ class TipJournal extends ChangeNotifier {
   TipRecord _record = TipRecord();
   Map<String, DateTime> _windows = {};
   bool _openingTaken = false;
+
+  /// The legend tip came in this opening: a step of its own, past the
+  /// opening another tip took, but once (review of 2026-12-10, C1).
+  bool _stepTaken = false;
+  bool _stepBefore = false;
   DateTime? _hiddenAt;
   TipShowing? _showing;
   TipState? _stateBefore;
@@ -87,7 +92,11 @@ class TipJournal extends ChangeNotifier {
 
   /// A tip could come now at all — checked before a screen computes its
   /// facts (final review, M10).
-  bool get mayPropose => ready && _showing == null && !_openingTaken && mayShow();
+  bool get mayPropose => ready && _showing == null && (!_openingTaken || _stepPending) && mayShow();
+
+  /// The legend step may still come in this opening: not yet, not known,
+  /// not put away — otherwise a taken opening needs no facts (M10).
+  bool get _stepPending => !_stepTaken && !known(TipId.legend) && _record.state(TipId.legend).end == null;
 
   /// The account, from the phone's full copy: every tracker, every year.
   int get cellsTotal => _cells.totalDots;
@@ -134,7 +143,10 @@ class TipJournal extends ChangeNotifier {
   void opened() {
     final hiddenAt = _hiddenAt;
     _hiddenAt = null;
-    if (hiddenAt != null && _clock().difference(hiddenAt) >= _openingGap) _openingTaken = false;
+    if (hiddenAt != null && _clock().difference(hiddenAt) >= _openingGap) {
+      _openingTaken = false;
+      _stepTaken = false;
+    }
     _touchDay();
   }
 
@@ -175,6 +187,7 @@ class TipJournal extends ChangeNotifier {
       record: _record,
       now: now,
       openingTaken: _openingTaken,
+      stepTaken: _stepTaken,
       otherWindowOn: shownToday.isEmpty ? null : today,
       // The reminders prompt of the account's first day is part of the
       // welcome: it lets tip 1 through (spec, « Le premier jour »).
@@ -187,8 +200,10 @@ class TipJournal extends ChangeNotifier {
     if (id == null || (only != null && !only(id))) return null;
     _stateBefore = _record.state(id);
     _openingBefore = _openingTaken;
+    _stepBefore = _stepTaken;
     _record = _record.shown(id, now);
     _openingTaken = true;
+    if (id == TipId.legend) _stepTaken = true;
     _showing = TipShowing(id, owner: owner);
     _shownSent = false;
     _save();
@@ -266,6 +281,7 @@ class TipJournal extends ChangeNotifier {
       // The showing undone, nothing else (what was noted meanwhile stays — M11).
       _record = _record.withState(s.id, _stateBefore!);
       _openingTaken = _openingBefore;
+      _stepTaken = _stepBefore;
       _save();
     }
     _showing = null;
