@@ -11,6 +11,7 @@ import '../providers/premium_provider.dart';
 import '../services/api_service.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/edge_scroll.dart';
 import '../widgets/dotted_background.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/top_bar.dart';
@@ -79,12 +80,13 @@ class _MyDataScreenState extends State<MyDataScreen> {
     );
     return PaperPage(
       body: SafeArea(
+        bottom: false, // the scroll runs to the edge (edgeScrollPadding)
         child: Column(
           children: [
             TopBar(onBack: () => Navigator.of(context).pop(), title: lang.t('mydata.title')),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+                padding: edgeScrollPadding(context, const EdgeInsets.fromLTRB(24, 12, 24, 32)),
                 children: [
                   _section(lang.t('mydata.where'), [for (final l in data.where) _line(l)]),
                   if (data.devices.isNotEmpty) _section(lang.t('mydata.devices'), [for (final l in data.devices) _line(l)]),

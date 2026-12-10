@@ -13,6 +13,7 @@ import '../providers/legends_provider.dart';
 import '../providers/pages_provider.dart';
 import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/edge_scroll.dart';
 import '../widgets/utf16_length_limit.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/slide_switcher.dart';
@@ -352,6 +353,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
+        bottom: false, // the scroll runs to the edge (edgeScrollPadding)
         child: Column(
           children: [
             Align(
@@ -368,10 +370,12 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
             // open on "Other…", Larger Text).
             Expanded(
               child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                builder: (context, constraints) {
+                  final padding = edgeScrollPadding(context, const EdgeInsets.fromLTRB(24, 0, 24, 24));
+                  return SingleChildScrollView(
+                  padding: padding,
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: constraints.maxHeight - 24),
+                    constraints: BoxConstraints(minHeight: constraints.maxHeight - padding.bottom),
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 420),
@@ -389,7 +393,8 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
                       ),
                     ),
                   ),
-                ),
+                );
+                },
               ),
             ),
           ],

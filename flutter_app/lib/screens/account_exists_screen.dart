@@ -12,6 +12,7 @@ import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
 import '../providers/pages_provider.dart';
 import '../providers/premium_provider.dart';
+import '../widgets/edge_scroll.dart';
 import '../widgets/dotted_background.dart';
 import '../widgets/keep_trackers_dialog.dart';
 import '../widgets/message_dialog.dart';
@@ -276,6 +277,7 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
       canPop: !_busy,
       child: PaperPage(
         body: SafeArea(
+          bottom: false, // the scroll runs to the edge (edgeScrollPadding)
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: switch (_state) {
@@ -291,7 +293,7 @@ class _AccountExistsScreenState extends State<AccountExistsScreen> {
                   ],
                 ),
               _State.shown => ListView(
-                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  padding: edgeScrollPadding(context, const EdgeInsets.symmetric(vertical: 32)),
                   children: [
                     Text(lang.t('exists.title'), textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 18, color: AppColors.text)),
                     const SizedBox(height: 28),

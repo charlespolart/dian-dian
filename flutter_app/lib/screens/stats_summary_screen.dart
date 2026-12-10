@@ -17,6 +17,7 @@ import '../providers/pages_provider.dart';
 import '../providers/premium_provider.dart';
 import '../services/events_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/edge_scroll.dart';
 import '../widgets/dotted_background.dart';
 import '../widgets/paywall_dialog.dart';
 import '../widgets/press_scale.dart';
@@ -139,6 +140,7 @@ class _StatsSummaryScreenState extends State<StatsSummaryScreen> {
     return PaperPage(
       // The app's back and title, as on every screen (2.0.0, device test: Material's bar was larger, silent).
       body: SafeArea(
+        bottom: false, // the scroll runs to the edge (edgeScrollPadding)
         child: Column(
           children: [
             TopBar(onBack: () => Navigator.of(context).maybePop(), title: lang.t('statsSummary.title')),
@@ -146,7 +148,7 @@ class _StatsSummaryScreenState extends State<StatsSummaryScreen> {
               child: prefs == null
                   ? const SizedBox.shrink()
                   : ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      padding: edgeScrollPadding(context, const EdgeInsets.fromLTRB(16, 0, 16, 24)),
                       children: [
                         for (final page in pages) ...[
                           locked.contains(page.id)

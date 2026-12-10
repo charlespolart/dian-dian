@@ -5,6 +5,7 @@ import '../data/tips.dart';
 import '../providers/language_provider.dart';
 import '../services/tip_journal.dart';
 import '../theme/app_theme.dart';
+import '../widgets/edge_scroll.dart';
 import '../widgets/dotted_background.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/top_bar.dart';
@@ -27,12 +28,13 @@ class TipsNotebookScreen extends StatelessWidget {
     return PaperPage(
       // The app's back and title, as on every screen (2.0.0, device test: Material's bar was larger, silent).
       body: SafeArea(
+        bottom: false, // the scroll runs to the edge (edgeScrollPadding)
         child: Column(
           children: [
             TopBar(onBack: () => Navigator.of(context).maybePop(), title: lang.t('settings.tips').toUpperCase()),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: edgeScrollPadding(context, const EdgeInsets.fromLTRB(16, 8, 16, 24)),
                 children: [
                   _group(
                     title: lang.t('settings.tips').toUpperCase(),
