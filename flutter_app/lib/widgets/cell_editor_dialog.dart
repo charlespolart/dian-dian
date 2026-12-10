@@ -198,8 +198,9 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
   }
 
   /// The day as this window last read it: a change made elsewhere (the
-  /// widget, another phone) is followed, never under someone typing, nor
-  /// once this window writes and leaves.
+  /// widget, another phone) is followed, never under someone at work in it
+  /// (a comment being typed, an empty day with a colour picked or a word
+  /// typed), nor once this window writes and leaves.
   late final CellsProvider _cells;
   String? _shownColor;
   String _shownComment = '';
@@ -217,6 +218,7 @@ class _CellEditorDialogState extends State<CellEditorDialog> {
 
   void _cellsChanged() {
     if (!mounted || _leaving || _editingComment) return;
+    if (!_hasCell && (_selectedLegendId != null || _commentController.text.isNotEmpty)) return;
     final cell = _cells.getCell(_month, _day, year: _year);
     if (cell?.color == _shownColor && (cell?.comment ?? '') == _shownComment) return;
     setState(_loadCellData);

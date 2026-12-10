@@ -1,6 +1,7 @@
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { cells, pages, subscriptions, users } from '../db/schema.js';
+import { activityWindow } from './activityWindow.js';
 import { lockedPageIdsFor } from './trackerLock.js';
 
 /** Free accounts own at most this many trackers (the app shows the same number). */
@@ -45,13 +46,15 @@ export type PageActivity = { recentCells: number; lastCellAt: Date | null };
  * before), by their own date — never by when they were written, so a past
  * day coloured today does not count and the number never passes 90, as the
  * keep screen says (« … jours remplis sur les 90 derniers ») — and the last
- * cell date. The phone's copy counts the same (`LocalStore.load`).
+ * cell date. The phone's copy counts the same, on the same UTC date
+ * (`activityWindow`, `LocalStore.load`).
  */
-export async function pageActivity(userId: string): Promise<Map<string, PageActivity>> {
+export async function pageActivity(userId: string, now = new Date()): Promise<Map<string, PageActivity>> {
   const day = sql`(${cells.year} * 10000 + ${cells.month} * 100 + ${cells.day})`;
+  const { from, to } = activityWindow(now);
   const rows = await db.select({
     pageId: cells.pageId,
-    recent: sql<number>`count(*) filter (where ${cells.color} is not null and ${day} between to_char(current_date - 89, 'YYYYMMDD')::int and to_char(current_date, 'YYYYMMDD')::int)`,
+    recent: sql<number>`count(*) filter (where ${cells.color} is not null and ${day} between ${from} and ${to})`,
     last: sql<Date | string | null>`max(${cells.updatedAt})`,
   })
     .from(cells)

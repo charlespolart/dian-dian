@@ -26,4 +26,11 @@ void main() {
   test('Traditional Chinese quotes with 「 」, never “ ”', () {
     expect(texts(Language.zhTW).where((t) => t.contains('“') || t.contains('”')), isEmpty);
   });
+
+  // The app says 你 to the person, in both Chinese (the privacy policy keeps
+  // 您, a legal text): three texts of sign-in and account deletion still
+  // said 您 (review of the simulator pass).
+  test('the app says 你, never 您', () {
+    expect([...texts(Language.zhCN), ...texts(Language.zhTW)].where((t) => t.contains('您')), isEmpty);
+  });
 }

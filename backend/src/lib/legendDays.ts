@@ -9,7 +9,8 @@ import { cells, legends } from '../db/schema.js';
 import { cellKey, trace, type Tx } from './revs.js';
 
 /**
- * Clears the days of [pageId] in [color], every year, traced under [rev] so
+ * Clears the days of [pageId] in [color] (case aside, as the legends'
+ * colours are compared), every year, traced under [rev] so
  * the other phones clear them too. A colour another legend of the tracker
  * has (two identical colours, made before the editor forbade them) keeps
  * its days: they are that legend's too. Returns the days that went, for
@@ -23,7 +24,7 @@ export async function clearLegendDays(
     .limit(1);
   if (shared) return [];
   const gone = await tx.delete(cells)
-    .where(and(eq(cells.pageId, pageId), eq(cells.color, color)))
+    .where(and(eq(cells.pageId, pageId), sql`lower(${cells.color}) = lower(${color})`))
     .returning({ year: cells.year, month: cells.month, day: cells.day });
   if (gone.length > 0) await trace(tx, gone.map((c) => ({ userId, kind: 'cell' as const, key: cellKey(pageId, c.year, c.month, c.day), pageId, rev })));
   return gone;

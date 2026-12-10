@@ -687,28 +687,35 @@ class _Recent extends StatelessWidget {
 
   /// The date column: as wide as the list's longest date and a 6 pt gap
   /// (« 17 septembre » no longer breaks in two nor touches its dot), 74 at
-  /// least so the dots line up as before, two fifths of the screen at most
-  /// when the text is very large.
-  double _dateWidth(BuildContext context, TextStyle style) {
+  /// least so the dots line up as before, half the row at most when the
+  /// text is very large.
+  double _dateWidth(BuildContext context, TextStyle style, double rowWidth) {
     final scaler = MediaQuery.textScalerOf(context);
-    // Measured as the Text lays it out: the inherited style merged under its own.
-    final effective = DefaultTextStyle.of(context).style.merge(style);
+    // Measured as the Text lays it out: the inherited style merged under its
+    // own, and the system's bold text when it is on.
+    var effective = DefaultTextStyle.of(context).style.merge(style);
+    if (MediaQuery.boldTextOf(context)) effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
     var widest = 74.0;
     for (final e in recent) {
       final painter = TextPainter(text: TextSpan(text: words.date(e.start), style: effective), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
       widest = math.max(widest, painter.width.ceilToDouble() + 6);
       painter.dispose();
     }
-    return math.min(widest, MediaQuery.sizeOf(context).width * 0.4);
+    return math.min(widest, rowWidth * 0.5);
   }
 
   @override
   Widget build(BuildContext context) {
     final dateStyle = AppFonts.dot(fontSize: 12, color: AppColors.text);
-    final dateWidth = _dateWidth(context, dateStyle);
     return Padding(
         padding: const EdgeInsets.only(top: 8),
-        child: Column(
+        // In the largest text the row is shared: the date half at most,
+        // « Le compter » three tenths (its words go to a second line), the
+        // rest for the words between — nothing overflows.
+        child: LayoutBuilder(builder: (context, constraints) {
+          final row = constraints.maxWidth;
+          final dateWidth = _dateWidth(context, dateStyle, row);
+          return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(words.t('statsPage.rhythm.recent'), style: AppFonts.pixel(fontSize: 9, color: AppColors.textMuted)),
@@ -739,7 +746,7 @@ class _Recent extends StatelessWidget {
                         onTap: () => onCount!(e.start),
                         // A finger's target (44 pt), not the height of its words.
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 44),
+                          constraints: BoxConstraints(minHeight: 44, maxWidth: row * 0.3),
                           child: Padding(
                             padding: const EdgeInsets.only(left: 12),
                             child: Center(
@@ -753,7 +760,8 @@ class _Recent extends StatelessWidget {
                 ),
               ),
           ],
-        ),
+        );
+        }),
     );
   }
 }

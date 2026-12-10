@@ -60,7 +60,8 @@ void main() {
       '(« 125 jours remplis sur les 90 derniers », simulator pass 2026-12-10)', () async {
     final s = await memory();
     final now = DateTime.now();
-    DateTime ago(int n) => DateTime(now.year, now.month, now.day - n);
+    final utc = now.toUtc();
+    DateTime ago(int n) => DateTime(utc.year, utc.month, utc.day - n);
     // Every one of these days was written just now.
     List<dynamic> cell(DateTime d) => [d.year, d.month, d.day, '#AAAAAA', null, 8, 8, now.millisecondsSinceEpoch];
     final json = seedJson();
@@ -75,6 +76,19 @@ void main() {
     };
     await s.applyServer(SyncDelta.fromJson(json));
     expect((await s.load()).pages.single.recentCells, 2);
+  });
+
+  test('the activity\'s 90 days end on today\'s UTC date, as the server counts them: the same trackers locked on both sides, whatever the '
+      'phone\'s time zone (review)', () async {
+    final s = await memory();
+    final now = DateTime.now();
+    final utc = DateTime.now().toUtc();
+    DateTime ago(int n) => DateTime(utc.year, utc.month, utc.day - n);
+    List<dynamic> cell(DateTime d) => [d.year, d.month, d.day, '#AAAAAA', null, 8, 8, now.millisecondsSinceEpoch];
+    final json = seedJson();
+    json['cells'] = {p1: [cell(ago(0)), cell(ago(89))]};
+    await s.applyServer(SyncDelta.fromJson(json));
+    expect((await s.load()).pages.single.recentCells, 2, reason: 'UTC today and the 89 days before it');
   });
 
   test('the copy knows when it last heard the server (« Mes données », case 79; « à jour au 12 mars », case 85)', () async {
@@ -821,6 +835,110 @@ void main() {
       await again.applyServer(seed());
       expect((await take(again, 'g1', 2)).fate, GestureFate.taken);
       expect((await again.pending()).single.quiet, isTrue);
+      await again.close();
+    });
+  });
+
+  // Review of the simulator pass: a legend deleted offline (important 1, minor 3).
+  group('a legend deleted offline', () {
+    const l2 = '33333333-3333-4333-8333-333333333333';
+    Future<LocalStore> twoColours() async {
+      final s = await memory();
+      final json = seedJson();
+      (json['legends'] as List).add({'id': l2, 'pageId': p1, 'color': '#BBBBBB', 'label': 'Bad', 'position': 1, 'rev': 7, 'editRev': 7});
+      await s.applyServer(SyncDelta.fromJson(json));
+      return s;
+    }
+
+    test('it is judged against its tracker\'s content, as a tracker\'s deletion (H21): its base is the content\'s number', () async {
+      final s = await twoColours();
+      // A change inside the tracker before it, answered first: the deletion takes the content it left.
+      final colour = await s.record('cell.set', day(5), offline: true);
+      final m = await s.record('legend.delete', {'id': l1}, offline: true);
+      expect(m.base, 8, reason: 'the tracker\'s content_rev, not the legend\'s own number (6)');
+      await s.settle([MutationResult(id: colour.id, status: 'applied', revs: const {'element': 30, 'content': 30})]);
+      expect((await s.pending()).firstWhere((q) => q.kind == 'legend.delete').base, 30);
+    });
+
+    test('a day it emptied, coloured again: once the deletion is applied, the change leaves with its number — never « changed elsewhere »', () async {
+      final s = await twoColours();
+      final delete = await s.record('legend.delete', {'id': l1}, offline: true);
+      final again = await s.record('cell.set', day(1, color: '#BBBBBB'), offline: true);
+      expect(again.base, 8, reason: 'the day\'s own number until then');
+      await s.settle([MutationResult(id: delete.id, status: 'applied', revs: const {'element': 20, 'content': 20})]);
+      expect((await s.pending()).single.base, 20, reason: 'the number the deletion left on the day (the server traced it under 20)');
+    });
+
+    test('…set aside instead: the change keeps the day\'s own number', () async {
+      final s = await twoColours();
+      final delete = await s.record('legend.delete', {'id': l1}, offline: true);
+      await s.record('cell.set', day(1, color: '#BBBBBB'), offline: true);
+      await s.settle([MutationResult(id: delete.id, status: 'changed')]);
+      expect((await s.pending()).single.base, 8);
+      // And the day is no longer the deletion's: a later answer of the same number touches nothing.
+      final more = await s.record('cell.set', day(1, color: '#AAAAAA'), offline: true);
+      expect(more.base, 8);
+    });
+
+    test('a day changed elsewhere before the deletion was answered is the server\'s again: it keeps the server\'s number', () async {
+      final s = await twoColours();
+      final delete = await s.record('legend.delete', {'id': l1}, offline: true);
+      await s.applyServer(SyncDelta.fromJson({
+        ...seedJson(rev: 15), 'full': false, 'pages': <dynamic>[], 'legends': <dynamic>[],
+        'cells': {p1: [[2026, 3, 1, '#BBBBBB', null, 15, 15, DateTime.now().millisecondsSinceEpoch]]},
+      }));
+      await s.settle([MutationResult(id: delete.id, status: 'applied', revs: const {'element': 20, 'content': 20})]);
+      final m = await s.record('cell.set', day(1, color: '#AAAAAA'), offline: true);
+      expect(m.base, 15, reason: 'the server never emptied it: not the deletion\'s number');
+    });
+
+    test('a day coloured before it, then again after it: two changes, never one leaving before the deletion (a colour made again)', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      await s.record('cell.set', day(15, color: '#AAAAAA'), offline: true);
+      await s.record('legend.delete', {'id': l1}, offline: true);
+      await s.record('legend.create', {'id': l2, 'pageId': p1, 'color': '#AAAAAA', 'label': 'Again'}, offline: true);
+      await s.record('cell.set', day(15, color: '#AAAAAA', comment: 'again'), offline: true);
+      expect((await s.pending()).map((q) => q.kind), ['cell.set', 'legend.delete', 'legend.create', 'cell.set']);
+      expect((await s.load()).cells[p1]![2026]!.get(3, 15)!.comment, 'again');
+    });
+
+    test('a legend deleted elsewhere: the days coloured in it offline are not sent; they are told, and emptied', () async {
+      final s = await memory();
+      await s.applyServer(seed());
+      final m = await s.record('cell.set', day(5, color: '#AAAAAA'), offline: true);
+      await s.record('cell.set', day(6), offline: true); // another colour: it leaves
+      await s.applyServer(SyncDelta.fromJson({
+        ...seedJson(rev: 20), 'full': false, 'pages': <dynamic>[], 'legends': <dynamic>[], 'cells': <String, dynamic>{},
+        'deletions': [{'kind': 'legend', 'key': l1, 'pageId': p1, 'rev': 20}],
+      }));
+      expect((await s.pending()).map((q) => q.data['day']), [6]);
+      final told = s.takePulledOutcomes();
+      expect(told.map((o) => [o.kind, o.status, o.reason, o.data['day'], o.pageTitle]), [['cell.set', 'rejected', 'color_gone', 5, 'Mood']]);
+      expect(s.takePulledOutcomes(), isEmpty, reason: 'taken once');
+      expect((await s.storedOutcomes()).map((o) => o.reason), contains('color_gone'), reason: 'kept until told (I4)');
+      final copy = await s.load();
+      expect(copy.cells[p1]![2026]!.get(3, 5), isNull);
+      expect(copy.cells[p1]![2026]!.get(3, 6)!.color, '#BBBBBB');
+      expect(m.id, isNotEmpty);
+    });
+
+    test('a phone\'s file of before (schema 5) gains the column', () async {
+      final dir = Directory.systemTemp.createTempSync('dian_cleared_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final first = await LocalStore.open('u1', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      final at = await LocalStore.pathFor('u1', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      await first.close();
+      final raw = await databaseFactoryFfiNoIsolate.openDatabase(at);
+      await raw.execute('ALTER TABLE cells DROP COLUMN cleared_by');
+      await raw.setVersion(5);
+      await raw.close();
+      final again = await LocalStore.open('u1', factory: databaseFactoryFfiNoIsolate, dir: dir.path);
+      await again.applyServer(seed());
+      final delete = await again.record('legend.delete', {'id': l1}, offline: true);
+      await again.record('cell.set', day(1, color: '#BBBBBB'), offline: true);
+      await again.settle([MutationResult(id: delete.id, status: 'applied', revs: const {'element': 20, 'content': 20})]);
+      expect((await again.pending()).single.base, 20);
       await again.close();
     });
   });

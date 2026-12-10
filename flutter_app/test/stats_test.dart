@@ -83,10 +83,10 @@ void main() {
   });
 
   group('the free cards', () {
-    test('Chiffres, every day: days noted this year, the streak across New Year, the best streak of any year, the share of the year', () {
+    test('Chiffres, every day: days noted this year, the streak within the year as the sidebar (New Year starts it again), the best streak of any year, the share of the year', () {
       final t = of(tracker(), five, [...run(d(2025, 6, 1), 12, '#A1'), ...run(d(2025, 12, 30), 3, '#A2')], d(2026, 1, 1));
       final f = figures(t, year: 2026);
-      expect([f.noted, f.streak, f.best], [1, 3, 12]);
+      expect([f.noted, f.streak, f.best], [1, 1, 12], reason: 'the year\'s cards follow its calendar (spec « La période »), as the sidebar');
       expect(f.percent, 0, reason: 'as the sidebar: days noted over the days of the year');
     });
 
@@ -96,6 +96,13 @@ void main() {
       expect(figures(t, year: 2024).streak, 7, reason: 'the run that ended on 31 December 2024');
       expect(figures(t, year: 2027).streak, 0);
       expect(figures(t, year: 2026).streak, 9);
+    });
+
+    test('Chiffres, a past year: 31 December empty, the run that ended on the 30th, as the sidebar; never into the year before (review)', () {
+      final t = of(tracker(), five, [...run(d(2025, 12, 1), 30, '#A1'), ...run(d(2024, 12, 20), 12, '#A2')], d(2026, 3, 10));
+      expect(figures(t, year: 2025).streak, 30, reason: 'the sidebar falls back to 30 December when the 31st is empty');
+      final full = of(tracker(), five, [...run(d(2024, 12, 20), 12 + 365, '#A1')], d(2026, 3, 10));
+      expect(figures(full, year: 2025).streak, 365, reason: 'from 1 January only, as the sidebar');
     });
 
     test('Chiffres: today not noted yet does not break the streak (it runs to yesterday)', () {

@@ -62,7 +62,7 @@ const cellKey = (pageId: string, y: number, m: number, d: number) => `${pageId}:
 
 interface Page { title: string; position: number; palette: Json; keepFree: boolean; editRev: number; contentRev: number; legendsOrderRev: number }
 interface Legend { pageId: string; color: string; label: string; position: number; editRev: number }
-interface Cell { color: string | null; comment: string | null; editRev: number; rev: number }
+interface Cell { color: string | null; comment: string | null; editRev: number; rev: number; clearedBy?: string }
 interface Queued { id: string; kind: string; element: string; pageId: string | null; base: number | null; data: Json; waited: boolean; sent: boolean }
 
 /** A phone: its copy of the account, its queue, what it was told. */
@@ -97,14 +97,20 @@ class Phone {
       : kind.startsWith('page.') ? data.id as string
       : kind === 'legend.update' || kind === 'legend.delete' ? this.legends.get(data.id)?.pageId ?? null : null;
     const base = this.baseOf(kind, data);
-    this.applyLocal(kind, data);
+    const id = randomUUID();
+    this.applyLocal(kind, data, id);
     if (kind === 'page.delete' && this.queue.some((q) => q.kind === 'page.create' && q.pageId === pageId && !q.sent)) {
       // The server never knew this tracker: nothing of it leaves (C1).
       this.queue = this.queue.filter((q) => q.pageId !== pageId || q.sent);
       return { id: randomUUID(), kind, element, pageId, base, data, waited: this.offline, sent: false };
     }
     const last = [...this.queue].reverse().find((q) => q.element === element && !q.sent);
-    if (last && Phone.merges(last.kind, kind)) {
+    // A day emptied by a legend deletion still queued: a change made after it
+    // never merges into one made before it, which would leave first and be
+    // taken by the deletion (review of the simulator pass).
+    const clearedBy = kind.startsWith('cell.') ? this.cells.get(cellKey(data.pageId, data.year, data.month, data.day))?.clearedBy : undefined;
+    const across = last !== undefined && clearedBy !== undefined && this.queue.indexOf(last) < this.queue.findIndex((q) => q.id === clearedBy);
+    if (last && !across && Phone.merges(last.kind, kind)) {
       last.data = kind.endsWith('.update') ? { ...last.data, ...data } : data;
       last.kind = kind;
       last.waited = last.waited || this.offline;
@@ -115,7 +121,7 @@ class Phone {
       }
       return last; // the first base stays (H28)
     }
-    const q: Queued = { id: randomUUID(), kind, element, pageId, base, data, waited: this.offline, sent: false };
+    const q: Queued = { id, kind, element, pageId, base, data, waited: this.offline, sent: false };
     this.queue.push(q);
     return q;
   }
@@ -146,19 +152,21 @@ class Phone {
       case 'page.delete': return this.pages.get(d.id)?.contentRev ?? null;
       case 'pages.reorder': return this.pagesOrderRev;
       case 'pages.keep': return this.keepFreeRev;
-      case 'legend.update': case 'legend.delete': return this.legends.get(d.id)?.editRev ?? null;
+      case 'legend.update': return this.legends.get(d.id)?.editRev ?? null;
+      // A legend's deletion takes its days: compared with its tracker's content (H21).
+      case 'legend.delete': { const l = this.legends.get(d.id); return l ? this.pages.get(l.pageId)?.contentRev ?? null : null; }
       case 'legends.reorder': return this.pages.get(d.pageId)?.legendsOrderRev ?? null;
       case 'setting.set': return this.settings.get(d.key)?.rev ?? 0;
       default: return null; // creations
     }
   }
 
-  applyLocal(kind: string, d: Json) {
+  applyLocal(kind: string, d: Json, id = '') {
     switch (kind) {
       case 'cell.set': {
         const key = cellKey(d.pageId, d.year, d.month, d.day);
         const known = this.cells.get(key);
-        this.cells.set(key, { color: d.color, comment: d.comment ?? null, editRev: known?.editRev ?? 0, rev: known?.rev ?? 0 });
+        this.cells.set(key, { color: d.color, comment: d.comment ?? null, editRev: known?.editRev ?? 0, rev: known?.rev ?? 0, clearedBy: known?.clearedBy });
         break;
       }
       case 'cell.clear': {
@@ -193,7 +201,10 @@ class Phone {
         const l = this.legends.get(d.id);
         this.legends.delete(d.id);
         if (l && !this.legendsOf(l.pageId).some(([, o]) => o.color.toUpperCase() === l.color.toUpperCase())) {
-          for (const [key, c] of this.cells) if (key.startsWith(`${l.pageId}:`) && c.color === l.color) { c.color = null; c.comment = null; }
+          // Marked with the deletion: they take its number once it is applied.
+          for (const [key, c] of this.cells) {
+            if (key.startsWith(`${l.pageId}:`) && c.color?.toUpperCase() === l.color.toUpperCase()) { c.color = null; c.comment = null; c.clearedBy = id; }
+          }
         }
         break;
       }
@@ -216,6 +227,25 @@ class Phone {
     this.pages.delete(id);
     for (const [lid, l] of this.legends) if (l.pageId === id) this.legends.delete(lid);
     for (const key of this.cells.keys()) if (key.startsWith(`${id}:`)) this.cells.delete(key);
+  }
+
+  /** A legend deleted elsewhere: its days go (as the server did it), and the
+   * days coloured in it while offline are not sent — refused and told, never
+   * a dot no legend explains. A colour another legend has keeps them. */
+  dropLegend(id: string): string[] {
+    const l = this.legends.get(id);
+    this.legends.delete(id);
+    if (!l || this.legendsOf(l.pageId).some(([, o]) => o.color.toUpperCase() === l.color.toUpperCase())) return [];
+    const same = (color: string | null | undefined) => color?.toUpperCase() === l.color.toUpperCase();
+    const dropped: string[] = [];
+    for (const q of [...this.queue]) {
+      if (q.kind !== 'cell.set' || q.sent || q.pageId !== l.pageId || !same(q.data.color)) continue;
+      this.queue = this.queue.filter((x) => x !== q);
+      this.outcomes.push({ kind: q.kind, data: q.data, status: 'rejected', reason: 'color_gone' });
+      dropped.push(q.element);
+    }
+    for (const [key, c] of this.cells) if (key.startsWith(`${l.pageId}:`) && same(c.color)) { c.color = null; c.comment = null; }
+    return dropped;
   }
 
   recolorDays(pageId: string, from: string, to: string) {
@@ -247,11 +277,19 @@ class Phone {
       const provided = new Set<string>();
       const batch: Queued[] = [];
       for (const q of this.queue.slice(0, 100)) {
-        const needs = [q.element, ...(q.kind === 'page.delete' && q.pageId ? [`in:${q.pageId}`] : [])];
+        // ... and a legend deletion after changes inside its tracker, and a day
+        // change after a legend deletion of its tracker (the day may be one it
+        // emptied: it takes the deletion's number first).
+        const needs = [
+          q.element,
+          ...((q.kind === 'page.delete' || q.kind === 'legend.delete') && q.pageId ? [`in:${q.pageId}`] : []),
+          ...(q.kind.startsWith('cell.') && q.pageId ? [`legend-days:${q.pageId}`] : []),
+        ];
         if (needs.some((n) => provided.has(n))) break;
         batch.push(q);
         provided.add(q.element);
         if (q.pageId) provided.add(`in:${q.pageId}`);
+        if (q.kind === 'legend.delete' && q.pageId) provided.add(`legend-days:${q.pageId}`);
         if (q.kind === 'page.create') for (const l of q.data.legends ?? []) provided.add(`legend:${l.id}`);
       }
       for (const q of batch) q.sent = true;
@@ -289,8 +327,16 @@ class Phone {
             }
           }
         }
+        if (m.kind === 'legend.delete' && element !== undefined) {
+          // The days it emptied take its number, and so do the changes queued for them (H28).
+          for (const [key, c] of this.cells) {
+            if (c.clearedBy !== m.id) continue;
+            c.editRev = element; c.rev = element; c.clearedBy = undefined;
+            for (const q of this.queue.slice(i)) if (q.element === `cell:${key}`) q.base = element;
+          }
+        }
         if (content !== undefined && m.pageId) {
-          for (const q of this.queue.slice(i)) if (q.kind === 'page.delete' && q.pageId === m.pageId) q.base = content;
+          for (const q of this.queue.slice(i)) if ((q.kind === 'page.delete' || q.kind === 'legend.delete') && q.pageId === m.pageId) q.base = content;
           const p = this.pages.get(m.pageId);
           if (p) p.contentRev = content;
         }
@@ -298,6 +344,7 @@ class Phone {
       }
       this.outcomes.push({ kind: m.kind, data: m.data, status: r.status, current: r.current, reason: r.reason });
       this.needsFull = true; // set aside or refused: the full copy puts the phone right
+      for (const c of this.cells.values()) if (c.clearedBy === m.id) c.clearedBy = undefined;
       if (r.status === 'rejected') continue;
       const legendOnly = m.kind === 'legend.update' || m.kind === 'legend.delete';
       if (r.status === 'deleted' && m.pageId && !legendOnly) {
@@ -332,12 +379,16 @@ class Phone {
     const deleting = new Set(this.queue.filter((q) => q.kind === 'page.delete').map((q) => q.pageId));
     const creating = new Set(this.queue.filter((q) => q.kind === 'page.create').map((q) => q.pageId));
     const creatingLegends = new Set(this.queue.filter((q) => q.kind === 'legend.create').map((q) => q.data.id));
+    // A legend deleted elsewhere first: the days waiting in its colour are
+    // dropped, and their traces then clear them like any other day.
+    const drop = (id: string) => { for (const key of this.dropLegend(id)) if (!this.queue.some((q) => q.element === key)) waiting.delete(key); };
+    for (const t of d.deletions) if (t.kind === 'legend' && !waiting.has(`legend:${t.key}`)) drop(t.key);
     if (d.full) {
       const serverPages = new Set(d.pages.map((p: Json) => p.id));
       for (const id of [...this.pages.keys()]) if (!serverPages.has(id) && !creating.has(id)) this.dropPage(id);
       const serverLegends = new Set(d.legends.map((l: Json) => l.id));
       for (const [id, l] of [...this.legends]) {
-        if (!serverLegends.has(id) && !creatingLegends.has(id) && !creating.has(l.pageId) && !waiting.has(`legend:${id}`)) this.legends.delete(id);
+        if (!serverLegends.has(id) && !creatingLegends.has(id) && !creating.has(l.pageId) && !waiting.has(`legend:${id}`)) drop(id);
       }
       const serverCells = new Set(Object.entries(d.cells as Record<string, Json[]>).flatMap(([pageId, rows]) => rows.map((c) => cellKey(pageId, c[0], c[1], c[2]))));
       for (const key of [...this.cells.keys()]) {
@@ -378,7 +429,6 @@ class Phone {
     }
     for (const t of d.deletions) {
       if (t.kind === 'page' && !creating.has(t.key)) this.dropPage(t.key);
-      if (t.kind === 'legend' && !waiting.has(`legend:${t.key}`)) this.legends.delete(t.key);
       if (t.kind === 'cell' && !waiting.has(`cell:${t.key}`) && (this.cells.get(t.key)?.rev ?? 0) < t.rev) {
         // Only a trace newer than the day the phone has clears it (C2).
         this.cells.set(t.key, { color: null, comment: null, editRev: t.rev, rev: t.rev });
@@ -735,7 +785,7 @@ async function main() {
     ok('I5 a legend recoloured twice offline: its days follow it');
   }
 
-  // L1: a legend deleted (« Supprimer cette légende et tous les points associés ? »): its days go with
+  // LD1: a legend deleted (« Supprimer cette légende et tous les points associés ? »): its days go with
   // it, on the other phone too; a colour another legend shares keeps its days; app 1.4.0's route the same.
   {
     const t = await newTracker(b, 'Migraine', [{ color: '#E8456B', label: 'Forte' }, { color: '#FF9EB8', label: 'Faible' }]);
@@ -761,7 +811,80 @@ async function main() {
     await converge(a, b);
     assert.equal(a.cells.get(cellKey(t, Y, 1, 5))?.color ?? null, null, "the 1.4.0 route takes the legend's days too");
     await cleanup(a, b);
-    ok('L1 a legend deleted: its days go with it, everywhere; a colour another legend has keeps them');
+    ok('LD1 a legend deleted: its days go with it, everywhere; a colour another legend has keeps them');
+  }
+
+  // LD2: a legend deleted offline, then one of its days coloured again on the same phone: its own
+  // deletion is never a change made elsewhere (review of the simulator pass, important 1).
+  {
+    const t = await newTracker(b, 'Migraine', [{ color: '#E8456B', label: 'Forte' }, { color: '#FF9EB8', label: 'Faible' }]);
+    await b.change('cell.set', day(t, 3, '#E8456B'));
+    await b.change('cell.set', day(t, 4, '#E8456B'));
+    await converge(a, b);
+    const [forte] = a.legendsOf(t).map(([id]) => id);
+    a.offline = true;
+    await a.change('legend.delete', { id: forte });
+    await a.change('cell.set', day(t, 3, '#FF9EB8'));
+    await converge(a, b);
+    assert.deepEqual(a.takeOutcomes(), [], 'no « changed elsewhere »: the day was emptied by this phone');
+    assert.equal(b.cells.get(cellKey(t, Y, 1, 3))?.color, '#FF9EB8', 'the day coloured again, on the other phone');
+    assert.equal(b.cells.get(cellKey(t, Y, 1, 4))?.color ?? null, null, 'the other day of the legend gone');
+    await cleanup(a, b);
+    ok('LD2 a legend deleted offline, one of its days coloured again: no conflict, the new colour kept');
+  }
+
+  // LD3: a legend deleted offline while its tracker changed elsewhere: the deletion waits for the
+  // person (set aside, told), as a tracker's does (H21) — the days coloured elsewhere are not lost.
+  {
+    const t = await newTracker(b, 'Migraine', [{ color: '#E8456B', label: 'Forte' }, { color: '#FF9EB8', label: 'Faible' }]);
+    await b.change('cell.set', day(t, 3, '#E8456B'));
+    await converge(a, b);
+    const [forte] = a.legendsOf(t).map(([id]) => id);
+    a.offline = true;
+    await a.change('legend.delete', { id: forte });
+    await b.change('cell.set', day(t, 9, '#E8456B', 'coloured elsewhere meanwhile'));
+    await converge(a, b);
+    assert.deepEqual(a.takeOutcomes().map((o) => [o.kind, o.status]), [['legend.delete', 'changed']]);
+    assert.equal(a.cells.get(cellKey(t, Y, 1, 9))?.color, '#E8456B', 'the day coloured elsewhere kept');
+    assert.equal(a.cells.get(cellKey(t, Y, 1, 3))?.color, '#E8456B', 'the legend and its days back on the phone');
+    assert.ok(a.legends.has(forte));
+    await cleanup(a, b);
+    ok('LD3 a legend deleted offline while its tracker changed elsewhere: set aside and told');
+  }
+
+  // LD4: a day coloured offline in a colour deleted elsewhere meanwhile: refused and told, never a
+  // dot whose colour no legend has.
+  {
+    const t = await newTracker(b, 'Migraine', [{ color: '#E8456B', label: 'Forte' }, { color: '#FF9EB8', label: 'Faible' }]);
+    await converge(a, b);
+    const [forte] = a.legendsOf(t).map(([id]) => id);
+    b.offline = true;
+    await b.change('cell.set', day(t, 12, '#E8456B'));
+    await a.change('legend.delete', { id: forte });
+    await converge(a, b);
+    assert.deepEqual(b.takeOutcomes().map((o) => [o.kind, o.status, o.reason]), [['cell.set', 'rejected', 'color_gone']]);
+    assert.equal(a.cells.get(cellKey(t, Y, 1, 12))?.color ?? null, null);
+    assert.equal(b.cells.get(cellKey(t, Y, 1, 12))?.color ?? null, null, 'the full copy puts the phone right');
+    await cleanup(a, b);
+    ok('LD4 a day coloured offline in a colour deleted elsewhere: refused and told');
+  }
+
+  // LD5: offline, a day coloured, its legend deleted, a legend made again in the same colour, the day
+  // coloured in it: the day is kept (the later change never leaves before the deletion).
+  {
+    const t = await newTracker(b, 'Migraine', [{ color: '#E8456B', label: 'Forte' }]);
+    await converge(a, b);
+    const [forte] = a.legendsOf(t).map(([id]) => id);
+    a.offline = true;
+    await a.change('cell.set', day(t, 15, '#E8456B'));
+    await a.change('legend.delete', { id: forte });
+    await a.change('legend.create', { id: randomUUID(), pageId: t, color: '#E8456B', label: 'Très forte' });
+    await a.change('cell.set', day(t, 15, '#E8456B', 'again'));
+    await converge(a, b);
+    assert.deepEqual(a.takeOutcomes(), []);
+    assert.deepEqual([b.cells.get(cellKey(t, Y, 1, 15))?.color, b.cells.get(cellKey(t, Y, 1, 15))?.comment], ['#E8456B', 'again']);
+    await cleanup(a, b);
+    ok('LD5 a legend deleted then made again in its colour offline: the day coloured in it is kept');
   }
 
   // H23: two trackers created offline on two phones go over the free limit: both kept.

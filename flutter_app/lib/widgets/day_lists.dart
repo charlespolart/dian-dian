@@ -342,8 +342,10 @@ class MonthList extends StatelessWidget {
       // least 3.8 em, at most 60 % of the room after the dot; the comments
       // follow it, in one column.
       final labels = {for (var d = 1; d <= n; d++) ?read(dayOf(year, month, d)).label};
-      // Measured as the row's Text lays it out: on the ambient style.
-      final style = DefaultTextStyle.of(context).style.merge(AppFonts.dot(fontSize: fs));
+      // Measured as the row's Text lays it out: on the ambient style, in the
+      // system's bold text when it is on.
+      var style = DefaultTextStyle.of(context).style.merge(AppFonts.dot(fontSize: fs));
+      if (MediaQuery.boldTextOf(context)) style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
       var widest = 0.0;
       for (final label in labels) {
         final p = TextPainter(text: TextSpan(text: label, style: style), textScaler: scaler, maxLines: 1, textDirection: TextDirection.ltr)..layout();

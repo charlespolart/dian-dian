@@ -83,6 +83,19 @@ void main() {
     expect(find.text("1 modification n'a pas pu être enregistrée"), findsNothing);
   });
 
+  testWidgets('a day coloured offline in a colour deleted elsewhere: refused, the legend named (review of the simulator pass)', (tester) async {
+    await show(tester, [
+      SyncOutcome(
+        kind: 'cell.set', data: {'pageId': 'p', 'year': DateTime.now().year, 'month': 3, 'day': 4, 'color': '#FF9EB8'},
+        status: 'rejected', reason: 'color_gone', pageTitle: 'Migraine', legendLabel: 'Faible',
+      ),
+      const SyncOutcome(kind: 'legend.delete', data: {'id': 'l'}, status: 'changed', current: null, pageTitle: 'Migraine', legendLabel: 'Forte'),
+    ]);
+    expect(find.text("Le 4 mars de «\u00A0Migraine\u00A0» n'a pas été enregistré\u00A0: la légende «\u00A0Faible\u00A0» a été supprimée depuis un autre appareil."), findsOneWidget);
+    expect(find.text("La légende «\u00A0Forte\u00A0» de «\u00A0Migraine\u00A0» n'a pas été supprimée\u00A0: ce tracker a été modifié depuis un autre appareil."), findsOneWidget,
+        reason: 'judged against the whole tracker now, not the legend alone');
+  });
+
   testWidgets('a legend, the orders and the settings changed elsewhere are named too', (tester) async {
     await show(tester, [
       const SyncOutcome(kind: 'legend.update', data: {'id': 'l', 'color': '#000000'}, status: 'changed', current: {'label': 'Bien', 'color': '#AAAAAA'}, pageTitle: 'Humeur', legendLabel: 'Bon'),

@@ -97,6 +97,25 @@ void main() {
     expect(find.text('ok, then a walk'), findsOneWidget);
   });
 
+  testWidgets('an empty day being filled in (a colour picked, a comment typed): a change elsewhere never takes them (review)', (tester) async {
+    final cells = await open(tester, color: null, comment: null);
+    await tester.tap(find.text('Calme'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'mal dormi');
+    cells.applyCopy(copy(joie));
+    await tester.pump();
+    expect(find.text('mal dormi'), findsOneWidget, reason: 'their text kept');
+    expect(find.text('Calme'), findsOneWidget, reason: 'the colour rows still there, theirs still picked');
+    expect(find.text('Joie'), findsOneWidget);
+  });
+
+  testWidgets('an empty day only looked at (nothing picked, nothing typed): it follows the change', (tester) async {
+    final cells = await open(tester, color: null, comment: null);
+    cells.applyCopy(copy(joie));
+    await tester.pump();
+    expect(find.text('Calme'), findsNothing, reason: 'no colour rows any more: the day as it is');
+  });
+
   testWidgets('…and once they cancel their typing, the day as it is now: the colour changed meanwhile', (tester) async {
     final cells = await open(tester);
     await tester.tap(find.byIcon(Icons.edit_outlined));

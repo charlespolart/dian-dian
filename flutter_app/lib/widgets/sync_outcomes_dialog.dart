@@ -44,7 +44,7 @@ class SyncOutcomesDialog extends StatelessWidget {
     'sync.pagesOrder', 'sync.keepChoice', 'sync.legendsOrder',
     'sync.setting.theme', 'sync.setting.language', 'sync.setting.cursor',
     'sync.rejected.legendLimit', 'sync.rejected.trackerLimit', 'sync.rejected.locked',
-    'sync.rejected.invalid', 'sync.rejected.invalidAccount', 'sync.rejected.validating',
+    'sync.rejected.invalid', 'sync.rejected.invalidAccount', 'sync.rejected.validating', 'sync.rejected.colorGone',
   ];
 
   static String _count(LanguageProvider lang, String key, int n) =>
@@ -138,6 +138,8 @@ class SyncOutcomesDialog extends StatelessWidget {
             (_, 'tracker_limit' || 'locked') when validating => lang.t('sync.rejected.validating'),
             ('page.create', 'tracker_limit') => _fill(lang.t('sync.rejected.trackerLimit'), title: o.data['title'] as String? ?? o.pageTitle),
             (_, 'locked') => _fill(lang.t('sync.rejected.locked'), title: o.pageTitle, date: _dateOf(lang, o.data)),
+            // A day coloured offline in a colour deleted elsewhere (review of the simulator pass).
+            (_, 'color_gone') => _fill(lang.t('sync.rejected.colorGone'), title: o.pageTitle, label: o.legendLabel, date: _dateOf(lang, o.data)),
             _ => o.pageTitle == null ? lang.t('sync.rejected.invalidAccount') : _fill(lang.t('sync.rejected.invalid'), title: o.pageTitle),
           }),
       ];

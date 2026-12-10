@@ -246,7 +246,11 @@ export async function applyMutation(tx: Tx, userId: string, m: Mutation): Promis
       if (legend && !page) return rejected('not_found'); // another account's legend
       const tomb = legend ? null : await traced(tx, userId, 'legend', d.id);
       if (m.kind === 'legend.delete' && !legend) return applied({ element: tomb ?? 0 }); // already gone: nothing to tell
-      const verdict = judge(m, { exists: !!legend, editRev: legend?.editRev ?? 0, tombstoned: tomb !== null, parentGone: false });
+      // A deletion takes the legend's days: it compares the whole tracker
+      // with its content, as a tracker's deletion does (H21) — days coloured
+      // elsewhere meanwhile are never deleted unseen.
+      const number = m.kind === 'legend.delete' ? page?.contentRev : legend?.editRev;
+      const verdict = judge(m, { exists: !!legend, editRev: number ?? 0, tombstoned: tomb !== null, parentGone: false });
       if (verdict !== 'apply') return setAside(verdict, legend ? { label: legend.label, color: legend.color } : null);
       const rev = await nextRev(tx, userId);
       if (m.kind === 'legend.delete') {

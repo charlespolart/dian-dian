@@ -595,6 +595,15 @@ void main() {
     }
   });
 
+  testWidgets('« Les dernières fois » in the largest text: the date, the words and « Le compter » share the row, nothing overflows (review)', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 3.1; // iOS's largest accessibility size
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final starts = [DateTime(2025, 12, 1), DateTime(2025, 12, 8), DateTime(2025, 12, 16), DateTime(2025, 12, 23), DateTime(2026, 2, 1), DateTime(2026, 2, 8), DateTime(2026, 2, 16)];
+    await open(tester, StatsHarness(page: {'cadence': 'occasional'}, days: [for (final s in starts) (s, '#A1')]), premium: true);
+    expect(find.byKey(const Key('stats.count.2026-02-01')), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'no RenderFlex overflow');
+  });
+
   // Lot 3: the estimate, the band, the links, the weekday note.
   group('lot 3', () {
     // Énergie (p0) and Humeur (p1), every day from 10 January to 20 March

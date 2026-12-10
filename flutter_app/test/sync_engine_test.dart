@@ -281,6 +281,24 @@ void main() {
     expect(server.bases[delete.id], (server.answers[colour.id]!['revs'] as Map)['content'], reason: 'judged against the tracker as the day left it');
   });
 
+  test('a legend deletion waits for the changes before it in its tracker; a day change after it waits for its answer (review)', () async {
+    const l1 = '22222222-2222-4222-8222-222222222222';
+    await store.applyServer(SyncDelta.fromJson({
+      'rev': 5, 'full': true,
+      'pages': [{'id': p1, 'title': 'T', 'position': 0, 'keepFree': false, 'createdAt': '', 'palette': null, 'rev': 5, 'editRev': 5, 'contentRev': 5, 'legendsOrderRev': 0}],
+      'legends': [{'id': l1, 'pageId': p1, 'color': '#AAAAAA', 'label': 'A', 'position': 0, 'rev': 5, 'editRev': 5}],
+      'cells': {p1: [[2026, 1, 3, '#AAAAAA', null, 5, 5, 0]]}, 'deletions': [], 'legendsOrder': {}, 'settings': {}, 'premium': false,
+    }));
+    final colour = await store.record('cell.set', day(1), offline: true);
+    final delete = await store.record('legend.delete', {'id': l1}, offline: true);
+    final again = await store.record('cell.set', {...day(2), 'color': '#BBBBBB'}, offline: true);
+    server.contentRevs = true;
+    await engine.kick();
+    expect(server.batches, [[colour.id], [delete.id], [again.id]]);
+    expect(server.bases[delete.id], (server.answers[colour.id]!['revs'] as Map)['content'], reason: 'judged against the tracker as the day left it');
+    expect(server.bases[again.id], (server.answers[delete.id]!['revs'] as Map)['element'], reason: 'the day it emptied: its number');
+  });
+
   test('the legends of a tracker created offline then edited leave after it, with its number (C1)', () async {
     const id = '33333333-3333-4333-8333-333333333333';
     const legend = '55555555-5555-4555-8555-555555555555';

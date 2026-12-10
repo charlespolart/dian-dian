@@ -242,7 +242,9 @@ class SyncEngine extends ChangeNotifier implements SyncStatus {
   /// A batch stops before a change that depends on an earlier one in it:
   /// a second change of one element (an answer lost and sent again, a
   /// tracker created then renamed), a change of a legend a tracker was
-  /// created with, a tracker deletion after changes inside that tracker.
+  /// created with, a tracker's or a legend's deletion after changes inside
+  /// that tracker, a day's change after a legend deletion of its tracker
+  /// (the day may be one it emptied, which takes its number).
   /// That one leaves once the earlier answers have given it its number; sent
   /// together, the server would judge it against them and set the phone's
   /// own change aside (H21, H28).
@@ -251,11 +253,16 @@ class SyncEngine extends ChangeNotifier implements SyncStatus {
     final batch = <Mutation>[];
     for (final m in queued) {
       final page = m.pageId;
-      final needs = {m.element, if (m.kind == 'page.delete' && page != null) 'in:$page'};
+      final needs = {
+        m.element,
+        if ((m.kind == 'page.delete' || m.kind == 'legend.delete') && page != null) 'in:$page',
+        if (m.kind.startsWith('cell.') && page != null) 'legend-days:$page',
+      };
       if (needs.any(provided.contains)) break;
       batch.add(m);
       provided.add(m.element);
       if (page != null) provided.add('in:$page');
+      if (m.kind == 'legend.delete' && page != null) provided.add('legend-days:$page');
       if (m.kind == 'page.create') {
         for (final l in (m.data['legends'] as List?) ?? const []) {
           provided.add('legend:${(l as Map)['id']}');
@@ -274,6 +281,8 @@ class SyncEngine extends ChangeNotifier implements SyncStatus {
     if (res.statusCode != 200) throw _Unreachable(res.statusCode);
     final delta = SyncDelta.fromJson((jsonDecode(res.body) as Map).cast<String, dynamic>());
     final news = await _store.applyServer(delta);
+    // Days coloured offline in a colour deleted elsewhere: told like the server's answers.
+    noteOutcomes(_store.takePulledOutcomes());
     for (final notice in delta.notices) {
       onNotice?.call(notice);
     }

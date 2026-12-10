@@ -146,20 +146,17 @@ Figures figures(TrackerDays t, {required int year}) {
     return Figures(count: o.count, unit: o.unit, since: o.since);
   }
   final noted = t.colouredDays.where((d) => d.year == year).length;
-  // A past year shown: the streak that ended on its 31 December, as the
-  // sidebar (spec « La période »: the year's cards follow its calendar); a
-  // future year: none.
-  final end = year < t.today.year ? DateTime.utc(year, 12, 31) : t.today;
+  // The streak as the sidebar counts it (`CellsProvider._computeStreak`):
+  // the year's cards follow its calendar (spec « La période »). It ends
+  // today, or yesterday when today is not noted yet; for a past year on its
+  // 31 December, or the 30th when the 31st is empty; it never runs into the
+  // year before. A future year: none.
   var streak = 0;
   if (year <= t.today.year) {
-    for (var d = end; t.noted(d); d = _plus(d, -1)) {
+    var d = year < t.today.year ? DateTime.utc(year, 12, 31) : t.today;
+    if (!t.noted(d)) d = _plus(d, -1);
+    for (; d.year == year && t.noted(d); d = _plus(d, -1)) {
       streak++;
-    }
-    // A day not noted yet today does not break it: it runs to yesterday.
-    if (streak == 0 && year == t.today.year) {
-      for (var d = _plus(t.today, -1); t.noted(d); d = _plus(d, -1)) {
-        streak++;
-      }
     }
   }
   final sorted = t.colouredDays.toList()..sort();

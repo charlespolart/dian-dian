@@ -77,6 +77,13 @@ void main() {
       expect(identical(base.recolor({'#ZZZZZZ': '#111111'}), base), isTrue);
     });
 
+    test('withoutColor takes a legend\'s days, case aside (as the copy and the server do), identity-stable when none', () {
+      final next = base.withoutColor('#aaaaaa');
+      expect(next.get(1, 1), isNull);
+      expect(next.get(1, 2)!.color, '#BBBBBB');
+      expect(identical(base.withoutColor('#123456'), base), isTrue);
+    });
+
     test('toCompact round-trips', () {
       final again = YearCells.fromCompact('p', 2026, base.toCompact());
       expect(again.length, 2);

@@ -58,7 +58,7 @@ class LocalStore {
   bool _closed = false;
 
   /// 2: the settings of a tracker and of its colours (chantier 5).
-  static const _schemaVersion = 5; // 3: the rhythm's subject (chantier 5, lot 2); 4: a Cycle's consent (open points); 5: the widgets' gestures (chantier 12, lot 2)
+  static const _schemaVersion = 6; // 3: the rhythm's subject (chantier 5, lot 2); 4: a Cycle's consent (open points); 5: the widgets' gestures (chantier 12, lot 2); 6: the days a legend deletion emptied
   static const _uuid = Uuid();
   static const _activityDays = 90;
 
@@ -141,7 +141,7 @@ class LocalStore {
       ..execute('''CREATE TABLE cells (
           page_id TEXT NOT NULL, year INTEGER NOT NULL, month INTEGER NOT NULL, day INTEGER NOT NULL,
           color TEXT, comment TEXT, updated_at INTEGER NOT NULL DEFAULT 0,
-          rev INTEGER NOT NULL DEFAULT 0, edit_rev INTEGER NOT NULL DEFAULT 0,
+          rev INTEGER NOT NULL DEFAULT 0, edit_rev INTEGER NOT NULL DEFAULT 0, $_clearedByColumn,
           PRIMARY KEY (page_id, year, month, day))''')
       ..execute('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT, rev INTEGER NOT NULL DEFAULT 0)')
       ..execute('''CREATE TABLE queue (
@@ -160,6 +160,11 @@ class LocalStore {
   /// in « Synchronisé · N modifications envoyées », the widget showed it.
   static const _quietColumn = 'quiet INTEGER NOT NULL DEFAULT 0';
 
+  /// A day emptied by a legend deletion still queued: that deletion's id.
+  /// Once it is applied, the day takes its number, as the server traced it
+  /// (review of the simulator pass); the server's copy of the day clears it.
+  static const _clearedByColumn = 'cleared_by TEXT';
+
   /// The widgets' gestures already taken, by their id: one taken twice (the
   /// app killed before the widget's entry was removed) is kept once.
   static const _gesturesTable = 'CREATE TABLE IF NOT EXISTS widget_gestures (id TEXT PRIMARY KEY, at INTEGER NOT NULL)';
@@ -170,6 +175,8 @@ class LocalStore {
     final queue = {for (final c in await db.rawQuery('PRAGMA table_info(queue)')) c['name'] as String};
     if (!queue.contains('quiet')) await db.execute('ALTER TABLE queue ADD COLUMN $_quietColumn');
     await db.execute(_gesturesTable);
+    final cells = {for (final c in await db.rawQuery('PRAGMA table_info(cells)')) c['name'] as String};
+    if (!cells.contains('cleared_by')) await db.execute('ALTER TABLE cells ADD COLUMN $_clearedByColumn');
   }
 
   /// The settings (schema 2, chantier 5): the columns and their SQL.
@@ -211,8 +218,10 @@ class LocalStore {
     // A tracker's activity: its days filled among the last 90 (today and the
     // 89 before), by their own date — never by when they were written, so a
     // past day coloured today does not count and the number never passes 90
-    // (« … jours remplis sur les 90 derniers »). The server counts the same.
-    final now = DateTime.now();
+    // (« … jours remplis sur les 90 derniers »). The server counts the same,
+    // on the same « today »: the UTC date, so both lock the same trackers
+    // (`trackerLock`) whatever the phone's time zone.
+    final now = DateTime.now().toUtc();
     int key(DateTime d) => d.year * 10000 + d.month * 100 + d.day;
     final activity = {
       for (final r in await _db.rawQuery(
@@ -594,7 +603,8 @@ class LocalStore {
       // keep the change (a deleted tracker has no name left on the phone).
       final pageTitle = await _titleOf(txn, pageId) ?? (kind == 'page.create' ? data['title'] as String? : null);
       final legendLabel = kind.startsWith('legend.') ? await _labelOf(txn, data['id'] as String?) ?? data['label'] as String? : null;
-      await _applyLocal(txn, kind, data);
+      final id = _uuid.v4();
+      await _applyLocal(txn, kind, data, id: id);
 
       if (kind == 'page.delete') {
         final unsentCreate = await txn.query('queue', columns: ['seq'], where: "kind = 'page.create' AND page_id = ? AND sent = 0", whereArgs: [pageId], limit: 1);
@@ -606,7 +616,7 @@ class LocalStore {
       }
 
       final last = await txn.query('queue', where: 'element = ? AND sent = 0', whereArgs: [element], orderBy: 'seq DESC', limit: 1);
-      if (last.isNotEmpty && _merges(last.first['kind'] as String, kind)) {
+      if (last.isNotEmpty && _merges(last.first['kind'] as String, kind) && !await _acrossDeletion(txn, kind, data, last.first['seq'] as int)) {
         final row = last.first;
         final previous = (jsonDecode(row['data'] as String) as Map).cast<String, dynamic>();
         final merged = kind.endsWith('.update') || kind.endsWith('.settings') ? {...previous, ...data} : data;
@@ -631,7 +641,6 @@ class LocalStore {
         }, where: 'seq = ?', whereArgs: [row['seq']]);
         return Mutation(id: row['id'] as String, kind: kind, element: element, base: row['base'] as int?, data: merged, waited: waited, sent: false, page: pageId, quiet: stillQuiet);
       }
-      final id = _uuid.v4();
       await txn.insert('queue', {
         'id': id, 'kind': kind, 'element': element, 'page_id': pageId, 'base': base,
         'data': jsonEncode(data), 'waited': offline ? 1 : 0, 'sent': 0, 'page_title': pageTitle, 'legend_label': legendLabel,
@@ -734,6 +743,18 @@ class LocalStore {
     }
   }
 
+  /// A day a legend deletion still queued has emptied: a change made after
+  /// it never merges into one queued before it, which would leave first and
+  /// be taken by the deletion (review of the simulator pass).
+  Future<bool> _acrossDeletion(Transaction txn, String kind, Map<String, dynamic> d, int earlierSeq) async {
+    if (!kind.startsWith('cell.')) return false;
+    final rows = await txn.rawQuery(
+      'SELECT q.seq FROM cells c JOIN queue q ON q.id = c.cleared_by WHERE c.page_id = ? AND c.year = ? AND c.month = ? AND c.day = ?',
+      [d['pageId'], d['year'], d['month'], d['day']],
+    );
+    return rows.isNotEmpty && earlierSeq < (rows.first['seq'] as int);
+  }
+
   static bool _merges(String earlier, String later) {
     const days = {'cell.set', 'cell.clear'};
     if (days.contains(earlier) && days.contains(later)) return true;
@@ -812,8 +833,11 @@ class LocalStore {
         return int.tryParse(await _metaOf(db, 'keep_free_rev') ?? '') ?? 0;
       case 'legend.update':
       case 'legend.settings':
-      case 'legend.delete':
         return col('legends', 'edit_rev', 'id = ?', [d['id']]);
+      case 'legend.delete':
+        // It takes the legend's days: compared with its tracker's content,
+        // as a tracker's deletion is (H21) — which every change of the legend moves too.
+        return col('pages', 'content_rev', 'id = ?', [await _legendPage(db, d['id'] as String?)]);
       case 'legends.reorder':
         return col('pages', 'legends_order_rev', 'id = ?', [d['pageId']]);
       case 'setting.set':
@@ -823,7 +847,7 @@ class LocalStore {
   }
 
   /// What a change does to the copy, as the server will do it.
-  Future<void> _applyLocal(Transaction txn, String kind, Map<String, dynamic> d) async {
+  Future<void> _applyLocal(Transaction txn, String kind, Map<String, dynamic> d, {String? id}) async {
     final now = DateTime.now();
     switch (kind) {
       case 'cell.set':
@@ -912,19 +936,20 @@ class LocalStore {
           if (d.containsKey('color')) 'color': _req<String>(d, 'color'),
         }, where: 'id = ?', whereArgs: [id]);
       case 'legend.delete':
-        final id = _req<String>(d, 'id');
-        final rows = await txn.query('legends', columns: ['page_id', 'color'], where: 'id = ?', whereArgs: [id]);
-        await txn.delete('legends', where: 'id = ?', whereArgs: [id]);
-        await _forgetSubject(txn, id);
+        final legendId = _req<String>(d, 'id');
+        final rows = await txn.query('legends', columns: ['page_id', 'color'], where: 'id = ?', whereArgs: [legendId]);
+        await txn.delete('legends', where: 'id = ?', whereArgs: [legendId]);
+        await _forgetSubject(txn, legendId);
         // Its days go with it (« … et tous les points associés ? »), as the
         // server does it; a colour another legend has keeps them, they are
-        // that one's too.
+        // that one's too. Marked with the deletion: they take its number
+        // once it is applied.
         if (rows.isEmpty) return;
         final pageId = rows.first['page_id'] as String, color = rows.first['color'] as String;
         final shared = await txn.query('legends', columns: ['id'], where: 'page_id = ? AND upper(color) = upper(?)', whereArgs: [pageId, color], limit: 1);
         if (shared.isEmpty) {
-          await txn.update('cells', {'color': null, 'comment': null, 'updated_at': now.millisecondsSinceEpoch},
-              where: 'page_id = ? AND color = ?', whereArgs: [pageId, color]);
+          await txn.update('cells', {'color': null, 'comment': null, 'updated_at': now.millisecondsSinceEpoch, 'cleared_by': id},
+              where: 'page_id = ? AND upper(color) = upper(?)', whereArgs: [pageId, color]);
         }
       case 'legends.reorder':
         final pageId = _req<String>(d, 'pageId');
@@ -1029,8 +1054,19 @@ class LocalStore {
               }
             }
           }
+          if (m.kind == 'legend.delete') {
+            // The days it emptied take its number (the server traced them
+            // under it), and so do the changes queued for them (H28).
+            final emptied = await txn.query('cells', columns: ['page_id', 'year', 'month', 'day'], where: 'cleared_by = ?', whereArgs: [m.id]);
+            for (final c in emptied) {
+              final day = 'cell:${c['page_id']}:${c['year']}-${_two(c['month'] as int)}-${_two(c['day'] as int)}';
+              if (element != null && element > 0) await txn.update('queue', {'base': element}, where: 'element = ? AND seq > ?', whereArgs: [day, seq]);
+            }
+            await txn.update('cells', {if (element != null && element > 0) ...{'edit_rev': element, 'rev': element}, 'cleared_by': null},
+                where: 'cleared_by = ?', whereArgs: [m.id]);
+          }
           if (content != null && pageId != null) {
-            await txn.update('queue', {'base': content}, where: "kind = 'page.delete' AND page_id = ? AND seq > ?", whereArgs: [pageId, seq]);
+            await txn.update('queue', {'base': content}, where: "kind IN ('page.delete', 'legend.delete') AND page_id = ? AND seq > ?", whereArgs: [pageId, seq]);
             await txn.update('pages', {'content_rev': content}, where: 'id = ?', whereArgs: [pageId]);
           }
           continue;
@@ -1044,6 +1080,7 @@ class LocalStore {
         // Set aside or refused, the phone had it and the server does not:
         // the full copy comes back and puts the phone right (H12, H17).
         await _setMeta(txn, 'needs_full', '1');
+        if (m.kind == 'legend.delete') await txn.update('cells', {'cleared_by': null}, where: 'cleared_by = ?', whereArgs: [m.id]);
         if (r.status == 'rejected') {
           // A tracker refused takes its queued changes with it, under the
           // same reason: they are not "deleted elsewhere" (minor 2).
@@ -1157,9 +1194,11 @@ class LocalStore {
   /// Updates the copy with what changed on the server (or with the full
   /// copy), except the elements that have a change waiting.
   ///
-  /// True when it brought something: the screens reload only then.
-  Future<bool> applyServer(SyncDelta d) {
-    return _db.transaction((txn) async {
+  /// True when it brought something: the screens reload only then. What
+  /// it could not keep of the queue is then in [takePulledOutcomes].
+  Future<bool> applyServer(SyncDelta d) async {
+    final told = <SyncOutcome>[];
+    final brought = await _db.transaction((txn) async {
       final news = d.full || d.pages.isNotEmpty || d.legends.isNotEmpty || d.cells.isNotEmpty || d.deletions.isNotEmpty ||
           d.pagesOrder != null || d.keepFree != null || d.legendsOrder.isNotEmpty || d.settings.isNotEmpty ||
           await _metaOf(txn, 'premium') != (d.premium ? '1' : '0') || await _metaOf(txn, 'vip') != (d.vip ? '1' : '0');
@@ -1170,6 +1209,11 @@ class LocalStore {
       final creatingLegends = {
         for (final q in queued) if (q['kind'] == 'legend.create') (q['element'] as String).substring('legend:'.length),
       };
+      // A legend deleted elsewhere first: the days waiting in its colour are
+      // dropped and told, and their traces then clear them like any other day.
+      for (final t in d.deletions) {
+        if (t['kind'] == 'legend' && !waiting.contains('legend:${t['key']}')) await _legendGoneElsewhere(txn, t['key'] as String, waiting, told);
+      }
 
       if (d.full && await _metaOf(txn, 'rejoining') == '1') {
         await _queueWhatTheAccountLacks(txn, d, waiting: waiting, creatingPages: creatingPages, creatingLegends: creatingLegends, deleting: deleting);
@@ -1188,8 +1232,7 @@ class LocalStore {
           // A tracker still being created keeps the legends it was created with.
           final ofCreated = creatingPages.contains(r['page_id']);
           if (!serverLegends.contains(id) && !creatingLegends.contains(id) && !ofCreated && !waiting.contains('legend:$id')) {
-            await txn.delete('legends', where: 'id = ?', whereArgs: [id]);
-            await _forgetSubject(txn, id);
+            await _legendGoneElsewhere(txn, id, waiting, told);
           }
         }
         final serverCells = {
@@ -1260,7 +1303,7 @@ class LocalStore {
           await txn.rawInsert(
             'INSERT INTO cells (page_id, year, month, day, color, comment, rev, edit_rev, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) '
             'ON CONFLICT (page_id, year, month, day) DO UPDATE SET color = excluded.color, comment = excluded.comment, '
-            'rev = excluded.rev, edit_rev = excluded.edit_rev, updated_at = excluded.updated_at',
+            'rev = excluded.rev, edit_rev = excluded.edit_rev, updated_at = excluded.updated_at, cleared_by = NULL',
             [e.key, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c.length > 7 ? c[7] : 0],
           );
         }
@@ -1285,8 +1328,8 @@ class LocalStore {
             // cleared then coloured again comes with both, the row newer.
             await txn.rawInsert(
               'INSERT INTO cells (page_id, year, month, day, color, comment, rev, edit_rev) VALUES (?, ?, ?, ?, NULL, NULL, ?, ?) '
-              'ON CONFLICT (page_id, year, month, day) DO UPDATE SET color = NULL, comment = NULL, rev = excluded.rev, edit_rev = excluded.edit_rev '
-              'WHERE cells.rev < excluded.rev',
+              'ON CONFLICT (page_id, year, month, day) DO UPDATE SET color = NULL, comment = NULL, rev = excluded.rev, edit_rev = excluded.edit_rev, '
+              'cleared_by = NULL WHERE cells.rev < excluded.rev',
               [pageId, date[0], date[1], date[2], rev, rev],
             );
         }
@@ -1334,6 +1377,50 @@ class LocalStore {
       }
       return news;
     });
+    _pulled.addAll(told);
+    return brought || told.isNotEmpty;
+  }
+
+  final _pulled = <SyncOutcome>[];
+
+  /// The changes a read of the server took off the queue (a colour deleted
+  /// elsewhere), to tell like the server's answers: taken, they are
+  /// forgotten here; stored already, they survive the app closing (I4).
+  List<SyncOutcome> takePulledOutcomes() {
+    final taken = List<SyncOutcome>.of(_pulled);
+    _pulled.clear();
+    return taken;
+  }
+
+  /// A legend deleted elsewhere (its trace, or missing from the full copy):
+  /// gone here too. The days coloured in it while offline are not sent — a
+  /// dot no legend explains — but told (« color_gone ») and emptied, unless
+  /// another legend of the tracker has its colour; their keys leave
+  /// [waiting], so that the server's traces of them apply (review of the
+  /// simulator pass).
+  Future<void> _legendGoneElsewhere(Transaction txn, String id, Set<String> waiting, List<SyncOutcome> told) async {
+    final rows = await txn.query('legends', columns: ['page_id', 'color', 'label'], where: 'id = ?', whereArgs: [id]);
+    await txn.delete('legends', where: 'id = ?', whereArgs: [id]);
+    await _forgetSubject(txn, id);
+    if (rows.isEmpty) return;
+    final pageId = rows.first['page_id'] as String, color = rows.first['color'] as String;
+    final shared = await txn.query('legends', columns: ['id'], where: 'page_id = ? AND upper(color) = upper(?)', whereArgs: [pageId, color], limit: 1);
+    if (shared.isNotEmpty) return;
+    final title = await _titleOf(txn, pageId);
+    for (final q in await txn.query('queue', where: "kind = 'cell.set' AND sent = 0 AND page_id = ?", whereArgs: [pageId], orderBy: 'seq')) {
+      final m = _mutation(q);
+      if ((m.data['color'] as String?)?.toUpperCase() != color.toUpperCase()) continue;
+      await txn.delete('queue', where: 'seq = ?', whereArgs: [q['seq']]);
+      final o = SyncOutcome(
+        kind: m.kind, data: m.data, status: 'rejected', reason: 'color_gone',
+        pageTitle: q['page_title'] as String? ?? title, legendLabel: rows.first['label'] as String?,
+      );
+      told.add(o);
+      await txn.insert('outcomes', {'json': jsonEncode(o.toJson())});
+      final still = await txn.query('queue', columns: ['seq'], where: 'element = ?', whereArgs: [m.element], limit: 1);
+      if (still.isEmpty) waiting.remove(m.element);
+    }
+    await txn.update('cells', {'color': null, 'comment': null}, where: 'page_id = ? AND upper(color) = upper(?)', whereArgs: [pageId, color]);
   }
 
   Future<void> _dropPage(Transaction txn, String id) async {
