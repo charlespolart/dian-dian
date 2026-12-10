@@ -19,7 +19,7 @@ import 'package:dian_dian/services/sync_service.dart';
 import 'package:dian_dian/services/tip_journal.dart';
 import 'package:dian_dian/services/ws_service.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
-import 'package:dian_dian/widgets/stats_summary_dialog.dart';
+import 'package:dian_dian/screens/stats_summary_screen.dart';
 
 import 'helpers.dart';
 
@@ -113,17 +113,17 @@ void main() {
 
   testWidgets('the stats icon, « My stats » for a screen reader, opens the summary; a tracker it opens with a page\'s days gets them', (tester) async {
     phone(tester);
-    StatsSummaryDialog.track = (e) async {};
-    addTearDown(() => StatsSummaryDialog.track = StatsSummaryDialog.defaultTrack);
+    StatsSummaryScreen.track = (e) async {};
+    addTearDown(() => StatsSummaryScreen.track = StatsSummaryScreen.defaultTrack);
     final semantics = tester.ensureSemantics();
     final h = ListHarness();
     await tester.pumpWidget(h.widget);
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('My stats'));
     await tester.pumpAndSettle();
-    expect(find.byType(StatsSummaryDialog), findsOneWidget);
+    expect(find.byType(StatsSummaryScreen), findsOneWidget);
     final highlight = GridHighlight(days: {DateTime.utc(2026, 3, 1)}, title: 'March');
-    tester.widget<StatsSummaryDialog>(find.byType(StatsSummaryDialog)).onOpenTracker(h.pages.pages.firstWhere((p) => p.id == 'p1'), highlight);
+    tester.widget<StatsSummaryScreen>(find.byType(StatsSummaryScreen)).onOpenTracker(h.pages.pages.firstWhere((p) => p.id == 'p1'), highlight);
     await tester.pumpAndSettle();
     expect(h.selected, ['p1']);
     expect(h.highlights['p1'], same(highlight));

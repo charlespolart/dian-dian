@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -17,7 +19,7 @@ import 'package:dian_dian/screens/stats_screen.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/purchase_service.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
-import 'package:dian_dian/widgets/stats_summary_dialog.dart';
+import 'package:dian_dian/screens/stats_summary_screen.dart';
 
 import 'fake_rc_sdk.dart';
 import 'helpers.dart';
@@ -73,7 +75,7 @@ class SummaryHarness {
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () => StatsSummaryDialog.show(context, year: 2026, now: () => DateTime(2026, 3, 20, 12), onOpenTracker: (page, h) => opened = (page, h)),
+              onPressed: () => StatsSummaryScreen.open(context, year: 2026, now: () => DateTime(2026, 3, 20, 12), onOpenTracker: (page, h) => opened = (page, h)),
               child: const Text('open'),
             ),
           ),
@@ -90,7 +92,7 @@ void main() {
     NetworkGate.deviceOffline = () async => true;
     events = [];
     StatsScreen.track = (e) async => events.add(e);
-    StatsSummaryDialog.track = (e) async => events.add(e);
+    StatsSummaryScreen.track = (e) async => events.add(e);
     PaywallDialog.track = (e) async => events.add(e);
   });
 
@@ -121,6 +123,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.widget<PaywallDialog>(find.byType(PaywallDialog)).wall, Wall.globalStats);
     expect(events, ['stats_summary.opened.free', 'paywall.global_stats']);
+  });
+
+  testWidgets('each card shows the tracker\'s last seven days in their colours, today last; an empty day, an empty dot', (tester) async {
+    await open(tester, SummaryHarness(days: [(DateTime(2026, 3, 13), '#AA0000'), (DateTime(2026, 3, 14), '#aa0000'), (DateTime(2026, 3, 20), '#00BB00')]));
+    final dots = tester.widget<WeekDots>(find.descendant(of: row('p0'), matching: find.byType(WeekDots)));
+    expect(dots.colors, [const Color(0xFFAA0000), null, null, null, null, null, const Color(0xFF00BB00)], reason: 'the 14th to the 20th; the 13th is out');
+    expect(dots.letters, ['S', 'D', 'L', 'M', 'M', 'J', 'V'], reason: 'Saturday 14 to Friday 20 March 2026');
+    expect(dots.endsToday, isTrue);
+    expect(find.descendant(of: row('p0'), matching: find.byKey(const Key('statsSummary.today'))), findsOneWidget, reason: 'today ringed, as in the grid');
+    expect(tester.widget<WeekDots>(find.descendant(of: row('p1'), matching: find.byType(WeekDots))).colors, List.filled(7, null));
+  });
+
+  testWidgets('a past year: its last seven days, 25 to 31 December, none of them today', (tester) async {
+    final h = SummaryHarness(days: [(DateTime(2025, 12, 31), '#00BB00')]);
+    tester.view.physicalSize = const Size(390, 900) * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => h.lang.setLang(Language.fr));
+    await tester.pumpWidget(h.widget);
+    final context = tester.element(find.text('open'));
+    unawaited(StatsSummaryScreen.open(context, year: 2025, now: () => DateTime(2026, 3, 20, 12), onOpenTracker: (_, _) {}));
+    await tester.pumpAndSettle();
+    final dots = tester.widget<WeekDots>(find.descendant(of: row('p0'), matching: find.byType(WeekDots)));
+    expect(dots.colors.last, const Color(0xFF00BB00));
+    expect(dots.letters, ['J', 'V', 'S', 'D', 'L', 'M', 'M'], reason: 'Thursday 25 to Wednesday 31 December 2025');
+    expect(dots.endsToday, isFalse);
+    expect(find.byKey(const Key('statsSummary.today')), findsNothing);
   });
 
   testWidgets('Premium: the first Premium card ready that speaks; no « Voir toutes mes stats »', (tester) async {
@@ -159,8 +188,11 @@ void main() {
     for (final s in [DateTime(2025, 6, 26), DateTime(2025, 7, 24), DateTime(2025, 8, 22), DateTime(2025, 9, 21), DateTime(2025, 11, 29), DateTime(2025, 12, 26), DateTime(2026, 1, 23), DateTime(2026, 2, 20)]) ...run(s, 5, '#A1'),
   ];
   const onlyWhen = {'cadence': 'occasional', 'estimate': true};
-  String rowText(WidgetTester tester, String id) =>
-      tester.widgetList<Text>(find.descendant(of: row(id), matching: find.byType(Text))).map((t) => t.data).join(' | ');
+  /// A card's words, the week's initials left out.
+  String rowText(WidgetTester tester, String id) {
+    final initials = find.descendant(of: find.descendant(of: row(id), matching: find.byType(WeekDots)), matching: find.byType(Text)).evaluate().map((e) => e.widget).toSet();
+    return tester.widgetList<Text>(find.descendant(of: row(id), matching: find.byType(Text))).where((t) => !initials.contains(t)).map((t) => t.data).join(' | ');
+  }
 
   testWidgets('the estimate says what it is — its card\'s title — and keeps its mention, as on the page', (tester) async {
     await open(tester, SummaryHarness(days: episodes, energyPage: onlyWhen), premium: true);

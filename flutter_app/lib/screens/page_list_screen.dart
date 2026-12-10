@@ -32,13 +32,13 @@ import '../widgets/marquee_text.dart';
 import '../widgets/drag_feedback.dart';
 import '../widgets/keep_trackers_dialog.dart';
 import '../widgets/press_scale.dart';
-import '../widgets/stats_summary_dialog.dart';
 import '../theme/motion.dart';
 import '../widgets/appear.dart';
 import '../widgets/morph_anchors.dart';
 import '../widgets/grid_geometry.dart';
 import '../providers/auth_provider.dart';
 import 'identity_flow.dart';
+import 'stats_summary_screen.dart';
 import '../widgets/account_section.dart';
 import '../widgets/no_account_premium_line.dart';
 import '../widgets/tip_host.dart';
@@ -423,7 +423,7 @@ class _PageListScreenState extends State<PageListScreen> {
                       button: true,
                       child: PressScale(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => StatsSummaryDialog.show(
+                        onTap: () => StatsSummaryScreen.open(
                           context,
                           year: _selectedYear,
                           onOpenTracker: (page, highlight) => _openTracker(page, highlight: highlight),
