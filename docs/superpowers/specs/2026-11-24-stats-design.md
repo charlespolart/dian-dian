@@ -182,7 +182,10 @@ l'ordre compte.
 pas de question, pour ne pas freiner le premier geste : ses tuiles sont des
 modèles (avec leurs nouveaux libellés et leurs réglages), et « Autre… »
 (Oui / Un peu / Non) crée un tracker « tous les jours, du plus au moins »,
-sans modèle, rappel le soir. *Mon choix* : la même liste de modèles qu'avec
+sans modèle, rappel le soir. Depuis le 2026-12-10 (Charles : ces trois
+réponses par défaut faisaient « chelou »), « Autre… » fait créer ses
+couleurs sur un écran « Vos couleurs » avant « Et aujourd'hui ? » ; son
+ordre n'est pas fixé, la fenêtre de légende le demande comme pour un « + ». *Mon choix* : la même liste de modèles qu'avec
 « + » ; si la grille de l'accueil ne tient plus sur un petit écran,
 l'accueil garde ses six tuiles (depuis le 2026-12-10, Études y remplace Habitudes : voir le CHANGELOG) et les nouveaux modèles n'apparaissent que
 dans « + ».

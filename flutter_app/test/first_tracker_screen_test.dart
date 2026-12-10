@@ -188,16 +188,97 @@ void main() {
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.text('Water'), findsOneWidget);
-    expect(find.text('Yes'), findsOneWidget);
-    expect(find.text('A little'), findsOneWidget);
-    expect(find.text('No'), findsOneWidget);
+    expect(find.text('Your colors'), findsOneWidget, reason: 'its colours are made next (Charles, 2026-12-10)');
+    expect(find.text('Yes'), findsNothing, reason: 'no default answers');
+  });
 
-    await tester.tap(find.text('Yes'));
+  // Charles, 2026-12-10: « Autre… » gave Yes / A little / No by default; the
+  // person now makes the colours, then colours today with them.
+  Future<void> toColors(WidgetTester tester, String title) async {
+    await tester.tap(find.text('Other…'));
     await tester.pumpAndSettle();
-    expect(h.creations.single['title'], 'Water');
+    await tester.enterText(find.byType(TextField), title);
+    await tester.pump();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> add(WidgetTester tester, String name, {String? color}) async {
+    if (color != null) {
+      await tester.tap(find.byKey(Key('firstTracker.palette.$color')));
+      await tester.pump();
+    }
+    await tester.enterText(find.byKey(const Key('firstTracker.colorName')), name);
+    await tester.pump();
+    await tester.tap(find.text('+ Add'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Other…: the colours are made on the screen, one per answer, then today is coloured with them', (tester) async {
+    phone(tester);
+    final h = Harness(now: () => oct15);
+    await tester.pumpWidget(h.widget);
+    await toColors(tester, 'Water');
+    expect(find.text('One color per answer:\ntap a color, type its name,\nthen +\u00A0Add.'), findsOneWidget);
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('And today?'), findsNothing, reason: 'no colour yet: Continue waits');
+    await tester.tap(find.text('+ Add'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('firstTracker.remove.0')), findsNothing, reason: 'no name: nothing added');
+
+    await add(tester, 'Enough', color: '#4DABF7');
+    await add(tester, 'Not enough', color: '#FFD1B0');
+    expect(find.text('Enough'), findsOneWidget);
+    expect(find.text('Not enough'), findsOneWidget);
+    expect(h.sink.changes, isEmpty, reason: 'nothing is created before today');
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('And today?'), findsOneWidget);
+    await tester.tap(find.text('Enough'));
+    await tester.pumpAndSettle();
+
     final made = h.creations.single;
-    expect([made['cadence'], made['scale'], made['reminder'], made.containsKey('template')], ['daily', true, 'evening', false],
-        reason: '« Other… »: every day, from more to less, in the evening, no template (chantier 5)');
+    expect(made['title'], 'Water');
+    expect([for (final l in made['legends'] as List) [l['color'], l['label']]], [['#4DABF7', 'Enough'], ['#FFD1B0', 'Not enough']]);
+    expect([made['cadence'], made.containsKey('scale'), made['reminder'], made.containsKey('template')], ['daily', false, 'evening', false],
+        reason: 'every day, its order asked later by the legend window, in the evening, no template');
+    expect(h.days.single['color'], '#4DABF7');
+  });
+
+  testWidgets('Other…: a colour already taken cannot be picked again', (tester) async {
+    phone(tester);
+    final h = Harness(now: () => oct15);
+    await tester.pumpWidget(h.widget);
+    await toColors(tester, 'Water');
+    await add(tester, 'Enough', color: '#4DABF7');
+    await add(tester, 'Twice', color: '#4DABF7');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Twice'));
+    await tester.pumpAndSettle();
+    final colors = [for (final l in h.creations.single['legends'] as List) l['color']];
+    expect(colors.toSet(), hasLength(colors.length), reason: 'two answers never share a colour');
+    expect(colors.first, '#4DABF7');
+  });
+
+  testWidgets('Other…: × removes a colour before today', (tester) async {
+    phone(tester);
+    final h = Harness(now: () => oct15);
+    await tester.pumpWidget(h.widget);
+    await toColors(tester, 'Water');
+    await add(tester, 'Enough', color: '#4DABF7');
+    await add(tester, 'Oops', color: '#FFD1B0');
+    await tester.tap(find.byKey(const Key('firstTracker.remove.1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Oops'), findsNothing);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enough'));
+    await tester.pumpAndSettle();
+    expect([for (final l in h.creations.single['legends'] as List) l['label']], ['Enough']);
   });
 
   testWidgets('Not today creates the tracker without a cell and opens it', (tester) async {
@@ -280,7 +361,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    expect(find.text('And today?'), findsOneWidget);
+    expect(find.text('Your colors'), findsOneWidget);
   });
 
   testWidgets('tappable controls are announced as buttons', (tester) async {

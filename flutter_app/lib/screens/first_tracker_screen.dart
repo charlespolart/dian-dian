@@ -10,6 +10,7 @@ import '../providers/cells_provider.dart';
 import '../providers/language_provider.dart';
 import '../providers/legends_provider.dart';
 import '../providers/pages_provider.dart';
+import '../services/audio_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/utf16_length_limit.dart';
 import '../widgets/press_scale.dart';
@@ -18,8 +19,9 @@ import '../widgets/slide_switcher.dart';
 /// First-tracker flow (1.4.0), shown instead of the page list to any account
 /// the server reports with no cell at all (new or dormant).
 ///
-/// Screen 1 picks a template (or a custom title); screen 2 creates the page
-/// with its legends and sets today's cell in the account's real data. The
+/// Screen 1 picks a template (or a custom title, whose colours are made on a
+/// screen of their own: Charles, 2026-12-10); the last screen creates the
+/// page with its legends and sets today's cell in the account's real data. The
 /// only exit that creates nothing is "Later". Finishing or skipping is
 /// remembered per device and account ([isDone] / [markDone]).
 class FirstTrackerScreen extends StatefulWidget {
@@ -61,7 +63,7 @@ class FirstTrackerScreen extends StatefulWidget {
   State<FirstTrackerScreen> createState() => _FirstTrackerScreenState();
 }
 
-enum _Step { choose, today }
+enum _Step { choose, colors, today }
 
 class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   _Step _step = _Step.choose;
@@ -72,6 +74,12 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   // the tracker, which nobody guesses otherwise.
   bool _renaming = false;
   final _renameController = TextEditingController();
+
+  /// « Autre… »: the colours made on its screen, in order (12 at most, one
+  /// colour each, as in the legend window).
+  final List<({String color, String label})> _own = [];
+  String? _pick;
+  final _nameController = TextEditingController();
 
   /// Page + legends once the server has them; created at most once.
   CreatedPage? _created;
@@ -95,6 +103,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   void dispose() {
     _titleController.dispose();
     _renameController.dispose();
+    _nameController.dispose();
     super.dispose();
   }
 
@@ -148,6 +157,52 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   void _continueWithTitle() {
     final title = _titleController.text.trim();
     if (title.isEmpty || title.length > 35) return;
+    setState(() => _step = _Step.colors);
+  }
+
+  /// The legends this flow creates: the template's, or the ones made here.
+  List<({String color, String label})> _drafts(LanguageProvider lang) =>
+      _template!.customTitle ? _own : _template!.legends(lang);
+
+  bool _taken(String color) => _own.any((l) => l.color == color);
+
+  /// The first palette colour no answer has yet.
+  String? get _freeColor {
+    for (final row in AppTheme.defaultPalette) {
+      for (final c in row) {
+        if (!_taken(c)) return c;
+      }
+    }
+    return null;
+  }
+
+  void _pickOwn(String color) {
+    if (_taken(color)) return; // one colour per answer
+    context.read<AudioService?>()?.play(SoundCue.select);
+    setState(() => _pick = color);
+  }
+
+  void _addOwn() {
+    final label = _nameController.text.trim();
+    final pick = _pick;
+    final color = pick != null && !_taken(pick) ? pick : _freeColor;
+    if (label.isEmpty || color == null || _own.length >= _maxOwn) return;
+    context.read<AudioService?>()?.play(SoundCue.legendAdd);
+    setState(() {
+      _own.add((color: color, label: label));
+      _nameController.clear();
+      _pick = _freeColor;
+    });
+  }
+
+  void _removeOwn(int index) {
+    context.read<AudioService?>()?.play(SoundCue.press);
+    setState(() => _own.removeAt(index));
+  }
+
+  void _continueWithColors() {
+    if (_own.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _step = _Step.today);
   }
 
@@ -184,7 +239,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
     LegendsProvider legends,
   ) {
     final title = _title(lang);
-    final drafts = _template!.legends(lang);
+    final drafts = _drafts(lang);
     for (final page in pages.pages) {
       if (page.title != title) continue;
       final existing = legends.legendsFor(page.id);
@@ -214,7 +269,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
         _adoptable(lang, pages, legends) ??
         await pages.createFirstTracker(
           title: _title(lang),
-          legends: _template!.legends(lang),
+          legends: _drafts(lang),
           settings: _template!.settings,
           replaces: replaceablePageId(pages.pages, legends.legendsFor),
           fallbackWithoutReplaces: pages.pages.length < widget.maxTrackers,
@@ -298,7 +353,11 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
                           direction: 1,
                           child: KeyedSubtree(
                             key: ValueKey(_step),
-                            child: _step == _Step.choose ? _buildChoose(lang) : _buildToday(lang),
+                            child: switch (_step) {
+                              _Step.choose => _buildChoose(lang),
+                              _Step.colors => _buildColors(lang),
+                              _Step.today => _buildToday(lang),
+                            },
                           ),
                         ),
                       ),
@@ -378,9 +437,113 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
     );
   }
 
+  /// « Autre… »: its colours, one per answer, made here (Charles,
+  /// 2026-12-10) — the palette, a name, « + Ajouter », and the ones made.
+  Widget _buildColors(LanguageProvider lang) {
+    final pick = _pick != null && !_taken(_pick!) ? _pick : _freeColor;
+    return _Card(
+      children: [
+        Text(
+          _title(lang),
+          style: AppFonts.pixel(fontSize: 16, color: AppColors.title),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          lang.t('firstTracker.colors'),
+          style: AppFonts.pixel(fontSize: 14, color: AppColors.text),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          lang.t('legend.firstHint'),
+          style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 16),
+        for (var i = 0; i < _own.length; i++)
+          _OwnColor(
+            key: ValueKey('own.$i.${_own[i].color}'),
+            color: _own[i].color,
+            label: _own[i].label,
+            removeKey: Key('firstTracker.remove.$i'),
+            onRemove: () => _removeOwn(i),
+          ),
+        if (_own.isNotEmpty) const SizedBox(height: 8),
+        if (_own.length < _maxOwn) ...[
+          for (final row in AppTheme.defaultPalette)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final c in row)
+                    _PaletteDot(
+                      key: Key('firstTracker.palette.$c'),
+                      color: c,
+                      selected: c == pick,
+                      taken: _taken(c),
+                      onTap: () => _pickOwn(c),
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('firstTracker.colorName'),
+                    controller: _nameController,
+                    inputFormatters: const [Utf16LengthLimit(30)],
+                    style: AppFonts.dot(fontSize: 14, color: AppColors.inputText),
+                    decoration: InputDecoration(
+                      hintText: lang.t('tracker.legendPlaceholder'),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      isDense: true,
+                    ),
+                    onSubmitted: (_) => _addOwn(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Semantics(
+                  button: true,
+                  child: PressScale(
+                    onTap: _addOwn,
+                    child: Container(
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: AppColors.btnAdd,
+                        border: Border.all(color: AppColors.btnAddBorder),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        lang.t('common.add'),
+                        style: AppFonts.pixel(fontSize: 12, color: AppColors.btnAddText),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        _PrimaryButton(
+          label: lang.t('firstTracker.continue'),
+          enabled: _own.isNotEmpty,
+          onTap: _continueWithColors,
+        ),
+      ],
+    );
+  }
+
   Widget _buildToday(LanguageProvider lang) {
     final today = widget.now();
-    final legends = _template!.legends(lang);
+    final legends = _drafts(lang);
     return _Card(
       children: [
         if (_renaming)
@@ -671,6 +834,92 @@ class _Tile extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// As many answers as the legend window takes.
+const _maxOwn = 12;
+
+/// A colour of the palette on « Your colors »: the accent ring when picked,
+/// faded when an answer has it (as in the legend window).
+class _PaletteDot extends StatelessWidget {
+  final String color;
+  final bool selected;
+  final bool taken;
+  final VoidCallback onTap;
+
+  const _PaletteDot({super.key, required this.color, required this.selected, required this.taken, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 1),
+        padding: const EdgeInsets.all(1.5),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: AppColors.shell,
+          border: Border.all(color: selected ? AppColors.accent : Colors.transparent, width: 2),
+        ),
+        child: Opacity(
+          opacity: taken ? 0.3 : 1,
+          child: Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: _hex(color),
+              border: Border.all(color: AppColors.dotBorder, width: 0.5),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An answer made on « Your colors »: its dot, its name, × to take it back.
+class _OwnColor extends StatelessWidget {
+  final String color;
+  final String label;
+  final Key removeKey;
+  final VoidCallback onRemove;
+
+  const _OwnColor({super.key, required this.color, required this.label, required this.removeKey, required this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Container(
+        padding: const EdgeInsets.only(left: 12),
+        decoration: BoxDecoration(
+          color: AppColors.inputBg,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.inputBorder),
+        ),
+        child: Row(
+          children: [
+            Container(width: 16, height: 16, decoration: BoxDecoration(shape: BoxShape.circle, color: _hex(color))),
+            const SizedBox(width: 10),
+            Expanded(child: Text(label, style: AppFonts.dot(fontSize: 14, color: AppColors.text))),
+            Semantics(
+              button: true,
+              child: PressScale(
+                key: removeKey,
+                behavior: HitTestBehavior.opaque,
+                onTap: onRemove,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Icon(Icons.close, size: 16, color: AppColors.textMuted),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

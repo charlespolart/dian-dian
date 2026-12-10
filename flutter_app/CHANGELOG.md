@@ -106,6 +106,19 @@ count of the tagged commit (same on iOS and Android).
   window would be the first gesture's). Tests:
   `first_tracker_templates_test.dart`, `first_tracker_screen_test.dart`
   (the tiles in reading order).
+- « Autre… » on the first-tracker screen (Charles, 2026-12-10: Oui / Un peu
+  / Non by default read as odd): after the title, a « Vos couleurs » step in
+  the same card, before « Et aujourd'hui ? » — the legend window's palette
+  (a colour an answer has is faded and refused, the next free one picked
+  after each), a name (30 UTF-16 units), « + Ajouter » or the keyboard's ✓,
+  the answers made with × to take one back, 12 at most; « Continuer » once
+  there is one; today is then coloured with them. The tracker is every day,
+  reminded in the evening, without a template and its order not set (the
+  legend window asks it, as for one's own made with « + »). The tile loses
+  its three grey dots; the texts `firstTracker.tpl.other.0`–`2` are gone,
+  `firstTracker.colors` added in the four languages. Tests:
+  `first_tracker_screen_test.dart` (made, taken colour refused, × before
+  today), `first_tracker_templates_test.dart`.
 
 ### Removed
 - The ads, for everyone (Charles, 2026-12-10: they earned next to nothing and gave people a reason to leave in their first days, while the goal is to keep them; the free version keeps its limits, not a banner). Gone: the ads SDK (`google_mobile_ads`, and with it Google's consent SDK), the banner on the list and the tracker and the room kept for it above the system bar (the list's + button, the undo bar and a free account's grid now sit where a Premium account's do), its close button's paywall (`Wall.noAds`, `paywall.no_ads`), « Sans publicité » among the paywall's benefits, the consent form built for this release (chantier 11, spec `docs/superpowers/specs/2026-12-07-ad-consent-design.md`; never shipped) and its settings row « Choix publicitaires », the landscape banner's slot left of the tracker's shell, and AdMob's ids in `ios/Runner/Info.plist` (`GADApplicationIdentifier`, `GADDelayAppMeasurementInit`, `SKAdNetworkItems`) and the Android manifest (`APPLICATION_ID`, `DELAY_APP_MEASUREMENT_INIT`), whose manifest now removes the `AD_ID` permission whatever a library would merge in; the iOS build's `CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES` (Podfile and `ios/Flutter/*.xcconfig`), only there for the ads SDK's headers; and `PremiumProvider.premiumKnown`, which only held the consent back until the Premium state was known. `test/no_ads_test.dart` keeps them out. The privacy policy (backend 1.3.1) says the app shows no ads since 2.0.0.

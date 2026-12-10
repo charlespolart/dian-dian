@@ -9,7 +9,6 @@ import 'package:dian_dian/providers/language_provider.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  final hex = RegExp(r'^#[0-9A-Fa-f]{6}$');
 
   // Charles, 2026-12-10, from the first trackers made in prod since 1.4.0:
   // Study (typed by hand in « Other… ») replaces Habits, the tiles in the
@@ -27,18 +26,20 @@ void main() {
     expect(firstTrackerTemplates.where((t) => t.customTitle).single.id, 'other');
   });
 
-  test('« Other… »: Yes / A little / No, every day, from more to less, reminded in the evening, no template', () {
+  // Charles, 2026-12-10: Yes / A little / No by default read as « chelou »;
+  // the colours are made on the screen, one per answer.
+  test('« Other… »: no colours of its own (made on the screen), every day, its order not set, reminded in the evening, no template', () {
     final other = firstTrackerTemplates.last;
     expect(other.template, isNull);
-    expect([other.settings.cadence, other.settings.scale, other.settings.reminder, other.settings.template], [Cadence.daily, true, Reminder.evening, null]);
+    expect(other.colors, isEmpty);
+    expect(other.legends(LanguageProvider()), isEmpty);
+    expect([other.settings.cadence, other.settings.scale, other.settings.reminder, other.settings.template], [Cadence.daily, null, Reminder.evening, null]);
     for (final lang in Language.values) {
       expect(LanguageProvider.translationFor(lang, other.titleKey), isNotNull, reason: '$lang');
-      for (var i = 0; i < other.legendCount; i++) {
-        expect(LanguageProvider.translationFor(lang, other.labelKey(i)), isNotNull, reason: '$lang $i');
+      expect(LanguageProvider.translationFor(lang, 'firstTracker.colors'), isNotNull, reason: '$lang');
+      for (var i = 0; i < 3; i++) {
+        expect(LanguageProvider.translationFor(lang, 'firstTracker.tpl.other.$i'), isNull, reason: '$lang: the old default answer $i is gone');
       }
-    }
-    for (final c in other.colors) {
-      expect(hex.hasMatch(c), isTrue);
     }
   });
 
@@ -87,6 +88,5 @@ void main() {
     final lang = LanguageProvider();
     expect(mood.legends(lang).map((l) => l.label), ['Great', 'Good', 'Okay', 'Meh', 'Low']);
     expect(mood.title(lang), 'Mood');
-    expect(firstTrackerTemplates.last.legends(lang).map((l) => l.label), ['Yes', 'A little', 'No']);
   });
 }

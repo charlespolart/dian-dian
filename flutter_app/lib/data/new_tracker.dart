@@ -48,9 +48,10 @@ class NewTrackerSettings {
   factory NewTrackerSettings.custom(Cadence cadence) =>
       NewTrackerSettings(cadence: cadence, reminder: cadence == Cadence.daily ? Reminder.evening : Reminder.none);
 
-  /// « Autre… » of the first-tracker flow (Oui / Un peu / Non): every day,
-  /// from more to less, reminded in the evening, without a template.
-  static const other = NewTrackerSettings(cadence: Cadence.daily, scale: true);
+  /// « Autre… » of the first-tracker flow, its colours made on the screen
+  /// (Charles, 2026-12-10): every day, reminded in the evening, without a
+  /// template; its order asked by the legend window, as for one's own.
+  static const other = NewTrackerSettings(cadence: Cadence.daily);
 
   /// What `page.create` carries of them.
   Map<String, dynamic> get wire => {
