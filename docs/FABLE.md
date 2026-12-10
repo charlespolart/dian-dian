@@ -989,6 +989,9 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   l'identifiant `app.mydiandian.widgets` dans le compte développeur et
   refait les profils ; rien à ajouter dans App Store Connect (l'extension
   part dans l'app). Sans cette étape, l'archive échoue à la signature.
+  **FAIT par Charles le 2026-12-10** : les deux cibles vues dans Xcode
+  (équipe OVERRIDE, signature automatique, `group.app.mydiandian`, profil
+  géré par Xcode, aucune erreur).
 - Notes de la release (« Quoi de neuf », `flutter_app/lib/data/whats_new.dart`,
   et notes des stores, `flutter_app/docs/changelogs/X.Y.Z.md`, quatre
   langues) : annoncer le zoom (mois, semaine) et les widgets, gratuits.
@@ -1004,7 +1007,8 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   revue d'App Store Connect et de la Play Console.
 
 - Programmer les nouveaux prix dans App Store Connect au plus tard le 28 ou
-  le 29 novembre ; Google Play à la main le 1er décembre, pays par pays.
+  le 29 novembre ; Google Play à la main le 1er décembre, pays par pays. **FAIT** :
+  Charles, le 2026-12-10, les prix des deux stores à jour.
 - Charger les nouvelles images App Store (en-tête, recherche), retirer
   l'image universelle ; soumettre le message de résiliation (avec Premium
   Yearly).
@@ -1022,6 +1026,8 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   « non-consumable » : sinon le SDK le consomme, Google le laisse racheter et
   « Restaurer » ne le retrouve plus (trouvé par la recherche du 2026-11-25,
   `docs/research/2026-11-25-hors-connexion-et-sans-compte.md`).
+  **FAIT** : vu par Charles le 2026-12-10, `dian_dian_premium_lifetime`
+  (Play Store, publié) est « Non-consumable » dans RevenueCat.
 - Relever les premiers téléchargements iOS et les nouveaux utilisateurs
   Android du 28 septembre au 22 novembre, pour mesurer combien de personnes
   s'arrêtent à l'écran de connexion (même document, « Ce que je
