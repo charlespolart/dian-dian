@@ -14,9 +14,7 @@ Color your year, day by day
 New in 2.0: home-screen widgets, works offline, no account needed, and no ads. Track your year in colors, one dot a day.
 
 ### Keywords (100)
-year,tracker,habit,pixel,mood,journal,daily,color,dot,grid,planner,streak,log,wellness,period,sleep
-
-> Proposed with 2.0.0, for Charles to decide: `log,grid` replaced by `widget` (year,tracker,habit,pixel,mood,journal,daily,color,dot,planner,streak,widget,wellness,period,sleep).
+year,tracker,habit,pixel,mood,journal,daily,color,dot,planner,streak,widget,wellness,period,sleep
 
 ### Description (4000)
 ```text
