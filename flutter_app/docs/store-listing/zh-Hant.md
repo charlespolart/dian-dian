@@ -14,7 +14,7 @@
 2.0 新功能：主畫面小工具、離線使用、無需帳戶，而且不再有廣告。用色彩記錄你的一年，每天一個點。
 
 ### Keywords (100)
-> Not recorded yet: keywords are not public. Copy them from App Store Connect.
+習慣,打卡,心情,情緒,日記,像素,手帳,自律,生理期,經期,睡眠,小工具,目標,健康,行事曆,統計,計畫
 
 ### Description (4000)
 ```text
