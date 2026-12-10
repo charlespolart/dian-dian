@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:dian_dian/widgets/press_scale.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/legends_provider.dart';
@@ -101,6 +102,29 @@ void main() {
     expect(find.text('Open my tracker'), findsOneWidget);
     expect(find.text('Not today'), findsNothing);
     expect((await SharedPreferences.getInstance()).getBool('first_tracker_done_u1'), isTrue);
+  });
+
+  // Charles, 2026-12-10: choosing a colour made the card jump — « Not today »
+  // gave way to a taller « Open my tracker », and the chosen answer's border
+  // grew by half a point.
+  testWidgets('« And today? »: choosing a colour moves nothing — the dot, every answer, the button below', (tester) async {
+    phone(tester);
+    final h = Harness(now: () => oct15);
+    await tester.pumpWidget(h.widget);
+    await tester.pump();
+    await tester.tap(find.text('Mood'));
+    await tester.pumpAndSettle();
+    Map<String, Rect> places() => {
+          for (final t in ['And today?', 'Great', 'Good', 'Okay', 'Meh', 'Low']) t: tester.getRect(find.text(t)),
+          'answer': tester.getRect(find.ancestor(of: find.text('Good'), matching: find.byType(PressScale)).first),
+        };
+    final before = places();
+    final notToday = tester.getRect(find.text('Not today'));
+    expect(find.text('Open my tracker'), findsNothing, reason: 'not even hidden: the app tests wait for it');
+    await tester.tap(find.text('Good'));
+    await tester.pumpAndSettle();
+    expect(places(), before);
+    expect(tester.getCenter(find.text('Open my tracker')).dy, closeTo(notToday.center.dy, 0.01), reason: 'the button takes the place « Not today » kept for it');
   });
 
   testWidgets('the tiles, in reading order: Mood, Study, Sleep, Reading, Exercise, Other… — no Habits, no Cycle (Charles, 2026-12-10)', (tester) async {

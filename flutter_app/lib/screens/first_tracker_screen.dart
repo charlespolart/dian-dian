@@ -678,6 +678,9 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
           ),
         ],
         const SizedBox(height: 16),
+        // « Not today » is a button without fill, the size of « Open my
+        // tracker » that replaces it: choosing a colour moves nothing on the
+        // card (Charles, 2026-12-10).
         if (_todayColor != null)
           _PrimaryButton(
             label: lang.t('firstTracker.open'),
@@ -685,17 +688,11 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
             onTap: _open,
           )
         else
-          Semantics(
-            button: true,
+          _PrimaryButton(
+            label: lang.t('firstTracker.notToday'),
+            plain: true,
             enabled: !_busy,
-            child: PressScale(
-              onTap: _busy ? null : _notToday,
-              child: Text(
-                lang.t('firstTracker.notToday'),
-                style: AppFonts.pixel(fontSize: 12, color: AppColors.textMuted),
-                textAlign: TextAlign.center,
-              ),
-            ),
+            onTap: _notToday,
           ),
       ],
     );
@@ -772,10 +769,14 @@ class _PrimaryButton extends StatelessWidget {
   final String label;
   final bool enabled;
   final VoidCallback onTap;
+
+  /// No fill, no border, muted words — the same size as the filled one.
+  final bool plain;
   const _PrimaryButton({
     required this.label,
     required this.enabled,
     required this.onTap,
+    this.plain = false,
   });
 
   @override
@@ -791,13 +792,13 @@ class _PrimaryButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.btnAdd,
-              border: Border.all(color: AppColors.btnAddBorder),
+              color: plain ? Colors.transparent : AppColors.btnAdd,
+              border: Border.all(color: plain ? Colors.transparent : AppColors.btnAddBorder),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
               label,
-              style: AppFonts.pixel(fontSize: 12, color: AppColors.btnAddText),
+              style: AppFonts.pixel(fontSize: 12, color: plain ? AppColors.textMuted : AppColors.btnAddText),
             ),
           ),
         ),
@@ -1061,7 +1062,9 @@ class _LegendButton extends StatelessWidget {
         child: PressScale(
           onTap: enabled ? onTap : null,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            // The chosen answer's border is half a point thicker: its padding
+            // gives that half point back, so nothing below moves.
+            padding: EdgeInsets.symmetric(horizontal: selected ? 11.5 : 12, vertical: selected ? 9.5 : 10),
             decoration: BoxDecoration(
               color: selected
                   ? AppColors.accent.withValues(alpha: 0.12)
