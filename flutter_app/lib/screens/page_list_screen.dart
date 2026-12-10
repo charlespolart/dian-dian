@@ -20,6 +20,7 @@ import '../services/audio_service.dart';
 import '../services/sync_service.dart';
 import '../services/tip_journal.dart';
 import '../theme/app_theme.dart';
+import '../widgets/bottom_row.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/download_app_banner.dart';
 import '../widgets/swipe_nav.dart';
@@ -512,7 +513,7 @@ class _PageListScreenState extends State<PageListScreen> {
                               final metrics = gridMetrics(constraints.maxWidth);
                               // The grid runs to the screen's edge, under the system bar
                               // (edge to edge) and what is pinned above it (the + button; on the web, the download banner).
-                              final bottomRoom = MediaQuery.viewPaddingOf(context).bottom + (_bannerVisible ? 90.0 : 80.0);
+                              final bottomRoom = BottomRow.bottom(context) + BottomRow.button + 16 + (_bannerVisible ? 40.0 : 0.0);
                               final revealIndex = widget.revealPageId == null
                                   ? -1
                                   : sortedPages.indexWhere((p) => p.id == widget.revealPageId);
@@ -709,18 +710,18 @@ class _PageListScreenState extends State<PageListScreen> {
               ),
             ],
           ),
-          // FAB positioned manually, above the system bar (the screen runs
-          // edge to edge under it: Android 15+, iPhone) and, on the web,
-          // above the download banner.
+          // FAB positioned manually, just above the system bar (the screen
+          // runs edge to edge under it: Android 15+, iPhone; BottomRow) and,
+          // on the web, above the download banner.
           Positioned(
-            right: 16,
-            bottom: MediaQuery.viewPaddingOf(context).bottom + (_bannerVisible ? 56 : 16),
+            right: BottomRow.right,
+            bottom: BottomRow.bottom(context) + (_bannerVisible ? 40 : 0),
             child: PressScale(
               key: _plusKey,
               onTap: _createPage,
               child: Container(
-                width: 48,
-                height: 48,
+                width: BottomRow.button,
+                height: BottomRow.button,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: AppColors.bg,

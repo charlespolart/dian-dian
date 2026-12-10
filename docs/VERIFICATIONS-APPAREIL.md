@@ -59,6 +59,7 @@ Les builds de la release parlent au serveur de production : les comptes créés 
 - [x] [sim] « Continuer sans compte » en mode avion, un tracker et des jours, puis le réseau → le compte naît, tout arrive (chantier 9, lot 1)
   > Simulateur, Fable, 2026-12-09 : en ligne seulement (`welcome_app_test` : le compte naît sous l'identifiant du téléphone, le tracker et le jour arrivent) ; la part en mode avion reste pour le téléphone.
   > Simulateur, Fable, 2026-12-10 : en mode avion (backend arrêté) : « Continuer sans compte », Sommeil et 2 jours, bandeau « Hors ligne · N modifications à envoyer » ; le réseau revenu → en une minute le compte (sans adresse) et ses 2 jours au serveur.
+- [ ] La liste : le + juste au-dessus de la barre d'accueil (4 au-dessus), et après la suppression d'un tracker la barre « Annuler » centrée sur le + (Charles, 2026-12-10, sur l'iPhone : le + « pas assez en bas », la barre « placée bizarrement »)
 - [x] [sim] Les six tuiles de l'écran d'accueil du nouveau compte → les modèles d'aujourd'hui (Sommeil : « 9 h et + »…, rappel le matin) (chantier 5, lot 1)
   > Simulateur, Fable, 2026-12-09 : les six tuiles vues dans les quatre langues (Humeur, Sommeil, Sport, Lecture, Habitudes, Autre…) ; le rappel du matin de Sommeil n'a pas été ouvert.
   > Simulateur, Fable, 2026-12-10 : Sommeil : « 9 h et + » … « 5 h et - », et la proposition « Sommeil — le matin, 9 h 00 ».

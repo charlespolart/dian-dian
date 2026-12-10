@@ -130,8 +130,9 @@ void main() {
 
   // Edge to edge (Android 15+, iPhone), the screen runs under the system bar:
   // the + button keeps its distance above it, not above the screen's edge.
-  // The same for every account since there is no banner (2.0.0).
-  for (final (name, vip, above) in [('a free account', false, 16.0), ('a Premium account', true, 16.0)]) {
+  // The same for every account since there is no banner (2.0.0); 4 above it
+  // since Charles found 16 « pas assez en bas » (2026-12-10, BottomRow).
+  for (final (name, vip, above) in [('a free account', false, 4.0), ('a Premium account', true, 4.0)]) {
     testWidgets('$name: the + button stays above the system bar', (tester) async {
       phone(tester);
       // 48 logical points of system bar (the view's padding is in physical pixels).
@@ -149,7 +150,9 @@ void main() {
   }
 
   // Scrolled to the end, the last row of cards stays clear of what is pinned
-  // to the bottom: the system bar, then the + button.
+  // to the bottom: the system bar, then the + button (16 above its top).
+  double plusTop(WidgetTester tester) => tester.getTopLeft(find.ancestor(of: find.byIcon(Icons.add_rounded), matching: find.byType(PressScale)).first).dy;
+
   for (final (name, vip) in [('a free account', false), ('a Premium account', true)]) {
     testWidgets('$name, scrolled to the end: the last cards end above the system bar and what sits on it', (tester) async {
       phone(tester);
@@ -162,9 +165,8 @@ void main() {
       await tester.pumpAndSettle();
       gridPosition(tester).jumpTo(gridPosition(tester).maxScrollExtent);
       await tester.pumpAndSettle();
-      final screenBottom = tester.view.physicalSize.height / tester.view.devicePixelRatio;
       final lastCardBottom = find.byType(PageCard).evaluate().map((e) => tester.getBottomLeft(find.byWidget(e.widget)).dy).reduce((a, b) => a > b ? a : b);
-      expect(screenBottom - lastCardBottom, greaterThanOrEqualTo(48 + 80 - 0.01));
+      expect(lastCardBottom, lessThanOrEqualTo(plusTop(tester) - 16 + 0.01));
     });
   }
 
@@ -177,9 +179,8 @@ void main() {
     final h = ListHarness(pageCount: 9, revealPageId: 'p8');
     await tester.pumpWidget(h.widget);
     await tester.pumpAndSettle();
-    final screenBottom = tester.view.physicalSize.height / tester.view.devicePixelRatio;
     final card = find.ancestor(of: find.text('T8'), matching: find.byType(PageCard));
-    expect(screenBottom - tester.getBottomLeft(card).dy, greaterThanOrEqualTo(48 + 80 - 0.01));
+    expect(tester.getBottomLeft(card).dy, lessThanOrEqualTo(plusTop(tester) - 16 + 0.01));
   });
 
   testWidgets('a year change keeps where the list was scrolled', (tester) async {

@@ -12,6 +12,18 @@ count of the tagged commit (same on iOS and Android).
 
 ## [Unreleased]
 
+### Fixed
+
+- The list's bottom row (Charles, on his iPhone): the + button sits 4 above
+  the system bar instead of 16 (never less than 16 from the edge of a screen
+  without one), and the undo bar shown after a deletion is centred on it
+  instead of sitting 24 above the system bar, taller and out of line. Both
+  come from `BottomRow` (`lib/widgets/bottom_row.dart`); the sync toast sits
+  on the + button's bottom line, or above the undo bar; the list keeps 16
+  between its last cards and the + button. Tests: `test/bottom_row_test.dart`
+  (the bar centred on the + for three system bars, its Undo button and the
+  list around it still take their taps), `page_list_screen_test.dart`.
+
 ## [2.0.0] - 2026-12-10
 
 ### Added

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/language_provider.dart';
 import '../theme/app_theme.dart';
+import 'bottom_row.dart';
 import 'press_scale.dart';
 
 /// Animated undo bar shown after deleting a tracker.
@@ -18,13 +19,9 @@ class UndoDeleteBar extends StatefulWidget {
     required this.duration,
   });
 
-  /// Where the bar sits in the shell's Stack, over the list for a few
-  /// seconds: 24 above the system bar.
-  static double bottomOffset(BuildContext context) => MediaQuery.viewPaddingOf(context).bottom + 24;
-
-  /// Its right edge stops left of the list's + button (16 from the edge,
-  /// 48 wide), which stays usable while the bar shows.
-  static const double rightInset = 72;
+  /// Its right edge stops left of the list's + button, which stays usable
+  /// while the bar shows; it sits centred on it (BesidePlus, bottom_row.dart).
+  static const double rightInset = BesidePlus.rightInset;
 
   /// At most its height (10 + the Undo button + 6 + the 3 px bar + 10), for
   /// what stacks above it (the sync toast).

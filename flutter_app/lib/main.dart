@@ -58,6 +58,7 @@ import 'widgets/morph_layer.dart';
 import 'widgets/screen_stage.dart';
 import 'widgets/whats_new_dialog.dart';
 import 'package:flutter/services.dart';
+import 'widgets/bottom_row.dart';
 import 'widgets/undo_delete_bar.dart';
 
 import 'data/device_kind.dart';
@@ -1424,10 +1425,8 @@ class _AppShellState extends State<AppShell> {
                     if (pagesProv.pendingDeletePage == null) {
                       return const SizedBox.shrink();
                     }
-                    return Positioned(
-                      left: 16,
-                      right: UndoDeleteBar.rightInset,
-                      bottom: UndoDeleteBar.bottomOffset(context),
+                    // Beside the list's + button, centred on it.
+                    return BesidePlus(
                       child: UndoDeleteBar(
                         pageName: pagesProv.pendingDeletePage!.title,
                         onUndo: () => pagesProv.undoDeletePage(),
@@ -1442,8 +1441,11 @@ class _AppShellState extends State<AppShell> {
                   builder: (context, pagesProv, _) => SyncToast(
                     status: status,
                     right: UndoDeleteBar.rightInset,
-                    bottom: UndoDeleteBar.bottomOffset(context) +
-                        (pagesProv.pendingDeletePage == null ? 0 : UndoDeleteBar.height + 8),
+                    // On the + button's bottom line; above the undo bar (centred
+                    // on the + button) while it shows.
+                    bottom: pagesProv.pendingDeletePage == null
+                        ? BottomRow.bottom(context)
+                        : BottomRow.centre(context) + UndoDeleteBar.height / 2 + 8,
                   ),
                 ),
               ],

@@ -23,22 +23,7 @@ void main() {
         ),
       );
 
-  // The bar shows over the list for 8 seconds after a deletion: it sits
-  // above the system bar, the same for every account since there is no
-  // banner (2.0.0), and leaves the + button at the list's bottom right.
-  testWidgets('the undo bar sits 24 above the system bar, and ends left of the + button', (tester) async {
-    late BuildContext context;
-    await tester.pumpWidget(MediaQuery(
-      data: const MediaQueryData(viewPadding: EdgeInsets.only(bottom: 48)),
-      child: Builder(builder: (c) {
-        context = c;
-        return const SizedBox();
-      }),
-    ));
-    expect(UndoDeleteBar.bottomOffset(context), 48 + 24);
-    // The + button: 16 from the right edge, 48 wide.
-    expect(UndoDeleteBar.rightInset, greaterThanOrEqualTo(16 + 48 + 8));
-  });
+  // Where it sits, centred on the + button: test/bottom_row_test.dart.
 
   testWidgets('the undo bar never inherits the MaterialApp fallback style (the yellow double underline)', (tester) async {
     SharedPreferences.setMockInitialValues({});
