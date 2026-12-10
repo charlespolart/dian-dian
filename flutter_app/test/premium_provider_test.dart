@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
@@ -86,6 +88,19 @@ void main() {
     expect(p.double, isNotNull);
     await p.forgetAccount();
     expect(p.double, isNull);
+  });
+
+  test('an account forgotten while the app goes away: the forgetting ends without a word to a provider that is gone (integration pass)', () async {
+    final p = await provider();
+    await p.onAccount('u1', serverKnows: true);
+    sdk.logOutGate = Completer<void>(); // RevenueCat slow to answer
+    final forgotten = p.forgetAccount(); // the account deleted: unawaited by the app
+    await settle();
+    p.dispose(); // the tree goes meanwhile (a test's end)
+    sdk.logOutGate!.complete();
+    await expectLater(forgotten, completes);
+    expect(sdk.calls.last, 'logOut');
+    expect((await SharedPreferences.getInstance()).getString('rc_identified'), isNull, reason: 'the forgetting itself still ends');
   });
 
   group('whether the Premium state is known (chantier 11: no ad consent asked before)', () {

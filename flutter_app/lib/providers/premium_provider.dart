@@ -419,8 +419,20 @@ class PremiumProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Its work outlives it: an account forgotten, or a state saved, ends
+  /// after the provider is gone (the app's tree going away while RevenueCat
+  /// signs out) — the work ends, the word to listeners that are gone is
+  /// dropped.
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     _retry?.cancel();
     super.dispose();
   }

@@ -46,9 +46,14 @@ class FakeSdk implements RcSdk {
     return info;
   }
 
+  /// When set, signing out waits for it (RevenueCat slow to answer).
+  Completer<void>? logOutGate;
+
   @override
   Future<void> logOut() async {
     calls.add('logOut');
+    final gate = logOutGate;
+    if (gate != null) await gate.future;
     user = null;
   }
 
