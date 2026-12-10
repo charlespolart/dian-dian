@@ -58,15 +58,6 @@ void main() {
       }
     });
 
-    // 2.0.0 never reached the stores (TestFlight only): 2.0.1 is the single
-    // release's first version there, and a phone coming from 1.4.0 must read
-    // its news under 2.0.1.
-    test('2.0.1 says the single release\'s news, the same as 2.0.0, in every language', () {
-      for (final lang in Language.values) {
-        expect(whatsNewFor('2.0.1', lang), whatsNewFor('2.0.0', lang), reason: '$lang');
-      }
-    });
-
     test('an unknown version has no notes', () {
       expect(whatsNewFor('0.0.1', Language.en), isNull);
     });

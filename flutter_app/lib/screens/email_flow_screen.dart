@@ -223,7 +223,7 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
         body: SafeArea(
           child: Stack(
             children: [
-              // The app's back, where a top bar has it (2.0.1, device test: Material's arrow was another, silent).
+              // The app's back, where a top bar has it (2.0.0, device test: Material's arrow was another, silent).
               Positioned(top: 2, left: 12, child: BackChevron(onTap: _back)),
               Positioned(top: 8, right: 16, child: LanguageDropdown(lang: lang)),
               Center(

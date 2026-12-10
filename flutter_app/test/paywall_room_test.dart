@@ -14,7 +14,7 @@ import 'package:dian_dian/widgets/press_scale.dart';
 import 'fake_rc_sdk.dart';
 import 'tracker_zoom_small_phone_test.dart' show loadAppFonts;
 
-// 2.0.1, device test: on an iPhone 16 the stats wall cut its lifetime card
+// 2.0.0, device test: on an iPhone 16 the stats wall cut its lifetime card
 // under the yearly one. Its room is measured with the app's own fonts — the
 // test font's square glyphs wrap where the real ones do not. In a file of its
 // own: the fonts loaded here stay loaded for every test after them.

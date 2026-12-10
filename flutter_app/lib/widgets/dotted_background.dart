@@ -19,7 +19,7 @@ class DottedBackground extends StatelessWidget {
 /// A full screen pushed over the app (`Navigator.push`): it covers the
 /// home's paper, so it brings its own — every full screen is the dotted
 /// paper, the list, the tracker and the settings as the screens over them;
-/// only windows (dialogs) are plain (2.0.1, Charles: « pk y a 2 types de
+/// only windows (dialogs) are plain (2.0.0, Charles: « pk y a 2 types de
 /// pages ? »). The paper fills the screen, so its grid lies on the home's.
 class PaperPage extends StatelessWidget {
   final Widget body;

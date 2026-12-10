@@ -186,7 +186,7 @@ class _StatsScreenState extends State<StatsScreen> {
     final c = _compute(page, legends.legendsFor(page.id), cells.yearsOf(page.id), premium.isPremium, others, locked);
     final words = StatsWords(lang.lang);
     return PaperPage(
-      // The app's back and title, as on every screen (2.0.1, device test: Material's bar was larger, silent).
+      // The app's back and title, as on every screen (2.0.0, device test: Material's bar was larger, silent).
       body: SafeArea(
         child: Column(
           children: [

@@ -124,7 +124,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('its back is the app\'s « < », not Material\'s arrow (2.0.1, device test)', (tester) async {
+  testWidgets('its back is the app\'s « < », not Material\'s arrow (2.0.0, device test)', (tester) async {
     await pump(tester, IdentityDoor.create);
     expect(find.byIcon(Icons.arrow_back), findsNothing);
     expect(find.descendant(of: find.byType(IdentityFlowScreen), matching: find.byType(DottedBackground)), findsOneWidget, reason: 'the dotted paper, as every screen');

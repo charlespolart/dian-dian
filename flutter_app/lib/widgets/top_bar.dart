@@ -7,7 +7,7 @@ import 'press_scale.dart';
 
 /// The back of every screen: « < » in the pixel font, a finger's target,
 /// the press sound ([PressScale]), « Retour » to a screen reader. Never
-/// Material's own back (2.0.1, device test: larger, another arrow, silent).
+/// Material's own back (2.0.0, device test: larger, another arrow, silent).
 class BackChevron extends StatelessWidget {
   final VoidCallback onTap;
 

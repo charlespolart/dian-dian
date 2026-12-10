@@ -198,7 +198,7 @@ class _IdentityFlowScreenState extends State<IdentityFlowScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // The app's back, where every screen has it (2.0.1, device test: Material's arrow was another, silent).
+            // The app's back, where every screen has it (2.0.0, device test: Material's arrow was another, silent).
             TopBar(onBack: () => Navigator.of(context).maybePop(), title: ''),
             Expanded(
               child: Padding(

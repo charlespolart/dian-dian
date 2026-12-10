@@ -73,7 +73,7 @@ void main() {
     expect(tester.widget<FractionallySizedBox>(find.byKey(const Key('tips.bar'))).widthFactor, closeTo(2 / 9, 0.001));
   });
 
-  testWidgets('its back is the app\'s « < », not Material\'s bar (2.0.1, device test)', (tester) async {
+  testWidgets('its back is the app\'s « < », not Material\'s bar (2.0.0, device test)', (tester) async {
     await open(tester);
     expect(find.byType(AppBar), findsNothing);
     expect(find.descendant(of: find.byType(TipsNotebookScreen), matching: find.byType(DottedBackground)), findsOneWidget, reason: 'the dotted paper, as every screen');

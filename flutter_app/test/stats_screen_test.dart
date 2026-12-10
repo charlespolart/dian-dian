@@ -185,7 +185,7 @@ void main() {
     expect(find.byKey(const Key('stats.premiumList')), findsNothing);
   });
 
-  testWidgets('its back is the app\'s « < », not Material\'s bar (2.0.1, device test)', (tester) async {
+  testWidgets('its back is the app\'s « < », not Material\'s bar (2.0.0, device test)', (tester) async {
     await open(tester, StatsHarness(days: history), premium: true);
     expect(find.byType(AppBar), findsNothing);
     expect(find.descendant(of: find.byType(StatsScreen), matching: find.byType(DottedBackground)), findsOneWidget, reason: 'the dotted paper, as every screen');

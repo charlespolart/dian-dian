@@ -314,7 +314,7 @@ class _TipOverlayState extends State<TipOverlay> with TickerProviderStateMixin {
       liveRegion: true,
       child: Material(
       type: MaterialType.transparency,
-      // The bubble and its arrow, one line (2.0.1, device test: the arrow read
+      // The bubble and its arrow, one line (2.0.0, device test: the arrow read
       // closed, the bubble's edge drawn across its base).
       child: CustomPaint(
       painter: _BubblePainter(

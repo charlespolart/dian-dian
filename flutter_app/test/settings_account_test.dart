@@ -109,7 +109,7 @@ void main() {
         ChangeNotifierProvider.value(value: cells),
         ChangeNotifierProvider(create: (_) => premium ?? PremiumProvider()),
       ],
-      // The settings' purchase rows (under Premium since 2.0.1) and the account section.
+      // The settings' purchase rows (under Premium since 2.0.0) and the account section.
       child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: Column(children: [
         PurchaseRows(tile: (label, onTap) => TextButton(onPressed: onTap, child: Text(label))),
         AccountSection(onLogout: () async => logouts++),

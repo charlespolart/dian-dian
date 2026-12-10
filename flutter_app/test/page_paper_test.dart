@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dian_dian/widgets/dotted_background.dart';
 
-// 2.0.1 (Charles, 2026-12-10: « pk y a 2 types de pages ? »): every full
+// 2.0.0 (Charles, 2026-12-10: « pk y a 2 types de pages ? »): every full
 // screen is the dotted paper. The list, the tracker, the settings, the welcome
 // and the e-mail flow are transparent over the home's paper; a screen pushed
 // over the app covers it, so it brings its own (PaperPage). Only windows

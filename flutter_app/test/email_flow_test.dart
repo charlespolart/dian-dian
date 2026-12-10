@@ -213,7 +213,7 @@ void main() {
     expect(auth.isAuthenticated, isTrue);
   });
 
-  testWidgets('the app\'s « < » goes back a step, then to the welcome screen; no Material arrow (2.0.1, device test)', (tester) async {
+  testWidgets('the app\'s « < » goes back a step, then to the welcome screen; no Material arrow (2.0.0, device test)', (tester) async {
     await pump(tester);
     expect(find.byIcon(Icons.arrow_back), findsNothing);
     await askCode(tester);

@@ -77,7 +77,7 @@ class AccountSection extends StatelessWidget {
             builder: (_) => MyDataScreen(onCreateAccount: () => _identity(context, IdentityDoor.create)),
           )),
         ),
-        // The offer of case 39 and « Restaurer les achats » are under Premium (2.0.1, PurchaseRows).
+        // The offer of case 39 and « Restaurer les achats » are under Premium (2.0.0, PurchaseRows).
         const SizedBox(height: 12),
         if (!invisible) ...[
           // The password and the address (chantier 9, lot 2, cases 75 and 77).

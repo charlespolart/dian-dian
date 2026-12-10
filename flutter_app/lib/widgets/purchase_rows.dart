@@ -9,7 +9,7 @@ import 'connection_needed_dialog.dart';
 import 'offer_line.dart';
 import 'purchase_reply_dialog.dart';
 
-/// The settings' rows of the purchase, under the Premium tile (2.0.1,
+/// The settings' rows of the purchase, under the Premium tile (2.0.0,
 /// Charles: the order made logical — they lay under the account, far from
 /// Premium): the offer to take trackers back (case 39), then « Restaurer les
 /// achats » (cases 32 to 36), for every account (case 10).

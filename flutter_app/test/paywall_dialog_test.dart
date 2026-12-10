@@ -304,7 +304,7 @@ void main() {
     });
   }
 
-  // 2.0.1, device test: the stats wall made room for its lifetime card (its room, with the app's fonts: paywall_room_test.dart).
+  // 2.0.0, device test: the stats wall made room for its lifetime card (its room, with the app's fonts: paywall_room_test.dart).
   testWidgets('the stats wall with a trial: the trial line by the button, restore on the close button\'s row, no icon over the title', variant: TargetPlatformVariant.only(TargetPlatform.iOS), (tester) async {
     const freeWeek = IntroductoryPrice(0, '0,00 \$', 'P1W', 1, PeriodUnit.week, 1);
     final trialYearly = Package('\$rc_annual', PackageType.annual,

@@ -28,7 +28,7 @@ import 'helpers.dart';
 import 'reminders_settings_test.dart' show SettingsRig;
 import 'sync_fakes.dart';
 
-// 2.0.1 (Charles, 2026-12-10: « check si l'ordre est logique »): Premium
+// 2.0.0 (Charles, 2026-12-10: « check si l'ordre est logique »): Premium
 // first with the purchase's rows under it, then how the app speaks and
 // looks, the sounds and reminders, the tips, the links, the account, and
 // the version as the page's last line.
@@ -37,7 +37,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('the settings\' order: Premium and « Restaurer les achats », Langue, Thème, Curseur, Sons, Vibrations, Rappels, Astuces, Liens, Compte, the version last', (tester) async {
-    PackageInfo.setMockInitialValues(appName: 'Dian Dian', packageName: 'app.mydiandian', version: '2.0.1', buildNumber: '1', buildSignature: '');
+    PackageInfo.setMockInitialValues(appName: 'Dian Dian', packageName: 'app.mydiandian', version: '2.0.0', buildNumber: '1', buildSignature: '');
     tester.view.physicalSize = const Size(1170, 12000); // tall: every row is built
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -107,7 +107,7 @@ void main() {
       'Créer mon compte',
       'Mes données',
       'Supprimer mes données',
-      'Version 2.0.1',
+      'Version 2.0.0',
     ];
     for (var i = 1; i < order.length; i++) {
       expect(top(order[i]), greaterThan(top(order[i - 1])), reason: '« ${order[i]} » comes after « ${order[i - 1]} »');

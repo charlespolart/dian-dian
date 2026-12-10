@@ -365,7 +365,7 @@ class _PaywallDialogState extends State<PaywallDialog> {
       canPop: !_purchasing,
       child: AppDialog(
       // Restore on the close button's row, its words where the text starts: a
-      // line of the footer given back to the formulas (2.0.1, device test).
+      // line of the footer given back to the formulas (2.0.0, device test).
       header: Row(
         children: [
           // The room the close button leaves; larger text wraps, never overflows.
@@ -400,7 +400,7 @@ class _PaywallDialogState extends State<PaywallDialog> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (widget.header != null) ...[widget.header!, const SizedBox(height: 10)],
-                  // The example cards are the picture: no icon over the title, the lifetime card in view (2.0.1).
+                  // The example cards are the picture: no icon over the title, the lifetime card in view (2.0.0).
                   if (!short && examples.isEmpty) ...[
                     Icon(Icons.workspace_premium, size: 30, color: AppColors.accent),
                     const SizedBox(height: 6),
@@ -585,7 +585,7 @@ class _PaywallDialogState extends State<PaywallDialog> {
       mainAxisSize: MainAxisSize.min,
       children: [
         // The price billed for the formula chosen, always in view next to the button (review, I-4);
-        // with a trial, its line says that price: one line, not the price twice (2.0.1).
+        // with a trial, its line says that price: one line, not the price twice (2.0.0).
         if (canBuy && card != null) ...[
           if (card.trial case final trial?)
             Text(trial, style: AppFonts.dot(fontSize: 11, color: AppColors.accent), textAlign: TextAlign.center)

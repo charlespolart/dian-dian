@@ -88,7 +88,7 @@ void main() {
     final p = place([target], const Size(390, 844), AxisDirection.right);
     expect(p.rect.top + p.arrow, closeTo(target.center.dy, 1));
     // Its base, 7 pt each side of its centre, on the straight edge, past the
-    // 11 pt corners: the outline runs into it in one line (2.0.1).
+    // 11 pt corners: the outline runs into it in one line (2.0.0).
     final low = place([Rect.fromLTWH(60, 820, 30, 30)], const Size(390, 844), AxisDirection.right);
     expect(low.arrow, bubble.height - 18);
     final high = place([Rect.fromLTWH(60, 0, 30, 30)], const Size(390, 844), AxisDirection.right);
@@ -258,7 +258,7 @@ void main() {
       expect(understood, 1);
     });
 
-    // Device test (2.0.1, Charles: « la bulle, faut que ça soit fait comme un
+    // Device test (2.0.0, Charles: « la bulle, faut que ça soit fait comme un
     // seul tracé, là la flèche est fermée »): the bubble's edge ran across
     // the arrow's base. One outline: the inside runs into the arrow.
     testWidgets('the bubble and its arrow are one outline: no edge across the arrow\'s base', (tester) async {

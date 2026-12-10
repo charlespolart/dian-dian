@@ -147,7 +147,7 @@ void main() {
 
   List<String> paths() => sent.map((r) => r.url.path).toList();
 
-  testWidgets('the dotted paper, as every screen (2.0.1)', (tester) async {
+  testWidgets('the dotted paper, as every screen (2.0.0)', (tester) async {
     await pump(tester);
     await open(tester);
     expect(find.descendant(of: find.byType(AccountExistsScreen), matching: find.byType(DottedBackground)), findsOneWidget);

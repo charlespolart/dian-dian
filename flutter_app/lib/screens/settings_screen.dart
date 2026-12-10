@@ -87,7 +87,7 @@ class SettingsScreen extends StatelessWidget {
                       children: [
                         const SizedBox(height: 8),
 
-                        // Premium first, the purchase's rows under it (2.0.1: the order made
+                        // Premium first, the purchase's rows under it (2.0.0: the order made
                         // logical — « Restaurer les achats » was under the account).
                         _buildSectionTitle(lang.t('settings.premium')),
                         const SizedBox(height: 8),
@@ -210,7 +210,7 @@ class SettingsScreen extends StatelessWidget {
 
                         const SizedBox(height: 32),
 
-                        // Version: the page's last line (2.0.1).
+                        // Version: the page's last line (2.0.0).
                         Center(
                           child: FutureBuilder<String>(
                             future: _versionFuture,

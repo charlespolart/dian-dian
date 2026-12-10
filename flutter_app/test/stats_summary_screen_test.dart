@@ -163,7 +163,7 @@ void main() {
 
   testWidgets('a tracker tapped opens its Stats page; back, the summary is still there', (tester) async {
     await open(tester, SummaryHarness(days: history), premium: true);
-    // 2.0.1: the app's back, as on every screen — not Material's bar (device test).
+    // 2.0.0: the app's back, as on every screen — not Material's bar (device test).
     expect(find.byType(AppBar), findsNothing);
     expect(find.byType(BackChevron), findsOneWidget);
     expect(find.descendant(of: find.byType(StatsSummaryScreen), matching: find.byType(DottedBackground)), findsOneWidget, reason: 'the dotted paper, as every screen');

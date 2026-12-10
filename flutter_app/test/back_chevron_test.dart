@@ -9,7 +9,7 @@ import 'package:dian_dian/widgets/top_bar.dart';
 
 import 'helpers.dart';
 
-// 2.0.1, device test (Charles, 2026-12-10): « Mes stats », a tracker's Stats,
+// 2.0.0, device test (Charles, 2026-12-10): « Mes stats », a tracker's Stats,
 // the tips notebook, « Créer mon compte » and the e-mail flow had Material's
 // back — larger, another arrow, silent. One back for every screen.
 void main() {
