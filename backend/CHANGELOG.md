@@ -10,6 +10,8 @@ working against the new backend.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-10
+
 ### Added
 - The e-mail that tells the accounts the privacy policy changed (release preparation, Charles 2026-12-09; the policy's « Modifications » promises one, and the policy in production dates from August): `src/scripts/policyNotice.ts`, run by hand on the server after the deploy (`docker compose exec backend node dist/scripts/policyNotice.js` counts by language and sends nothing; `--send` sends, only on Charles's go; `--after <id>` goes on after a stop; one e-mail every 600 ms; prints counts and ids, never an address). Every address of an account but Apple's relays and the test accounts (`lib/policyNotice.ts`), in the account's language, the four versions (English first) when the person never chose one (`lib/emailTexts.ts` `policyChangedEmail`: six changes, a link to the policy in the language, « reply to this e-mail », no signature). The register's fiche 5 lists every e-mail the server sends.
 - The privacy policy (four languages) no longer says « no profiling » flatly next to a Premium offer whose moment depends on use: it says the data is not sold, gives no advertising profile and no automated decision about the person, and that only the Premium offer's moment depends on how the app is used, worked out on the phone. `legal.test.ts` checks it.
