@@ -21,6 +21,7 @@ import '../providers/pages_provider.dart';
 import '../providers/premium_provider.dart';
 import '../services/events_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/edge_scroll.dart';
 import '../widgets/paywall_dialog.dart';
 import '../widgets/legend_editor_dialog.dart';
 import '../widgets/app_dialog.dart';
@@ -188,12 +189,13 @@ class _StatsScreenState extends State<StatsScreen> {
     return PaperPage(
       // The app's back and title, as on every screen (2.0.0, device test: Material's bar was larger, silent).
       body: SafeArea(
+        bottom: false, // the scroll runs to the edge (edgeScrollPadding)
         child: Column(
           children: [
             TopBar(onBack: () => Navigator.of(context).maybePop(), title: page.title),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                padding: edgeScrollPadding(context, const EdgeInsets.fromLTRB(16, 0, 16, 24)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

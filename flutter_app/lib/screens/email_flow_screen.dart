@@ -8,6 +8,7 @@ import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/edge_scroll.dart';
 import '../widgets/language_dropdown.dart';
 import '../widgets/message_dialog.dart';
 import '../widgets/password_field.dart';
@@ -221,6 +222,7 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
+          bottom: false, // the scroll runs to the edge (edgeScrollPadding)
           child: Stack(
             children: [
               // The app's back, where a top bar has it (2.0.0, device test: Material's arrow was another, silent).
@@ -228,7 +230,7 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
               Positioned(top: 8, right: 16, child: LanguageDropdown(lang: lang)),
               Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 56),
+                  padding: edgeScrollPadding(context, const EdgeInsets.symmetric(horizontal: 24, vertical: 56)),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 400),
                     child: Container(

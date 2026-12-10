@@ -11,6 +11,7 @@ import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../providers/premium_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/edge_scroll.dart';
 import '../widgets/sounds_settings.dart';
 import '../widgets/confirm_dialog.dart';
 import '../providers/theme_provider.dart';
@@ -71,6 +72,7 @@ class SettingsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
+        bottom: false, // the scroll runs to the edge (edgeScrollPadding)
         child: Column(
           children: [
             TopBar(onBack: onBack, title: lang.t('settings.title')),
@@ -78,7 +80,7 @@ class SettingsScreen extends StatelessWidget {
             Expanded(
               child: Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  padding: edgeScrollPadding(context, const EdgeInsets.fromLTRB(24, 0, 24, 16)),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 500),
                     child: Column(

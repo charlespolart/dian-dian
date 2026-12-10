@@ -51,6 +51,22 @@ void main() {
     return (journal, shown);
   }
 
+  // Charles, 2026-12-10: « pk c'est coupé en bas ? Il ne devrait pas y avoir
+  // de zone morte ».
+  testWidgets('on an iPhone, the list runs to the screen\'s bottom edge; at its end the last tip clears the home indicator', (tester) async {
+    await open(tester);
+    tester.view.physicalSize = const Size(393, 852) * 3;
+    tester.view.devicePixelRatio = 3;
+    tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
+    tester.view.viewPadding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(ListView)).bottom, 852, reason: 'no band of bare paper under the list');
+    await tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    final last = tester.getRect(find.text('A second tracker'));
+    expect(last.bottom, lessThanOrEqualTo(852 - 34), reason: 'the last tip scrolls clear of the home indicator');
+  });
+
   testWidgets('the path in its order, ✓ for what is known, « SHOW » otherwise, the count and the bar; the four gestures', (tester) async {
     await open(tester);
     final names = ['Making your colors', 'Another day', "Today's button", 'The brush', 'A word about the day', 'Open a month', 'Turn the pages', 'Fold the bar', 'The tracker settings',

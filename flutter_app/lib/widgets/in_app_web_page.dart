@@ -71,8 +71,12 @@ class _InAppWebPageState extends State<_InAppWebPage> {
 
   @override
   Widget build(BuildContext context) {
+    // To the bottom edge, like every page (Charles, 2026-12-10: « il ne
+    // devrait pas y avoir de zone morte »): the site's body keeps 64 px under
+    // its last line (backend/src/routes/legal.ts), clear of the home indicator.
     return PaperPage(
       body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
             TopBar(

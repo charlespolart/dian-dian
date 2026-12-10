@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/edge_scroll.dart';
 import '../widgets/connection_needed_dialog.dart';
 import '../widgets/found_trackers_lines.dart';
 import '../widgets/language_dropdown.dart';
@@ -62,6 +63,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
+        bottom: false, // the scroll runs to the edge (edgeScrollPadding)
         child: Stack(
           children: [
             Positioned(top: 8, right: 16, child: LanguageDropdown(lang: lang)),
@@ -69,7 +71,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               child: SingleChildScrollView(
                 // Narrower margins than the e-mail screen's: the buttons'
                 // labels keep their size on a 360-point phone.
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                padding: edgeScrollPadding(context, const EdgeInsets.symmetric(horizontal: 20, vertical: 24)),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 400),
                   child: Column(
