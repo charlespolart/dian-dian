@@ -304,6 +304,30 @@ void main() {
     });
   }
 
+  // 2.0.1, device test: the stats wall made room for its lifetime card (its room, with the app's fonts: paywall_room_test.dart).
+  testWidgets('the stats wall with a trial: the trial line by the button, restore on the close button\'s row, no icon over the title', variant: TargetPlatformVariant.only(TargetPlatform.iOS), (tester) async {
+    const freeWeek = IntroductoryPrice(0, '0,00 \$', 'P1W', 1, PeriodUnit.week, 1);
+    final trialYearly = Package('\$rc_annual', PackageType.annual,
+        const StoreProduct('yearly', 'Yearly', 'Premium Yearly', 14.99, '14,99 \$', 'USD', introductoryPrice: freeWeek, pricePerMonthString: '1,24 \$'), context);
+    sdk
+      ..offerings$ = offered([monthly, trialYearly, lifetime])
+      ..eligible = {'yearly'};
+    await open(tester, Wall.stats, examples: examples());
+    // With a trial, its line says the price billed: one line by the button, not the price and then the same price again.
+    expect(find.text('7 jours gratuits, puis 14,99 \$ par an'), findsNWidgets(2), reason: 'in its card, and pinned by the button');
+    expect(find.text('14,99 \$ par an'), findsOneWidget, reason: 'in its card only');
+    final restore = tester.getRect(find.text('Restaurer un achat'));
+    expect(restore.center.dy, moreOrLessEquals(tester.getCenter(find.byIcon(Icons.close)).dy, epsilon: 2));
+    expect(restore.bottom, lessThanOrEqualTo(tester.getRect(find.text('Statistiques détaillées')).top));
+    expect(find.byIcon(Icons.workspace_premium), findsNothing, reason: 'the example cards are the picture');
+  });
+
+  testWidgets('a wall without example cards keeps its icon over the title, restore on the close button\'s row', (tester) async {
+    await open(tester, Wall.trackerLimit);
+    expect(find.byIcon(Icons.workspace_premium), findsOneWidget);
+    expect(tester.getCenter(find.text('Restaurer un achat')).dy, moreOrLessEquals(tester.getCenter(find.byIcon(Icons.close)).dy, epsilon: 2));
+  });
+
   testWidgets('an iPhone SE (1st), the stats wall with example cards: the price billed pinned by the button, the examples a scroll away', (tester) async {
     const size = Size(320, 568);
     await open(tester, Wall.stats, size: size, examples: examples());

@@ -248,6 +248,7 @@ TalkBack à la place de VoiceOver, le retour d'Android à la place du bord.
 - [ ] Le paywall sur ces deux téléphones, en texte normal puis en grand texte → le prix de la formule choisie, le bouton, « Restaurer un achat » et la mention légale visibles sans défiler ; la mention dit App Store sur l'iPhone, Google Play sur Android, et la fin de l'essai (chantier 2)
 - [ ] VoiceOver et TalkBack sur le paywall → chaque formule dite, et laquelle est choisie (chantier 2)
 - [ ] Le paywall des Stats sur l'iPhone SE → on fait défiler jusqu'au prix (chantier 5, lot 2)
+- [ ] Le paywall des Stats puis celui des trackers sur un iPhone 16 (ou de même taille) → la carte « À vie » entière et « ou 2,99 $ par mois » visibles sans défiler ; « Restaurer un achat » en haut à gauche, sur la ligne de la croix ; avec l'essai, une seule ligne au-dessus du bouton (« 7 jours gratuits, puis … par an ») ; pas d'icône au-dessus du titre des Stats (2.0.1)
 - [ ] La fenêtre « Données de santé » sur le plus petit écran (SE, Android étroit) → le texte défile, la question reste collée aux deux boutons (points ouverts, Cycle)
 - [ ] Les bulles d'astuce sur un petit téléphone et sur la tablette tournée → au-dessus de la bannière, jamais sur leur cible (chantier 8, lot 1)
 - [ ] Les astuces 5, 6 et 7 sur le petit Android et l'iPad → comme au bloc 2.2 ; l'astuce 5 pour décembre, au bord du petit téléphone : les doigts restent dans l'écran (chantier 8, lot 2)

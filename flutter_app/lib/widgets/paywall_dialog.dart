@@ -359,24 +359,35 @@ class _PaywallDialogState extends State<PaywallDialog> {
     final canBuy = !widget.web && !_loading && !_offline && offer != null && !offer.isEmpty;
     // A short screen (an iPhone SE): no icon, tighter gaps — a price stays in view (review, I-4).
     final short = MediaQuery.sizeOf(context).height < 700;
+    final examples = widget.examples ?? const <Widget>[];
     // Not closed while a purchase is being made and checked: its answer is always said (review, I-3).
     return PopScope(
       canPop: !_purchasing,
       child: AppDialog(
-      header: Align(
-        alignment: Alignment.topRight,
-        child: Semantics(
-          button: true,
-          label: lang.t('common.cancel'),
-          child: PressScale(
-            behavior: HitTestBehavior.opaque,
-            onTap: _purchasing ? null : () => Navigator.of(context).pop(false),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-              child: Icon(Icons.close, size: 18, color: AppColors.textMuted),
+      // Restore on the close button's row, its words where the text starts: a
+      // line of the footer given back to the formulas (2.0.1, device test).
+      header: Row(
+        children: [
+          // The room the close button leaves; larger text wraps, never overflows.
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: widget.web ? null : Padding(padding: const EdgeInsets.only(left: 12), child: _link(lang.t('premium.restore'), _restore)),
             ),
           ),
-        ),
+          Semantics(
+            button: true,
+            label: lang.t('common.cancel'),
+            child: PressScale(
+              behavior: HitTestBehavior.opaque,
+              onTap: _purchasing ? null : () => Navigator.of(context).pop(false),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                child: Icon(Icons.close, size: 18, color: AppColors.textMuted),
+              ),
+            ),
+          ),
+        ],
       ),
       footer: widget.web ? null : _footer(lang, canBuy: canBuy),
       child: ConstrainedBox(
@@ -389,7 +400,8 @@ class _PaywallDialogState extends State<PaywallDialog> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (widget.header != null) ...[widget.header!, const SizedBox(height: 10)],
-                  if (!short) ...[
+                  // The example cards are the picture: no icon over the title, the lifetime card in view (2.0.1).
+                  if (!short && examples.isEmpty) ...[
                     Icon(Icons.workspace_premium, size: 30, color: AppColors.accent),
                     const SizedBox(height: 6),
                   ],
@@ -400,16 +412,16 @@ class _PaywallDialogState extends State<PaywallDialog> {
                     Text(lang.t('premium.trackerLimit'),
                         style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted), textAlign: TextAlign.center),
                   ],
-                  SizedBox(height: short ? 8 : 14),
-                  if (widget.examples case final examples? when examples.isNotEmpty) ...[
+                  SizedBox(height: short ? 8 : 10),
+                  if (examples.isNotEmpty) ...[
                     _examples(examples, short: short),
                     // The rest of Premium in one compact line, where the screen is tall enough.
-                    if (!short) ...[const SizedBox(height: 8), _also(lang)],
-                    SizedBox(height: short ? 8 : 14),
+                    if (!short) ...[const SizedBox(height: 6), _also(lang)],
+                    SizedBox(height: short ? 8 : 10),
                   ],
-                  if (widget.examples?.isEmpty ?? true) ...[
+                  if (examples.isEmpty) ...[
                     _benefits(lang, short: short),
-                    SizedBox(height: short ? 8 : 14),
+                    SizedBox(height: short ? 8 : 10),
                   ],
                   ..._offers(lang),
                   if (widget.wall == Wall.lockedTracker) _keepTrackersLink(lang),
@@ -534,7 +546,7 @@ class _PaywallDialogState extends State<PaywallDialog> {
       children: [
         for (final it in items)
           Padding(
-            padding: EdgeInsets.only(bottom: short ? 2 : 5),
+            padding: EdgeInsets.only(bottom: short ? 2 : 4),
             child: Row(children: [
               Icon(it.$1, size: 14, color: AppColors.accent),
               const SizedBox(width: 8),
@@ -561,57 +573,57 @@ class _PaywallDialogState extends State<PaywallDialog> {
         ),
       );
 
-  /// Pinned under the scrolling part: the button, restore · terms · privacy,
-  /// the legal notice — always next to the button (Apple 3.1.2).
+  /// Pinned under the scrolling part: the price billed, the button, terms ·
+  /// privacy, the legal notice — always next to the button (Apple 3.1.2).
+  /// Restore is on the close button's row.
   Widget _footer(LanguageProvider lang, {required bool canBuy}) {
     final selected = _selected;
     final offer = _offer;
     final card = [offer?.yearly, offer?.lifetime, offer?.monthly].whereType<OfferCard>().where((c) => identical(c.package, selected)).firstOrNull;
-    // AppDialog pads the sides already (review, I-4: the notice was squeezed).
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 6, 0, 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // The price billed for the formula chosen, always in view next to the button (review, I-4).
-          if (canBuy && card != null) ...[
+    // AppDialog pads it already, the sides too (review, I-4: the notice was squeezed).
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // The price billed for the formula chosen, always in view next to the button (review, I-4);
+        // with a trial, its line says that price: one line, not the price twice (2.0.1).
+        if (canBuy && card != null) ...[
+          if (card.trial case final trial?)
+            Text(trial, style: AppFonts.dot(fontSize: 11, color: AppColors.accent), textAlign: TextAlign.center)
+          else
             Text(card.price, style: AppFonts.pixel(fontSize: 12, color: AppColors.title), textAlign: TextAlign.center),
-            if (card.trial != null) Text(card.trial!, style: AppFonts.dot(fontSize: 10, color: AppColors.accent), textAlign: TextAlign.center),
-            const SizedBox(height: 6),
-          ],
-          if (canBuy)
-            PressScale(
-              onTap: _purchasing ? null : _buy,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                decoration: BoxDecoration(color: _purchasing ? AppColors.dotEmpty : AppColors.accent, borderRadius: BorderRadius.circular(8)),
-                child: Center(
-                  child: Text(
-                    selected?.packageType == PackageType.lifetime ? lang.t('premium.purchase') : lang.t('premium.subscribe'),
-                    style: AppFonts.pixel(fontSize: 13, color: Colors.white),
-                  ),
+          const SizedBox(height: 4),
+        ],
+        if (canBuy)
+          PressScale(
+            onTap: _purchasing ? null : _buy,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              decoration: BoxDecoration(color: _purchasing ? AppColors.dotEmpty : AppColors.accent, borderRadius: BorderRadius.circular(8)),
+              child: Center(
+                child: Text(
+                  selected?.packageType == PackageType.lifetime ? lang.t('premium.purchase') : lang.t('premium.subscribe'),
+                  style: AppFonts.pixel(fontSize: 13, color: Colors.white),
                 ),
               ),
             ),
-          const SizedBox(height: 2),
-          // Restore on its own line, then terms · privacy: no dot left at a line's end (review, m7).
-          _link(lang.t('premium.restore'), _restore),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(child: _link(lang.t('premium.terms'), () => _openLegal(_termsUrl, lang.t('premium.terms')))),
-              _dot(),
-              Flexible(child: _link(lang.t('premium.privacy'), () => _openLegal(_privacyUrl, lang.t('premium.privacy')))),
-            ],
           ),
-          if (canBuy) ...[
-            const SizedBox(height: 6),
-            Text(lang.t(PaywallOffer.disclaimerKey()),
-                style: AppFonts.dot(fontSize: 9, color: AppColors.textMuted).copyWith(height: 1.35), textAlign: TextAlign.center),
+        const SizedBox(height: 2),
+        // Terms · privacy; restore on the close button's row, no dot left at a line's end (review, m7).
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(child: _link(lang.t('premium.terms'), () => _openLegal(_termsUrl, lang.t('premium.terms')))),
+            _dot(),
+            Flexible(child: _link(lang.t('premium.privacy'), () => _openLegal(_privacyUrl, lang.t('premium.privacy')))),
           ],
+        ),
+        if (canBuy) ...[
+          const SizedBox(height: 4),
+          Text(lang.t(PaywallOffer.disclaimerKey()),
+              style: AppFonts.dot(fontSize: 9, color: AppColors.textMuted).copyWith(height: 1.35), textAlign: TextAlign.center),
         ],
-      ),
+      ],
     );
   }
 
@@ -670,7 +682,7 @@ class _OfferTile extends StatelessWidget {
       onTap: onTap,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: selected ? AppColors.accent.withValues(alpha: 0.12) : AppColors.shell,
           border: Border.all(color: selected ? AppColors.accent : AppColors.shellBorder, width: selected ? 1.5 : 1),
