@@ -8,7 +8,9 @@ import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/widgets/app_dialog.dart';
 import 'package:dian_dian/widgets/create_tracker_dialog.dart';
+import 'package:dian_dian/widgets/dashed_border.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
+import 'package:dian_dian/widgets/tracker_setting_choices.dart';
 
 import 'helpers.dart';
 
@@ -89,7 +91,7 @@ void main() {
       expect(find.text(text), findsOneWidget, reason: text);
     }
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue, reason: 'on for Cycle');
-    await tapText(tester, '+ Create');
+    await tapText(tester, 'Create');
     expect([h.closed, h.sink.log], [isFalse, isEmpty], reason: 'Cycle asks its consent first (open points)');
     expect(find.text('Health data'), findsOneWidget);
     await tester.tap(find.byKey(const Key('healthConsent.accept')));
@@ -103,32 +105,32 @@ void main() {
     expect(h.events, isEmpty, reason: 'a template is counted by the server, without the account');
   });
 
-  testWidgets('on a template\'s sheet: renamed, « Only the days it happens » puts the reminder to No', (tester) async {
+  testWidgets('on a template\'s sheet: renamed, « Only when it happens » puts the reminder to No', (tester) async {
     final h = await open(tester);
     await tapText(tester, 'Exercise');
     expect(find.text('APART'), findsNWidgets(2), reason: 'Rest and Sick');
     await tester.enterText(find.byType(TextField), 'Running');
-    await tapText(tester, 'Only the days it happens');
-    await tapText(tester, '+ Create');
+    await tapText(tester, 'Only when it happens');
+    await tapText(tester, 'Create');
     expect([h.created['title'], h.created['cadence'], h.created['reminder'], h.created['template']], ['Running', 'occasional', 'none', 'exercise']);
   });
 
   testWidgets('back to « Every day » on a template\'s sheet brings its reminder back (Charles, 2026-12-10)', (tester) async {
     final h = await open(tester);
     await tapText(tester, 'Sleep');
-    await tapText(tester, 'Only the days it happens');
-    await tapText(tester, 'Every day, even the days without');
-    await tapText(tester, '+ Create');
+    await tapText(tester, 'Only when it happens');
+    await tapText(tester, 'Every day');
+    await tapText(tester, 'Create');
     expect([h.created['cadence'], h.created['reminder']], ['daily', 'morning'], reason: 'Sleep reminds in the morning');
   });
 
   testWidgets('a reminder chosen while « Only the days it happens » stays when back to « Every day »', (tester) async {
     final h = await open(tester);
     await tapText(tester, 'Mood');
-    await tapText(tester, 'Only the days it happens');
+    await tapText(tester, 'Only when it happens');
     await tapText(tester, 'No');
-    await tapText(tester, 'Every day, even the days without');
-    await tapText(tester, '+ Create');
+    await tapText(tester, 'Every day');
+    await tapText(tester, 'Create');
     expect([h.created['cadence'], h.created['reminder']], ['daily', 'none']);
   });
 
@@ -136,7 +138,7 @@ void main() {
     final h = await open(tester);
     await tapText(tester, 'Mood');
     await tapText(tester, 'Morning');
-    await tapText(tester, '+ Create');
+    await tapText(tester, 'Create');
     expect(h.created['reminder'], 'morning');
   });
 
@@ -159,10 +161,10 @@ void main() {
     expect(find.text('An empty day = not noted yet · reminder in the evening'), findsOneWidget);
     expect(find.text('An empty day = nothing that day · no reminder'), findsOneWidget);
     expect(find.text('You can change this anytime in the tracker\'s settings.'), findsOneWidget);
-    await tapText(tester, '+ Create');
+    await tapText(tester, 'Create');
     expect([h.closed, h.sink.log], [false, isEmpty], reason: 'no answer yet');
     await tapText(tester, 'Only the days it happens');
-    await tapText(tester, '+ Create');
+    await tapText(tester, 'Create');
     expect(h.result!.legends, isEmpty, reason: 'one\'s own opens without a legend: its tip shows where they are made');
     expect(h.created, {'id': h.result!.page.id, 'title': 'Pill', 'cadence': 'occasional', 'reminder': 'none'});
     expect(h.events, ['tracker_created.custom.occasional']);
@@ -174,7 +176,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('"Exercise" is also a template (Workout, A little, Rest, Sick).'), findsOneWidget);
     await tapText(tester, 'Every day, even the days without');
-    await tapText(tester, '+ Create');
+    await tapText(tester, 'Create');
     expect([h.created['title'], h.created['template'], h.created['cadence']], ['sport', null, 'daily'], reason: 'kept as one\'s own');
     expect(h.events, ['tracker_created.custom.daily']);
   });
@@ -191,21 +193,22 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Humeur');
   });
 
-  testWidgets('on a sheet, the cadence\'s hints say nothing of the reminder: its own row says it (final review, M3)', (tester) async {
+  testWidgets('on a sheet, the cadence\'s hint says nothing of the reminder: its own row says it (final review, M3)', (tester) async {
     await open(tester);
     await tapText(tester, 'Sleep');
     expect(find.text('Empty day = not noted yet'), findsOneWidget);
+    await tapText(tester, 'Only when it happens');
     expect(find.text('Empty day = nothing that day'), findsOneWidget);
-    expect(find.textContaining('reminder in the evening'), findsNothing, reason: 'Sleep reminds in the morning');
+    expect(find.textContaining('reminder in the'), findsNothing, reason: 'Sleep reminds in the morning');
   });
 
   testWidgets('the buttons stay in view, under the body that scrolls, on both views (final review, M2)', (tester) async {
     await open(tester);
     Finder scrolled(String text) => find.ancestor(of: find.text(text), matching: find.byType(SingleChildScrollView));
-    expect(scrolled('+ Create'), findsNothing);
+    expect(scrolled('Create'), findsNothing);
     expect(scrolled('Cancel'), findsNothing);
     await tapText(tester, 'Cycle');
-    expect(scrolled('+ Create'), findsNothing);
+    expect(scrolled('Create'), findsNothing);
     expect(scrolled('‹ Templates'), findsNothing);
   });
 
@@ -239,14 +242,14 @@ void main() {
     final h = await open(tester);
     await tapText(tester, 'Cycle');
     await tester.enterText(find.byType(TextField), 'Règles');
-    await tapText(tester, 'Only the days it happens');
-    await tapText(tester, '+ Create');
+    await tapText(tester, 'Only when it happens');
+    await tapText(tester, 'Create');
     await tester.tap(find.byKey(const Key('healthConsent.cancel')));
     await tester.pumpAndSettle();
     expect([h.closed, h.sink.log, find.text('Health data').evaluate().isEmpty], [isFalse, isEmpty, isTrue]);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Règles');
     expect(find.text('Estimate the next periods'), findsOneWidget, reason: 'still the sheet, as it was');
-    await tapText(tester, '+ Create');
+    await tapText(tester, 'Create');
     expect(find.text('Health data'), findsOneWidget);
     await tester.tap(find.byKey(const Key('healthConsent.accept')));
     await tester.pumpAndSettle();
@@ -256,8 +259,98 @@ void main() {
   testWidgets('no other template asks: Sleep is made at once, without a consent', (tester) async {
     final h = await open(tester);
     await tapText(tester, 'Sleep');
-    await tapText(tester, '+ Create');
+    await tapText(tester, 'Create');
     expect([h.closed, find.text('Health data').evaluate().isEmpty, h.created.containsKey('healthConsent')], [isTrue, isTrue, isFalse]);
+  });
+
+  // --- The mockups of 2026-11-24 (histoires 1, 3, 4 and 6): parity pass ---
+
+  group('as the mockups draw it', () {
+    double top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text).first).dy;
+
+    testWidgets('the chips: a template\'s three dots before its name', (tester) async {
+      await open(tester);
+      final chip = find.ancestor(of: find.text('Sleep'), matching: find.byType(PressScale)).first;
+      final dots = find.descendant(of: chip, matching: find.byKey(const Key('create.chip.dot')));
+      expect(dots, findsNWidgets(3));
+      expect(tester.getTopLeft(dots.last).dx, lessThan(tester.getTopLeft(find.text('Sleep')).dx));
+    });
+
+    testWidgets('a dashed line between the templates and one\'s own; « Create » without a « + », faded until it can create', (tester) async {
+      await open(tester, language: Language.fr);
+      final line = find.byKey(const Key('create.separator'));
+      expect(line, findsOneWidget);
+      expect(top(tester, 'Émotions'), lessThan(tester.getTopLeft(line).dy));
+      expect(tester.getTopLeft(line).dy, lessThan(top(tester, 'Ou un tracker perso')));
+      expect(find.text('Créer'), findsOneWidget);
+      expect(find.text('+ Créer'), findsNothing);
+      double fade() => tester.widget<Opacity>(find.ancestor(of: find.text('Créer'), matching: find.byType(Opacity)).first).opacity;
+      expect(fade(), lessThan(1));
+      await tester.enterText(find.byType(TextField), 'Piano');
+      await tester.pumpAndSettle();
+      await tapText(tester, 'Tous les jours, même les jours sans');
+      expect(fade(), 1);
+    });
+
+    testWidgets('a name that is a template\'s: the proposal in a dashed frame, « PRENDRE » at its end', (tester) async {
+      await open(tester, language: Language.fr);
+      await tester.enterText(find.byType(TextField), 'sport');
+      await tester.pumpAndSettle();
+      const proposal = '«\u00A0Sport\u00A0» est aussi un modèle (Séance, Un peu, Repos, Malade).';
+      expect(find.ancestor(of: find.text(proposal), matching: find.byType(DashedBorder)), findsOneWidget);
+      expect(find.ancestor(of: find.text('PRENDRE'), matching: find.byType(DashedBorder)), findsOneWidget);
+    });
+
+    testWidgets('one\'s own: each answer has its round mark, filled once chosen', (tester) async {
+      await open(tester);
+      await tester.enterText(find.byType(TextField), 'Pill');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('choice.radio')), findsNWidgets(2));
+      expect(find.byKey(const Key('choice.radio.on')), findsNothing);
+      await tapText(tester, 'Only the days it happens');
+      expect(find.byKey(const Key('choice.radio.on')), findsOneWidget);
+    });
+
+    testWidgets('a template\'s sheet: « Modèle · Sommeil », its labelled parts in the mockup\'s order, the stats box after the reminder', (tester) async {
+      await open(tester, language: Language.fr);
+      await tapText(tester, 'Sommeil');
+      final order = [
+        'Modèle · Sommeil', 'Nom', 'Légende, prête', '9 h et +', '5 h et −', "Arrondi à l'heure la plus proche. On colorie le jour du réveil.",
+        'Vous le coloriez…', 'Rappel', 'Matin 9 h 00, soir 20 h 30 (dans Réglages › Rappels)',
+      ];
+      for (final t in order) {
+        expect(find.text(t), findsOneWidget, reason: t);
+      }
+      final ys = [for (final t in order) top(tester, t)];
+      expect(ys, [...ys]..sort(), reason: 'top to bottom: $order');
+      expect(tester.getTopLeft(find.byKey(const Key('sheet.stats'))).dy, greaterThan(top(tester, 'Matin 9 h 00, soir 20 h 30 (dans Réglages › Rappels)')));
+      expect(tester.getTopLeft(find.byType(TextField)).dy, greaterThan(top(tester, 'Nom')));
+      expect(tester.getTopLeft(find.byType(TextField)).dy, lessThan(top(tester, 'Légende, prête')));
+      expect(find.text('‹ Modèles'), findsOneWidget);
+      expect(find.text('Créer'), findsOneWidget);
+    });
+
+    testWidgets('a template\'s sheet: HAUT and BAS are words at the line\'s end, the colours parted by dashed lines', (tester) async {
+      await open(tester, language: Language.fr);
+      await tapText(tester, 'Sommeil');
+      expect(find.ancestor(of: find.text('HAUT'), matching: find.byWidgetPredicate((w) => w is Container && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).border != null)),
+          findsNothing, reason: 'no frame around the marker');
+      expect(find.byKey(const Key('legendPreview.rule')), findsNWidgets(5));
+    });
+
+    testWidgets('a template\'s sheet: the cadence as two short buttons side by side, what an empty day means under them', (tester) async {
+      await open(tester, language: Language.fr);
+      await tapText(tester, 'Sommeil');
+      double segment(String t) => tester.getTopLeft(find.ancestor(of: find.text(t), matching: find.byType(ChoiceSegment))).dy;
+      expect(segment('Tous les jours'), segment('Seulement quand ça arrive'));
+      expect(tester.getTopLeft(find.text('Tous les jours')).dx, lessThan(tester.getTopLeft(find.text('Seulement quand ça arrive')).dx));
+      expect(find.text('Case vide = pas encore noté'), findsOneWidget);
+      expect(find.text('Case vide = rien ce jour-là'), findsNothing);
+      expect(top(tester, 'Case vide = pas encore noté'), greaterThan(top(tester, 'Tous les jours')));
+      await tapText(tester, 'Seulement quand ça arrive');
+      expect(find.text('Case vide = rien ce jour-là'), findsOneWidget);
+      expect(find.text('Case vide = pas encore noté'), findsNothing);
+    });
   });
 
   // Charles, 2026-12-10, on his iPhone: the name typed, the question under it
@@ -299,7 +392,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Piano');
       await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isTrue);
-      await tester.tap(find.text('+ Create'));
+      await tester.tap(find.text('Create'));
       await tester.pumpAndSettle();
       expect(h.closed, isFalse);
       expect(tester.testTextInput.isVisible, isFalse, reason: 'the keyboard out of the way');
@@ -308,7 +401,7 @@ void main() {
       await tester.tap(find.text('Every day, even the days without'));
       await tester.pumpAndSettle();
       expect(find.text(pick), findsNothing, reason: 'answered');
-      await tester.tap(find.text('+ Create'));
+      await tester.tap(find.text('Create'));
       await tester.pumpAndSettle();
       expect([h.closed, h.created['title'], h.created['cadence']], [isTrue, 'Piano', 'daily']);
     });
@@ -326,7 +419,7 @@ void main() {
       final h = await openOnIphone(tester);
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('+ Create'));
+      await tester.tap(find.text('Create'));
       await tester.pumpAndSettle();
       expect([h.closed, tester.testTextInput.isVisible], [isFalse, isTrue]);
       expect(find.text(pick), findsNothing);

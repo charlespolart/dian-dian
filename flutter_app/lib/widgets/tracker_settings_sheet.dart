@@ -16,6 +16,7 @@ import '../providers/pages_provider.dart';
 import '../services/events_service.dart';
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
+import 'dashed_border.dart';
 import 'legend_editor_dialog.dart';
 import 'press_scale.dart';
 import 'tracker_setting_choices.dart';
@@ -63,11 +64,18 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
     _reminderBefore = widget.reminderBefore;
   }
 
-  /// A group of rows, in highlight when the panel was opened for them.
+  /// A group of rows, in highlight when the panel was opened for them:
+  /// framed in green, as the mockup draws it (histoire 2).
   Widget _group(String key, List<Widget> rows) => Container(
         key: widget.highlight ? Key(key) : null,
         padding: widget.highlight ? const EdgeInsets.all(6) : EdgeInsets.zero,
-        decoration: widget.highlight ? BoxDecoration(color: Color.lerp(AppColors.accent, AppColors.shell, 0.86), borderRadius: BorderRadius.circular(8)) : null,
+        decoration: widget.highlight
+            ? BoxDecoration(
+                color: Color.lerp(AppColors.okBorder, AppColors.shell, 0.82),
+                border: Border.all(color: AppColors.okBorder, width: 1.5),
+                borderRadius: BorderRadius.circular(10),
+              )
+            : null,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows),
       );
 
@@ -155,10 +163,17 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(child: Text(lang.t('trackerSettings.title'), style: AppFonts.pixel(fontSize: 16, color: AppColors.title))),
+            Center(
+              child: Text(
+                lang.t('trackerSettings.titleOf').replaceAll('{name}', page.title),
+                textAlign: TextAlign.center,
+                style: AppFonts.pixel(fontSize: 16, color: AppColors.title),
+              ),
+            ),
             const SizedBox(height: 12),
-            Center(child: Text(_badge(page, legends, lang), textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted))),
+            _badgePill(page, legends, lang),
             const SizedBox(height: 12),
+            SettingTitle(lang.t('sheet.name'), muted: true),
             TextField(
               controller: _name,
               inputFormatters: const [Utf16LengthLimit(35)],
@@ -171,40 +186,25 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
               ),
             ),
             const SizedBox(height: 12),
+            SettingTitle(lang.t('tracker.legend'), muted: true),
             _legendRow(legends, lang),
             const SizedBox(height: 14),
             _group('settings.highlight.fill', [
               SettingTitle(lang.t('sheet.colorIt')),
-              SettingChoice(
-                title: lang.t('trackerSettings.daily'),
-                hint: lang.t('trackerSettings.dailyHint'),
-                selected: page.cadence == Cadence.daily,
-                onTap: () => _setCadence(page, Cadence.daily),
-              ),
-              SettingChoice(
-                title: lang.t('trackerSettings.occasional'),
-                hint: lang.t('trackerSettings.occasionalHint'),
-                selected: page.cadence == Cadence.occasional,
-                onTap: () => _setCadence(page, Cadence.occasional),
-              ),
+              CadenceSegments(value: page.cadence, lang: lang, onChanged: (c) => _setCadence(page, c)),
             ]),
             if (legends.length >= 2) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               SettingTitle(lang.t('trackerSettings.colorsGo')),
-              SettingChoice(
-                title: lang.t('legend.order.scale'),
-                hint: lang.t('legend.order.scaleHint'),
-                selected: page.scale == true,
-                onTap: () => _setOrder(page, true),
-              ),
-              SettingChoice(
-                title: lang.t('legend.order.kinds'),
-                hint: lang.t('legend.order.kindsHint'),
-                selected: page.scale == false,
-                onTap: () => _setOrder(page, false),
+              // What each answer does to the stats, in its button (Charles, 2026-12-10).
+              ChoiceSegments<bool>(
+                options: [(true, lang.t('legend.order.scale')), (false, lang.t('legend.order.kinds'))],
+                hints: [lang.t('trackerSettings.scaleStats'), lang.t('trackerSettings.kindsStats')],
+                value: page.scale,
+                onChanged: (scale) => _setOrder(page, scale),
               ),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             _group('settings.highlight.reminder', [
               SettingTitle(lang.t('reminder.title')),
               ReminderChoices(value: page.reminder, lang: lang, onChanged: (r) => _setReminder(page, r)),
@@ -251,41 +251,64 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
     );
   }
 
-  /// Where its words come from: its template, kept or left, or its own.
-  String _badge(PageModel page, List<LegendModel> legends, LanguageProvider lang) {
+  /// Where its words come from — its template, kept or left, or its own —
+  /// in a pill on the left: a plain frame for a template, a dashed one for
+  /// one's own (mockups of 2026-11-24).
+  Widget _badgePill(PageModel page, List<LegendModel> legends, LanguageProvider lang) {
     final shape = shapeOf(page, legends);
-    return switch (shape.badge) {
+    final text = switch (shape.badge) {
       ShapeBadge.template => lang.t('trackerSettings.badgeTemplate').replaceAll('{name}', shape.template!.title(lang.lang)),
       ShapeBadge.left => lang.t('trackerSettings.badgeLeft').replaceAll('{name}', shape.template!.title(lang.lang)),
       ShapeBadge.custom => lang.t('trackerSettings.badgeCustom'),
     };
+    final words = Text(text, style: AppFonts.dot(fontSize: 11, color: AppColors.text));
+    const padding = EdgeInsets.symmetric(horizontal: 9, vertical: 5);
+    final template = shape.badge == ShapeBadge.template;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        key: const Key('settings.badge'),
+        padding: template ? padding : EdgeInsets.zero,
+        decoration: BoxDecoration(
+          color: AppColors.inputBg,
+          border: template ? Border.all(color: softBorder) : null,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: template ? words : DashedBorder(color: AppColors.inputBorder, borderRadius: 12, padding: padding, child: words),
+      ),
+    );
   }
 
-  /// The legend's dots, and « Modifier la légende › ».
-  Widget _legendRow(List<LegendModel> legends, LanguageProvider lang) => Row(
-        children: [
-          Expanded(
-            child: Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              children: [
-                for (final l in legends)
-                  Container(width: 12, height: 12, decoration: BoxDecoration(shape: BoxShape.circle, color: LegendPreview.colorOf(l.color))),
-              ],
-            ),
+  /// The legend's dots, and « Modifier la légende › », in a frame of their
+  /// own; a tap anywhere on it opens the legend.
+  Widget _legendRow(List<LegendModel> legends, LanguageProvider lang) => PressScale(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          // Asked for: the tips' `legend.editor` (not the order check the app opens itself).
+          Provider.of<TipJournal?>(context, listen: false)?.note(Usage.legendEditor);
+          LegendEditorDialog.show(context, pageId: widget.pageId);
+        },
+        child: Container(
+          key: const Key('settings.legendRow'),
+          constraints: const BoxConstraints(minHeight: 38),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: AppColors.inputBg, border: Border.all(color: softBorder), borderRadius: BorderRadius.circular(8)),
+          child: Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 3,
+                  runSpacing: 3,
+                  children: [
+                    for (final l in legends)
+                      Container(width: 14, height: 14, decoration: BoxDecoration(shape: BoxShape.circle, color: LegendPreview.colorOf(l.color))),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(lang.t('trackerSettings.editLegend'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+            ],
           ),
-          PressScale(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              // Asked for: the tips' `legend.editor` (not the order check the app opens itself).
-              Provider.of<TipJournal?>(context, listen: false)?.note(Usage.legendEditor);
-              LegendEditorDialog.show(context, pageId: widget.pageId);
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Text(lang.t('trackerSettings.editLegend'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
-            ),
-          ),
-        ],
+        ),
       );
 }

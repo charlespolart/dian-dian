@@ -331,6 +331,15 @@ class AppTheme {
         hintStyle: AppFonts.dot(fontSize: 14, color: c.textMuted),
         labelStyle: AppFonts.dot(fontSize: 14, color: c.inputText),
       ),
+      // A pill, as the mockups of 2026-11-24 draw it: the accent on, the
+      // input border off, the same light thumb either way, no outline.
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? c.accent : c.inputBorder),
+        trackOutlineColor: const WidgetStatePropertyAll(Color(0x00000000)),
+        thumbColor: const WidgetStatePropertyAll(Color(0xFFFFFFFF)),
+        // An icon, even an empty one, keeps the thumb as big off as on.
+        thumbIcon: const WidgetStatePropertyAll(Icon(null)),
+      ),
     );
   }
 }

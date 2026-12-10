@@ -306,8 +306,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mood'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('+ Create'));
-    await tester.tap(find.text('+ Create'));
+    await tester.ensureVisible(find.text('Create'));
+    await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
     expect(h.selected, [h.pages.pages.last.id]);
     expect(h.pages.pages.last.template, 'mood');
@@ -327,8 +327,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Only the days it happens'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('+ Create'));
-    await tester.tap(find.text('+ Create'));
+    await tester.ensureVisible(find.text('Create'));
+    await tester.tap(find.text('Create'));
     await tester.pump();
     expect(tester.testTextInput.isVisible, isFalse, reason: 'the keyboard goes with the window, not after it');
     await tester.pumpAndSettle();

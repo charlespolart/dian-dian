@@ -13,6 +13,7 @@ import '../providers/pages_provider.dart';
 import '../services/events_service.dart';
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
+import 'dashed_border.dart';
 import 'health_consent_dialog.dart';
 import 'press_scale.dart';
 import 'tracker_setting_choices.dart';
@@ -225,14 +226,16 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
       children: [
         Center(child: Text(lang.t('tracker.newTracker'), style: AppFonts.pixel(fontSize: 16, color: AppColors.title))),
         const SizedBox(height: 16),
-        SettingTitle(lang.t('create.fromTemplate')),
+        SettingTitle(lang.t('create.fromTemplate'), muted: true),
         Wrap(
           spacing: 6,
           runSpacing: 6,
           children: [for (final t in trackerTemplates) _chip(t, lang)],
         ),
-        const SizedBox(height: 16),
-        SettingTitle(lang.t('create.custom')),
+        const SizedBox(height: 14),
+        DashedLine(key: const Key('create.separator'), color: softBorder),
+        const SizedBox(height: 12),
+        SettingTitle(lang.t('create.custom'), muted: true),
         TextField(
           controller: _name,
           focusNode: _focus,
@@ -247,27 +250,35 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
           ),
           onSubmitted: (_) => _createCustom(),
         ),
+        // The template proposed, in a dashed frame: a way out, not a step.
         if (proposed != null) ...[
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  lang
-                      .t('create.proposal')
-                      .replaceAll('{name}', proposed.title(lang.lang))
-                      .replaceAll('{labels}', [for (final l in proposed.form(TemplateForm.fresh)) l.label(lang.lang)].join(', ')),
-                  style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted),
-                ),
+          DecoratedBox(
+            decoration: BoxDecoration(color: AppColors.inputBg, borderRadius: BorderRadius.circular(8)),
+            child: DashedBorder(
+              color: AppColors.accent,
+              borderRadius: 8,
+              padding: const EdgeInsets.only(left: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      lang
+                          .t('create.proposal')
+                          .replaceAll('{name}', proposed.title(lang.lang))
+                          .replaceAll('{labels}', [for (final l in proposed.form(TemplateForm.fresh)) l.label(lang.lang)].join(', ')),
+                      style: AppFonts.dot(fontSize: 12, color: AppColors.text),
+                    ),
+                  ),
+                  WordButton(
+                    label: lang.t('create.take'),
+                    onTap: () => _openSheet(proposed),
+                    style: AppFonts.pixel(fontSize: 10, color: AppColors.accent),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              WordButton(
-                label: lang.t('create.take'),
-                onTap: () => _openSheet(proposed),
-                style: AppFonts.pixel(fontSize: 11, color: AppColors.accent),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-              ),
-            ],
+            ),
           ),
         ],
         if (name.isNotEmpty)
@@ -276,7 +287,10 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 12),
-              SettingTitle(lang.t('create.question')),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(lang.t('create.question'), style: AppFonts.dot(fontSize: 14, color: AppColors.text)),
+              ),
               CadenceChoices(value: _cadence, lang: lang, onChanged: (c) => setState(() => _cadence = c)),
               if (_askCadence && _cadence == null) ...[
                 const SizedBox(height: 4),
@@ -330,24 +344,28 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
         behavior: HitTestBehavior.opaque,
         onTap: () => _openSheet(t),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           decoration: BoxDecoration(
             color: AppColors.inputBg,
-            border: Border.all(color: AppColors.inputBorder),
-            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: softBorder),
+            borderRadius: BorderRadius.circular(12),
           ),
+          // Its palette first, then its name (mockups of 2026-11-24).
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(t.title(lang.lang), style: AppFonts.dot(fontSize: 12, color: AppColors.text)),
-              const SizedBox(width: 6),
               for (final c in colors.take(3))
-                Container(
-                  width: 8,
-                  height: 8,
-                  margin: const EdgeInsets.only(left: 2),
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: LegendPreview.colorOf(c)),
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: Container(
+                    key: const Key('create.chip.dot'),
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: LegendPreview.colorOf(c)),
+                  ),
                 ),
+              const SizedBox(width: 4),
+              Text(t.title(lang.lang), style: AppFonts.dot(fontSize: 12, color: AppColors.text)),
             ],
           ),
         ),
@@ -355,16 +373,21 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
     );
   }
 
+  /// « Créer », faded until it can create (mockups of 2026-11-24); a tap
+  /// still says what is missing.
   Widget _createButton(LanguageProvider lang, {required bool enabled, required VoidCallback onTap}) => PressScale(
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: enabled ? AppColors.btnAdd : AppColors.inputBg,
-            border: Border.all(color: enabled ? AppColors.btnAddBorder : AppColors.inputBorder),
-            borderRadius: BorderRadius.circular(6),
+        child: Opacity(
+          opacity: enabled ? 1 : 0.45,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.btnAdd,
+              border: Border.all(color: AppColors.btnAddBorder),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(lang.t('common.create'), style: AppFonts.pixel(fontSize: 12, color: AppColors.btnAddText)),
           ),
-          child: Text(lang.t('common.create'), style: AppFonts.pixel(fontSize: 12, color: enabled ? AppColors.btnAddText : AppColors.textMuted)),
         ),
       );
 
@@ -379,8 +402,15 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Center(child: Text(lang.t('tracker.newTracker'), style: AppFonts.pixel(fontSize: 16, color: AppColors.title))),
-        const SizedBox(height: 16),
+        Center(
+          child: Text(
+            lang.t('sheet.title').replaceAll('{name}', t.title(lang.lang)),
+            textAlign: TextAlign.center,
+            style: AppFonts.pixel(fontSize: 16, color: AppColors.title),
+          ),
+        ),
+        const SizedBox(height: 14),
+        SettingTitle(lang.t('sheet.name'), muted: true),
         TextField(
           controller: _sheetName,
           inputFormatters: const [Utf16LengthLimit(35)],
@@ -393,33 +423,21 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
           ),
         ),
         const SizedBox(height: 12),
+        SettingTitle(lang.t('sheet.legendReady'), muted: true),
         LegendPreview(
           rows: [for (final l in form) (color: l.color, label: l.label(lang.lang), inScale: l.inScale)],
           scale: t.scale,
           lang: lang,
         ),
         if (usage != null) ...[
-          const SizedBox(height: 6),
-          Text(usage, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+          const SizedBox(height: 8),
+          Text(usage, style: AppFonts.dot(fontSize: 12, color: AppColors.text)),
         ],
-        // What its stats will say (lot 2).
-        const SizedBox(height: 8),
-        Container(
-          key: const Key('sheet.stats'),
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: Color.lerp(AppColors.accent, AppColors.shell, 0.9),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text(t.statsLine(lang.lang, estimate: _sheetCadence == Cadence.occasional && _sheetEstimate), style: AppFonts.dot(fontSize: 11, color: AppColors.text)),
-        ),
         const SizedBox(height: 12),
         SettingTitle(lang.t('sheet.colorIt')),
-        CadenceChoices(
+        CadenceSegments(
           value: _sheetCadence,
           lang: lang,
-          reminderHints: false,
           // « Seulement quand » has no reminder (the plan's amendment).
           onChanged: (c) => setState(() {
             if (c == _sheetCadence) return;
@@ -433,7 +451,7 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
             }
           }),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         SettingTitle(lang.t('reminder.title')),
         ReminderChoices(
           value: _sheetReminder,
@@ -456,6 +474,19 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
             ],
           ),
         ],
+        // What its stats will say (lot 2), last before the buttons.
+        const SizedBox(height: 12),
+        Container(
+          key: const Key('sheet.stats'),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: AppColors.inputBg,
+            border: Border.all(color: softBorder),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(t.statsLine(lang.lang, estimate: _sheetCadence == Cadence.occasional && _sheetEstimate), style: AppFonts.dot(fontSize: 12, color: AppColors.text)),
+        ),
       ],
     );
   }
