@@ -46,7 +46,7 @@ propres traitements).
 
 | Qui | Rôle | Ce qu'il reçoit | Où | Contrat et transfert hors d'Europe | Source, lue le 2026-11-26 |
 |---|---|---|---|---|---|
-| Vultr (Vultr Holdings LLC, États-Unis) | sous-traitant : le serveur | tout ce que le serveur traite, base comprise | centre de Paris, France | avenant de traitement (DPA) demandé par ticket le 2026-12-08 ; Vultr le fait signer par DocuSign, **signature en attente** (OVERRIDE, signataire : son président) ; clauses contractuelles types d'après sa documentation ; inscription au Data Privacy Framework non confirmée | `docs.vultr.com/support/platform/compliance/does-vultr-offer-a-data-processing-addendum`, `…/are-vultr-services-gdpr-compliant` |
+| Vultr (The Constant Company, LLC, États-Unis ; contact privacy@vultr.com) | sous-traitant : le serveur | tout ce que le serveur traite, base comprise | centre de Paris, France | avenant de traitement (« Data Protection Addendum », 2026) demandé par ticket le 2026-12-08, **signé par OVERRIDE le 2026-12-10** (DocuSign, Charles Polart, président) ; contre-signature de Vultr attendue ; transferts couverts par les clauses contractuelles types de l'UE, module 2 (responsable → sous-traitant), son annexe C ; copie signée gardée par Charles, hors du dépôt | `docs.vultr.com/support/platform/compliance/does-vultr-offer-a-data-processing-addendum`, `…/are-vultr-services-gdpr-compliant` |
 | Cloudflare (Cloudflare, Inc., États-Unis) | sous-traitant : stockage R2 des sauvegardes ; acheminement des e-mails reçus à l'adresse de contact | les sauvegardes, chiffrées avant de quitter le serveur et illisibles sans une clé que Cloudflare n'a pas ; les messages écrits à l'adresse de contact, le temps de les faire suivre : sa documentation dit qu'Email Routing les fait suivre en temps réel, sans file d'attente ni nouvel essai de sa part, et montre dans le tableau de bord un journal de l'acheminement (expéditeur, destinataire, objet, date, résultat ; sa durée n'est pas donnée pour Email Routing) ; aucune page ne dit que le corps d'un message est gardé (lu le 2026-12-08 ; écart fermé) | R2 : juridiction Union européenne (le point d'accès du dépôt est en `.eu.r2.cloudflarestorage.com`) | DPA inclus dans ses conditions (il couvre les « Services » que Cloudflare traite pour le client, sans nommer Email Routing) ; inscrit au Data Privacy Framework, clauses contractuelles types en second | `cloudflare.com/dpa`, `cloudflare.com/trust-hub/gdpr` ; `developers.cloudflare.com/email-routing/postmaster`, `…/email-routing/get-started/email-routing-analytics` (lus le 2026-12-08) |
 | Resend (Resend, Inc., États-Unis) | sous-traitant : envoi des e-mails | l'adresse du destinataire, l'objet et le corps de chaque e-mail (fiches 5 et 6), gardés 30 jours | États-Unis | DPA en vigueur pour tout compte ; clauses contractuelles types, et inscription au Data Privacy Framework | `resend.com/legal/dpa`, `resend.com/security/gdpr` |
 | RevenueCat (RevenueCat, Inc., États-Unis) | sous-traitant : état des achats | l'identifiant du compte (un UUID), les reçus d'achat des stores, des informations techniques sur l'appareil ; jamais l'adresse e-mail (fiche 4). Depuis le chantier 9, lot 4, le serveur l'interroge aussi (clé secrète d'API v2, « Customer information » en lecture et écriture et « Project configuration » en lecture seule, gardée sur le serveur seul) : ce que porte un compte, qui porte un achat, le nom des produits et les apps du projet, déplacer un achat, effacer un client | États-Unis | DPA inclus dans ses conditions (version en vigueur depuis août 2026) ; clauses contractuelles types ; le Data Privacy Framework n'y est pas mentionné. Une demande d'effacement est à notre charge : le DPA ne décrit aucun moyen ; le serveur la fait par l'API à chaque suppression ou effacement d'un compte | `revenuecat.com/dpa`, `revenuecat.com/gdpr` |
@@ -61,9 +61,11 @@ télécharge leurs fichiers publics.
 
 Le serveur est une machine virtuelle louée à Vultr dans son centre de Paris.
 La base PostgreSQL, le backend et le serveur web (Caddy) y tournent ; seuls
-les ports du web et de SSH sont ouverts. Vultr est une société américaine :
-son avenant de traitement est **à demander par Charles** et à citer ici avec
-sa date.
+les ports du web et de SSH sont ouverts. Vultr est une société américaine
+(The Constant Company, LLC) : son avenant de traitement est signé par
+OVERRIDE le 2026-12-10, la contre-signature de Vultr est attendue ; les
+transferts vers les États-Unis y sont couverts par les clauses
+contractuelles types de l'UE, module 2 (responsable → sous-traitant).
 
 Toute la base est sauvegardée, chiffrée, vers Cloudflare R2 dans la
 juridiction Union européenne (fiche 11). Les e-mails partent par Resend et
@@ -182,7 +184,7 @@ Serveur privé virtuel loué à Vultr, dans son centre de Paris : les compteurs
 sont dans la base PostgreSQL de ce serveur, en France. Comme le reste de la
 base, ils figurent dans ses sauvegardes chiffrées, envoyées vers Cloudflare
 R2 dans la juridiction Union européenne (fiche 11). L'avenant de traitement
-de Vultr est demandé (2026-12-08), signature en attente : voir « Hébergement,
+de Vultr est signé par OVERRIDE le 2026-12-10 : voir « Hébergement,
 transferts et sauvegardes ».
 
 Deux services sont interrogés par le serveur, sans qu'aucune donnée de
@@ -514,8 +516,9 @@ d'usage.
 - *Mineurs* : en France, avant 15 ans, le consentement se donne avec un
   parent (article 45 de la loi Informatique et Libertés) ; la fenêtre et
   la politique le disent ; l'app ne vérifie pas l'âge.
-- *Sous-traitant* : l'avenant de traitement de Vultr est demandé le
-  2026-12-08, sa signature par DocuSign est en attente (« Écarts connus »).
+- *Sous-traitant* : l'avenant de traitement de Vultr, demandé le
+  2026-12-08, est signé par OVERRIDE le 2026-12-10 (clauses contractuelles
+  types, module 2) ; la contre-signature de Vultr est attendue.
   Les sauvegardes automatiques de Vultr, des copies du disque non chiffrées
   par nous et de durée non publiée, sont coupées le 2026-12-08 (fiche 11).
 - *Conclusion* : avec ces mesures, le risque résiduel est acceptable.
@@ -1002,7 +1005,7 @@ Lus sur le serveur de production, sans rien y changer.
 |---|---|---|---|
 | Les versions 1.4.0 et antérieures, encore installées, démarrent le SDK de Google à l'ouverture et affichent de la publicité sans demander de consentement | 9 | l'app 2.0.0 n'a plus de publicité (Charles, 2026-12-10 ; le consentement du chantier 11, retiré avant publication, ne sert plus). À la sortie de la 2.0.0 : archiver les blocs d'annonces dans AdMob (plus aucune annonce servie ; le SDK de ces versions démarre encore à l'ouverture) ; fermé quand ces versions auront disparu | Charles, à la sortie de la 2.0.0 |
 | Les journaux n'ont pas de durée maximale tant que la release n'est pas déployée | 10 | le déploiement de la release unique (6 mois au plus ensuite) | Charles, en déployant |
-| L'avenant de traitement de Vultr n'est pas signé | « Sous-traitants », 3 | demandé par ticket le 2026-12-08 ; Vultr envoie un DocuSign au signataire d'OVERRIDE : le signer **avant la sortie de la release** (le serveur garde des données de santé), puis donner à Fable la date et le mécanisme de transfert que Vultr confirme | Charles |
+| L'avenant de traitement de Vultr attend sa contre-signature | « Sous-traitants », 3 | **signé par OVERRIDE le 2026-12-10** (clauses contractuelles types, module 2) ; Vultr contre-signe : garder sa copie contre-signée avec les papiers de la société, hors du dépôt public | Charles |
 | Ce que Cloudflare garde d'un e-mail qu'il achemine n'était pas établi | « Sous-traitants » | **fermé le 2026-12-08** : sa documentation dit un acheminement en temps réel, sans file d'attente, et un journal de l'acheminement ; aucun corps de message gardé n'y est décrit | — |
 | Boîte de contact chez Microsoft | « Sous-traitants » | la relever dans le tableau de bord (les sauvegardes de Vultr : **fermé le 2026-12-08**, coupées, fiche 11) | Charles |
 | Les messages de contact ne s'effacent pas tout seuls au bout de 3 ans (Outlook personnel ne le permet pas) | 6 | Charles s'en charge dans Outlook | Charles |
