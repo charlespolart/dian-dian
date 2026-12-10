@@ -942,12 +942,16 @@ création de compte : « Nom d'utilisateur et mot de passe » et « OAuth » ; �
 la publication de la release, « Nom d'utilisateur, mot de passe et autres
 méthodes d'authentification » (le code par e-mail), et OAuth (FABLE).
 
-**App Store — Confidentialité de l'app.** Aucune donnée « utilisée pour le
-suivi » (l'app n'affiche pas l'écran ATT).
+**App Store — Confidentialité de l'app.** La fiche publiée déclarait en fait
+« Identifiant de l'appareil » « utilisé à des fins de suivi », pour les
+publicités tierces (AdMob ; relevé sur la fiche le 2026-12-10), alors que
+l'app n'affiche pas l'écran ATT ; cette ligne part avec la 2.0.0, et avec
+elle tout suivi.
 
 | Type | Liée à l'utilisateur | Finalités |
 |---|---|---|
-| Adresse e-mail, Identifiant de l'utilisateur, Identifiant de l'appareil, Autres données | déjà déclarés avant (inchangés) | |
+| Adresse e-mail, Identifiant de l'utilisateur, Autres données | déjà déclarés avant (inchangés) | fonctionnalité de l'app |
+| Identifiant de l'appareil | non | publicités tierces, suivi (AdMob seul : l'app n'envoie aucun identifiant d'appareil, et RevenueCat n'en lit que si l'app appelle `collectDeviceIdentifiers`, ce qu'elle ne fait pas) |
 | Santé, Activité physique | oui | fonctionnalité de l'app, analyses |
 | Achats | oui | fonctionnalité de l'app, analyses |
 | Interaction avec le produit | oui | analyses, publicités tierces |
@@ -973,7 +977,8 @@ encore des bannières ; les deux fiches décrivent la version publiée).
   collectées, non partagées, finalité analyse seulement (fiche 7).
 - App Store, « Confidentialité de l'app » : retirer « Données
   publicitaires, Emplacement approximatif, Données de performance, Autres
-  données de diagnostic » et « Données sur les pannes » (AdMob seul) ;
+  données de diagnostic », « Données sur les pannes » et « Identifiant de
+  l'appareil » (AdMob seul ; plus aucune donnée utilisée pour le suivi) ;
   « Interaction avec le produit » : analyses seulement, plus « publicités
   tierces ».
 - App Store, « Classification d'âge » : publicité Non.
