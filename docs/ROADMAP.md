@@ -172,7 +172,8 @@ devenir anxiogène (ton cozy / pixel-art). À reprendre par un spec
   premium) et peut-être plus de rattrapages. Point d'attention : la règle
   « récompenses purement symboliques » (pas de valeur économique) tient
   toujours, le rattrapage est une tolérance, pas une monnaie ; et une pub
-  récompensée est un nouveau format AdMob à intégrer. La « vie »
+  récompensée est un nouveau format AdMob à intégrer (caduc depuis le
+  2026-12-10 : plus aucune pub dans l'app, la pub vidéo est exclue). La « vie »
   hebdomadaire proposée le 14 (un jour manqué pardonné) est une variante
   plus simple du même besoin. Deux séries distinctes : la série **globale**
   d'engagement (jour où l'utilisateur a saisi quelque chose, quelle que soit
@@ -231,7 +232,8 @@ Vérifié le 2026-11-25 : le projet est déjà en Flutter 3.47.5 et Dart 3.13.4
 pas de mise à jour de Flutter avant ce chantier.
 Construit le 2026-11-26 (chantier 3) : AGP 9.1.1, Gradle 9.3.1, Kotlin 2.4.0,
 `compileSdk` 37 ; R8 était déjà actif (Flutter le met sur tout build
-release) ; bannière au-dessus de la barre système, sur Android et iPhone.
+release) ; bannière au-dessus de la barre système, sur Android et iPhone
+(sans objet depuis le 2026-12-10 : plus de bannière).
 Reste l'essai sur appareil de Charles.
 
 ### 7. Esthétique : animations, sons, vibrations, écran de lancement — fusionné sur master le 2026-10-28
@@ -441,6 +443,11 @@ formulaire certifié. Charles : le chantier entre dans la release unique.
   la première bannière d'un compte gratuit, « Choix publicitaires » dans
   les réglages, rien pour Premium, pas d'écran de suivi d'Apple).
 - Le constat et sa source : `docs/REGISTRE.md`, fiche 9.
+- **Remplacé le 2026-12-10** : plus aucune publicité pour personne, dès
+  l'app 2.0.0 (Charles : les bannières ne rapportaient presque rien et
+  donnaient une raison de partir, le but est de fidéliser). Le chantier 11
+  est retiré avant d'avoir été publié ; la politique (backend 1.3.1) dit
+  que l'app n'affiche plus de pub.
 
 ## Fait récemment
 - 2026-11-26 : registre RGPD complet (`docs/REGISTRE.md`, onze fiches, les

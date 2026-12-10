@@ -21,7 +21,6 @@ import '../services/sync_service.dart';
 import '../services/tip_journal.dart';
 import '../theme/app_theme.dart';
 import '../widgets/confirm_dialog.dart';
-import '../widgets/ad_banner.dart';
 import '../widgets/download_app_banner.dart';
 import '../widgets/swipe_nav.dart';
 import '../widgets/slide_switcher.dart';
@@ -512,7 +511,7 @@ class _PageListScreenState extends State<PageListScreen> {
                             builder: (context, constraints) {
                               final metrics = gridMetrics(constraints.maxWidth);
                               // The grid runs to the screen's edge, under the system bar
-                              // (edge to edge) and what is pinned above it (banner, + button).
+                              // (edge to edge) and what is pinned above it (the + button; on the web, the download banner).
                               final bottomRoom = MediaQuery.viewPaddingOf(context).bottom + (_bannerVisible ? 90.0 : 80.0);
                               final revealIndex = widget.revealPageId == null
                                   ? -1
@@ -710,24 +709,12 @@ class _PageListScreenState extends State<PageListScreen> {
               ),
             ],
           ),
-          // Ad banner pinned to bottom (mobile free users only)
-          const Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: AdBannerWidget(),
-          ),
-
           // FAB positioned manually, above the system bar (the screen runs
-          // edge to edge under it: Android 15+, iPhone) and above the banner.
+          // edge to edge under it: Android 15+, iPhone) and, on the web,
+          // above the download banner.
           Positioned(
             right: 16,
-            bottom: MediaQuery.viewPaddingOf(context).bottom +
-                (_bannerVisible
-                    ? 56
-                    : (!kIsWeb && !context.read<PremiumProvider>().isPremium
-                          ? 66
-                          : 16)),
+            bottom: MediaQuery.viewPaddingOf(context).bottom + (_bannerVisible ? 56 : 16),
             child: PressScale(
               key: _plusKey,
               onTap: _createPage,

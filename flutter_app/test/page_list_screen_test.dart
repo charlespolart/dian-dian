@@ -12,7 +12,6 @@ import 'package:dian_dian/providers/legends_provider.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/screens/page_list_screen.dart';
-import 'package:dian_dian/services/ad_service.dart';
 import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/sync_service.dart';
@@ -108,7 +107,6 @@ ScrollPosition gridPosition(WidgetTester tester) =>
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    AdService().disable();
   });
 
   testWidgets('the stats icon, « My stats » for a screen reader, opens the summary; a tracker it opens with a page\'s days gets them', (tester) async {
@@ -132,7 +130,8 @@ void main() {
 
   // Edge to edge (Android 15+, iPhone), the screen runs under the system bar:
   // the + button keeps its distance above it, not above the screen's edge.
-  for (final (name, vip, above) in [('a free account (room for the banner)', false, 66.0), ('a Premium account', true, 16.0)]) {
+  // The same for every account since there is no banner (2.0.0).
+  for (final (name, vip, above) in [('a free account', false, 16.0), ('a Premium account', true, 16.0)]) {
     testWidgets('$name: the + button stays above the system bar', (tester) async {
       phone(tester);
       // 48 logical points of system bar (the view's padding is in physical pixels).
@@ -150,7 +149,7 @@ void main() {
   }
 
   // Scrolled to the end, the last row of cards stays clear of what is pinned
-  // to the bottom: the system bar, then the banner (free) or the + button.
+  // to the bottom: the system bar, then the + button.
   for (final (name, vip) in [('a free account', false), ('a Premium account', true)]) {
     testWidgets('$name, scrolled to the end: the last cards end above the system bar and what sits on it', (tester) async {
       phone(tester);
@@ -169,7 +168,7 @@ void main() {
     });
   }
 
-  testWidgets('back from a tracker at the end of the list, its card is scrolled above the system bar and the banner', (tester) async {
+  testWidgets('back from a tracker at the end of the list, its card is scrolled above the system bar and the + button', (tester) async {
     phone(tester);
     tester.view.viewPadding = FakeViewPadding(bottom: 48 * tester.view.devicePixelRatio);
     tester.view.padding = FakeViewPadding(bottom: 48 * tester.view.devicePixelRatio);

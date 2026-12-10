@@ -80,7 +80,7 @@ RevenueCat) sont en anglais ; les textes de l'app vouvoient.
 | 8 | Astuces : les fonctions cachées montrées une à une, carnet d'astuces, événements | `2026-11-25-feature-tips-design.md` ; maquettes https://claude.ai/artifact/3HsujtgXLrre5FbtaViGmE | lot 1 : construit le 2026-12-07 sans champ du serveur (le téléphone a la copie complète depuis le chantier 10 ; plan `docs/superpowers/plans/2026-12-07-feature-tips-lot1.md`) ; 5 lot 1 si déjà là (la roue des réglages pour l'astuce 8) ; lot 2 (astuces du zoom) : construit le 2026-12-08 après le zoom (7), plan `docs/superpowers/plans/2026-12-08-zoom-tips.md` ; les événements avec le registre RGPD ; le lot 1 juste après les rappels (4), *mon choix* du 2026-11-25 | à estimer |
 | 9 | Entrer sans mur : compte sans identité créé en coulisse, écran d'accueil à quatre boutons, e-mail par code, créer son compte ou rejoindre le sien, Premium sans compte (achat, restauration, reprise des trackers par l'achat), annonces entre deux téléphones, clé dans le trousseau iCloud, écran « Mes données », clé de restauration Android en dernier lot | `2026-11-25-account-later-design.md` ; cas illustrés `2026-11-26-sans-compte-hors-ligne-stories.html` | 10 (il s'appuie sur la copie du téléphone) ; passe avant 2 (le paywall doit connaître le compte invisible) | à estimer, gros ; le plan commence par les vérifications RevenueCat en bac à sable et sur appareils |
 | 10 | Utiliser l'app sans réseau, avec ou sans compte : copie complète sur le téléphone, file des modifications, « le serveur gagne » en cas de conflit, sessions qui durent | `2026-11-26-offline-sync-design.md` ; mêmes cas illustrés | 3 | fait le 2026-11-27 (plan `docs/superpowers/plans/2026-11-27-offline-sync.md`), relu, fusionné ; essais sur deux téléphones à la fin de la release |
-| 11 | Consentement publicitaire : le formulaire de Google affiché avant la première bannière AdMob d'un compte gratuit là où il est requis (Espace économique européen, Royaume-Uni, Suisse), « Choix publicitaires » dans les réglages, rien pour un compte Premium ; pas d'écran de suivi d'Apple (le formulaire ne le demande pas : aucun message « IDFA » publié dans AdMob — décidé le 2026-12-07). Ajouté le 2026-11-26 : l'app affichait la publicité sans rien demander | `2026-12-07-ad-consent-design.md` ; le constat et ses sources : `docs/REGISTRE.md`, fiche 9 | 9 (son écran d'accueil décide du moment où la première bannière peut apparaître) ; le message de consentement publié dans AdMob (fait le 2026-11-26) | construit le 2026-12-07 (spec `docs/superpowers/specs/2026-12-07-ad-consent-design.md`, plan `docs/superpowers/plans/2026-12-07-ad-consent.md`) ; essais sur appareil à la fin de la release |
+| 11 | **Retiré le 2026-12-10 avant publication : plus aucune publicité dans l'app (Charles).** Consentement publicitaire : le formulaire de Google affiché avant la première bannière AdMob d'un compte gratuit là où il est requis (Espace économique européen, Royaume-Uni, Suisse), « Choix publicitaires » dans les réglages, rien pour un compte Premium ; pas d'écran de suivi d'Apple (le formulaire ne le demande pas : aucun message « IDFA » publié dans AdMob — décidé le 2026-12-07). Ajouté le 2026-11-26 : l'app affichait la publicité sans rien demander | `2026-12-07-ad-consent-design.md` ; le constat et ses sources : `docs/REGISTRE.md`, fiche 9 | 9 (son écran d'accueil décide du moment où la première bannière peut apparaître) ; le message de consentement publié dans AdMob (fait le 2026-11-26) | construit le 2026-12-07 (spec `docs/superpowers/specs/2026-12-07-ad-consent-design.md`, plan `docs/superpowers/plans/2026-12-07-ad-consent.md`) ; essais sur appareil à la fin de la release |
 | 12 | Widgets de l'écran d'accueil (iPhone et Android), gratuits : lot 1, cinq widgets qui montrent (Aujourd'hui, Mes trackers, Le mois, L'année, et l'écran verrouillé sur iPhone), un toucher ouvre l'app au bon endroit ; lot 2, « Colorier sans ouvrir ». Ajouté le 2026-12-09 : une personne les a demandés par le formulaire de contact ; Charles : gratuits, dans la release en cours | `2026-12-09-widgets-design.md` ; maquettes https://claude.ai/artifact/VdYChGARsQ6MSNZCBFyPXs | lot 1 : 10 (la copie du téléphone), 7 (la vue Mois, pour le widget « Le mois ») ; lot 2 : le lot 1, et son propre spec (le geste entre dans la file hors ligne) | lot 1 construit, relu et fusionné le 2026-12-09 (plan `docs/superpowers/plans/2026-12-09-widgets-lot1.md`, ses « Rulings » à la fin) ; lot 2 : spec approuvé par Charles le 2026-12-09 (`docs/superpowers/specs/2026-12-09-widgets-lot2-design.md`), construit le 2026-12-09 (plan `docs/superpowers/plans/2026-12-09-widgets-lot2.md`), relecture finale puis fusion ; une étape de Charles avant le premier `make prod-ios` (« Ce que Charles fait de son côté ») ; « Quoi de neuf » et notes des stores de la release : annoncer le zoom et les widgets ; essais sur appareil à la fin de la release |
 | — | Registre RGPD du projet et politique de confidentialité, en quatre langues ; purge des événements produit au-delà de 13 mois. **Construit le 2026-11-26** : `docs/REGISTRE.md` (onze fiches, les écarts connus), la politique réécrite, la purge, un moyen de tenir une opposition aux événements, les polices du site servies par le site | plan `docs/superpowers/plans/2026-11-26-rgpd-register.md` | — | fait |
 
@@ -425,7 +425,9 @@ La liste à faire à la fin :
     `cycle_sans_consentement` reste à zéro dans
     `backend/scripts/prod-sync.sql` (un Cycle arrivé sans consentement :
     une app plus ancienne, ou un chemin qui l'a oublié — à me dire).
-- chantier 11 (consentement publicitaire). Un build de **débogage** se fait
+- chantier 11 (consentement publicitaire) — **sans objet depuis le
+  2026-12-10 : plus de publicité, le chantier est retiré ; session 9 de
+  `docs/VERIFICATIONS-APPAREIL.md` à la place.** Un build de **débogage** se fait
   passer pour l'Europe : `flutter run --dart-define=AD_CONSENT_GEOGRAPHY=eea
   --dart-define=AD_CONSENT_TEST_DEVICE=<id>` (l'identifiant de test, le SDK
   l'écrit dans les journaux au premier lancement : « Use new
@@ -473,8 +475,8 @@ La liste à faire à la fin :
   - une astuce sous une fenêtre que l'app ouvre seule (atterrissage,
     invitation) : elle part sans compter, revient à une autre ouverture ;
   - une seule astuce par ouverture ; jamais le jour des nouveautés ; rien
-    pendant un geste ni pendant la saisie ; la bulle reste au-dessus de la
-    bannière et ne cache jamais sa cible (petit téléphone, tablette tournée) ;
+    pendant un geste ni pendant la saisie ; la bulle ne cache jamais sa
+    cible (petit téléphone, tablette tournée) ;
   - l'astuce 4 dans la fenêtre d'un jour (cinq cases, aucun commentaire) ;
     l'astuce 9 sur la liste ; l'astuce 8 sur la roue ;
   - un compte ancien (plus de 30 cases, un commentaire, deux trackers) :
@@ -1114,7 +1116,8 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
 - Si quelqu'un s'oppose aux événements produit : transmettre sa demande à
   Fable, qui lance les deux requêtes de la fiche 7 du registre (par
   l'adresse, ou par l'identifiant pour un compte sans adresse).
-- Chantier 11 : le message de consentement européen est **publié dans
+- Chantier 11 (retiré le 2026-12-10, plus de publicité : ce message ne
+  s'affiche nulle part) : le message de consentement européen est **publié dans
   AdMob depuis le 2026-11-26** (« Dian Dian – GDPR consent », les deux
   apps, trois boutons ; détail dans `docs/REGISTRE.md`, fiche 9). Les deux
   cases recommandées dans les réglages (« Ajouter automatiquement des

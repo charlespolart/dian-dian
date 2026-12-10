@@ -1122,11 +1122,6 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
-    // The ads start from the banner itself, after the consent (chantier
-    // 11, `AdConsent`): only for a known free account. A switch set here
-    // once, from a Premium state that may still be the previous account's,
-    // kept a free account without ads for the rest of the launch.
-
     // The phone joined an account (lot 3): the copy of the account it left
     // closes — kept, for what it may still have queued — and the account
     // joined starts below, from a full read.
@@ -1424,15 +1419,15 @@ class _AppShellState extends State<AppShell> {
                   ),
                 ),
                 // Global undo delete bar
-                Consumer2<PagesProvider, PremiumProvider>(
-                  builder: (context, pagesProv, premium, _) {
+                Consumer<PagesProvider>(
+                  builder: (context, pagesProv, _) {
                     if (pagesProv.pendingDeletePage == null) {
                       return const SizedBox.shrink();
                     }
                     return Positioned(
                       left: 16,
                       right: UndoDeleteBar.rightInset,
-                      bottom: UndoDeleteBar.bottomOffset(context, premium: premium.isPremium),
+                      bottom: UndoDeleteBar.bottomOffset(context),
                       child: UndoDeleteBar(
                         pageName: pagesProv.pendingDeletePage!.title,
                         onUndo: () => pagesProv.undoDeletePage(),
@@ -1443,11 +1438,11 @@ class _AppShellState extends State<AppShell> {
                   },
                 ),
                 // Back online: « Synchronisé · 31 modifications envoyées », above the undo bar if it shows.
-                Consumer2<PagesProvider, PremiumProvider>(
-                  builder: (context, pagesProv, premium, _) => SyncToast(
+                Consumer<PagesProvider>(
+                  builder: (context, pagesProv, _) => SyncToast(
                     status: status,
                     right: UndoDeleteBar.rightInset,
-                    bottom: UndoDeleteBar.bottomOffset(context, premium: premium.isPremium) +
+                    bottom: UndoDeleteBar.bottomOffset(context) +
                         (pagesProv.pendingDeletePage == null ? 0 : UndoDeleteBar.height + 8),
                   ),
                 ),

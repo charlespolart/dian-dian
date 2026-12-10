@@ -6,7 +6,6 @@ import 'package:dian_dian/data/tips.dart';
 import 'package:dian_dian/models/cell_model.dart';
 import 'package:dian_dian/models/year_cells.dart';
 import 'package:dian_dian/screens/tracker_screen.dart';
-import 'package:dian_dian/services/ad_service.dart';
 import 'package:dian_dian/widgets/cell_editor_dialog.dart';
 import 'package:dian_dian/widgets/tip_host.dart';
 import 'package:dian_dian/widgets/tip_overlay.dart';
@@ -27,7 +26,6 @@ const tip9 = 'Track something else alongside: sleep, sport, reading…';
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    AdService().disable();
   });
 
   final clock = DateTime(2026, 12, 9, 20);

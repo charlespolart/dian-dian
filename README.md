@@ -18,7 +18,7 @@ A visual year tracker where you color-code each day of the year on a 12-month ×
 - **Export** — Share any tracker as a PNG image
 - **Themes** — 7 themes including Sakura, Forest, Midnight dark mode, and more
 - **Animated cursors** — Fun cursor companions (premium)
-- **Premium** — Custom pixel-art paywall backed by RevenueCat (monthly / yearly / lifetime + free trial), AdMob banner for free users
+- **Premium** — Custom pixel-art paywall backed by RevenueCat (monthly / yearly / lifetime + free trial); no ads since 2.0.0
 - **Onboarding** — Interactive walkthrough for new users
 - **Real-time sync** — WebSocket-based, changes sync instantly across devices
 - **Start without an account** — Apple, Google, email or no account at all on the welcome screen; an account without an identity is created on the server and reopened by a key kept on the phone

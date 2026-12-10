@@ -89,7 +89,7 @@ const policy = {
       'An account becomes optional: you can use the app without one, or sign in with a code sent by email; a copy of your trackers stays on your phone so that the app works offline.',
       'The app notes what you do in it (a screen opened, a button tapped, never the content of your trackers) to get better; you can ask us to stop.',
       'Premium is offered to you now and then; you can ask us not to do it any more.',
-      'In Europe, the app asks for your consent to the ads of the free version.',
+      'The new version shows no ads.',
       'The widgets keep a summary of your trackers on your phone.',
     ],
     fr: [
@@ -97,7 +97,7 @@ const policy = {
       'Le compte devient facultatif\u00A0: vous pouvez utiliser l\'app sans compte, ou vous connecter avec un code reçu par e-mail\u00A0; une copie de vos trackers reste sur votre téléphone pour que l\'app marche hors ligne.',
       'L\'app note ce que vous y faites (un écran ouvert, un bouton touché, jamais le contenu de vos trackers) pour s\'améliorer\u00A0; vous pouvez nous demander d\'arrêter.',
       'Premium vous est proposé de temps en temps\u00A0; vous pouvez nous demander de ne plus le faire.',
-      'En Europe, l\'app vous demande votre accord pour la publicité de la version gratuite.',
+      'La nouvelle version n\'affiche plus de publicité.',
       'Les widgets gardent sur votre téléphone un résumé de vos trackers.',
     ],
     'zh-CN': [
@@ -105,7 +105,7 @@ const policy = {
       '账户变为可选：你可以不注册直接使用应用，也可以用邮件收到的验证码登录；你的追踪器会在手机上保留一份副本，离线也能使用。',
       '应用会记录你在其中的操作（打开的页面、点按的按钮，绝不包括追踪器的内容），用来改进应用；你可以要求我们停止。',
       '我们会不时向你推荐高级版；你可以要求我们不再推荐。',
-      '在欧洲，应用会就免费版的广告征求你的同意。',
+      '新版本不再显示任何广告。',
       '小组件会在你的手机上保存一份追踪器摘要。',
     ],
     'zh-TW': [
@@ -113,7 +113,7 @@ const policy = {
       '帳戶變為選用：你可以不註冊直接使用應用程式，也可以用電子郵件收到的驗證碼登入；你的追蹤器會在手機上保留一份副本，離線也能使用。',
       '應用程式會記錄你在其中的操作（開啟的畫面、點按的按鈕，絕不包括追蹤器的內容），用來改進應用程式；你可以要求我們停止。',
       '我們會不時向你推薦進階版；你可以要求我們不再推薦。',
-      '在歐洲，應用程式會就免費版的廣告徵求你的同意。',
+      '新版本不再顯示任何廣告。',
       '小工具會在你的手機上保存一份追蹤器摘要。',
     ],
   },

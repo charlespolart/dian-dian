@@ -32,7 +32,6 @@ import '../widgets/paywall_dialog.dart';
 import '../widgets/message_dialog.dart';
 import '../widgets/slide_switcher.dart';
 import '../widgets/morph_anchors.dart';
-import '../widgets/ad_banner.dart';
 import '../widgets/swipe_nav.dart';
 import '../widgets/tracker_grid.dart';
 import '../widgets/press_scale.dart';
@@ -175,10 +174,6 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   // that landing, not a second act), a stagger apart, the first starting
   // where the stage hands over to the real tracker. The clock belongs to
   // the screen, so a year change (a new grid) never replays it.
-  /// Landscape: the shell's left edge in this screen's coordinates, measured
-  /// after layout; the ad banner's slot ends there.
-  double? _shellLeft;
-
   late final AnimationController _reveal;
 
   // The tips (chantier 8): where their targets are, and the arrival's end.
@@ -989,26 +984,11 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
 
     final isLandscape = MediaQuery.of(context).orientation == Orientation.landscape;
     final useWideLayout = isLandscape;
-    // Landscape: the banner lives in the space left of the shell, centred
-    // there and as wide as it; the shell's edge comes from its anchor once
-    // laid out (one frame late, well before any ad loads).
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    if (useWideLayout) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final box = context.findRenderObject();
-        final shell = widget.anchors?.rect(MorphAnchors.shell, ancestor: box is RenderBox ? box : null);
-        final left = shell?.left;
-        if (left != _shellLeft) setState(() => _shellLeft = left);
-      });
-    }
-
     return Scaffold(
       backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: false,
       // The layout ignores the keyboard (removeViewInsets): a title being
-      // edited does not squeeze the grid. The banner sits outside it, so its
-      // system bar stays the real one (AdBannerFrame) while a keyboard is up.
+      // edited does not squeeze the grid.
       body: TipHost(
         ids: _tipIds,
         facts: _tipFacts,
@@ -1017,7 +997,6 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
         prompt: _tipsPrompt,
         promptIds: const {TipId.pageSwipe, TipId.sidebarSwipe},
         drawn: _tipDrawn,
-        reserveBottom: useWideLayout ? 0 : AdBannerWidget.reservedHeight(premium: context.watch<PremiumProvider>().isPremium),
         child: Stack(
         children: [
           MediaQuery.removeViewInsets(
@@ -1029,12 +1008,6 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
                   ? _buildLandscapeLayout(lang, cellsProv, legends, filledDays, streak, yearPercent)
                   : _buildPortraitLayout(lang, cellsProv, legends, filledDays, streak, yearPercent),
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: useWideLayout ? (_shellLeft == null ? null : screenWidth - _shellLeft!) : 0,
-            bottom: 0,
-            child: AdBannerWidget(width: useWideLayout ? _shellLeft : null),
           ),
         ],
       ),
@@ -1420,16 +1393,14 @@ class _TrackerScreenState extends State<TrackerScreen> with TickerProviderStateM
   ) {
     final isTablet = MediaQuery.of(context).size.shortestSide >= 600;
 
-    // The grid ends above the system bar and, for a free account, above the
-    // banner pinned on it (AdBannerFrame): otherwise it hides the 31st row.
+    // The grid ends above the system bar: otherwise it hides the 31st row.
     // viewPadding, read from this State's context (above the screen's
     // removeViewInsets): the system bar alone, never the keyboard, so the
     // grid neither jumps when a keyboard opens nor depends on the moment the
     // screen was built.
     final systemBar = MediaQuery.viewPaddingOf(context).bottom;
-    final bannerRoom = AdBannerWidget.reservedHeight(premium: context.watch<PremiumProvider>().isPremium);
     return Padding(
-      padding: EdgeInsets.only(bottom: systemBar + bannerRoom),
+      padding: EdgeInsets.only(bottom: systemBar),
       child: Column(
       children: [
         _buildTopBar(),
@@ -1653,7 +1624,7 @@ FadeTransition(opacity: _revealActions, child:                         Row(
         double yearW(double bar) => math.max(200.0, gridW + bar + 1 + 12 + 16 + 18);
         // The panel keeps the x the year gives it, bar unfolded; the month
         // and the week grow the shell rightward only, to 4 px from the edge
-        // (amendment 3): the banner's slot, left of the shell, never moves.
+        // (amendment 3): the panel, left of the shell, never moves.
         final left = math.max(0.0, (constraints.maxWidth - 248 - yearW(_sidebarExpandedLandscape)) / 2);
         final widest = constraints.maxWidth - left - 248;
         return Row(

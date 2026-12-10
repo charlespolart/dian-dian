@@ -363,6 +363,8 @@ app.use(legalRoutes);
 app.use(express.static(path.join(__dirname, '../public'), { maxAge: '1d', index: false }));
 
 // AdMob app-ads.txt — verifies our domain authorizes this AdMob publisher.
+// The app shows no ads since 2.0.0 (Charles, 2026-12-10); this stays while
+// versions up to 1.4.0, which still do, are installed somewhere.
 app.get('/app-ads.txt', (_req, res) => {
   res
     .type('text/plain')

@@ -75,9 +75,6 @@ class TipHost extends StatefulWidget {
   final ValueListenable<bool>? arrived;
   final bool immediate;
 
-  /// Room kept at the bottom (the ad banner): the bubble stays above it.
-  final double reserveBottom;
-
   /// Notified on an action that brings [promptIds] at once (lot 2: entering
   /// a Month or Week view brings tips 6 and 7), once no finger is down and
   /// the screen is calm — never past the path's order.
@@ -98,7 +95,6 @@ class TipHost extends StatefulWidget {
     required this.child,
     this.arrived,
     this.immediate = false,
-    this.reserveBottom = 0,
     this.prompt,
     this.promptIds = const {},
     this.drawn,
@@ -396,29 +392,25 @@ class _TipHostState extends State<TipHost> {
         }
         final lang = Provider.of<LanguageProvider?>(context, listen: false);
         String t(String key, String fallback) => lang?.t(key) ?? fallback;
-        final media = MediaQuery.of(context);
-        overlay = MediaQuery(
-          data: media.copyWith(padding: media.padding.copyWith(bottom: media.padding.bottom + widget.reserveBottom)),
-          child: TipOverlay(
-            key: ValueKey('tip.${s.id.wire}.${target.step}'),
-            bubbleKey: _bubbleKey,
-            targets: [for (final r in rects) r!],
-            placeAround: around == null ? null : [for (final r in around) r!],
-            targetRadius: target.radius,
-            side: target.side,
-            title: t('tip.title', 'TIP'),
-            step: target.step,
-            sentence: target.sentence,
-            understood: t('tip.understood', 'GOT IT'),
-            successTitle: t('tip.success', "THAT'S IT!"),
-            success: s.success,
-            successSentence: target.successSentence,
-            // In this host's coordinates, as the frames (M9).
-            finger: target.finger == null ? null : _localFinger(target.finger!),
-            avoid: [for (final r in target.avoid.map(_local)) ?r],
-            onUnderstood: () => _journal?.understood(),
-            onFinished: () => _journal?.finished(),
-          ),
+        overlay = TipOverlay(
+          key: ValueKey('tip.${s.id.wire}.${target.step}'),
+          bubbleKey: _bubbleKey,
+          targets: [for (final r in rects) r!],
+          placeAround: around == null ? null : [for (final r in around) r!],
+          targetRadius: target.radius,
+          side: target.side,
+          title: t('tip.title', 'TIP'),
+          step: target.step,
+          sentence: target.sentence,
+          understood: t('tip.understood', 'GOT IT'),
+          successTitle: t('tip.success', "THAT'S IT!"),
+          success: s.success,
+          successSentence: target.successSentence,
+          // In this host's coordinates, as the frames (M9).
+          finger: target.finger == null ? null : _localFinger(target.finger!),
+          avoid: [for (final r in target.avoid.map(_local)) ?r],
+          onUnderstood: () => _journal?.understood(),
+          onFinished: () => _journal?.finished(),
         );
       }
     }

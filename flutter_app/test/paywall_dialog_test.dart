@@ -288,7 +288,7 @@ void main() {
       if (size.height < 700) {
         expect(also, findsNothing);
       } else {
-        expect(tester.widget<Text>(also).data, 'Aussi\u00A0: Trackers illimités · Tous les thèmes · Curseur animé · Exporter en image · Sans publicité');
+        expect(tester.widget<Text>(also).data, 'Aussi\u00A0: Trackers illimités · Tous les thèmes · Curseur animé · Exporter en image');
         expect(viewport.contains(tester.getBottomLeft(also)), isTrue);
       }
     });

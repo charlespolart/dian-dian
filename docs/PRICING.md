@@ -323,12 +323,16 @@ corps ; les quatre messages ci-dessous les respectent (vérifié le
 2026-11-23). Nom officiel : « Retention messages », disponibles depuis le
 4 novembre 2026.
 
+Revu le 2026-12-10 : plus de pub dans l'app depuis la 2.0.0, donc plus de
+« et la pub reviendra » dans les corps ci-dessous ; s'ils sont déjà soumis,
+les modifier dans App Store Connect.
+
 | Langue | En-tête | Corps |
 |---|---|---|
-| en-US | Keep every tracker, stat and theme | If you cancel, trackers beyond 3 get locked, stats, themes and image export turn off, and ads come back. Your data always stays saved. |
-| fr-FR | Gardez tous vos trackers, stats et thèmes | En résiliant, vos trackers au-delà de 3 seront verrouillés, stats, thèmes et export coupés, et la pub reviendra. Vos données sont conservées. |
-| zh-Hans | 保留所有追踪器、统计和主题 | 取消后，超过 3 个的追踪器将被锁定，详细统计、所有主题和导出为图片将关闭，广告也会回来。你的数据会一直保留。 |
-| zh-Hant | 保留所有追蹤器、統計和主題 | 取消後，超過 3 個的追蹤器將被鎖定，詳細統計、所有主題和匯出為圖片將關閉，廣告也會回來。你的資料會一直保留。 |
+| en-US | Keep every tracker, stat and theme | If you cancel, trackers beyond 3 get locked, and stats, themes and image export turn off. Your data always stays saved. |
+| fr-FR | Gardez tous vos trackers, stats et thèmes | En résiliant, vos trackers au-delà de 3 seront verrouillés, et stats, thèmes et export coupés. Vos données sont conservées. |
+| zh-Hans | 保留所有追踪器、统计和主题 | 取消后，超过 3 个的追踪器将被锁定，详细统计、所有主题和导出为图片将关闭。你的数据会一直保留。 |
+| zh-Hant | 保留所有追蹤器、統計和主題 | 取消後，超過 3 個的追蹤器將被鎖定，詳細統計、所有主題和匯出為圖片將關閉。你的資料會一直保留。 |
 
 ## Promotions : en pause
 

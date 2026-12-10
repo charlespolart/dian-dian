@@ -33,7 +33,7 @@ marque ce que ni le code ni ces lectures ne disent : rien n'y est deviné.
 | 6 | Contact et assistance | répondre à qui nous écrit | intérêt légitime | 3 ans après le dernier échange |
 | 7 | Événements produit | savoir où l'app bloque ses utilisateurs | intérêt légitime | 13 mois |
 | 8 | Statistiques d'usage internes | décider du produit | intérêt légitime | rien de nouveau n'est gardé |
-| 9 | Publicité de la version gratuite | financer la version gratuite | consentement, recueilli par le formulaire de Google là où il est requis (chantier 11) | chez Google |
+| 9 | Publicité des versions 1.4.0 et antérieures | financer la version gratuite de ces versions, encore installées (l'app 2.0.0 n'a plus de publicité, Charles, 2026-12-10) | aucune : ces versions ne demandent pas de consentement (écart ouvert, fin du registre) | chez Google |
 | 10 | Sécurité et journaux | limiter les abus, voir une attaque | intérêt légitime | 15 minutes en mémoire ; journaux 6 mois au plus |
 | 11 | Sauvegardes | restaurer la base après une panne | intérêt légitime (sécurité des données) | 30 jours |
 
@@ -51,7 +51,7 @@ propres traitements).
 | Resend (Resend, Inc., États-Unis) | sous-traitant : envoi des e-mails | l'adresse du destinataire, l'objet et le corps de chaque e-mail (fiches 5 et 6), gardés 30 jours | États-Unis | DPA en vigueur pour tout compte ; clauses contractuelles types, et inscription au Data Privacy Framework | `resend.com/legal/dpa`, `resend.com/security/gdpr` |
 | RevenueCat (RevenueCat, Inc., États-Unis) | sous-traitant : état des achats | l'identifiant du compte (un UUID), les reçus d'achat des stores, des informations techniques sur l'appareil ; jamais l'adresse e-mail (fiche 4). Depuis le chantier 9, lot 4, le serveur l'interroge aussi (clé secrète d'API v2, « Customer information » en lecture et écriture et « Project configuration » en lecture seule, gardée sur le serveur seul) : ce que porte un compte, qui porte un achat, le nom des produits et les apps du projet, déplacer un achat, effacer un client | États-Unis | DPA inclus dans ses conditions (version en vigueur depuis août 2026) ; clauses contractuelles types ; le Data Privacy Framework n'y est pas mentionné. Une demande d'effacement est à notre charge : le DPA ne décrit aucun moyen ; le serveur la fait par l'API à chaque suppression ou effacement d'un compte | `revenuecat.com/dpa`, `revenuecat.com/gdpr` |
 | Apple | responsable de ses propres traitements : « Se connecter avec Apple », App Store (vente et encaissement) | de nous : rien. Apple sait que la personne se connecte à Dian Dian ou y achète. Par le système de l'iPhone, quand la personne les a activés : la clé d'un compte invisible dans le trousseau iCloud (chiffré de bout en bout, chantier 9, lot 5) et la copie du téléphone dans sa sauvegarde iCloud (fiche 3) | — | ses propres conditions | `apple.com/legal/privacy` |
-| Google | responsable de ses propres traitements : connexion Google, Google Play (vente et encaissement), AdMob (publicité, fiche 9) | de notre serveur : rien. Par son SDK publicitaire dans l'app : des identifiants de l'appareil et des données d'usage, selon ses règles. Par le système d'Android, quand la personne a activé la sauvegarde : la copie du téléphone et les préférences de l'app (fiche 3), jamais la clé du compte ni la session (chantier 9, lot 5). Par les services Google Play, sur Android 9 et plus (chantier 9, lot 6) : la clé de restauration de l'app, qu'ils créent, gardent et portent vers le téléphone suivant (transfert direct, ou sauvegarde Android chiffrée de bout en bout) ; elle ne contient ni adresse ni identifiant de compte (fiche 2) | — | pour AdMob, « Google Ads Controller-Controller Data Protection Terms » | `support.google.com/admob/answer/9035987`, `business.safety.google/adscontrollerterms` |
+| Google | responsable de ses propres traitements : connexion Google, Google Play (vente et encaissement), AdMob (publicité des versions 1.4.0 et antérieures, fiche 9) | de notre serveur : rien. Par le SDK publicitaire des versions 1.4.0 et antérieures, encore installées : des identifiants de l'appareil et des données d'usage, selon ses règles. Par le système d'Android, quand la personne a activé la sauvegarde : la copie du téléphone et les préférences de l'app (fiche 3), jamais la clé du compte ni la session (chantier 9, lot 5). Par les services Google Play, sur Android 9 et plus (chantier 9, lot 6) : la clé de restauration de l'app, qu'ils créent, gardent et portent vers le téléphone suivant (transfert direct, ou sauvegarde Android chiffrée de bout en bout) ; elle ne contient ni adresse ni identifiant de compte (fiche 2) | — | pour AdMob, « Google Ads Controller-Controller Data Protection Terms » | `support.google.com/admob/answer/9035987`, `business.safety.google/adscontrollerterms` |
 | Microsoft (boîte Outlook de l'éditeur) | fournisseur de la boîte où arrivent les messages de contact | les messages de contact et leurs réponses | à relever par Charles | à relever par Charles | aucune : su par l'éditeur, pas par le code |
 
 DB-IP et les opérateurs de robots (fiche 1) ne reçoivent rien : le serveur
@@ -661,7 +661,7 @@ session du compte, comme n'importe quelle action de l'app.
 | Donnée | Ce qui en est fait |
 |---|---|
 | `events` | Un nom, le compte, la plateforme (`ios`, `android`, `web`), la version de l'app, la date. Un nom est une suite de mots en minuscules, 64 caractères au plus : aucun contenu, aucune valeur libre. Depuis le chantier 12, lot 2, pour `widget.colored` seulement, le jour (`day`) que l'événement compte : un jour du calendrier du téléphone colorié depuis un widget, envoyé à l'ouverture suivante ; le serveur ne le garde que s'il est une vraie date des 31 derniers jours (`backend/src/lib/eventDay.ts`), jamais la couleur ni le tracker. |
-| Noms d'aujourd'hui | Les murs Premium (`<mur>` : `tracker_limit`, `locked_tracker`, `themes`, `cursor`, `export`, `stats`, `global_stats`, `no_ads`, `list_upgrade`, `settings_upgrade` ; depuis le chantier 6, un mur par raison de la pop-up Premium : `upsell_trackers`, `upsell_stats_ready`, `upsell_link_found`, `upsell_year_end`) : `paywall.<mur>`, l'écran Premium s'est affiché (depuis le chantier 2, un seul écran par mur) ; `paywall.<mur>.pick.<formule>`, une autre formule choisie (`monthly`, `yearly`, `lifetime`) ; `purchase.<mur>.<formule>.start`, l'achat lancé, puis `.done`, `.cancel`, `.pending`, `.owned` (déjà acheté) ou `.error`. Après un achat ou une restauration (chantier 9, lot 4) : `purchase.with_account`, `purchase.without_account`, `purchase.already_owned`, `restore.found`, `restore.none`, `restore.failed`, `restore.already_here`, `restore.arrival`, `restore.from_account`, `restore.take_back`, `restore.unchecked`, `premium.moved`, `premium.ended`, `premium.purchase_taken`, `premium.taken_back`, `after_purchase.shown`, `after_purchase.accepted`, `after_purchase.later`, `offer.shown`, `offer.accepted`, `offer.declined`. L'invitation à créer un compte : `invitation.shown`, `invitation.accepted`, `invitation.later`, `invitation.closed`. Depuis le chantier 6, la pop-up Premium occasionnelle : `upsell.<raison>.shown`, `upsell.<raison>.tapped` (son bouton, qui ouvre l'écran Premium de son mur), `upsell.<raison>.dismissed` (« Plus tard », le fond ou le retour) ; `<raison>` est `trackers`, `stats_ready`, `link_found` ou `year_end_<année>`. Aucun ne nomme un tracker ni une carte. Un début d'essai ne se distingue pas ici d'un achat payé : il se lit dans `subscription_events` (fiche 4). Depuis le chantier 5 (lot 1) : `tracker_created.custom.<daily|occasional>`, un tracker perso créé et son remplissage ; `tracker.order_answered.<scale|kinds>`, l'ordre des couleurs d'un tracker réglé pour la première fois. Depuis le chantier 5 (lot 2), la page Stats : `stats.opened.<free|premium>`, la page ouverte, selon que le compte est Premium ou non (`paywall.stats` ne part plus qu'au bouton « Voir toutes mes stats ») ; `stats.form_answered`, la question « Comment coloriez-vous … ? » répondue pour un tracker jamais demandé (l'ordre de ses couleurs, répondu ensuite sur la même carte, envoie `tracker.order_answered.<scale|kinds>`) ; `stats.safety_net.<daily|occasional>`, la réponse au filet de sécurité (« Pas encore noté » ou « Rien ce jour-là »). Depuis la 2.0.0, « Mes stats » (le sommaire de la liste, à la place des stats globales) : `stats_summary.opened.<free|premium>`, le sommaire ouvert, selon que le compte est Premium ou non (`paywall.global_stats` ne part plus qu'à son bouton « Voir toutes mes stats »). Aucun ne nomme un tracker ni ne dit sa réponse au-delà de ces mots. Aucun événement ne nomme un modèle (voir `sync_stats`, fiche 3). Depuis le chantier 4 : `app.open` (l'ouverture de l'app, au plus une fois par jour et par appareil), `reminder.prompt_shown`, `reminder.prompt_yes`, `reminder.prompt_later` (la proposition des rappels), `reminder.permission_granted`, `reminder.permission_denied`, `reminder.permission_revoked` (la réponse du téléphone), `reminder.tap.<morning|evening>`, `reminder.open_2h`, `reminder.silence_return`, `reminder.final_open_48h` (ce que les rappels font revenir), `reminder.disabled`. Aucun ne nomme un tracker. Depuis le chantier 8 : `tip.shown.<id>`, `tip.done.<id>`, `tip.dismissed.<id>` (une astuce montrée, réussie, rangée par « Compris »), suivis de `.notebook` quand le carnet l'a montrée ; `<id>` est le nom de l'astuce (`other_day`, `today_button`, `brush`, `comment`, `open_month`, `page_swipe`, `sidebar_swipe`, `tracker_settings`, `second_tracker`, `date_swipe`, `reorder`, `rename`, `back_edge` ; les trois du zoom depuis son lot 2). Aucun ne nomme un tracker. Depuis le chantier 12 : `widget.installed.<sorte>`, les sortes de widgets posées (au plus une fois par jour et par appareil ; iOS ne dit pas combien de chaque), et `widget.opened.<sorte>`, l'app ouverte par un widget ; `<sorte>` est `today`, `trackers`, `month`, `year`, `lock` ou, depuis le lot 2, `color` (« Colorier sans ouvrir ») ; depuis le lot 2, `widget.colored`, un par jour colorié depuis un widget, avec ce jour (`day`), pour compter comme un retour un jour où l'app n'a pas été ouverte. Aucun ne nomme un tracker ni une couleur. |
+| Noms d'aujourd'hui | Les murs Premium (`<mur>` : `tracker_limit`, `locked_tracker`, `themes`, `cursor`, `export`, `stats`, `global_stats`, `no_ads` (versions 1.4.0 et antérieures seulement : plus de publicité depuis la 2.0.0), `list_upgrade`, `settings_upgrade` ; depuis le chantier 6, un mur par raison de la pop-up Premium : `upsell_trackers`, `upsell_stats_ready`, `upsell_link_found`, `upsell_year_end`) : `paywall.<mur>`, l'écran Premium s'est affiché (depuis le chantier 2, un seul écran par mur) ; `paywall.<mur>.pick.<formule>`, une autre formule choisie (`monthly`, `yearly`, `lifetime`) ; `purchase.<mur>.<formule>.start`, l'achat lancé, puis `.done`, `.cancel`, `.pending`, `.owned` (déjà acheté) ou `.error`. Après un achat ou une restauration (chantier 9, lot 4) : `purchase.with_account`, `purchase.without_account`, `purchase.already_owned`, `restore.found`, `restore.none`, `restore.failed`, `restore.already_here`, `restore.arrival`, `restore.from_account`, `restore.take_back`, `restore.unchecked`, `premium.moved`, `premium.ended`, `premium.purchase_taken`, `premium.taken_back`, `after_purchase.shown`, `after_purchase.accepted`, `after_purchase.later`, `offer.shown`, `offer.accepted`, `offer.declined`. L'invitation à créer un compte : `invitation.shown`, `invitation.accepted`, `invitation.later`, `invitation.closed`. Depuis le chantier 6, la pop-up Premium occasionnelle : `upsell.<raison>.shown`, `upsell.<raison>.tapped` (son bouton, qui ouvre l'écran Premium de son mur), `upsell.<raison>.dismissed` (« Plus tard », le fond ou le retour) ; `<raison>` est `trackers`, `stats_ready`, `link_found` ou `year_end_<année>`. Aucun ne nomme un tracker ni une carte. Un début d'essai ne se distingue pas ici d'un achat payé : il se lit dans `subscription_events` (fiche 4). Depuis le chantier 5 (lot 1) : `tracker_created.custom.<daily|occasional>`, un tracker perso créé et son remplissage ; `tracker.order_answered.<scale|kinds>`, l'ordre des couleurs d'un tracker réglé pour la première fois. Depuis le chantier 5 (lot 2), la page Stats : `stats.opened.<free|premium>`, la page ouverte, selon que le compte est Premium ou non (`paywall.stats` ne part plus qu'au bouton « Voir toutes mes stats ») ; `stats.form_answered`, la question « Comment coloriez-vous … ? » répondue pour un tracker jamais demandé (l'ordre de ses couleurs, répondu ensuite sur la même carte, envoie `tracker.order_answered.<scale|kinds>`) ; `stats.safety_net.<daily|occasional>`, la réponse au filet de sécurité (« Pas encore noté » ou « Rien ce jour-là »). Depuis la 2.0.0, « Mes stats » (le sommaire de la liste, à la place des stats globales) : `stats_summary.opened.<free|premium>`, le sommaire ouvert, selon que le compte est Premium ou non (`paywall.global_stats` ne part plus qu'à son bouton « Voir toutes mes stats »). Aucun ne nomme un tracker ni ne dit sa réponse au-delà de ces mots. Aucun événement ne nomme un modèle (voir `sync_stats`, fiche 3). Depuis le chantier 4 : `app.open` (l'ouverture de l'app, au plus une fois par jour et par appareil), `reminder.prompt_shown`, `reminder.prompt_yes`, `reminder.prompt_later` (la proposition des rappels), `reminder.permission_granted`, `reminder.permission_denied`, `reminder.permission_revoked` (la réponse du téléphone), `reminder.tap.<morning|evening>`, `reminder.open_2h`, `reminder.silence_return`, `reminder.final_open_48h` (ce que les rappels font revenir), `reminder.disabled`. Aucun ne nomme un tracker. Depuis le chantier 8 : `tip.shown.<id>`, `tip.done.<id>`, `tip.dismissed.<id>` (une astuce montrée, réussie, rangée par « Compris »), suivis de `.notebook` quand le carnet l'a montrée ; `<id>` est le nom de l'astuce (`other_day`, `today_button`, `brush`, `comment`, `open_month`, `page_swipe`, `sidebar_swipe`, `tracker_settings`, `second_tracker`, `date_swipe`, `reorder`, `rename`, `back_edge` ; les trois du zoom depuis son lot 2). Aucun ne nomme un tracker. Depuis le chantier 12 : `widget.installed.<sorte>`, les sortes de widgets posées (au plus une fois par jour et par appareil ; iOS ne dit pas combien de chaque), et `widget.opened.<sorte>`, l'app ouverte par un widget ; `<sorte>` est `today`, `trackers`, `month`, `year`, `lock` ou, depuis le lot 2, `color` (« Colorier sans ouvrir ») ; depuis le lot 2, `widget.colored`, un par jour colorié depuis un widget, avec ce jour (`day`), pour compter comme un retour un jour où l'app n'a pas été ouverte. Aucun ne nomme un tracker ni une couleur. |
 
 **Destinataires.** L'éditeur, seul. Jamais partagés.
 
@@ -729,18 +729,36 @@ documents du projet, jamais une ligne qui décrit une personne.
 
 **Destinataires.** L'éditeur, seul.
 
-## Fiche 9 — Publicité de la version gratuite
+## Fiche 9 — Publicité des versions 1.4.0 et antérieures
 
 | | |
 |---|---|
 | Créée le | 2026-11-26 |
-| Code | `flutter_app/lib/services/ad_service.dart`, `flutter_app/lib/services/ad_consent.dart`, `flutter_app/lib/widgets/ad_banner.dart`, `flutter_app/lib/widgets/ad_choices_row.dart`, `flutter_app/ios/Runner/Info.plist`, `flutter_app/android/app/src/main/AndroidManifest.xml`, `backend/src/index.ts` (`/app-ads.txt`) |
-| Mise à jour | 2026-12-07 (chantier 11) |
+| Code | aucun dans l'app depuis la 2.0.0 ; `backend/src/index.ts` (`/app-ads.txt`, gardé pour les versions 1.4.0 et antérieures) ; `flutter_app/test/no_ads_test.dart` |
+| Mise à jour | 2026-12-10 (plus de publicité) |
 
-**Finalité.** Financer la version gratuite : une bannière Google AdMob pour
+**Depuis le 2026-12-10 : plus de publicité.** Décidé par Charles : les
+bannières ne rapportaient presque rien et donnaient une raison de partir
+dans les premiers jours, alors que le but est de garder les gens ; la
+version gratuite garde ses limites, pas de bannière. L'app 2.0.0 n'a plus
+le SDK Google Mobile Ads ni le SDK de consentement de Google, plus
+d'identifiant AdMob (`Info.plist`, manifeste Android), plus de
+« Choix publicitaires » ni de « Sans publicité » au paywall, et le
+manifeste Android retire la permission `AD_ID` quoi qu'une bibliothèque y
+ajoute ; `test/no_ads_test.dart` les tient dehors. Elle ne fait aucune
+demande publicitaire à Google, pour personne. Restent les versions 1.4.0
+et antérieures encore installées : le SDK de Google y démarre à l'ouverture
+de l'app, quel que soit le compte (aucun délai de mesure avant la 2.0.0), et
+elles affichent des bannières AdMob aux comptes gratuits, sans demander de
+consentement, jusqu'à leur mise à jour (politique, sections 3 et 8 ; écart
+ouvert, fin du registre). Le compte AdMob reste
+ouvert pour elles, et `/app-ads.txt` avec lui. Tout ce qui suit décrit le
+chantier 11, retiré avant d'avoir été publié : gardé pour l'historique.
+
+**Finalité (jusqu'à la 1.4.0).** Financer la version gratuite : une bannière Google AdMob pour
 les comptes qui ne sont pas Premium, sur iPhone, iPad et Android.
 
-**Ce qui est fait** (chantier 11, 2026-12-07). Avant la première bannière
+**Ce qui était prévu** (chantier 11, 2026-12-07 ; retiré le 2026-12-10, jamais publié). Avant la première bannière
 d'un compte gratuit, l'app demande à Google si un choix est requis sur ce
 téléphone (le SDK UMP de Google, dans le paquet `google_mobile_ads`) et,
 s'il l'est — Espace économique européen, Royaume-Uni, Suisse : Google en
@@ -758,7 +776,7 @@ l'app n'affiche pas l'écran de suivi d'Apple (ATT) : l'identifiant
 publicitaire n'y est pas lisible. La bannière elle-même reste une demande
 sans réglage (`AdRequest()`) : le SDK applique le choix de lui-même.
 
-**Base légale.** Le consentement (article 6.1.a ; pour la lecture et
+**Base légale prévue** (chantier 11). Le consentement (article 6.1.a ; pour la lecture et
 l'écriture sur l'appareil, article 82 de la loi Informatique et Libertés et
 recommandation de la CNIL sur les applications mobiles), recueilli par le
 formulaire certifié de Google (TCF) là où il est requis — Google exige
@@ -771,7 +789,7 @@ refuser une à une ; ces partenaires en sont responsables. Hors de ces
 pays, Google décide seul de ce qu'il collecte et en est responsable.
 Politique de confidentialité : sections 3 et 8.
 
-**Écart.** Fermé par le chantier 11 (2026-12-07). Jusque-là, l'app ne
+**Écart.** Réduit par l'app 2.0.0, qui n'a plus de publicité (2026-12-10) ; ouvert tant que des versions 1.4.0 et antérieures sont installées (fin du registre). Le chantier 11 devait le fermer autrement. Jusque-là, l'app ne
 demandait aucun consentement. Le « message de
 remplacement » que Google propose aux apps sans SDK UMP (réglage
 « Autoriser Google à maximiser la couverture des messages », coché, et
@@ -803,8 +821,9 @@ iOS 6761432329), en anglais (langue par défaut), français et chinois
 simplifié, pour les pays soumis au RGPD (EEE, Royaume-Uni, Suisse), avec
 trois boutons dès le premier écran (refuser, accepter, gérer les options),
 le texte de Google sans retouche, et l'adresse de la politique de
-confidentialité. Il ne s'affiche qu'à travers le SDK UMP, que l'app
-intègre depuis le chantier 11.
+confidentialité. Il ne s'affiche qu'à travers le SDK UMP, qu'aucune version
+publiée de l'app n'intègre (chantier 11 retiré le 2026-12-10) : il ne
+s'affiche nulle part. Le dépublier dans AdMob est facultatif.
 
 ## Fiche 10 — Sécurité et journaux
 
@@ -941,6 +960,24 @@ ou de traitement » Aucun, publicité Oui, contenu des utilisateurs,
 réseaux sociaux, messagerie, rencontres : Non. Catégories Productivité et
 Style de vie : aucune déclaration de dispositif médical demandée.
 
+**À la soumission de la 2.0.0 (2026-12-10) : plus de publicité.** À changer
+par Charles au moment de soumettre (pas avant : la 1.4.0 en ligne affiche
+encore des bannières ; les deux fiches décrivent la version publiée).
+
+- Google Play, « Contenu de l'application » → « Annonces » : l'appli ne
+  contient pas d'annonces ; « Identifiant publicitaire » : non utilisé (le
+  manifeste retire `AD_ID`).
+- Google Play, « Sécurité des données » : retirer « Position
+  approximative », « Journaux de plantage, Diagnostics » et « Identifiants de
+  l'appareil ou autres » (AdMob seul) ; « Interactions avec l'appli » :
+  collectées, non partagées, finalité analyse seulement (fiche 7).
+- App Store, « Confidentialité de l'app » : retirer « Données
+  publicitaires, Emplacement approximatif, Données de performance, Autres
+  données de diagnostic » et « Données sur les pannes » (AdMob seul) ;
+  « Interaction avec le produit » : analyses seulement, plus « publicités
+  tierces ».
+- App Store, « Classification d'âge » : publicité Non.
+
 ## Relevés du serveur (2026-11-26, 16:42 UTC)
 
 Lus sur le serveur de production, sans rien y changer.
@@ -958,7 +995,7 @@ Lus sur le serveur de production, sans rien y changer.
 
 | Écart | Fiche | Ce qui le règle | Qui |
 |---|---|---|---|
-| L'app affichait de la publicité sans demander de consentement | 9 | **fermé par le chantier 11** (formulaire de Google avant la première bannière là où il est requis, « Choix publicitaires » dans les réglages) ; restent les essais sur appareil | Charles, aux essais sur appareil |
+| Les versions 1.4.0 et antérieures, encore installées, démarrent le SDK de Google à l'ouverture et affichent de la publicité sans demander de consentement | 9 | l'app 2.0.0 n'a plus de publicité (Charles, 2026-12-10 ; le consentement du chantier 11, retiré avant publication, ne sert plus). À la sortie de la 2.0.0 : archiver les blocs d'annonces dans AdMob (plus aucune annonce servie ; le SDK de ces versions démarre encore à l'ouverture) ; fermé quand ces versions auront disparu | Charles, à la sortie de la 2.0.0 |
 | Les journaux n'ont pas de durée maximale tant que la release n'est pas déployée | 10 | le déploiement de la release unique (6 mois au plus ensuite) | Charles, en déployant |
 | L'avenant de traitement de Vultr n'est pas signé | « Sous-traitants », 3 | demandé par ticket le 2026-12-08 ; Vultr envoie un DocuSign au signataire d'OVERRIDE : le signer **avant la sortie de la release** (le serveur garde des données de santé), puis donner à Fable la date et le mécanisme de transfert que Vultr confirme | Charles |
 | Ce que Cloudflare garde d'un e-mail qu'il achemine n'était pas établi | « Sous-traitants » | **fermé le 2026-12-08** : sa documentation dit un acheminement en temps réel, sans file d'attente, et un journal de l'acheminement ; aucun corps de message gardé n'y est décrit | — |

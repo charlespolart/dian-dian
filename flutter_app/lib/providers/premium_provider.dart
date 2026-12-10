@@ -86,17 +86,6 @@ class PremiumProvider extends ChangeNotifier {
 
   bool get isPremium => _serverPremium || _provisional != null || _isVip;
 
-  /// The account whose Premium state the server gave — now, or before and
-  /// kept on the phone for it (its copy).
-  String? _knownFor;
-
-  /// Whether the session's account's Premium state is known: said by the
-  /// server in this launch, or kept on the phone as the server's answer
-  /// for that account. Until then nothing is asked of Google for the ads
-  /// (chantier 11): a Premium account whose answer comes late never sees
-  /// the consent form.
-  bool get premiumKnown => _account != null && _knownFor == _account;
-
   /// Premium on the store's word only: a gesture the server refuses meanwhile
   /// says « Votre achat est en cours de validation. Réessayez dans un instant. »
   bool get isProvisional => !_serverPremium && !_isVip && _provisional != null;
@@ -161,8 +150,6 @@ class PremiumProvider extends ChangeNotifier {
       } else if (cachedFor != userId) {
         _serverPremium = false;
       }
-      // The server's answer kept for this account: known at once.
-      if (prefs.containsKey(_prefKey) && (cachedFor == null || cachedFor == userId)) _knownFor = userId;
       notifyListeners();
     }
     _mayIdentify = serverKnows || prefs.getString(_identifiedKey) == userId;
@@ -199,11 +186,9 @@ class PremiumProvider extends ChangeNotifier {
     _account = null;
     _provisional = null;
     _pending = null;
-    // Nothing kept of the server's answer: written « false » without an
-    // account, the next account would take it for its own and be « known
-    // free » at once — the consent form for a Premium one (review, m2).
+    // Nothing kept of the server's answer: written without an account, the
+    // next account would take it for its own (review, m2).
     _serverPremium = false;
-    _knownFor = null;
     _double = null; // nothing of that customer is said any more (review, m2)
     await prefs.remove(_prefKey);
     await prefs.remove(_prefAccountKey);
@@ -345,12 +330,6 @@ class PremiumProvider extends ChangeNotifier {
   /// come before the webhook; only a verify ends it.
   Future<void> applyServerPremium(bool serverPremium) async {
     await _ready;
-    // Known now, even when nothing changes (a free account is already false).
-    final account = _account;
-    if (account != null && _knownFor != account) {
-      _knownFor = account;
-      if (serverPremium == _serverPremium) notifyListeners();
-    }
     if (serverPremium != _serverPremium) await _setServerPremium(serverPremium);
     // The server answers: a log-in that failed is tried again.
     if (_account != null && _purchaseService.identifiedAs != _account) await ensureIdentified();
@@ -411,7 +390,6 @@ class PremiumProvider extends ChangeNotifier {
 
   Future<void> _setServerPremium(bool value) async {
     _serverPremium = value;
-    if (_account != null) _knownFor = _account;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefKey, value);
     final account = _account;

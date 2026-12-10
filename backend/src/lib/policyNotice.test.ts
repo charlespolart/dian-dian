@@ -54,3 +54,16 @@ test('an account whose language is unknown gets the four versions, English first
   const at = LANGS.map((lang) => html.indexOf(`https://diandian.overridedev.com/privacy?lang=${lang}`));
   assert.ok(at.every((i) => i > 0) && at.every((i, n) => n === 0 || i > at[n - 1]), 'en, fr, zh-CN, zh-TW, in that order');
 });
+
+// No ads for anyone (Charles, 2026-12-10): the e-mail says the new version
+// shows none, instead of the consent the free version was to ask — the
+// version installed may still be 1.4.0 the day it goes out.
+test('the e-mail says the new version shows no ads, and asks for no consent to them', () => {
+  assert.match(policyChangedEmail('en').html, /The new version shows no ads\./);
+  assert.match(policyChangedEmail('fr').html, /La nouvelle version n&#39;affiche plus de publicité\./);
+  assert.match(policyChangedEmail('zh-CN').html, /新版本不再显示任何广告。/);
+  assert.match(policyChangedEmail('zh-TW').html, /新版本不再顯示任何廣告。/);
+  for (const lang of LANGS) {
+    assert.doesNotMatch(policyChangedEmail(lang).html, /consent to the ads|accord pour la publicité|广告征求|廣告徵求/, lang);
+  }
+});

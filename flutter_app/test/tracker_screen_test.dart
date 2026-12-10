@@ -16,11 +16,9 @@ import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/screens/stats_screen.dart';
 import 'package:dian_dian/screens/tracker_screen.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
-import 'package:dian_dian/widgets/ad_banner.dart';
 import 'package:dian_dian/widgets/cell_editor_dialog.dart';
 import 'package:dian_dian/widgets/dashed_border.dart';
 import 'package:dian_dian/widgets/morph_anchors.dart';
-import 'package:dian_dian/services/ad_service.dart';
 import 'package:dian_dian/services/api_service.dart';
 import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/sync_service.dart';
@@ -167,7 +165,6 @@ double opacityOver(WidgetTester tester, Finder of) => tester
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    AdService().disable();
   });
 
   // A day number (the grid's chrome); the sidebar's collapse chevron (its
@@ -177,70 +174,58 @@ void main() {
   final bar = find.text('<');
   final groups = {'grid': grid, 'sidebar': sidebar, 'bar': bar};
 
-  // A free account's banner is pinned above the system bar (AdBannerFrame):
-  // in portrait the grid ends above it, or the banner hides the 31st row.
-  testWidgets('portrait, free account: the grid ends above the banner, which sits above the home indicator', (tester) async {
-    // Portrait tablet, an iPad's home indicator (20 points): the phone sizes
-    // overflow the sidebar's year row under the test font, not the real one;
-    // the banner is the same 320 × 50 in portrait on both.
-    tabletPortrait(tester);
-    tester.view.viewPadding = const FakeViewPadding(top: 24 * 3, bottom: 20 * 3);
-    tester.view.padding = const FakeViewPadding(top: 24 * 3, bottom: 20 * 3);
-    // Ads on, as for a free account on a phone: the screen keeps the banner's room
-    // whether or not an ad loads (none can in a test).
-    AdService().enable();
-    addTearDown(AdService().disable);
-    final anchors = MorphAnchors();
-    await tester.pumpWidget(TrackerHarness(anchors: anchors).widget);
-    await tester.pumpAndSettle();
-    final screenBottom = tester.view.physicalSize.height / tester.view.devicePixelRatio;
-    final bannerTop = screenBottom - 20 - AdBannerWidget.reservedHeight(premium: false);
-    expect(anchors.rect(MorphAnchors.shell)!.bottom, lessThanOrEqualTo(bannerTop));
-  });
-
-  /// Portrait tablet with an iPad's 20-point home indicator and ads on, as
-  /// for a free account on a device; [keyboard] points of keyboard open.
-  void bannerScreen(WidgetTester tester, {double keyboard = 0}) {
+  /// Portrait tablet with an iPad's 20-point home indicator; [keyboard]
+  /// points of keyboard open. The phone sizes overflow the sidebar's year
+  /// row under the test font, not the real one.
+  void homeIndicator(WidgetTester tester, {double keyboard = 0}) {
     tabletPortrait(tester);
     final dpr = tester.view.devicePixelRatio;
     tester.view.viewPadding = FakeViewPadding(top: 24 * dpr, bottom: 20 * dpr);
     tester.view.viewInsets = FakeViewPadding(bottom: keyboard * dpr);
     tester.view.padding = FakeViewPadding(top: 24 * dpr, bottom: (20 - keyboard).clamp(0, 20) * dpr);
     addTearDown(tester.view.resetViewInsets);
-    AdService().enable();
-    addTearDown(AdService().disable);
   }
 
-  double bannerTop(WidgetTester tester) =>
-      tester.view.physicalSize.height / tester.view.devicePixelRatio - 20 - AdBannerWidget.reservedHeight(premium: false);
+  double screenBottom(WidgetTester tester) => tester.view.physicalSize.height / tester.view.devicePixelRatio;
+
+  /// Where a free account's banner started (320 × 50 and 2 above and below,
+  /// over the home indicator) until 2.0.0 took the ads away.
+  double oldBannerTop(WidgetTester tester) => screenBottom(tester) - 20 - 54;
+
+  // No ads for anyone (Charles, 2026-12-10): a free account's grid runs down
+  // to the home indicator, as a Premium account's, with no room kept for a banner.
+  testWidgets('portrait, free account: the grid ends at the home indicator, with no room kept for a banner', (tester) async {
+    homeIndicator(tester);
+    final anchors = MorphAnchors();
+    await tester.pumpWidget(TrackerHarness(anchors: anchors).widget);
+    await tester.pumpAndSettle();
+    final bottom = anchors.rect(MorphAnchors.shell)!.bottom;
+    expect(bottom, lessThanOrEqualTo(screenBottom(tester) - 20));
+    expect(bottom, greaterThan(oldBannerTop(tester)));
+  });
 
   // Creating a tracker opens it while the dialog's keyboard is still closing:
-  // the room kept for the banner must not depend on that moment.
-  testWidgets('opened while the keyboard closes, a free account\'s grid still ends above the banner', (tester) async {
-    bannerScreen(tester, keyboard: 300);
+  // where the grid ends must not depend on that moment.
+  testWidgets('opened while the keyboard closes, the grid still ends at the home indicator', (tester) async {
+    homeIndicator(tester, keyboard: 300);
     final anchors = MorphAnchors();
     await tester.pumpWidget(TrackerHarness(anchors: anchors).widget);
     await tester.pump();
-    bannerScreen(tester, keyboard: 12); // padding 8: the keyboard almost gone
+    homeIndicator(tester, keyboard: 12); // padding 8: the keyboard almost gone
     await tester.pump();
-    bannerScreen(tester); // closed
+    homeIndicator(tester); // closed
     await tester.pumpAndSettle();
-    expect(anchors.rect(MorphAnchors.shell)!.bottom, lessThanOrEqualTo(bannerTop(tester)));
-  });
-
-  testWidgets('the banner does not follow the keyboard: it keeps the system bar\'s height under it', (tester) async {
-    bannerScreen(tester, keyboard: 300);
-    await tester.pumpWidget(TrackerHarness().widget);
-    await tester.pumpAndSettle();
-    expect(MediaQuery.viewPaddingOf(tester.element(find.byType(AdBannerWidget))).bottom, 20);
+    final bottom = anchors.rect(MorphAnchors.shell)!.bottom;
+    expect(bottom, lessThanOrEqualTo(screenBottom(tester) - 20));
+    expect(bottom, greaterThan(oldBannerTop(tester)));
   });
 
   testWidgets('portrait, Premium account: no room is kept for a banner', (tester) async {
-    bannerScreen(tester);
+    homeIndicator(tester);
     final anchors = MorphAnchors();
     await tester.pumpWidget(TrackerHarness(anchors: anchors, vip: true).widget);
     await tester.pumpAndSettle();
-    expect(anchors.rect(MorphAnchors.shell)!.bottom, greaterThan(bannerTop(tester)));
+    expect(anchors.rect(MorphAnchors.shell)!.bottom, greaterThan(oldBannerTop(tester)));
   });
 
   testWidgets('arriving by the morph, the chrome is unseen until the handover, then comes in by groups', (tester) async {
@@ -381,20 +366,6 @@ void main() {
     expect(content.left - frame.left, closeTo(8, 0.5));
     expect(frame.right - content.right, closeTo(8, 0.5));
     expect(frame.bottom - content.bottom, closeTo(10, 0.5));
-  });
-
-  testWidgets('in landscape the ad banner spans the space left of the shell, centred there, and asks for a banner as wide as that space', (tester) async {
-    landscape(tester);
-    ignoreOverflowUnderTestFont(tester);
-    final anchors = MorphAnchors();
-    await tester.pumpWidget(TrackerHarness(anchors: anchors).widget);
-    await tester.pumpAndSettle();
-    await tester.pump(); // the shell's edge is measured after the first layout
-    final shellLeft = anchors.rect(MorphAnchors.shell)!.left;
-    final slot = tester.widget<Positioned>(find.ancestor(of: find.byType(AdBannerWidget), matching: find.byType(Positioned)).first);
-    expect(slot.left, 0);
-    expect(slot.right, closeTo(900 - shellLeft, 0.5), reason: 'the slot ends at the shell');
-    expect(tester.widget<AdBannerWidget>(find.byType(AdBannerWidget)).width, closeTo(shellLeft, 0.5));
   });
 
   testWidgets('a tracker deleted on another device while open says so, and goes back (case 53)', (tester) async {
@@ -1129,19 +1100,17 @@ void main() {
       expect(shell(tester).width, lessThan(year - 50), reason: 'the year, folded: its own narrower width');
     });
 
-    testWidgets('landscape: the left panel stays where the year puts it, the shell grows to 4 px from the right edge, the banner keeps its slot', (tester) async {
+    testWidgets('landscape: the left panel stays where the year puts it, the shell grows to 4 px from the right edge', (tester) async {
       landscape(tester);
       ignoreOverflowUnderTestFont(tester);
       await tester.pumpWidget(TrackerHarness(now: () => now).widget);
       await tester.pump();
       final atYear = shell(tester);
-      final banner = tester.getRect(find.byType(AdBannerWidget));
       expect(atYear.right, lessThan(880));
       await tester.tap(find.byKey(const Key('zoom.level.month')));
       await tester.pumpAndSettle();
       expect(shell(tester).left, closeTo(atYear.left, 0.01));
       expect(shell(tester).right, closeTo(896, 0.01));
-      expect(tester.getRect(find.byType(AdBannerWidget)), banner);
       await tester.tap(find.byIcon(Icons.chevron_left));
       await tester.pumpAndSettle();
       expect([shell(tester).left, shell(tester).right], [closeTo(atYear.left, 0.01), closeTo(896, 0.01)], reason: 'folded in the month: the same shell');
@@ -1165,24 +1134,20 @@ void main() {
       }
     });
 
-    testWidgets('landscape: folding the bar at the year moves neither the panel nor the banner\'s width — the ad is never reloaded by a fold', (tester) async {
+    testWidgets('landscape: folding the bar at the year does not move the panel', (tester) async {
       landscape(tester);
       ignoreOverflowUnderTestFont(tester);
-      // The banner's width is the room left of the shell, read from its anchor.
       await tester.pumpWidget(TrackerHarness(anchors: MorphAnchors(), now: () => now).widget);
       await tester.pumpAndSettle();
-      double? banner() => tester.widget<AdBannerWidget>(find.byType(AdBannerWidget)).width;
-      final before = (shell(tester).left, banner());
-      expect(before.$2, isNotNull);
-      final seen = <double?>{};
+      final before = shell(tester).left;
+      final seen = <double>{};
       await tester.tap(find.byIcon(Icons.chevron_left));
       for (var i = 0; i < 30; i++) {
         await tester.pump(const Duration(milliseconds: 16));
-        seen.add(banner());
+        seen.add(shell(tester).left);
       }
       expect(tester.getSize(find.byKey(const Key('tracker.bar'))).width, 32);
-      expect(seen, {before.$2}, reason: 'one width all along the fold');
-      expect(shell(tester).left, before.$1);
+      expect(seen, {before}, reason: 'the shell keeps its left edge all along the fold');
     });
 
     testWidgets('folded, the selector is Y · M · W and still works; the period on its side, without arrows', (tester) async {

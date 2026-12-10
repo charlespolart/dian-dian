@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Explicit rather than relying on a plugin manifest merge: the app talks
          to the API and the WebSocket sync on every launch. -->
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -6,6 +7,11 @@
          alarms only: neither SCHEDULE_EXACT_ALARM nor USE_EXACT_ALARM. The
          plugin's own manifest brings POST_NOTIFICATIONS. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- No ads since 2.0.0 (Charles, 2026-12-10): the advertising ID is never
+         read, whatever a library's manifest would merge in. Play Console's
+         « Identifiant publicitaire » is answered No with the 2.0.0 upload
+         (docs/REGISTRE.md, « Déclarations aux stores »). -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
     <application
         android:label="Dian Dian"
         android:name="${applicationName}"
@@ -43,14 +49,6 @@
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
-        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-7932342939488027~8256182939"/>
-        <!-- No app measurement before the consent (chantier 11): the ads SDK would
-             otherwise start it at launch, before the form, and for Premium too. -->
-        <meta-data
-            android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT"
-            android:value="true"/>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

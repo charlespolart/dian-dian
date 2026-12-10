@@ -777,7 +777,6 @@ class LanguageProvider extends ChangeNotifier {
       'settings.about': 'À propos',
       'settings.contact': 'Idée, bug ou question\u00A0?',
       'settings.privacy': 'Politique de confidentialité',
-      'settings.adChoices': 'Choix publicitaires',
       'settings.terms': "Conditions d'utilisation",
       'settings.legal': 'Mentions légales',
 
@@ -975,7 +974,6 @@ class LanguageProvider extends ChangeNotifier {
       'upsell.try': 'Essayer {days} jours gratuits',
       'upsell.discover': 'Découvrir',
       'upsell.later': 'Plus tard',
-      'premium.feature.noAds': 'Sans publicité',
       'paywall.also': 'Aussi\u00A0: {list}',
       'premium.trackerLimit': 'Les comptes gratuits sont limités à 3 trackers',
       'premium.free': 'Gratuit',
@@ -1703,7 +1701,6 @@ class LanguageProvider extends ChangeNotifier {
       'settings.about': 'About',
       'settings.contact': 'Idea, bug or question?',
       'settings.privacy': 'Privacy Policy',
-      'settings.adChoices': 'Ad privacy choices',
       'settings.terms': 'Terms of Use',
       'settings.legal': 'Legal Notice',
 
@@ -1898,7 +1895,6 @@ class LanguageProvider extends ChangeNotifier {
       'upsell.try': 'Try {days} days free',
       'upsell.discover': 'Discover',
       'upsell.later': 'Later',
-      'premium.feature.noAds': 'No ads',
       'paywall.also': 'Also: {list}',
       'premium.trackerLimit': 'Free accounts are limited to 3 trackers',
       'premium.free': 'Free',
@@ -2622,7 +2618,6 @@ class LanguageProvider extends ChangeNotifier {
       'settings.about': '关于',
       'settings.contact': '想法、bug 或问题？',
       'settings.privacy': '隐私政策',
-      'settings.adChoices': '广告隐私选择',
       'settings.terms': '使用条款',
       'settings.legal': '法律声明',
 
@@ -2817,7 +2812,6 @@ class LanguageProvider extends ChangeNotifier {
       'upsell.try': '免费试用 {days} 天',
       'upsell.discover': '了解一下',
       'upsell.later': '以后再说',
-      'premium.feature.noAds': '无广告',
       'paywall.also': '另外：{list}',
       'premium.trackerLimit': '免费账户最多3个追踪器',
       'premium.free': '免费',
@@ -3541,7 +3535,6 @@ class LanguageProvider extends ChangeNotifier {
       'settings.about': '關於',
       'settings.contact': '想法、bug 或問題？',
       'settings.privacy': '隱私權政策',
-      'settings.adChoices': '廣告隱私選擇',
       'settings.terms': '使用條款',
       'settings.legal': '法律聲明',
 
@@ -3736,7 +3729,6 @@ class LanguageProvider extends ChangeNotifier {
       'upsell.try': '免費試用 {days} 天',
       'upsell.discover': '了解一下',
       'upsell.later': '以後再說',
-      'premium.feature.noAds': '無廣告',
       'paywall.also': '另外：{list}',
       'premium.trackerLimit': '免費帳戶最多3個追蹤器',
       'premium.free': '免費',

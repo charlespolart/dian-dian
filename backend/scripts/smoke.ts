@@ -1874,8 +1874,8 @@ async function main() {
 
     // The privacy policy says what the site counts and where to object, in its four languages.
     for (const [lang, title, tag, updated] of [
-      ['en', 'Website Audience Measurement', 'campaign tag', 'December 9, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '9 décembre 2026'],
-      ['zh-CN', '网站访问统计', '推广标记', '2026年12月9日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月9日'],
+      ['en', 'Website Audience Measurement', 'campaign tag', 'December 10, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '10 décembre 2026'],
+      ['zh-CN', '网站访问统计', '推广标记', '2026年12月10日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月10日'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       assert.ok(policy.includes(title), `the ${lang} policy has its audience section`);
@@ -2001,25 +2001,20 @@ async function main() {
       assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
       assert.ok(!policy.includes("aujourd'hui : l'affichage d'une limite") && !policy.includes('today: a limit of the free version'), `the ${lang} policy no longer says only the limits are reported`);
     }
-    // Chantier 11: Google's consent form before the first banner where it is required, the way back
-    // in the settings, the choice kept on the phone, no Apple tracking prompt, nothing for Premium.
+    // No ads for anyone (Charles, 2026-12-10): none since app 2.0.0; what AdMob collects in the
+    // versions up to 1.4.0 still installed, as the stores' declarations said it (register « Déclarations
+    // aux stores »); no consent form, no settings row, no free version funded by ads.
     for (const [lang, ...phrases] of [
-      ['fr', 'Pour financer la version gratuite</strong> (votre consentement, là où il est requis)', 'avec le formulaire de Google', '« Choix publicitaires »', 'Votre choix est gardé sur votre téléphone', "ne demande pas l'autorisation de suivi d'Apple", 'aucune demande publicitaire à Google'],
-      ['en', 'To fund the free version</strong> (your consent, where it is required)', "with Google's form", '“Ad privacy choices”', 'Your choice is kept on your phone', "does not ask for Apple's tracking permission", 'makes no ad request to Google for them'],
-      ['zh-CN', '为免费版提供资金</strong>（在需要时，基于您的同意）', '通过 Google 的表单征求您的同意', '“广告隐私选择”', '您的选择保存在您的手机上', '不会请求 Apple 的跟踪授权', '不会为他们向 Google 发出任何广告请求'],
-      ['zh-TW', '為免費版提供資金</strong>（在需要時，基於您的同意）', '透過 Google 的表單徵求您的同意', '「廣告隱私選擇」', '您的選擇保存在您的手機上', '不會請求 Apple 的追蹤授權', '不會為他們向 Google 發出任何廣告請求'],
+      ['fr', "L'application n'affiche plus de publicité depuis la version 2.0.0", "Les versions jusqu'à la 1.4.0", 'votre adresse IP (dont se déduit une position approximative)', 'des données de diagnostic', "Mettre l'application à jour met fin à tout cela."],
+      ['en', 'The app has shown no ads since version 2.0.0', 'Versions up to 1.4.0', 'your IP address (from which an approximate location is derived)', 'diagnostic data', 'Updating the app ends all of this.'],
+      ['zh-CN', '自 2.0.0 版起，应用不再显示任何广告', '1.4.0 及更早版本', '您的 IP 地址（可据此推断大致位置）', '诊断数据', '更新应用即可结束这一切。'],
+      ['zh-TW', '自 2.0.0 版起，應用程式不再顯示任何廣告', '1.4.0 及更早版本', '您的 IP 位址（可據此推斷大致位置）', '診斷資料', '更新應用程式即可結束這一切。'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       for (const phrase of phrases) assert.ok(policy.includes(phrase), `the ${lang} policy says: ${phrase}`);
-      // What AdMob collects, as the stores' declarations say it (2026-12-08, register « Déclarations
-      // aux stores »): the IP address and the approximate location drawn from it, diagnostics.
-      const admob = {
-        fr: ['votre adresse IP (dont se déduit une position approximative)', 'des données de diagnostic'],
-        en: ['your IP address (from which an approximate location is derived)', 'diagnostic data'],
-        'zh-CN': ['您的 IP 地址（可据此推断大致位置）', '诊断数据'],
-        'zh-TW': ['您的 IP 位址（可據此推斷大致位置）', '診斷資料'],
-      }[lang]!;
-      for (const phrase of admob) assert.ok(policy.includes(phrase), `the ${lang} policy says what AdMob collects: ${phrase}`);
+      for (const gone of ['Pour financer la version gratuite', 'To fund the free version', '为免费版提供资金', '為免費版提供資金', '« Choix publicitaires »', '“Ad privacy choices”', '“广告隐私选择”', '「廣告隱私選擇」']) {
+        assert.ok(!policy.includes(gone), `the ${lang} policy no longer says: ${gone}`);
+      }
     }
     // After the review of lot 5 (M24 to M28): a copy of an account that got an identity becomes an
     // account only at the person's request; what an Android backup holds is said as it is (the app's

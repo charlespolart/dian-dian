@@ -95,3 +95,33 @@ test('the policy says what it does not do with the data, and that the Premium of
   assert.match(source, /我們<strong>不會<\/strong>出售您的資料，不會據此建立廣告側寫，也不會對您做出任何自動化決定；只有進階版推薦出現的時機取決於您使用應用程式的情況，而這在您的手機上計算（第 2 節）。/);
   assert.doesNotMatch(source, /or use it for profiling|à des fins de profilage|用于用户画像|建立您的個人側寫/);
 });
+
+// No ads for anyone (Charles, 2026-12-10): the app shows none since 2.0.0.
+// The policy says so, keeps what AdMob collects in the versions up to 1.4.0
+// still installed, and no longer speaks of a consent form or a settings row
+// that never shipped.
+test('the policy says the app shows no ads since 2.0.0, and what the versions up to 1.4.0 still do', () => {
+  assert.match(source, /export const PRIVACY_UPDATED = '2026-12-10';/);
+  assert.match(source, /The app has shown no ads since version 2\.0\.0, and makes no ad request to Google\. Versions up to 1\.4\.0/);
+  assert.match(source, /L'application n'affiche plus de publicité depuis la version 2\.0\.0, et ne fait plus aucune demande publicitaire à Google\. Les versions jusqu'à la 1\.4\.0/);
+  assert.match(source, /自 2\.0\.0 版起，应用不再显示任何广告，也不再向 Google 发出任何广告请求。尚未更新的手机上仍在使用的 1\.4\.0 及更早版本/);
+  assert.match(source, /自 2\.0\.0 版起，應用程式不再顯示任何廣告，也不再向 Google 發出任何廣告請求。尚未更新的手機上仍在使用的 1\.4\.0 及更早版本/);
+  // The SDK of those versions starts at the app's opening, whatever the account (no
+  // measurement delay before 2.0.0), and asks no consent: the policy says both, and
+  // section 3 names that processing instead of a legal basis it does not have.
+  assert.match(source, /it starts when the app opens, whatever the account, and those versions display banner ads to accounts that are not Premium/);
+  assert.match(source, /il démarre à l'ouverture de l'application, quel que soit le compte, et ces versions affichent des bannières publicitaires aux comptes qui ne sont pas Premium/);
+  assert.match(source, /无论是哪个账户，它都会在应用打开时启动；这些版本会向非高级用户显示横幅广告/);
+  assert.match(source, /無論是哪個帳戶，它都會在應用程式開啟時啟動；這些版本會向非進階使用者顯示橫幅廣告/);
+  assert.match(source, /Those versions ask for no consent first\. Updating the app ends all of this\./);
+  assert.match(source, /Ces versions ne demandent aucun consentement au préalable\. Mettre l'application à jour met fin à tout cela\./);
+  assert.match(source, /这些版本事先不会征求您的同意。更新应用即可结束这一切。/);
+  assert.match(source, /這些版本事先不會徵求您的同意。更新應用程式即可結束這一切。/);
+  assert.match(source, /<li><strong>The ads of the app's older versions<\/strong> \(section 8\): versions up to 1\.4\.0 ask for no consent before Google's SDK starts; this ends when you update the app\.<\/li>/);
+  assert.match(source, /<li><strong>La publicité des anciennes versions de l'application<\/strong> \(section 8\) : les versions jusqu'à la 1\.4\.0 ne demandent aucun consentement avant le démarrage du SDK de Google ; cela prend fin quand vous mettez l'application à jour\.<\/li>/);
+  assert.match(source, /<li><strong>旧版应用中的广告<\/strong>（第 8 节）：1\.4\.0 及更早版本在 Google 的 SDK 启动前不会征求您的同意；更新应用后即告结束。<\/li>/);
+  assert.match(source, /<li><strong>舊版應用程式中的廣告<\/strong>（第 8 節）：1\.4\.0 及更早版本在 Google 的 SDK 啟動前不會徵求您的同意；更新應用程式後即告結束。<\/li>/);
+  assert.doesNotMatch(source, /To fund the free version|Pour financer la version gratuite|为免费版提供资金|為免費版提供資金/);
+  assert.doesNotMatch(source, /Ad privacy choices|Choix publicitaires|广告隐私选择|廣告隱私選擇/);
+  assert.doesNotMatch(source, /Google's form|formulaire de Google|Google 的表单|Google 的表單/);
+});

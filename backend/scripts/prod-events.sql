@@ -6,7 +6,8 @@
 -- Same exclusions as prod-stats.sql (test accounts, demo, internal @mydiandian.app, VIP).
 -- Names: paywall.tracker_limit (the + button at 3 trackers), paywall.locked_tracker
 -- (a locked 4th+ tracker opened), paywall.themes / cursor / export / stats /
--- global_stats / no_ads (a premium feature tapped), paywall.list_upgrade /
+-- global_stats / no_ads (a premium feature tapped; no_ads: app 1.4.0 and before only,
+-- no ads since 2.0.0), paywall.list_upgrade /
 -- settings_upgrade (the voluntary upgrade buttons). Since chantier 2 the name
 -- says the paywall itself showed (one screen per wall), and the purchase
 -- journey follows: paywall.<wall>.pick.<plan> (another formula chosen),

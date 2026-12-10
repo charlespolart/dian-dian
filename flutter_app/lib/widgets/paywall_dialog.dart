@@ -34,7 +34,6 @@ enum Wall {
   export('export', 'premium.feature.export'),
   stats('stats', 'premium.feature.stats'),
   globalStats('global_stats', 'premium.feature.stats'),
-  noAds('no_ads', 'premium.feature.noAds'),
   listUpgrade('list_upgrade', 'premium.title'),
   settingsUpgrade('settings_upgrade', 'premium.title'),
   // Opened from the occasional Premium pop-up (chantier 6), one per reason:
@@ -529,7 +528,6 @@ class _PaywallDialogState extends State<PaywallDialog> {
     'premium.feature.cursor',
     'premium.feature.export',
     'premium.feature.stats',
-    'premium.feature.noAds',
   ];
 
   Widget _benefits(LanguageProvider lang, {bool short = false}) {
@@ -539,7 +537,6 @@ class _PaywallDialogState extends State<PaywallDialog> {
       (Icons.pets, 'premium.feature.cursor'),
       (Icons.image, 'premium.feature.export'),
       (Icons.bar_chart, 'premium.feature.stats'),
-      (Icons.block, 'premium.feature.noAds'),
     ].where((it) => it.$2 != widget.wall.titleKey); // the title's own is not said twice
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

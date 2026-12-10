@@ -26,10 +26,6 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-7932342939488027~8345138925</string>
-	<key>GADDelayAppMeasurementInit</key>
-	<true/>
 	<key>GIDClientID</key>
 	<string>1095494651933-1urfthmoit2psn69l0he340fdg14didm.apps.googleusercontent.com</string>
 	<key>CFBundleURLTypes</key>
@@ -51,13 +47,6 @@
 	</array>
 	<key>FlutterDeepLinkingEnabled</key>
 	<false/>
-	<key>SKAdNetworkItems</key>
-	<array>
-		<dict>
-			<key>SKAdNetworkIdentifier</key>
-			<string>cstr6suwn9.skadnetwork</string>
-		</dict>
-	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

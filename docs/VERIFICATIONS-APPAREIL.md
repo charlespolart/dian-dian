@@ -3,7 +3,7 @@
 Faire les sessions dans l'ordre : chacune part de l'état laissé par la précédente. Cocher chaque ligne ; son détail est dans `docs/FABLE.md`, « Les essais sur appareil, à la fin de la release », au chantier indiqué entre parenthèses.
 « [sim] » : la ligne peut se faire sur le simulateur iOS avec le backend local (le « mode avion » y est le backend arrêté) ; Fable la passe d'avance et note le résultat sous la ligne. Le simulateur suit l'horloge du Mac : la part d'une ligne qui attend le lendemain ou une heure précise reste pour le téléphone. Sur Android, tout se fait sur le téléphone.
 Un point qui échoue : noter sous la ligne l'appareil, le geste et ce qui s'est vu, puis le dire à Fable — ne rien corriger sur place (voir « Si un point échoue », en bas).
-Passage au simulateur, 2026-12-09 au soir : la session 0 entière, et dans les quatre langues l'accueil, le premier tracker, la proposition des rappels, la première astuce, les modèles, la fiche Cycle et la fenêtre « Données de santé » (captures d'un parcours scripté : l'écran du Mac était verrouillé). Passage piloté (écran du simulateur, backend local), 2026-12-09 et 10 : toutes les lignes [sim], le résultat sous chacune, cochée quand tout est vu. Une ligne [sim] encore ouverte n'a plus que sa part d'appareil, dite sous elle : le paysage (iPad), VoiceOver, la bannière affichée, le son, le pincement, le lendemain, un compte neuf, la politique après le déploiement. Ce qui a été corrigé en route est dans les CHANGELOG (« Found by the device check-list's simulator pass »).
+Passage au simulateur, 2026-12-09 au soir : la session 0 entière, et dans les quatre langues l'accueil, le premier tracker, la proposition des rappels, la première astuce, les modèles, la fiche Cycle et la fenêtre « Données de santé » (captures d'un parcours scripté : l'écran du Mac était verrouillé). Passage piloté (écran du simulateur, backend local), 2026-12-09 et 10 : toutes les lignes [sim], le résultat sous chacune, cochée quand tout est vu. Une ligne [sim] encore ouverte n'a plus que sa part d'appareil, dite sous elle : le paysage (iPad), VoiceOver, le son, le pincement, le lendemain, un compte neuf, la politique après le déploiement. Ce qui a été corrigé en route est dans les CHANGELOG (« Found by the device check-list's simulator pass »).
 Les builds de la release parlent au serveur de production : les comptes créés pour les essais se suppriment à la fin (session 10).
 
 ## Matériel
@@ -83,8 +83,6 @@ Les builds de la release parlent au serveur de production : les comptes créés 
   > Simulateur, Fable, 2026-12-10 : « 2 jours / AUJOURD'HUI depuis » (« AUJOURD'HUI » cassé en deux lignes : corrigé) ; barre pliée, les stats dans la colonne étroite.
 - [x] [sim] L'éditeur de jour → passe du 28 février au 1er mars, et du 31 décembre au 1er janvier de l'année suivante (chantier 2 ; chantier 7)
   > Simulateur, Fable, 2026-12-10 : 28 févr. ↔ 1er mars, et 31 déc. 2026 → 1er janv. 2027 ; son titre était toujours en anglais (« 8 DEC 2026 ») : corrigé (« 8 déc. 2026 »).
-- [ ] [sim] La bannière publicitaire sur l'iPhone → bien en place (chantier 3)
-  > Simulateur, Fable, 2026-12-10 : la bannière ne se charge jamais au simulateur (« BannerAd failed to load … timeout ») : téléphone.
 
 ### 2.2 Les jours suivants : rappels et astuces
 
@@ -100,8 +98,8 @@ Les builds de la release parlent au serveur de production : les comptes créés 
   > Simulateur, Fable, 2026-12-10 : « Montrer » du pinceau → 1/2 sur la couleur « 7 h », la toucher → 2/2 sur une case ; toucher la couleur de nouveau (pinceau rangé) → l'astuce part.
 - [ ] [sim] Une astuce sous une fenêtre que l'app ouvre seule (atterrissage, invitation) → elle part sans compter, revient à une autre ouverture (chantier 8, lot 1)
   > Simulateur, Fable, 2026-12-10 : l'invitation arrive au démarrage, avant l'astuce 8 qui était due : l'astuce ne sort pas, et plus aucune ce jour-là. L'ordre inverse (l'astuce déjà là quand l'app ouvre une fenêtre) ne se provoque pas au simulateur ; couvert par tip_host_test « a window the app opens by itself » et tips_tracker_test « a window the app opens over it » ; à tenter sur le téléphone.
-- [ ] [sim] Une seule astuce par ouverture, jamais le jour des nouveautés, rien pendant un geste ni la saisie ; la bulle au-dessus de la bannière, jamais sur sa cible (chantier 8, lot 1)
-  > Simulateur, Fable, 2026-12-10 : une seule par ouverture ; le jour des nouveautés → rien ; rien tant qu'un doigt est posé (4,5 s), la bulle 1,5 s après le lâcher ; la bulle part pendant la saisie et revient ; jamais sur sa cible. « Au-dessus de la bannière » : téléphone (pas de bannière au simulateur).
+- [x] [sim] Une seule astuce par ouverture, jamais le jour des nouveautés, rien pendant un geste ni la saisie ; la bulle jamais sur sa cible (chantier 8, lot 1)
+  > Simulateur, Fable, 2026-12-10 : une seule par ouverture ; le jour des nouveautés → rien ; rien tant qu'un doigt est posé (4,5 s), la bulle 1,5 s après le lâcher ; la bulle part pendant la saisie et revient ; jamais sur sa cible. Plus de bannière depuis le 2026-12-10 : rien d'autre à voir.
 - [x] [sim] Astuce 4 dans la fenêtre d'un jour (cinq cases, aucun commentaire) ; astuce 9 sur la liste ; astuce 8 sur la roue (chantier 8, lot 1)
   > Simulateur, Fable, 2026-12-10 : astuce 4 : ne vient pas d'elle-même sur ce compte (il a des commentaires) ; par « Montrer » : « + Commentaire » encadré, la bulle sous la fenêtre, cachée pendant la saisie, OK → « C'EST ÇA ! ». Astuce 8 : la roue encadrée, FERMER → « C'EST ÇA ! ». Astuce 9 cochée d'office (huit trackers) : sur le compte neuf du téléphone. Ensuite, comptes préparés (parcours scripté) : astuce 4 d'elle-même, un compte d'un tracker, 31 jours de 2025, aucun commentaire, « Aujourd'hui » → la fenêtre du jour, le champ du commentaire encadré, la bulle sous la fenêtre ; astuce 9 d'elle-même, un tracker, cinq jours, quatrième jour d'usage → sur la liste, au-dessus du bouton + encadré.
 - [ ] [sim] Astuce 5 sur l'année en cours (sept jours ce mois-ci, ou un commentaire) → la colonne du mois éclairée, dans les sept thèmes ; les deux doigts fantômes restent dans l'écran ; la bulle ne couvre ni la lettre ni les doigts ; un pincement l'ouvre (« C'EST ÇA ! ») ; la lettre l'ouvre aussi, sans réussite (chantier 8, lot 2)
@@ -229,7 +227,7 @@ TalkBack à la place de VoiceOver, le retour d'Android à la place du bord.
 - [ ] Blocs 2.3 et 2.4 refaits → mêmes résultats (chantier 5, lots 1 à 3 ; chantier 6)
 - [ ] Bloc 2.5 refait, sans l'écran verrouillé ni StandBy → mêmes résultats ; le widget 5 touché l'app ouverte : la copie prend la couleur aussitôt (chantier 12)
 - [ ] Bloc 2.6 refait, puis un passage en français (astuces : anglais) (chantiers 4, 5, 6, 12)
-- [ ] Navigation à trois boutons, puis à gestes → la bannière et l'app bien placées (chantier 3)
+- [ ] Navigation à trois boutons, puis à gestes → l'app bien placée, le + et le bas de la grille au-dessus de la barre (chantier 3)
 - [ ] Build de release, sous R8 9.1 → connexion Google, centre client, partage, pages légales et sons marchent (achat et restauration : session 7) (chantier 3)
 - [ ] Rappels : refuser le dialogue une fois, redire « Oui » → l'écran d'explication puis le dernier dialogue ; refusé deux fois → la ligne de Réglages et « Ouvrir les réglages » (chantier 4)
 - [ ] Rappels → l'icône (une grille de points) dans la barre ; un rappel dû l'app ouverte s'affiche (accepté) et part dès que le tracker est colorié ; la catégorie « Rappels » (« 提醒 ») dans les réglages du téléphone ; couper seulement cette catégorie → la ligne de Réglages › Rappels (chantier 4)
@@ -254,7 +252,7 @@ TalkBack à la place de VoiceOver, le retour d'Android à la place du bord.
 - [ ] Réglages, gratuit puis Premium → Premium en haut, « Restaurer les achats » juste dessous (et la ligne « Des trackers d'un autre téléphone… » entre les deux quand elle existe) ; puis Langue, Thème, Curseur, Sons, Vibrations, Rappels, Astuces, Liens, Compte ; la version en toute dernière ligne (2.0.0)
 - [ ] Une astuce (Réglages → Astuces → MONTRER) → la bulle et sa flèche d'un seul trait, sans ligne à la base de la flèche ; à gauche, à droite, au-dessus et au-dessous de sa cible (2.0.0)
 - [ ] La fenêtre « Données de santé » sur le plus petit écran (SE, Android étroit) → le texte défile, la question reste collée aux deux boutons (points ouverts, Cycle)
-- [ ] Les bulles d'astuce sur un petit téléphone et sur la tablette tournée → au-dessus de la bannière, jamais sur leur cible (chantier 8, lot 1)
+- [ ] Les bulles d'astuce sur un petit téléphone et sur la tablette tournée → jamais sur leur cible (chantier 8, lot 1)
 - [ ] Les astuces 5, 6 et 7 sur le petit Android et l'iPad → comme au bloc 2.2 ; l'astuce 5 pour décembre, au bord du petit téléphone : les doigts restent dans l'écran (chantier 8, lot 2)
 - [ ] Au trackpad de l'iPad → aucune bulle de zoom (chantier 8, lot 2)
 - [ ] La pop-up Premium sur un petit téléphone → les deux boutons visibles (chantier 6)
@@ -346,24 +344,15 @@ Sur Android, ce sont aussi l'achat et la restauration sous R8 (chantier 3).
 - [ ] Changer d'adresse, puis ouvrir le lien d'annulation depuis la boîte mail → la page, puis son bouton (chantier 9, lot 2)
 - [ ] Changer d'adresse vers un compte vide → « remplacé » ; vers un compte avec des points → « Réunir » (chantier 9, lot 3)
 
-## Session 9 — Consentement publicitaire (build de débogage, iPhone puis Android)
+## Session 9 — Plus de publicité (release, iPhone puis Android)
 
-`flutter run --dart-define=AD_CONSENT_GEOGRAPHY=eea --dart-define=AD_CONSENT_TEST_DEVICE=<id>` ; l'identifiant, le SDK l'écrit au premier lancement (« …addTestDeviceHashedId(…) » sur Android, « …testDeviceIdentifiers = @[…] » sur iOS) ; `--dart-define=AD_CONSENT_RESET=true` pour repartir d'un téléphone qui n'a jamais choisi (sinon, réinstaller).
+Charles, 2026-12-10 : plus aucune pub pour personne depuis la 2.0.0 ; le
+consentement publicitaire du chantier 11 est retiré avant d'avoir été publié.
 
-- [ ] [sim] Un compte gratuit → rien sur l'écran d'accueil ni à la création du premier tracker ; le formulaire de Google au premier écran avec bannière (le tracker ouvert par la création, ou la liste), avant toute bannière, puis la bannière (chantier 11)
-  > Simulateur, Fable, 2026-12-10 : le formulaire attend la fermeture de l'écran des 3 trackers, puis s'ouvre sur la liste avant toute bannière ; « Consent » → la bannière demandée. Compte neuf (parcours scripté, `AD_CONSENT_GEOGRAPHY=eea`) : rien sur l'accueil, le choix du tracker, sa légende ni « Ouvrir mon tracker » ; sur le tracker, la proposition des rappels d'abord, le formulaire de Google seulement une fois « Pas maintenant » touché, jamais par-dessus. Reste la bannière affichée : téléphone (elle ne se charge pas au simulateur).
-- [x] [sim] « Nouveautés » (ou une invitation) ouvert à ce moment → le formulaire attend sa fermeture (chantier 11)
-  > Simulateur, Fable, 2026-12-10 : vu avec l'écran « Compte gratuit : 3 trackers » ouvert au même moment : le formulaire attend sa fermeture (ad_banner_consent_test « the form never opens over a dialog »).
-- [ ] [sim] « Accepter », puis après réinitialisation « Refuser », puis « Gérer les options » → la bannière reste (chantier 11)
-  > Simulateur, Fable, 2026-12-10 : « Do not consent », « Manage options » → « Confirm choices », puis « Consent » : la bannière demandée après chacun ; elle ne se charge pas au simulateur : la voir sur le téléphone.
-- [x] [sim] Réglages → « Choix publicitaires », juste après « Politique de confidentialité » → le second formulaire ; sur l'iPhone, les deux formulaires (consentement et options) s'affichent bien (UIScene) (chantier 11)
-  > Simulateur, Fable, 2026-12-10 : juste après « Politique de confidentialité » ; touché → le second formulaire, bien affiché ; le premier aussi (« Manage your data »).
-- [ ] En mode avion, « Choix publicitaires » → « Connexion impossible, réessayez » ; un premier lancement en mode avion → ni bannière, ni message, le formulaire au lancement suivant avec le réseau (chantier 11)
-- [ ] Un compte Premium, sur une installation neuve puis après une nouvelle connexion → jamais de formulaire, même dans les premières secondes ; ni bannière, ni ligne dans les réglages (chantier 11)
-- [ ] Un iPhone neuf où le trousseau ramène la clé d'un compte sans adresse (cas 82) : « Ce compte existe déjà », « Continuer » vers un compte Premium → le formulaire en attente ne s'affiche pas, aucune bannière (chantier 11)
-- [ ] [sim] Sans `AD_CONSENT_GEOGRAPHY` (ou avec `other`) → pas de formulaire, pas de ligne dans les réglages, la bannière comme avant (chantier 11)
-  > Simulateur, Fable, 2026-12-10 : avec `other` : pas de formulaire, pas de ligne dans les réglages, la bannière demandée ; la voir sur le téléphone.
-- [ ] Quelques heures plus tard, AdMob, « Confidentialité et messagerie » → les choix apparaissent (chantier 11)
+- [ ] Un compte gratuit, installation neuve → ni bannière, ni formulaire de Google, à aucun moment ; le + à 16 au-dessus de la barre système, la grille d'un tracker jusqu'en bas
+- [ ] L'app 1.4.0 des stores (compte gratuit, la bannière visible), mise à jour vers la 2.0.0 → plus de bannière, rien à sa place
+- [ ] Réglages → plus de « Choix publicitaires » ; le paywall → plus de « Sans publicité » parmi les avantages
+- [ ] Android : Play Console, le bundle de la 2.0.0 → « Identifiant publicitaire » : aucune permission `AD_ID` déclarée
 
 ## Session 10 — Stores, site, chiffres du serveur
 

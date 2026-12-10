@@ -184,7 +184,7 @@ function pageHtml(title: string, content: string, lang: Lang): string {
 
 // The day the policy's text last changed, written out in each language. One
 // date for the four: change it with the text, nowhere else.
-export const PRIVACY_UPDATED = '2026-12-09';
+export const PRIVACY_UPDATED = '2026-12-10';
 const updatedOn = (locale: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${PRIVACY_UPDATED}T00:00:00Z`));
 
 // What it says is what docs/REGISTRE.md records: a change to one is a change
@@ -225,7 +225,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>To improve the app</strong> (legitimate interest): the product events and usage statistics of section 7, the website audience measurement of section 6, and the measurement of sales.</li>
       <li><strong>To answer you</strong> (legitimate interest) when you write to us.</li>
       <li><strong>To offer Premium now and then</strong> (legitimate interest): the Premium offer of section 2. Write to us (section 13) and we show you none any more.</li>
-      <li><strong>To fund the free version</strong> (your consent, where it is required): the banner ads of section 8. Google's advertising partners may also rely on their legitimate interest for some purposes; Google's form shows them, and you can refuse them one by one.</li>
+      <li><strong>The ads of the app's older versions</strong> (section 8): versions up to 1.4.0 ask for no consent before Google's SDK starts; this ends when you update the app.</li>
     </ul>
     <p>We do <strong>not</strong> sell your data, draw no advertising profile from it and make no automated decision about you; only the moment of the Premium offer depends on how you use the app, and that is worked out on your phone (section 2). We send no marketing email.</p>
     <h2>4. Who Your Data Is Entrusted To</h2>
@@ -239,7 +239,7 @@ const privacy: Record<Lang, string> = {
     </ul>
     <p>Resend and RevenueCat are in the United States: these transfers are covered by the European Commission's standard contractual clauses.</p>
     <p><strong>Apple and Google</strong> process on their own account what you entrust to them: signing in through them, if you choose to, your purchases (App Store or Google Play, depending on your device), and, if you turned them on, iCloud Keychain and your phone's backup (sections 2 and 9), as well as the restore key Android makes for the app (section 2). See <a href="https://www.apple.com/legal/privacy/" target="_blank">Apple's Privacy Policy</a> and <a href="https://policies.google.com/privacy" target="_blank">Google's Privacy Policy</a>.</p>
-    <p>We use <strong>no third-party analytics tool</strong> or tracking script. Apart from these companies and the advertising described in section 8, your data is disclosed to no one.</p>
+    <p>We use <strong>no third-party analytics tool</strong> or tracking script. Apart from these companies and the advertising of the app's older versions (section 8), your data is disclosed to no one.</p>
     <h2>5. Cookies</h2>
     <p>We use cookies for two things only: <strong>authentication</strong> (session tokens) and, if you refuse the website's audience measurement, remembering that choice (<code>dd_noaudience</code>, kept 13 months). No tracking or advertising cookies are used on the website.</p>
     <h2>6. Website Audience Measurement</h2>
@@ -262,7 +262,7 @@ const privacy: Record<Lang, string> = {
     </ul>
     <p>We also compute statistics over all accounts together (number of accounts, of trackers, of days filled in, most common tracker titles, how many trackers are made from each template, counted without the account) to decide how the app evolves. They describe no one in particular, and a Cycle tracker is never counted in them.</p>
     <h2>8. Advertising</h2>
-    <p>The free version of the app displays banner ads via <strong>Google AdMob</strong>. In the European Economic Area, the United Kingdom and Switzerland, the app asks for your consent before the first banner, with Google's form: you can accept, refuse, or choose purpose by purpose. If you refuse, Google shows only limited or non-personalized ads, depending on what you accepted. You can change your mind at any time in the app's settings, “Ad privacy choices”. Your choice is kept on your phone, not on our server. AdMob may collect your IP address (from which an approximate location is derived), device identifiers, usage data (the ads seen, your interactions with the app) and diagnostic data (crash logs, performance), within the limits of your choice where it is asked, which Google processes on its own account according to <a href="https://policies.google.com/privacy" target="_blank">Google's Privacy Policy</a>. On iPhone and iPad, the app does not ask for Apple's tracking permission: the device's advertising identifier is not read there. Premium users are not shown ads, and the app makes no ad request to Google for them.</p>
+    <p>The app has shown no ads since version 2.0.0, and makes no ad request to Google. Versions up to 1.4.0, still installed on phones that have not been updated, include Google's advertising SDK, <strong>Google AdMob</strong>: it starts when the app opens, whatever the account, and those versions display banner ads to accounts that are not Premium. AdMob may collect your IP address (from which an approximate location is derived), device identifiers, usage data (the ads seen, your interactions with the app) and diagnostic data (crash logs, performance), which Google processes on its own account according to <a href="https://policies.google.com/privacy" target="_blank">Google's Privacy Policy</a>. Those versions ask for no consent first. Updating the app ends all of this.</p>
     <h2>9. Data Storage &amp; Security</h2>
     <p>Your data is stored on our server, hosted by Vultr in France. Passwords are hashed using Argon2. All connections are encrypted via HTTPS. The database is backed up every day; the backups are encrypted, stored in the European Union and kept 30 days. The app also keeps on your phone a full copy of your account (every tracker, colored day, legend and comment, of every year), and the changes you made offline until they reach our server. It is deleted when you sign out; if our server closes your session, it stays on the phone, hidden, until you sign in again to that account (signing in to another one deletes it). Like the rest of the app's data, it can be included in your phone's backups (iCloud, Google); on Android, only the app's databases (this copy among them) and its preferences go into the Google backup, never the key or the session. Android's restore key (section 2) is not in that backup of the app: Google Play services carry it apart. If the app finds such a copy without the key of its account (a phone restored from a backup), it sends it to our server, which makes an account without an address of it again; that account remembers which account it comes from, so that going back to it doubles nothing. If its account has received an identity meanwhile, the copy becomes an account without an address only at your request. Data deleted at your request never comes back this way: the copy is then erased from the phone.</p>
     <h2>10. Data Retention &amp; Deletion</h2>
@@ -320,7 +320,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Pour améliorer l'app</strong> (intérêt légitime) : les événements produit et les statistiques d'usage de la section 7, la mesure d'audience du site de la section 6, et la mesure des ventes.</li>
       <li><strong>Pour vous répondre</strong> (intérêt légitime) quand vous nous écrivez.</li>
       <li><strong>Pour proposer Premium de temps en temps</strong> (intérêt légitime) : la proposition Premium de la section 2. Écrivez-nous (section 13) et nous ne vous en montrons plus.</li>
-      <li><strong>Pour financer la version gratuite</strong> (votre consentement, là où il est requis) : les bannières publicitaires de la section 8. Les partenaires publicitaires de Google peuvent aussi invoquer leur intérêt légitime pour certaines finalités ; le formulaire de Google les affiche, et vous pouvez les refuser une à une.</li>
+      <li><strong>La publicité des anciennes versions de l'application</strong> (section 8) : les versions jusqu'à la 1.4.0 ne demandent aucun consentement avant le démarrage du SDK de Google ; cela prend fin quand vous mettez l'application à jour.</li>
     </ul>
     <p>Nous ne <strong>vendons pas</strong> vos données, n'en tirons aucun profil publicitaire et ne prenons aucune décision automatisée qui vous concerne ; seul le moment de la proposition Premium dépend de votre usage de l'app, et ce calcul se fait sur votre téléphone (section 2). Nous n'envoyons aucun e-mail publicitaire.</p>
     <h2>4. À qui vos données sont confiées</h2>
@@ -334,7 +334,7 @@ const privacy: Record<Lang, string> = {
     </ul>
     <p>Resend et RevenueCat sont aux États-Unis : ces transferts sont encadrés par les clauses contractuelles types de la Commission européenne.</p>
     <p><strong>Apple et Google</strong> traitent pour leur propre compte ce que vous leur confiez : la connexion par leur service, si vous la choisissez, vos achats (App Store ou Google Play, selon votre appareil), et, si vous les avez activés, le trousseau iCloud et la sauvegarde de votre téléphone (sections 2 et 9), ainsi que la clé de restauration qu'Android crée pour l'app (section 2). Voir la <a href="https://www.apple.com/legal/privacy/" target="_blank">Politique de confidentialité d'Apple</a> et la <a href="https://policies.google.com/privacy" target="_blank">Politique de confidentialité de Google</a>.</p>
-    <p>Nous n'utilisons <strong>aucun outil d'analyse tiers</strong> ni script de suivi. En dehors de ces sociétés et de la publicité décrite en section 8, vos données ne sont communiquées à personne.</p>
+    <p>Nous n'utilisons <strong>aucun outil d'analyse tiers</strong> ni script de suivi. En dehors de ces sociétés et de la publicité des anciennes versions de l'application (section 8), vos données ne sont communiquées à personne.</p>
     <h2>5. Cookies</h2>
     <p>Nous utilisons des cookies pour deux choses seulement : <strong>l'authentification</strong> (jetons de session) et, si vous refusez la mesure d'audience du site, retenir ce choix (<code>dd_noaudience</code>, gardé 13 mois). Aucun cookie de suivi ou publicitaire n'est utilisé sur le site web.</p>
     <h2>6. Mesure d'audience du site</h2>
@@ -357,7 +357,7 @@ const privacy: Record<Lang, string> = {
     </ul>
     <p>Nous calculons aussi des statistiques sur l'ensemble des comptes (nombre de comptes, de trackers, de jours remplis, titres de trackers les plus fréquents, nombre de trackers créés depuis chaque modèle, comptés sans le compte) pour décider de l'évolution de l'app. Elles ne décrivent personne en particulier, et un tracker Cycle n'y est jamais compté.</p>
     <h2>8. Publicité</h2>
-    <p>La version gratuite de l'application affiche des bannières publicitaires via <strong>Google AdMob</strong>. Dans l'Espace économique européen, au Royaume-Uni et en Suisse, l'application vous demande votre accord avant la première bannière, avec le formulaire de Google : vous pouvez accepter, refuser, ou choisir finalité par finalité. Si vous refusez, Google n'affiche que des annonces limitées ou non personnalisées, selon ce que vous avez accepté. Vous pouvez changer d'avis à tout moment dans les réglages de l'application, « Choix publicitaires ». Votre choix est gardé sur votre téléphone, pas sur notre serveur. AdMob peut collecter votre adresse IP (dont se déduit une position approximative), des identifiants d'appareil, des données d'utilisation (les annonces vues, vos interactions avec l'application) et des données de diagnostic (plantages, performances), dans les limites de votre choix là où il est demandé, que Google traite pour son propre compte conformément à la <a href="https://policies.google.com/privacy" target="_blank">Politique de confidentialité de Google</a>. Sur iPhone et iPad, l'application ne demande pas l'autorisation de suivi d'Apple : l'identifiant publicitaire de l'appareil n'y est pas lu. Les utilisateurs Premium ne voient pas de publicités, et l'application ne fait pour eux aucune demande publicitaire à Google.</p>
+    <p>L'application n'affiche plus de publicité depuis la version 2.0.0, et ne fait plus aucune demande publicitaire à Google. Les versions jusqu'à la 1.4.0, encore installées sur les téléphones qui n'ont pas été mis à jour, contiennent le SDK publicitaire de Google, <strong>Google AdMob</strong> : il démarre à l'ouverture de l'application, quel que soit le compte, et ces versions affichent des bannières publicitaires aux comptes qui ne sont pas Premium. AdMob peut collecter votre adresse IP (dont se déduit une position approximative), des identifiants d'appareil, des données d'utilisation (les annonces vues, vos interactions avec l'application) et des données de diagnostic (plantages, performances), que Google traite pour son propre compte conformément à la <a href="https://policies.google.com/privacy" target="_blank">Politique de confidentialité de Google</a>. Ces versions ne demandent aucun consentement au préalable. Mettre l'application à jour met fin à tout cela.</p>
     <h2>9. Stockage et sécurité</h2>
     <p>Vos données sont stockées sur notre serveur, hébergé par Vultr en France. Les mots de passe sont hachés avec Argon2. Toutes les connexions sont chiffrées via HTTPS. La base est sauvegardée chaque jour ; les sauvegardes sont chiffrées, stockées dans l'Union européenne et gardées 30 jours. L'app garde aussi sur votre téléphone une copie complète de votre compte (tous vos trackers, jours coloriés, légendes et commentaires, de toutes les années), et les modifications faites hors ligne jusqu'à ce qu'elles atteignent notre serveur. Elle est effacée quand vous vous déconnectez ; si notre serveur ferme votre session, elle reste sur le téléphone, cachée, jusqu'à ce que vous vous reconnectiez à ce compte (se connecter à un autre l'efface). Comme le reste des données de l'app, elle peut être incluse dans les sauvegardes de votre téléphone (iCloud, Google) ; sur Android, seules les bases de données de l'app (dont cette copie) et ses préférences entrent dans la sauvegarde Google, jamais la clé ni la session. La clé de restauration d'Android (section 2) n'est pas dans cette sauvegarde de l'app : les services Google Play la portent à part. Si l'app retrouve une telle copie sans la clé de son compte (un téléphone restauré depuis une sauvegarde), elle l'envoie à notre serveur, qui en refait un compte sans adresse ; ce compte retient de quel compte il vient, pour y revenir sans rien doubler. Si son compte a reçu une identité entre-temps, la copie ne devient un compte sans adresse qu'à votre demande. Des données supprimées à votre demande ne reviennent jamais ainsi : la copie est alors effacée du téléphone.</p>
     <h2>10. Conservation et suppression</h2>
@@ -415,7 +415,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>改进应用</strong>（正当利益）：第 7 节所述的产品事件和使用统计、第 6 节所述的网站访问统计，以及销售统计。</li>
       <li><strong>回复您</strong>（正当利益）：当您写信给我们时。</li>
       <li><strong>不时向您推荐高级版</strong>（正当利益）：第 2 节所述的高级版推荐。写信给我们（第 13 节），我们就不再向您显示。</li>
-      <li><strong>为免费版提供资金</strong>（在需要时，基于您的同意）：第 8 节所述的横幅广告。Google 的广告合作伙伴也可能基于其正当利益处理某些用途；Google 的表单会列出这些用途，您可以逐项拒绝。</li>
+      <li><strong>旧版应用中的广告</strong>（第 8 节）：1.4.0 及更早版本在 Google 的 SDK 启动前不会征求您的同意；更新应用后即告结束。</li>
     </ul>
     <p>我们<strong>不会</strong>出售您的数据，不会据此建立广告画像，也不会对您做出任何自动化决定；只有高级版推荐出现的时机取决于您使用应用的情况，而这在您的手机上计算（第 2 节）。我们不发送任何广告邮件。</p>
     <h2>4. 数据交给谁保管</h2>
@@ -429,7 +429,7 @@ const privacy: Record<Lang, string> = {
     </ul>
     <p>Resend 和 RevenueCat 位于美国：这些数据传输受欧盟委员会标准合同条款的约束。</p>
     <p><strong>Apple 和 Google</strong> 自行负责处理您交给它们的数据：通过它们登录（如果您选择这样做）、您的购买（App Store 或 Google Play，取决于您的设备），以及您已开启的 iCloud 钥匙串和手机备份（第 2 节和第 9 节），还有 Android 为应用创建的恢复密钥（第 2 节）。请参阅 <a href="https://www.apple.com/legal/privacy/" target="_blank">Apple 隐私政策</a>和 <a href="https://policies.google.com/privacy" target="_blank">Google 隐私政策</a>。</p>
-    <p>我们<strong>不使用任何第三方分析工具</strong>或追踪脚本。除上述公司和第 8 节所述的广告外，您的数据不会提供给任何人。</p>
+    <p>我们<strong>不使用任何第三方分析工具</strong>或追踪脚本。除上述公司和第 8 节所述的旧版应用中的广告外，您的数据不会提供给任何人。</p>
     <h2>5. Cookie</h2>
     <p>我们仅将 Cookie 用于两个用途：<strong>身份验证</strong>（会话令牌），以及在您拒绝网站访问统计时记住该选择（<code>dd_noaudience</code>，保留 13 个月）。网站上不使用追踪或广告 Cookie。</p>
     <h2>6. 网站访问统计</h2>
@@ -452,7 +452,7 @@ const privacy: Record<Lang, string> = {
     </ul>
     <p>我们还会对全体账户进行统计（账户数、追踪器数、已填写的天数、最常见的追踪器标题、由每个模板创建的追踪器数量，统计时不关联账户），以决定应用的发展方向。这些统计不描述任何特定个人，也绝不计入“生理期”追踪器。</p>
     <h2>8. 广告</h2>
-    <p>免费版应用通过 <strong>Google AdMob</strong> 显示横幅广告。在欧洲经济区、英国和瑞士，应用会在第一条横幅广告出现之前，通过 Google 的表单征求您的同意：您可以接受、拒绝，或按用途逐项选择。如果您拒绝，Google 只会根据您接受的内容显示有限广告或非个性化广告。您可以随时在应用设置的“广告隐私选择”中改变主意。您的选择保存在您的手机上，而不是我们的服务器上。在需要征求同意的地区，以您的选择为限，AdMob 可能收集您的 IP 地址（可据此推断大致位置）、设备标识符、使用数据（看过的广告、您与应用的互动）和诊断数据（崩溃日志、性能），由 Google 根据 <a href="https://policies.google.com/privacy" target="_blank">Google 隐私政策</a>自行处理。在 iPhone 和 iPad 上，应用不会请求 Apple 的跟踪授权：设备的广告标识符不会被读取。高级用户不会看到广告，应用也不会为他们向 Google 发出任何广告请求。</p>
+    <p>自 2.0.0 版起，应用不再显示任何广告，也不再向 Google 发出任何广告请求。尚未更新的手机上仍在使用的 1.4.0 及更早版本包含 Google 的广告 SDK <strong>Google AdMob</strong>：无论是哪个账户，它都会在应用打开时启动；这些版本会向非高级用户显示横幅广告。AdMob 可能收集您的 IP 地址（可据此推断大致位置）、设备标识符、使用数据（看过的广告、您与应用的互动）和诊断数据（崩溃日志、性能），由 Google 根据 <a href="https://policies.google.com/privacy" target="_blank">Google 隐私政策</a>自行处理。这些版本事先不会征求您的同意。更新应用即可结束这一切。</p>
     <h2>9. 数据存储与安全</h2>
     <p>您的数据存储在我们位于法国、由 Vultr 托管的服务器上。密码使用 Argon2 进行哈希处理。所有连接通过 HTTPS 加密。数据库每天备份；备份经过加密，存储在欧盟境内，保留 30 天。应用还会在您的手机上保存您账户的完整副本（所有年份的全部追踪器、上色的日期、图例和备注），以及离线时所做、尚未送达我们服务器的更改。您退出登录时它会被删除；如果我们的服务器关闭了您的会话，它会隐藏保留在手机上，直到您重新登录该账户（登录其他账户则会删除它）。与应用的其他数据一样，它可能包含在您手机的备份中（iCloud、Google）；在 Android 上，Google 备份只包含应用的数据库（其中有这份副本）和偏好设置，绝不包含密钥和会话。Android 的恢复密钥（第 2 节）不在应用的这份备份中：它由 Google Play 服务另行携带。如果应用找到这样一份副本却没有其账户的密钥（从备份恢复的手机），它会把副本发送到我们的服务器，由服务器用它重新建立一个无邮箱的账户；该账户会记住它来自哪个账户，以便回到那个账户时不产生任何重复。如果它的账户在此期间有了登录身份，只有在您提出要求时，这份副本才会成为一个无邮箱的账户。应您的要求删除的数据绝不会以这种方式恢复：这份副本会随即从手机上删除。</p>
     <h2>10. 数据保留与删除</h2>
@@ -510,7 +510,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>改進應用程式</strong>（正當利益）：第 7 節所述的產品事件和使用統計、第 6 節所述的網站流量統計，以及銷售統計。</li>
       <li><strong>回覆您</strong>（正當利益）：當您寫信給我們時。</li>
       <li><strong>不時向您推薦進階版</strong>（正當利益）：第 2 節所述的進階版推薦。寫信給我們（第 13 節），我們就不再向您顯示。</li>
-      <li><strong>為免費版提供資金</strong>（在需要時，基於您的同意）：第 8 節所述的橫幅廣告。Google 的廣告合作夥伴也可能基於其正當利益處理某些用途；Google 的表單會列出這些用途，您可以逐項拒絕。</li>
+      <li><strong>舊版應用程式中的廣告</strong>（第 8 節）：1.4.0 及更早版本在 Google 的 SDK 啟動前不會徵求您的同意；更新應用程式後即告結束。</li>
     </ul>
     <p>我們<strong>不會</strong>出售您的資料，不會據此建立廣告側寫，也不會對您做出任何自動化決定；只有進階版推薦出現的時機取決於您使用應用程式的情況，而這在您的手機上計算（第 2 節）。我們不寄送任何廣告郵件。</p>
     <h2>4. 資料交給誰保管</h2>
@@ -524,7 +524,7 @@ const privacy: Record<Lang, string> = {
     </ul>
     <p>Resend 和 RevenueCat 位於美國：這些資料傳輸受歐盟執委會標準契約條款的約束。</p>
     <p><strong>Apple 和 Google</strong> 自行負責處理您交給它們的資料：透過它們登入（如果您選擇這樣做）、您的購買（App Store 或 Google Play，取決於您的裝置），以及您已開啟的 iCloud 鑰匙圈和手機備份（第 2 節和第 9 節），還有 Android 為 App 建立的還原金鑰（第 2 節）。請參閱 <a href="https://www.apple.com/legal/privacy/" target="_blank">Apple 隱私權政策</a>和 <a href="https://policies.google.com/privacy" target="_blank">Google 隱私權政策</a>。</p>
-    <p>我們<strong>不使用任何第三方分析工具</strong>或追蹤指令碼。除上述公司和第 8 節所述的廣告外，您的資料不會提供給任何人。</p>
+    <p>我們<strong>不使用任何第三方分析工具</strong>或追蹤指令碼。除上述公司和第 8 節所述的舊版應用程式中的廣告外，您的資料不會提供給任何人。</p>
     <h2>5. Cookie</h2>
     <p>我們僅將 Cookie 用於兩個用途：<strong>身分驗證</strong>（工作階段權杖），以及在您拒絕網站流量統計時記住該選擇（<code>dd_noaudience</code>，保留 13 個月）。網站上不使用追蹤或廣告 Cookie。</p>
     <h2>6. 網站流量統計</h2>
@@ -547,7 +547,7 @@ const privacy: Record<Lang, string> = {
     </ul>
     <p>我們還會對全體帳戶進行統計（帳戶數、追蹤器數、已填寫的天數、最常見的追蹤器標題、由每個模板建立的追蹤器數量，統計時不關聯帳戶），以決定應用程式的發展方向。這些統計不描述任何特定個人，也絕不計入「生理期」追蹤器。</p>
     <h2>8. 廣告</h2>
-    <p>免費版應用程式透過 <strong>Google AdMob</strong> 顯示橫幅廣告。在歐洲經濟區、英國和瑞士，應用程式會在第一則橫幅廣告出現之前，透過 Google 的表單徵求您的同意：您可以接受、拒絕，或依用途逐項選擇。如果您拒絕，Google 只會依您接受的內容顯示有限廣告或非個人化廣告。您可以隨時在應用程式設定的「廣告隱私選擇」中改變主意。您的選擇保存在您的手機上，而不是我們的伺服器上。在需要徵求同意的地區，以您的選擇為限，AdMob 可能收集您的 IP 位址（可據此推斷大致位置）、裝置識別碼、使用資料（看過的廣告、您與應用程式的互動）和診斷資料（當機記錄、效能），由 Google 根據 <a href="https://policies.google.com/privacy" target="_blank">Google 隱私權政策</a>自行處理。在 iPhone 和 iPad 上，應用程式不會請求 Apple 的追蹤授權：裝置的廣告識別碼不會被讀取。進階使用者不會看到廣告，應用程式也不會為他們向 Google 發出任何廣告請求。</p>
+    <p>自 2.0.0 版起，應用程式不再顯示任何廣告，也不再向 Google 發出任何廣告請求。尚未更新的手機上仍在使用的 1.4.0 及更早版本包含 Google 的廣告 SDK <strong>Google AdMob</strong>：無論是哪個帳戶，它都會在應用程式開啟時啟動；這些版本會向非進階使用者顯示橫幅廣告。AdMob 可能收集您的 IP 位址（可據此推斷大致位置）、裝置識別碼、使用資料（看過的廣告、您與應用程式的互動）和診斷資料（當機記錄、效能），由 Google 根據 <a href="https://policies.google.com/privacy" target="_blank">Google 隱私權政策</a>自行處理。這些版本事先不會徵求您的同意。更新應用程式即可結束這一切。</p>
     <h2>9. 資料儲存與安全</h2>
     <p>您的資料儲存在我們位於法國、由 Vultr 託管的伺服器上。密碼使用 Argon2 進行雜湊處理。所有連線透過 HTTPS 加密。資料庫每天備份；備份經過加密，儲存在歐盟境內，保留 30 天。應用程式還會在您的手機上儲存您帳戶的完整副本（所有年份的全部追蹤器、上色的日期、圖例和備註），以及離線時所做、尚未送達我們伺服器的變更。您登出時它會被刪除；如果我們的伺服器關閉了您的工作階段，它會隱藏保留在手機上，直到您重新登入該帳戶（登入其他帳戶則會刪除它）。與應用程式的其他資料一樣，它可能包含在您手機的備份中（iCloud、Google）；在 Android 上，Google 備份只包含應用程式的資料庫（其中有這份副本）和偏好設定，絕不包含金鑰和工作階段。Android 的還原金鑰（第 2 節）不在應用程式的這份備份中：它由 Google Play 服務另行攜帶。如果應用程式找到這樣一份副本卻沒有其帳戶的金鑰（從備份復原的手機），它會把副本傳送到我們的伺服器，由伺服器用它重新建立一個無電子郵件的帳戶；該帳戶會記住它來自哪個帳戶，以便回到那個帳戶時不產生任何重複。如果它的帳戶在此期間有了登入身分，只有在您提出要求時，這份副本才會成為一個無電子郵件的帳戶。應您的要求刪除的資料絕不會以這種方式復原：這份副本會隨即從手機上刪除。</p>
     <h2>10. 資料保留與刪除</h2>
