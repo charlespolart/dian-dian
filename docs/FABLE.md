@@ -1001,6 +1001,13 @@ appareil pour les téléphones encore sur la nouvelle version (cas H26).
   `diandian.overridedev.com` et l'adresse `contact@diandian.overridedev.com`,
   avec SPF et DKIM chez Resend) ; sans cela, les codes et les e-mails vers
   une adresse relais d'Apple n'arrivent pas.
+  **FAIT par Charles le 2026-12-10** : sources `diandian.overridedev.com`,
+  `send.diandian.overridedev.com` (le domaine d'enveloppe de Resend) et
+  `contact@diandian.overridedev.com`, SPF vert pour les trois (les anciennes
+  `overridedev.com` et `noreply@overridedev.com` restent). Jusque-là, seules
+  les anciennes étaient enregistrées : depuis le changement d'expéditeur du
+  2026-10-15, les e-mails vers les adresses relais ne passaient sans doute
+  pas. L'essai réel : session 8.
 - Le compte de revue des stores garde son mot de passe : les relecteurs
   passent par « Continuer avec un e-mail » puis « Utiliser mon mot de
   passe » (pas de code fixe sur le serveur). Le dire dans les notes de
