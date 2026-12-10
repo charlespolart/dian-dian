@@ -8,6 +8,7 @@ import 'package:dian_dian/data/change_sink.dart';
 import 'package:dian_dian/data/network_gate.dart';
 import 'package:dian_dian/data/stats_cards.dart';
 import 'package:dian_dian/widgets/stats_card.dart';
+import 'package:dian_dian/widgets/stats_parts.dart';
 import 'package:dian_dian/data/stats_phrases.dart';
 import 'package:dian_dian/data/stats.dart';
 import 'package:dian_dian/data/tracker_catalogue.dart';
@@ -111,10 +112,12 @@ void main() {
     NetworkGate.deviceOffline = () async => true;
     events = [];
     StatsScreen.track = (e) async => events.add(e);
+    StatsScreen.trialLookup = (_) async => null;
     PaywallDialog.track = (e) async => events.add(e);
   });
   tearDown(() {
     StatsScreen.track = StatsScreen.defaultTrack;
+    StatsScreen.trialLookup = PaywallDialog.trialOffered;
     PaywallDialog.track = PaywallDialog.defaultTrack;
   });
 
@@ -165,10 +168,14 @@ void main() {
       expect(find.byKey(Key('stats.card.$c')), findsNothing, reason: c);
     }
     expect(find.text('Mars\u00A0: L2 · sur 10 jours'), findsNothing);
-    expect(find.text('Avec Premium, sur vos propres données\u00A0:'), findsOneWidget);
-    expect(find.text('· Niveau du mois'), findsOneWidget);
-    expect(find.text('· Tendance — 1 / 2 mois récents'), findsOneWidget);
-    expect(find.textContaining('· Mois par mois — depuis le '), findsOneWidget, reason: 'on one\'s own days, since when');
+    // As the mockups draw it: a lock per stat, its title, a muted line.
+    final list = find.byKey(const Key('stats.premiumList'));
+    expect(find.descendant(of: list, matching: find.text('AVEC PREMIUM, SUR VOS PROPRES JOURS')), findsOneWidget);
+    expect(find.descendant(of: list, matching: find.byType(StatsLockItem)), findsWidgets);
+    expect(find.descendant(of: list, matching: find.text('Niveau du mois')), findsOneWidget);
+    expect(find.descendant(of: list, matching: find.text('Tendance')), findsOneWidget);
+    expect(find.descendant(of: list, matching: find.text('1 / 2 mois récents')), findsOneWidget);
+    expect(find.descendant(of: list, matching: find.textContaining('depuis le ')), findsWidgets, reason: 'on one\'s own days, since when');
     await tester.tap(find.byKey(const Key('stats.seeAll')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -414,7 +421,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(PaywallDialog), findsOneWidget);
-    expect(find.text('· Niveau du mois'), findsNothing, reason: 'no level to average');
+    expect(find.text('Niveau du mois'), findsNothing, reason: 'no level to average');
   });
 
   // Task 7: « Voir ces jours dans la grille › ».
@@ -558,6 +565,64 @@ void main() {
     expect(find.text('Modèle Sommeil · essai, jour 4'), findsOneWidget);
   });
 
+  testWidgets('Depuis la dernière fois is a table: each colour\'s dot, label, how long ago at the right; a colour never used left out', (tester) async {
+    await open(tester, StatsHarness(days: [...run(DateTime(2026, 3, 15), 3, '#A2'), ...run(DateTime(2026, 3, 19), 1, '#A4')]));
+    final card = find.byKey(const Key('stats.card.sinceLast'));
+    expect(find.descendant(of: card, matching: find.byType(StatsRow)), findsNWidgets(2));
+    expect(find.descendant(of: card, matching: find.text('L2')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('il y a 3 jours')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('il y a 1 jour')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('L1')), findsNothing, reason: 'never used');
+  });
+
+  testWidgets('only when, at a level: since the last time in one sentence, its date and its level', (tester) async {
+    await open(tester, StatsHarness(page: {'cadence': 'occasional', 'createdAt': '2026-01-01T09:00:00Z'}, days: [...run(DateTime(2026, 1, 10), 1, '#A3'), ...run(DateTime(2026, 1, 30), 1, '#A1'), ...run(DateTime(2026, 2, 20), 1, '#A3'), ...run(DateTime(2026, 3, 8), 1, '#A2')]));
+    final card = find.byKey(const Key('stats.card.sinceLast'));
+    expect(find.descendant(of: card, matching: find.text('Énergie : il y a 12 jours, le 8 mars (L2).')), findsOneWidget);
+  });
+
+  testWidgets('Ce mois-ci comparé is the free stat on offer: highlighted, a dot strip per month, then what changed', (tester) async {
+    await open(tester, StatsHarness(days: [...run(DateTime(2026, 2, 1), 10, '#A2'), ...run(DateTime(2026, 3, 1), 9, '#A1')]));
+    final card = find.byKey(const Key('stats.card.monthVsLast'));
+    expect(tester.widget<StatsFrame>(card).highlight, isTrue);
+    expect(find.descendant(of: card, matching: find.byType(StatsDotStrip)), findsNWidgets(2));
+    expect(find.descendant(of: card, matching: find.text('févr.')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text("Qu'est-ce qui a changé depuis février ?")), findsOneWidget);
+  });
+
+  testWidgets('kinds: each month its line and its colours as chips', (tester) async {
+    await open(
+      tester,
+      StatsHarness(page: {'scale': false}, days: [...run(DateTime(2026, 2, 1), 5, '#A1'), ...run(DateTime(2026, 2, 6), 5, '#A2'), ...run(DateTime(2026, 3, 1), 4, '#A1'), ...run(DateTime(2026, 3, 5), 4, '#A3')]),
+    );
+    final card = find.byKey(const Key('stats.card.monthVsLast'));
+    expect(find.descendant(of: card, matching: find.text("Mars (jusqu'au 20) : 8 jours notés.")), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Février : 10 jours notés.')), findsOneWidget);
+    final chips = tester.widgetList<StatsChip>(find.descendant(of: card, matching: find.byType(StatsChip))).map((c) => '${c.label} ${c.count}').toList();
+    expect(chips, ['L1 4', 'L3 4', 'L1 5', 'L2 5']);
+  });
+
+  testWidgets('the first days: the month so far with its dots, and « Bientôt, en gratuit » with when it comes', (tester) async {
+    await open(tester, StatsHarness(page: {'createdAt': '2026-03-14T09:00:00Z'}, days: [...run(DateTime(2026, 3, 16), 1, '#A1'), ...run(DateTime(2026, 3, 17), 3, '#A2')]));
+    final card = find.byKey(const Key('stats.card.monthVsLast'));
+    expect(find.descendant(of: card, matching: find.text('4 jours notés : L1 1 fois, L2 3 fois.')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.byType(StatsDotStrip)), findsOneWidget);
+    final soon = find.byKey(const Key('stats.monthSoon'));
+    expect(find.descendant(of: soon, matching: find.text('Dès 7 jours en mars, puis 7 en avril.')), findsOneWidget);
+    expect(find.descendant(of: soon, matching: find.byKey(const Key('stats.progress.monthVsLast'))), findsOneWidget);
+  });
+
+  testWidgets('free, when the store offers a trial: « Avec Premium · 7 jours gratuits sur l\'abonnement » under the button', (tester) async {
+    StatsScreen.trialLookup = (_) async => 7;
+    await open(tester, StatsHarness(days: history));
+    expect(find.text("Avec Premium · 7 jours gratuits sur l'abonnement"), findsOneWidget);
+  });
+
+  testWidgets('free, no trial offered: no trial line', (tester) async {
+    await open(tester, StatsHarness(days: history));
+    expect(find.textContaining('jours gratuits'), findsNothing);
+  });
+
   testWidgets('Sommeil with its shape: its badge, « Votre nuit moyenne, mois par mois · en heures », its short nights', (tester) async {
     final labels = ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'];
     await open(
@@ -570,7 +635,7 @@ void main() {
       premium: true,
     );
     expect(find.text('Modèle Sommeil · phrases écrites pour lui'), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('stats.card.monthByMonth')), matching: find.text('Votre nuit moyenne, mois par mois · en heures')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('stats.card.monthByMonth')), matching: find.text('Votre nuit moyenne, mois par mois')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('stats.card.special')), matching: find.text('«\u00A05 h et −\u00A0»\u00A0: 2 nuits sur 20 en 12 mois')), findsOneWidget);
   });
 
@@ -731,14 +796,17 @@ void main() {
       await open(tester, linked());
       final card = find.byKey(const Key('stats.card.linkNews'));
       expect(find.descendant(of: card, matching: find.text('Un lien apparaît entre Énergie et Humeur.')), findsOneWidget);
-      expect(find.descendant(of: card, matching: find.text('Avec Premium\u00A0: le détail, avec ses comptes.')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Avec Premium\u00A0: lequel, et sur combien de jours.')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byIcon(Icons.lock_outline)), findsOneWidget, reason: 'the mockups\' lock');
+      expect(find.descendant(of: card, matching: find.text('UN LIEN APPARAÎT')), findsNothing, reason: 'no title');
       expect(find.descendant(of: card, matching: find.textContaining('fois')), findsNothing);
       expect(find.textContaining('Génial'), findsNothing);
       expect(find.byKey(const Key('stats.seeDays.linkNews')), findsNothing);
       expect(top(tester, 'linkNews'), greaterThan(top(tester, 'monthVsLast')));
       expect(top(tester, 'linkNews'), lessThan(top(tester, 'lastYear')));
       expect(find.byKey(const Key('stats.card.links')), findsNothing);
-      expect(find.text('· Le lien avec Humeur, en détail · avec ses comptes'), findsOneWidget);
+      expect(find.text('Le lien avec Humeur, en détail'), findsOneWidget);
+      expect(find.text('avec ses comptes'), findsOneWidget);
     });
 
     testWidgets('a free account over its limit: a link with a locked tracker is never named, nor announced', (tester) async {

@@ -14,6 +14,10 @@ import 'tracker_shape.dart';
 /// gender or number, never elided (« L1 ou L2 : 8 jours sur 8 ») — and a
 /// template with its shape speaks in its own words (Sommeil in nights and
 /// hours).
+
+/// A line of the free list: a stat's title, and its muted line under it.
+typedef FreeLine = ({String title, String? sub});
+
 class StatsWords {
   final Language lang;
   StatsWords(this.lang);
@@ -138,28 +142,39 @@ class StatsWords {
   /// [id]'s title (Sommeil's month by month as its nights in hours), then
   /// its progress under its threshold, or since when a card without
   /// threshold counts the days (« Mois par mois — depuis le 1er janvier »).
-  String freeItem(TrackerDays d, CardId id, {required int year, Set<DateTime> counted = const {}}) {
-    final title = id == CardId.monthByMonth && nightsInHours(d, monthByMonth(d, year: year)) ? t('statsPage.nightsAverage') : cardTitle(d, id);
-    if (readiness(d, id, year: year, legendId: d.occasional ? d.page.rhythmLegendId : null, counted: counted) case final p?) return '$title — ${progressLine(d, id, p)}';
-    if (!const [CardId.monthByMonth, CardId.weekday, CardId.colours, CardId.counts].contains(id)) return title;
-    final from = countedFrom(d, year: year, yearShown: id == CardId.monthByMonth);
-    return from == null ? title : '$title — ${_fill('statsPage.since.from', {'date': dateIn(from, d.today)})}';
+  /// A stat of the free list: its title in the tracker's words, and under
+  /// it its progress, since when it counts, or what it tells.
+  FreeLine freeItem(TrackerDays d, CardId id, {required int year, Set<DateTime> counted = const {}}) {
+    final hours = id == CardId.monthByMonth && nightsInHours(d, monthByMonth(d, year: year));
+    final title = hours ? t('statsPage.nightsAverage.title') : cardTitle(d, id);
+    if (readiness(d, id, year: year, legendId: d.occasional ? d.page.rhythmLegendId : null, counted: counted) case final p?) return (title: title, sub: progressLine(d, id, p));
+    final from = const [CardId.monthByMonth, CardId.weekday, CardId.colours, CardId.counts].contains(id) ? countedFrom(d, year: year, yearShown: id == CardId.monthByMonth) : null;
+    final since = from == null ? null : _fill('statsPage.since.from', {'date': dateIn(from, d.today)});
+    if (hours) return (title: title, sub: since == null ? t('statsPage.inHours') : _fill('statsPage.inHoursSince', {'since': since}));
+    return (title: title, sub: since ?? _tells(id));
   }
+
+  /// What a ready stat tells, in the free list (« combien, quand, et depuis quand »).
+  String? _tells(CardId id) => switch (id) {
+        CardId.monthLevel || CardId.trend || CardId.howMany || CardId.special || CardId.monthByMonth || CardId.weekday || CardId.rhythm || CardId.colours || CardId.counts || CardId.estimate || CardId.links =>
+          t('statsPage.tells.${id.name}'),
+        _ => null,
+      };
 
   /// The free list's lines for [id] (lot 3's [extras]): the estimate only
   /// when on — its progress, or the card ready and regular; each link by its
   /// other tracker, or where the closest pair stands; any other card, its
   /// [freeItem] ([counted]: the gaps counted back, « Le compter »).
-  List<String> freeItems(TrackerDays d, CardId id, {required int year, StatsExtras extras = StatsExtras.none, Set<DateTime> counted = const {}}) => switch (id) {
+  List<FreeLine> freeItems(TrackerDays d, CardId id, {required int year, StatsExtras extras = StatsExtras.none, Set<DateTime> counted = const {}}) => switch (id) {
         CardId.estimate => switch (extras.estimate) {
-            Estimate(on: true, :final progress?) => ['${cardTitle(d, id)} — ${progressLine(d, id, progress)}'],
-            Estimate(on: true, irregular: false) => [cardTitle(d, id)],
+            Estimate(on: true, :final progress?) => [(title: cardTitle(d, id), sub: progressLine(d, id, progress))],
+            Estimate(on: true, irregular: false) => [(title: cardTitle(d, id), sub: _tells(id))],
             _ => const [],
           },
         CardId.links when extras.links.links.isNotEmpty => [for (final o in extras.linkedTo(d)) freeLink(o)],
         CardId.links => switch (extras.links.nearest) {
-            final n? when extras.links.without.isEmpty => ['${cardTitle(d, id)} — ${linkProgress(n, d)}'],
-            _ => [cardTitle(d, id)],
+            final n? when extras.links.without.isEmpty => [(title: cardTitle(d, id), sub: linkProgress(n, d))],
+            _ => [(title: cardTitle(d, id), sub: _tells(id))],
           },
         _ => [freeItem(d, id, year: year, counted: counted)],
       };
@@ -238,6 +253,57 @@ class StatsWords {
       (value: _fill('statsPage.tile.percent', {'n': f.percent}), label: t('statsPage.tile.year'), note: null),
     ];
   }
+
+  /// « 11 nov. », « Nov 11 », « 11月11日 ».
+  String dateShort(DateTime d) => switch (lang) {
+        Language.fr => '${d.day} ${t('date.monthShort.${d.month}')}',
+        Language.en => '${t('date.monthShort.${d.month}')} ${d.day}',
+        _ => date(d),
+      };
+
+  /// A month in a strip's margin: « oct. », « Oct », « 10月 ».
+  String monthShort(DateTime m) => switch (lang) {
+        Language.fr || Language.en => t('date.monthShort.${m.month}'),
+        _ => month(m),
+      };
+
+  /// A table's right-hand value: « il y a 8 jours », « aujourd'hui ».
+  String sinceShort(int daysAgo) => daysAgo == 0 ? t('statsPage.since.todayShort') : _fill('statsPage.since.agoShort.${daysAgo == 1 ? 'one' : 'other'}', {'n': daysAgo});
+
+  /// Only when, at a level: the last time in one sentence (« Migraine : il
+  /// y a 12 jours, le 11 nov. (Moyenne). »).
+  String sinceSubject(TrackerDays d, SinceLast s) {
+    if (s.daysAgo == 0) return _fill('statsPage.since.subjectToday', {'title': d.page.title, 'label': s.legend.label});
+    final on = DateTime(d.today.year, d.today.month, d.today.day - s.daysAgo!);
+    return _fill('statsPage.since.subject', {'title': d.page.title, 'n': count(s.daysAgo!, 'day'), 'date': dateShort(on), 'label': s.legend.label});
+  }
+
+  String _noted(TrackerDays d, int n) => '$n ${t('statsPage.tile.noted.${unitOf(d)}.${_one(n) ? 'one' : 'other'}')}';
+
+  /// A month's line: « Mars (jusqu'au 20) : 8 jours notés. » (every day),
+  /// « Novembre (jusqu'au 23) : 8 jours. » (only when).
+  String monthLine(TrackerDays d, DateTime m, int? until, int n) => _fill('statsPage.month.line', {
+        'Month': _cap(month(m)),
+        'until': until == null ? '' : _fill('statsPage.month.until', {'d': dayOfMonth(until)}),
+        'count': d.occasional ? count(n, 'day') : _noted(d, n),
+      });
+
+  /// Under the comparison: « Qu'est-ce qui a changé depuis octobre ? ».
+  String monthQuestion(DateTime prev) => _fill('statsPage.month.question', {'prev': month(prev)});
+
+  /// The first days of a month: « 4 nuits notées : 8 h 1 fois, 7 h 3 fois. ».
+  String monthSoFar(TrackerDays d, int n, List<(LegendModel, int)> each) => _fill('statsPage.month.sofar', {
+        'count': _noted(d, n),
+        'list': [for (final (l, k) in each) '${l.label} ${count(k, 'time')}'].join(', '),
+      });
+
+  /// When the comparison comes: « Dès 7 nuits en août, puis 7 en septembre. ».
+  String monthSoon(TrackerDays d, DateTime m, int need, {required bool then}) => _fill(then ? 'statsPage.soon.then' : 'statsPage.soon.until', {
+        'n': need,
+        'unit': unitWord(need, unitOf(d)),
+        'month': month(m),
+        'next': month(DateTime(m.year, m.month + 1)),
+      });
 
   String sinceLast(SinceLast s) {
     final label = s.legend.label;
@@ -434,7 +500,7 @@ class StatsWords {
       ];
 
   /// The free list's line for a link that exists.
-  String freeLink(TrackerDays other) => _fill('statsPage.link.free', {'other': other.page.title});
+  FreeLine freeLink(TrackerDays other) => (title: _fill('statsPage.link.free', {'other': other.page.title}), sub: t('statsPage.link.freeSub'));
 
   String _weekdayOn(int w) => _fill('statsPage.weekday.on', {'day': t('date.weekday.$w')});
   Map<String, Object> _weekdayCounts(int said, int all, int w) {

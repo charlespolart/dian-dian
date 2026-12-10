@@ -58,6 +58,10 @@ class StatsScreen extends StatefulWidget {
   static Future<void> Function(String name) track = defaultTrack;
   static Future<void> defaultTrack(String name) => EventsService().track(name);
 
+  /// The store's trial on the subscription, in days, or null (tests: none).
+  @visibleForTesting
+  static Future<int?> Function(PremiumProvider premium) trialLookup = PaywallDialog.trialOffered;
+
   /// How many times a page computed its results (tests: the memo holds).
   @visibleForTesting
   static int computations = 0;
@@ -137,9 +141,19 @@ class _StatsScreenState extends State<StatsScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(StatsScreen.track('stats.opened.${context.read<PremiumProvider>().isPremium ? 'premium' : 'free'}'));
+    final premium = context.read<PremiumProvider>();
+    unawaited(StatsScreen.track('stats.opened.${premium.isPremium ? 'premium' : 'free'}'));
     unawaited(_loadPrefs());
+    // « Avec Premium · 7 jours gratuits sur l'abonnement », when the store offers one.
+    if (!premium.isPremium) {
+      unawaited(StatsScreen.trialLookup(premium).then((days) {
+        if (mounted && days != null) setState(() => _trialDays = days);
+      }));
+    }
   }
+
+  /// The store's trial, in days, for the free list's line; null: none offered.
+  int? _trialDays;
 
   /// Leaves the page — only this route, whatever is over it.
   void _close() {
@@ -437,39 +451,44 @@ class _StatsScreenState extends State<StatsScreen> {
   /// count its days, never a value — and « Voir toutes mes stats ».
   Widget _freeList(_Computed c, StatsWords words, LanguageProvider lang) {
     final t = c.days;
-    return Container(
-      key: const Key('stats.premiumList'),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-      decoration: BoxDecoration(
-        color: AppColors.shell,
-        border: Border.all(color: AppColors.shellBorder),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(words.t('statsPage.premiumList'), style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
-          const SizedBox(height: 6),
-          for (final id in c.premiumList)
-            for (final line in words.freeItems(t, id, year: c.year, extras: c.extras, counted: c.counted))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Text('· $line', style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted)),
-              ),
-          const SizedBox(height: 10),
-          PressScale(
-            key: const Key('stats.seeAll'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => PaywallDialog.show(context, wall: Wall.stats, examples: _paywallExamples(c, words)),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(8)),
-              child: Text(words.t('statsPage.seeAll'), style: AppFonts.pixel(fontSize: 11, color: Colors.white)),
+    final lines = [
+      for (final id in c.premiumList) ...words.freeItems(t, id, year: c.year, extras: c.extras, counted: c.counted),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // As the mockups draw it: each stat with its lock, its title in the
+        // tracker's words, a muted line under it.
+        StatsFrame(
+          key: const Key('stats.premiumList'),
+          title: words.t('statsPage.premiumList.title').replaceAll('{units}', words.unitWord(2, words.unitOf(t))),
+          children: [
+            for (final (i, line) in lines.indexed) StatsLockItem(title: line.title, sub: line.sub, last: i == lines.length - 1),
+          ],
+        ),
+        const SizedBox(height: 12),
+        PressScale(
+          key: const Key('stats.seeAll'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => PaywallDialog.show(context, wall: Wall.stats, examples: _paywallExamples(c, words)),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(10)),
+            child: Text(words.t('statsPage.seeAll'), style: AppFonts.pixel(fontSize: 11, color: Colors.white)),
+          ),
+        ),
+        if (_trialDays case final days?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              words.t('statsPage.trialLine').replaceAll('{days}', '$days'),
+              textAlign: TextAlign.center,
+              style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }

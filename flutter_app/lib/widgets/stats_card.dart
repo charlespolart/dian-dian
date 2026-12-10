@@ -11,6 +11,7 @@ import '../data/stats_phrases.dart';
 import '../models/legend_model.dart';
 import '../theme/app_theme.dart';
 import 'press_scale.dart';
+import 'stats_parts.dart';
 import 'tracker_setting_choices.dart';
 
 /// A card of the Stats page (chantier 5, lot 2, task 6b): its title in the
@@ -62,15 +63,52 @@ Widget? statsCard({
         seeDays: onSeeDays == null ? null : _seeDays(const Key('stats.seeDays.figures'), words, onSeeDays),
       );
     case CardId.sinceLast:
-      final all = sinceLast(t);
+      // As the mockups draw it: a table, each colour used its dot, its
+      // label, how long ago at the right; never-used colours left out. Only
+      // when, counted in times: one sentence, the last time's date and level.
+      final all = [for (final s in sinceLast(t)) if (s.daysAgo != null) s];
       if (all.isEmpty) return null;
-      for (final s in all) {
-        say(words.sinceLast(s));
+      if (t.occasional && _inTimes(t)) {
+        final last = all.reduce((a, b) => b.daysAgo! < a.daysAgo! ? b : a);
+        say(words.sinceSubject(t, last));
+      } else {
+        for (final s in all) {
+          lines.add(StatsRow(leading: StatsDot(color: _colorOf(s.legend.color)), label: s.legend.label, right: words.sinceShort(s.daysAgo!)));
+        }
       }
     case CardId.monthVsLast:
       final m = monthVsLast(t, year: year);
       if (m == null) return null;
-      m.progress != null ? stands(m.progress!) : say(words.monthVsLast(t, m));
+      if (m.progress != null) {
+        // A month under 7 days: the month so far, and when the comparison
+        // comes (« Bientôt, en gratuit »).
+        return _monthSoFar(t: t, m: m, words: words, example: example, compact: compact);
+      }
+      say(words.monthVsLast(t, m));
+      if (!compact) {
+        final months = [?m.previous, m.month];
+        if (!t.scale && !(t.occasional && _inTimes(t))) {
+          // Kinds: each month its line and its colours with their counts.
+          lines.clear();
+          for (final month in months.reversed) {
+            final each = _perColour(t, month);
+            say(words.monthLine(t, month, month == m.month ? m.until : null, each.fold(0, (a, e) => a + e.$2)));
+            lines.add(Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: Wrap(spacing: 6, runSpacing: 6, children: [for (final (l, n) in each) StatsChip(color: _colorOf(l.color), label: l.label, count: n)]),
+            ));
+          }
+        } else if (!t.occasional) {
+          // Scale: each month a strip of its days' dots, the earlier first.
+          lines.add(const SizedBox(height: 6));
+          for (final month in months) {
+            lines.add(StatsDotStrip(label: words.monthShort(month), dots: [for (final d in _daysIn(t, month)) _colorOf(t.legendOn(d)!.color)]));
+          }
+        }
+        if (m.previous != null && !(t.occasional && _inTimes(t))) {
+          lines.add(Padding(padding: const EdgeInsets.only(top: 8), child: Text(words.monthQuestion(m.previous!), style: AppFonts.dot(fontSize: 13, color: AppColors.text))));
+        }
+      }
       current(m.current);
     case CardId.lastYear:
       final y = lastYear(t);
@@ -108,7 +146,7 @@ Widget? statsCard({
       final bars = monthByMonth(t, year: year);
       if (bars.isEmpty || compact) return null;
       final hours = nightsInHours(t, bars);
-      if (hours) aside(words.t('statsPage.nightsAverage'));
+      if (hours) aside(words.t('statsPage.nightsAverage.title'));
       lines.add(Padding(
         padding: const EdgeInsets.only(top: 8),
         child: _MonthBars(key: const Key('stats.monthBars'), t: t, bars: bars, hours: hours, names: words.t('statsPage.months').split(',')),
@@ -210,8 +248,11 @@ Widget? statsCard({
       final others = extras.linkedTo(t);
       if (others.isEmpty) return null;
       final news = words.linkNews(t, others);
-      say(news.first);
-      aside(news.last);
+      // As the mockups draw it: no title, a lock, the news and what Premium tells.
+      return StatsFrame(
+        key: Key(example ? 'stats.example.linkNews' : 'stats.card.linkNews'),
+        children: [StatsLockItem(title: news.first, sub: news.last, last: true)],
+      );
     case CardId.counts:
       final all = colourCounts(t, year: year);
       if (all.isEmpty) return null;
@@ -223,35 +264,85 @@ Widget? statsCard({
         }
       }
   }
-  return Container(
+  return StatsFrame(
     key: Key(example ? 'stats.example.${id.name}' : 'stats.card.${id.name}'),
-    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-    decoration: BoxDecoration(
-      color: AppColors.shell,
-      border: Border.all(color: AppColors.shellBorder),
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
+    title: words.cardTitle(t, id),
+    // The free stat on offer (the mockups' accent card).
+    highlight: id == CardId.monthVsLast && !example && !compact,
+    trailing: example
+        ? Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(border: Border.all(color: AppColors.textMuted), borderRadius: BorderRadius.circular(4)),
+            child: Text(words.t('statsPage.example').toUpperCase(), style: AppFonts.pixel(fontSize: 8, color: AppColors.textMuted)),
+          )
+        : null,
+    children: [
+      ...lines,
+      // « Voir ces jours dans la grille › » (never given to an example).
+      if (onSeeDays != null) _seeDays(Key('stats.seeDays.${id.name}'), words, onSeeDays),
+    ],
+  );
+}
+
+/// Only when, counted in times (Migraine, Cycle): its episodes, not its days.
+bool _inTimes(TrackerDays t) => rhythmUnitOf(t) == RhythmUnit.times;
+
+/// The days of [month] noted, in order.
+List<DateTime> _daysIn(TrackerDays t, DateTime month) => [for (final d in t.days) if (d.year == month.year && d.month == month.month) d]..sort();
+
+/// [month]'s colours, each the first legend of its colour, with its days, in
+/// the legend's order; colours not seen that month left out.
+List<(LegendModel, int)> _perColour(TrackerDays t, DateTime month) {
+  final counts = <LegendModel, int>{};
+  for (final d in _daysIn(t, month)) {
+    final l = legendOfColor(t.legends, t.legendOn(d)!.color) ?? t.legendOn(d)!;
+    counts[l] = (counts[l] ?? 0) + 1;
+  }
+  return [for (final l in t.legends) if (counts[l] case final n?) (l, n)];
+}
+
+/// The first days of a tracker's month (histoire 1, écran 7): « AOÛT »,
+/// « 4 nuits notées : 8 h 1 fois, 7 h 3 fois. » and its dots; then
+/// « BIENTÔT, EN GRATUIT », the comparison's progress and when it comes.
+Widget _monthSoFar({required TrackerDays t, required MonthVsLast m, required StatsWords words, required bool example, required bool compact}) {
+  final days = _daysIn(t, m.month);
+  final each = _perColour(t, m.month);
+  final prev = DateTime(m.month.year, m.month.month - 1);
+  final prevNoted = t.scale ? t.inScaleIn(prev) : t.notedIn(prev);
+  final need = m.progress!.need;
+  return Column(
+    key: Key(example ? 'stats.example.monthVsLast' : 'stats.card.monthVsLast'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (days.isNotEmpty) ...[
+        StatsFrame(
+          title: words.month(m.month),
           children: [
-            Expanded(child: Text(words.cardTitle(t, id).toUpperCase(), style: AppFonts.pixel(fontSize: 10, color: AppColors.textMuted))),
-            if (example)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(border: Border.all(color: AppColors.textMuted), borderRadius: BorderRadius.circular(4)),
-                child: Text(words.t('statsPage.example').toUpperCase(), style: AppFonts.pixel(fontSize: 8, color: AppColors.textMuted)),
-              ),
+            Text(words.monthSoFar(t, days.length, each), style: AppFonts.dot(fontSize: 14, color: AppColors.text)),
+            if (!compact) StatsDotStrip(dots: [for (final d in days) _colorOf(t.legendOn(d)!.color)]),
           ],
         ),
-        const SizedBox(height: 8),
-        ...lines,
-        // « Voir ces jours dans la grille › » (never given to an example).
-        if (onSeeDays != null) _seeDays(Key('stats.seeDays.${id.name}'), words, onSeeDays),
+        const SizedBox(height: 10),
       ],
-    ),
+      StatsFrame(
+        key: const Key('stats.monthSoon'),
+        title: words.t('statsPage.title.soon'),
+        children: [
+          _ProgressLine(
+            key: const Key('stats.progress.monthVsLast'),
+            label: words.cardTitle(t, CardId.monthVsLast),
+            text: words.progressLine(t, CardId.monthVsLast, m.progress!),
+            progress: m.progress!,
+            color: AppColors.accent,
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(words.monthSoon(t, m.month, need, then: prevNoted < need), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+          ),
+        ],
+      ),
+    ],
   );
 }
 
@@ -452,13 +543,26 @@ class _ProgressLine extends StatelessWidget {
   final String text;
   final Progress progress;
   final Color color;
-  const _ProgressLine({super.key, required this.text, required this.progress, required this.color});
+
+  /// What is on its way, at the left; [text] (« 4 / 7 nuits ») then at the right.
+  final String? label;
+  const _ProgressLine({super.key, required this.text, required this.progress, required this.color, this.label});
 
   @override
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(text, style: AppFonts.dot(fontSize: 14, color: AppColors.text)),
+          if (label == null)
+            Text(text, style: AppFonts.dot(fontSize: 14, color: AppColors.text))
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: Text(label!, style: AppFonts.dot(fontSize: 14, color: AppColors.text))),
+                const SizedBox(width: 8),
+                Text(text, style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted)),
+              ],
+            ),
           const SizedBox(height: 6),
           ClipRRect(
             borderRadius: BorderRadius.circular(3),

@@ -171,6 +171,10 @@ Figures figures(TrackerDays t, {required int year}) {
   return Figures(noted: noted, streak: streak, best: best, percent: (noted / inYear * 100).round());
 }
 
+/// Only when: whether it counts its times (episodes: Migraine, Cycle) or its
+/// days (Lecture, Sport).
+RhythmUnit rhythmUnitOf(TrackerDays t) => Rhythm.of(page: t.page, legends: t.legends, cellsByYear: _cellsByYear(t), today: t.today).unit;
+
 /// [t]'s days as cells for the rhythm: a legend's days in its colour; with
 /// [coloured], every day in its own colour (Chiffres, as the sidebar).
 Map<int, YearCells> _cellsByYear(TrackerDays t, {bool coloured = false}) {

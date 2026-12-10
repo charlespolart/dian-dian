@@ -225,22 +225,22 @@ void main() {
   test('the free list: what Premium adds on one\'s own days — its progress, or since when it counts them (spec: « …, depuis le 24 août »)', () {
     final fr = StatsWords(Language.fr), en = StatsWords(Language.en), zh = StatsWords(Language.zhCN);
     final young = of(tracker(createdAt: '2025-08-24T09:00:00.000Z'), five, [...run(d(2026, 3, 1), 4, '#A2')], d(2026, 3, 20));
-    expect(fr.freeItem(young, CardId.trend, year: 2026), 'Tendance — 0 / 2 mois récents');
-    expect(fr.freeItem(young, CardId.monthByMonth, year: 2026), 'Mois par mois — depuis le 1er janvier', reason: 'the year shown');
-    expect(fr.freeItem(young, CardId.weekday, year: 2026), 'Jour de la semaine — depuis le 24 août 2025', reason: 'the 12 months, from its start');
-    expect(en.freeItem(young, CardId.weekday, year: 2026), 'Day of the week — since August 24, 2025');
-    expect(zh.freeItem(young, CardId.weekday, year: 2026), endsWith('自2025年8月24日起'));
+    expect(fr.freeItem(young, CardId.trend, year: 2026), (title: 'Tendance', sub: '0 / 2 mois récents'));
+    expect(fr.freeItem(young, CardId.monthByMonth, year: 2026), (title: 'Mois par mois', sub: 'depuis le 1er janvier'), reason: 'the year shown');
+    expect(fr.freeItem(young, CardId.weekday, year: 2026), (title: 'Jour de la semaine', sub: 'depuis le 24 août 2025'), reason: 'the 12 months, from its start');
+    expect(en.freeItem(young, CardId.weekday, year: 2026), (title: 'Day of the week', sub: 'since August 24, 2025'));
+    expect(zh.freeItem(young, CardId.weekday, year: 2026).sub, endsWith('自2025年8月24日起'));
     final old = of(tracker(createdAt: '2023-01-01T09:00:00.000Z'), five, [...run(d(2026, 3, 1), 4, '#A2')], d(2026, 3, 20));
-    expect(fr.freeItem(old, CardId.weekday, year: 2026), 'Jour de la semaine — depuis le 21 mars 2025', reason: 'the 12 months');
+    expect(fr.freeItem(old, CardId.weekday, year: 2026).sub, 'depuis le 21 mars 2025', reason: 'the 12 months');
     final ready = of(tracker(), five, [...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
-    expect(fr.freeItem(ready, CardId.monthLevel, year: 2026), 'Niveau du mois', reason: 'ready: its title alone');
+    expect(fr.freeItem(ready, CardId.monthLevel, year: 2026), (title: 'Niveau du mois', sub: 'le niveau du mois, et comment il se répartit'), reason: 'ready: what it tells');
     final nights = of(tracker(template: 'sleep', createdAt: '2026-03-01T09:00:00.000Z'), sleep, [...run(d(2026, 3, 1), 8, '#S1')], d(2026, 3, 20));
-    expect(fr.freeItem(nights, CardId.monthByMonth, year: 2026), 'Votre nuit moyenne, mois par mois · en heures — depuis le 1er mars');
+    expect(fr.freeItem(nights, CardId.monthByMonth, year: 2026), (title: 'Votre nuit moyenne, mois par mois', sub: 'en heures, depuis le 1er mars'));
     final reading = [for (var i = 0; i < 4; i++) LegendModel(id: 'r$i', pageId: 'p', color: '#R$i', label: ['1 h et +', '30 min', '15 min', 'Rien'][i], position: i, createdAt: '', templateSlot: i, nothing: i == 3)];
     final read = of(tracker(template: 'reading', createdAt: '2026-03-01T09:00:00.000Z'), reading, [...run(d(2026, 3, 1), 8, '#R1')], d(2026, 3, 20));
-    expect(fr.freeItem(read, CardId.monthByMonth, year: 2026), 'Mois par mois — depuis le 1er mars', reason: 'minutes, not nights');
+    expect(fr.freeItem(read, CardId.monthByMonth, year: 2026), (title: 'Mois par mois', sub: 'depuis le 1er mars'), reason: 'minutes, not nights');
     final unknown = of(tracker(createdAt: ''), five, const [], d(2026, 3, 20));
-    expect(fr.freeItem(unknown, CardId.weekday, year: 2026), 'Jour de la semaine', reason: 'no start known, no date made up');
+    expect(fr.freeItem(unknown, CardId.weekday, year: 2026), (title: 'Jour de la semaine', sub: 'et le jour qui se détache'), reason: 'no start known, no date made up');
   });
 
   test('French puts 0 in the singular, as 1 (« 0 jour », CLDR); English does not (simulator pass)', () {
@@ -437,24 +437,24 @@ void main() {
       expect(fr.linkProgress(PairProgress(humeur, const Progress(7, 10), group: side(sommeil)), sommeil), 'Sommeil 7 h, 6 h ou 5 h et −\u00A0: 7 / 10 jours, notés aussi dans Humeur');
       expect(fr.linkProgress(PairProgress(sommeil, const Progress(7, 10), group: side(migraine)), migraine), 'Sans Migraine\u00A0: 7 / 10 jours, notés aussi dans Sommeil');
       expect(fr.linkWithout(humeur, 70), 'Pas de lien net avec Humeur, sur 70 jours notés dans les deux');
-      expect(fr.linkNews(sommeil, [humeur]), ['Un lien apparaît entre Sommeil et Humeur.', 'Avec Premium\u00A0: le détail, avec ses comptes.']);
+      expect(fr.linkNews(sommeil, [humeur]), ['Un lien apparaît entre Sommeil et Humeur.', 'Avec Premium\u00A0: lequel, et sur combien de jours.']);
       expect(fr.linkNews(sommeil, [humeur, migraine])[0], 'Des liens apparaissent entre Sommeil et Humeur, et entre Sommeil et Migraine.');
-      expect(fr.freeLink(humeur), 'Le lien avec Humeur, en détail · avec ses comptes');
+      expect(fr.freeLink(humeur), (title: 'Le lien avec Humeur, en détail', sub: 'avec ses comptes'));
     });
 
     test('the free list: the estimate only when on (its progress, or ready and regular); each link by its tracker, or where the pairs stand', () {
       final fr = StatsWords(Language.fr);
-      List<String> est(Estimate e) => fr.freeItems(mine, CardId.estimate, year: 2026, extras: StatsExtras(estimate: e));
+      List<FreeLine> est(Estimate e) => fr.freeItems(mine, CardId.estimate, year: 2026, extras: StatsExtras(estimate: e));
       expect(est(const Estimate(on: false)), isEmpty);
       expect(est(const Estimate(on: true, shortest: 9, longest: 22, irregular: true)), isEmpty);
-      expect(est(Estimate(on: true, progress: const Progress(2, 3))), ['Prochaine fois, probablement — 2 / 3 écarts']);
-      expect(est(window), ['Prochaine fois, probablement']);
+      expect(est(Estimate(on: true, progress: const Progress(2, 3))), [(title: 'Prochaine fois, probablement', sub: '2 / 3 écarts')]);
+      expect(est(window), [(title: 'Prochaine fois, probablement', sub: 'une fenêtre de dates, à partir de vos écarts')]);
       final l = TrackerLink(side(sommeil), side(humeur), 29, 37, 9, 33, 0.001, 0.5, const {});
-      expect(fr.freeItems(sommeil, CardId.links, year: 2026, extras: StatsExtras(links: PageLinks(links: [l]))), ['Le lien avec Humeur, en détail · avec ses comptes']);
-      expect(fr.freeItems(humeur, CardId.links, year: 2026, extras: StatsExtras(links: PageLinks(links: [l]))), ['Le lien avec Sommeil, en détail · avec ses comptes']);
+      expect(fr.freeItems(sommeil, CardId.links, year: 2026, extras: StatsExtras(links: PageLinks(links: [l]))), [(title: 'Le lien avec Humeur, en détail', sub: 'avec ses comptes')]);
+      expect(fr.freeItems(humeur, CardId.links, year: 2026, extras: StatsExtras(links: PageLinks(links: [l]))), [(title: 'Le lien avec Sommeil, en détail', sub: 'avec ses comptes')]);
       expect(fr.freeItems(sommeil, CardId.links, year: 2026, extras: StatsExtras(links: PageLinks(nearest: PairProgress(humeur, const Progress(3, 30))))),
-          ['Avec vos autres trackers — Humeur\u00A0: 3 / 30 jours notés dans les deux']);
-      expect(fr.freeItems(sommeil, CardId.links, year: 2026, extras: StatsExtras(links: PageLinks(without: [(other: humeur, common: 70)]))), ['Avec vos autres trackers']);
+          [(title: 'Avec vos autres trackers', sub: 'Humeur\u00A0: 3 / 30 jours notés dans les deux')]);
+      expect(fr.freeItems(sommeil, CardId.links, year: 2026, extras: StatsExtras(links: PageLinks(without: [(other: humeur, common: 70)]))), [(title: 'Avec vos autres trackers', sub: 'les liens nets, avec leurs comptes')]);
       expect(fr.linkHighlight(l).title, 'Sommeil 9 h et + ou 8 h');
     });
 
@@ -462,8 +462,8 @@ void main() {
       final starts = [d(2026, 1, 1), d(2026, 1, 29), d(2026, 2, 26), d(2026, 5, 20)];
       final t = of(PageModel.fromJson({...tracker(cadence: Cadence.occasional).toJson(), 'createdAt': '2025-12-01T09:00:00.000Z'}), five.take(3).toList(), [for (final s in starts) ...run(s, 3, '#A1')], d(2026, 6, 1));
       final fr = StatsWords(Language.fr);
-      expect(fr.freeItems(t, CardId.rhythm, year: 2026).single, endsWith(' / 3 écarts'));
-      expect(fr.freeItems(t, CardId.rhythm, year: 2026, counted: {DateTime.utc(2026, 5, 20)}).single, isNot(contains('écarts')));
+      expect(fr.freeItems(t, CardId.rhythm, year: 2026).single.sub, endsWith(' / 3 écarts'));
+      expect(fr.freeItems(t, CardId.rhythm, year: 2026, counted: {DateTime.utc(2026, 5, 20)}).single.sub, isNot(contains('écarts')));
     });
 
     test('the weekday note: the day found and the lowest, « 11 dimanches sur 12 »; a colour\'s « jour préféré »', () {
