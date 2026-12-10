@@ -51,7 +51,7 @@ class ReminderSettings {
   final int morningMinutes;
   final int eveningMinutes;
 
-  /// « Nommer mes trackers », off by default (spec « Vie privée »).
+  /// « Afficher le nom des trackers dans les rappels », off by default (spec « Vie privée »).
   final bool nameTrackers;
 
   const ReminderSettings({this.enabled = false, this.morningMinutes = 9 * 60, this.eveningMinutes = 20 * 60 + 30, this.nameTrackers = false});

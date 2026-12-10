@@ -18,7 +18,7 @@ import 'reminder_prompt.dart';
 
 /// Réglages › Rappels (chantier 4, spec « Réglages : section Rappels »),
 /// beside Sons and Vibrations, in their style: the switch, the two hours,
-/// « Nommer mes trackers », each tracker's moment, the line; when the phone
+/// « Afficher le nom des trackers dans les rappels », each tracker's moment, the line; when the phone
 /// refused, one line and, on a tap only, its settings. Switch, hours and
 /// names belong to this phone; each tracker's moment is synced.
 class RemindersSettings extends StatefulWidget {

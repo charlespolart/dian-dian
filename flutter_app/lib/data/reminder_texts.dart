@@ -24,7 +24,7 @@ class ReminderText {
 class ReminderTexts {
   final List<ReminderText> named;
 
-  /// When « Nommer mes trackers » is off (the default): as many texts, none
+  /// When « Afficher le nom des trackers dans les rappels » is off (the default): as many texts, none
   /// of them naming a tracker.
   final List<ReminderText> generic;
 

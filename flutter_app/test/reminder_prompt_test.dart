@@ -48,7 +48,8 @@ void main() {
       'Sommeil — le matin, 9 h 00',
       'Humeur — le soir, 20 h 30',
       'Heures et trackers se changent dans Réglages › Rappels.',
-      'Nommer mes trackers',
+      // Charles, 2026-12-10: « Nommer mes trackers » read as « give my trackers a name ».
+      'Afficher le nom des trackers dans les rappels',
       'Sinon\u00A0: «\u00A0Une case attend sa couleur du jour.\u00A0»',
       'Oui, me le rappeler',
       'Pas maintenant',
