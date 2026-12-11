@@ -10,13 +10,20 @@ import '../services/reminders.dart';
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
 import 'press_scale.dart';
+import 'tracker_dot.dart';
+import 'tracker_setting_choices.dart';
+
+/// A tracker the prompt lists: its name, its moment, its dot's colour
+/// ([trackerDotColor]; null without a legend).
+typedef PromptTracker = ({String title, Reminder reminder, String? color});
 
 /// The app's screen before the system's dialog (chantier 4, spec « Demander
 /// l'autorisation »): why, the trackers with their moment and hour, where it
 /// all changes, « Afficher le nom des trackers dans les rappels » (off), « Oui, me le rappeler » and
-/// « Pas maintenant ». Only « Oui » goes on to the system.
+/// « Pas maintenant ». Only « Oui » goes on to the system. Drawn as the
+/// mockup of 2026-11-24 (histoire 1, panel 6).
 class ReminderPrompt extends StatefulWidget {
-  final List<({String title, Reminder reminder})> trackers;
+  final List<PromptTracker> trackers;
   final ReminderSettings settings;
 
   /// Titled « Nouveau : un petit rappel » for an account from before.
@@ -27,7 +34,7 @@ class ReminderPrompt extends StatefulWidget {
   /// What the person answered; closed without an answer, « Pas maintenant ».
   static Future<PromptAnswer> show(
     BuildContext context, {
-    required List<({String title, Reminder reminder})> trackers,
+    required List<PromptTracker> trackers,
     required ReminderSettings settings,
     required bool existing,
   }) async =>
@@ -49,27 +56,30 @@ class _ReminderPromptState extends State<ReminderPrompt> {
   Widget build(BuildContext context) {
     final lang = context.read<LanguageProvider>();
     final s = widget.settings;
+    final frame = BoxDecoration(color: AppColors.inputBg, border: Border.all(color: softBorder), borderRadius: BorderRadius.circular(10));
     return AppDialog(
       footer: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           PressScale(
             onTap: () => Navigator.of(context).pop(PromptAnswer.yes(nameTrackers: _names)),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-              decoration: BoxDecoration(
-                color: AppColors.btnAdd,
-                border: Border.all(color: AppColors.btnAddBorder),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(lang.t('reminderPrompt.yes'), style: AppFonts.pixel(fontSize: 12, color: AppColors.btnAddText)),
+              key: const Key('reminderPrompt.yes'),
+              constraints: const BoxConstraints(minHeight: 46),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(12)),
+              child: Text(lang.t('reminderPrompt.yes'), textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 13, color: Colors.white)),
             ),
           ),
-          WordButton(
-            label: lang.t('reminderPrompt.later'),
-            onTap: () => Navigator.of(context).pop(const PromptAnswer.later()),
-            style: AppFonts.pixel(fontSize: 11, color: AppColors.textMuted),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+          Center(
+            child: WordButton(
+              label: lang.t('reminderPrompt.later'),
+              onTap: () => Navigator.of(context).pop(const PromptAnswer.later()),
+              style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
           ),
         ],
       ),
@@ -85,37 +95,71 @@ class _ReminderPromptState extends State<ReminderPrompt> {
             ),
             const SizedBox(height: 12),
             Text(lang.t('reminderPrompt.lead'), textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
-            const SizedBox(height: 14),
-            for (final t in widget.trackers)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(
-                  lang
-                      .t(t.reminder == Reminder.morning ? 'reminderPrompt.morning' : 'reminderPrompt.evening')
-                      .replaceAll('{name}', t.title)
-                      .replaceAll('{time}', reminderTime(t.reminder == Reminder.morning ? s.morningMinutes : s.eveningMinutes, lang.lang)),
-                  textAlign: TextAlign.center,
-                  style: AppFonts.dot(fontSize: 13, color: AppColors.text),
-                ),
+            const SizedBox(height: 12),
+            // The trackers, framed: each one's dot, its name, its moment on the right.
+            Container(
+              key: const Key('reminderPrompt.list'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: frame,
+              child: Column(
+                children: [
+                  for (final (i, t) in widget.trackers.indexed)
+                    KeyedSubtree(
+                      key: ValueKey(i),
+                      child: Padding(
+                        key: const Key('reminderPrompt.tracker'),
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        // The moment takes what it needs, up to 60 % of the line; the name the rest.
+                        child: LayoutBuilder(
+                          builder: (context, box) => Row(
+                            children: [
+                              TrackerDot(color: t.color),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text(t.title, style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
+                              const SizedBox(width: 8),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+                                child: Text(
+                                  lang
+                                      .t(t.reminder == Reminder.morning ? 'reminderPrompt.morning' : 'reminderPrompt.evening')
+                                      .replaceAll('{time}', reminderTime(t.reminder == Reminder.morning ? s.morningMinutes : s.eveningMinutes, lang.lang)),
+                                  textAlign: TextAlign.right,
+                                  style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
+            ),
             const SizedBox(height: 10),
             Text(lang.t('reminderPrompt.where'), textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(lang.t('reminderPrompt.names'), style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
-                      Text(lang.t('reminderPrompt.namesOff'), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
-                    ],
+            const SizedBox(height: 10),
+            Container(
+              key: const Key('reminderPrompt.names'),
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+              decoration: frame,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(lang.t('reminderPrompt.names'), style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+                        const SizedBox(height: 2),
+                        Text(lang.t('reminderPrompt.namesOff'), style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+                      ],
+                    ),
                   ),
-                ),
-                Switch(value: _names, activeTrackColor: AppColors.accent, onChanged: (v) => setState(() => _names = v)),
-              ],
+                  Switch(value: _names, onChanged: (v) => setState(() => _names = v)),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
           ],
         ),
       ),

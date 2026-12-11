@@ -80,6 +80,7 @@ import 'services/widget_publisher.dart';
 import 'data/reminder_plan.dart';
 import 'models/tracker_settings.dart';
 import 'widgets/reminder_prompt.dart';
+import 'widgets/tracker_dot.dart';
 import 'data/reminder_proposer.dart';
 import 'data/window_days.dart';
 import 'data/widget_link.dart';
@@ -411,13 +412,15 @@ class _AppShellState extends State<AppShell> {
   CellsProvider? _cellsHeard;
   static const _remindersFirstLaunchKey = 'reminders_first_launch';
 
-  /// The trackers that may remind: a reminder, not locked by the free limit.
-  List<({String title, Reminder reminder})> _remindingTrackers() {
+  /// The trackers that may remind: a reminder, not locked by the free limit;
+  /// each with its dot's colour for the prompt.
+  List<PromptTracker> _remindingTrackers() {
     final pages = context.read<PagesProvider>().pages;
     final locked = context.read<PremiumProvider>().lockedTrackerIds(pages);
+    final legends = context.read<LegendsProvider>();
     return [
       for (final p in pages)
-        if (p.reminder != Reminder.none && !locked.contains(p.id)) (title: p.title, reminder: p.reminder),
+        if (p.reminder != Reminder.none && !locked.contains(p.id)) (title: p.title, reminder: p.reminder, color: trackerDotColor(legends.legendsFor(p.id))),
     ];
   }
 

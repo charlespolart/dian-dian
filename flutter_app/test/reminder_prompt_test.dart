@@ -10,7 +10,9 @@ import 'package:dian_dian/models/tracker_settings.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/services/reminders.dart';
 import 'package:dian_dian/widgets/reminder_prompt.dart';
+import 'package:dian_dian/theme/app_theme.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
+import 'package:dian_dian/widgets/tracker_dot.dart';
 
 import 'reminder_fakes.dart';
 
@@ -32,7 +34,46 @@ void main() {
     await tester.pump();
   }
 
-  const trackers = [(title: 'Sommeil', reminder: Reminder.morning), (title: 'Humeur', reminder: Reminder.evening)];
+  const trackers = [(title: 'Sommeil', reminder: Reminder.morning, color: '#1C7ED6'), (title: 'Humeur', reminder: Reminder.evening, color: '#FFD43B')];
+
+  // The mockup of 2026-11-24 (histoire 1, panel 6): parity pass.
+  testWidgets('as the mockup draws it: a framed list, each tracker\'s dot, its name, its moment on the right; a framed switch row; a wide accent button', (tester) async {
+    await pump(tester, (context) => TextButton(
+          onPressed: () => ReminderPrompt.show(context, trackers: trackers, settings: const ReminderSettings(), existing: false),
+          child: const Text('open'),
+        ), language: Language.fr);
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final list = find.byKey(const Key('reminderPrompt.list'));
+    expect((tester.widget<Container>(list).decoration! as BoxDecoration).border, isNotNull, reason: 'a framed list');
+    for (final (name, moment, color) in [('Sommeil', 'le matin, 9 h 00', '#1C7ED6'), ('Humeur', 'le soir, 20 h 30', '#FFD43B')]) {
+      final row = find.ancestor(of: find.text(name), matching: find.byKey(const Key('reminderPrompt.tracker')));
+      expect(find.descendant(of: row, matching: find.text(moment)), findsOneWidget, reason: name);
+      final dot = find.descendant(of: row, matching: find.byType(TrackerDot));
+      expect(tester.widget<TrackerDot>(dot).color, color, reason: name);
+      expect(tester.getTopLeft(dot).dx, lessThan(tester.getTopLeft(find.text(name)).dx));
+      expect(tester.getTopRight(find.text(moment)).dx, greaterThan(tester.getCenter(list).dx), reason: 'on the right');
+      expect(tester.getCenter(find.text(moment)).dy, closeTo(tester.getCenter(find.text(name)).dy, 2), reason: 'on the name\'s line');
+    }
+    final names = find.byKey(const Key('reminderPrompt.names'));
+    expect(find.descendant(of: names, matching: find.byType(Switch)), findsOneWidget);
+    expect((tester.widget<Container>(names).decoration! as BoxDecoration).border, isNotNull, reason: 'a framed switch row');
+    final yes = find.byKey(const Key('reminderPrompt.yes'));
+    expect((tester.widget<Container>(yes).decoration! as BoxDecoration).color, AppColors.accent);
+    expect(tester.getSize(yes).width, closeTo(tester.getSize(list).width, 1), reason: 'as wide as the list');
+    expect(tester.getSize(yes).height, greaterThanOrEqualTo(44));
+  });
+
+  testWidgets('a tracker without a legend: an empty ring for a dot', (tester) async {
+    await pump(tester, (context) => TextButton(
+          onPressed: () => ReminderPrompt.show(context, trackers: const [(title: 'Piano', reminder: Reminder.evening, color: null)], settings: const ReminderSettings(), existing: false),
+          child: const Text('open'),
+        ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TrackerDot>(find.byType(TrackerDot)).color, isNull);
+    expect(find.text('in the evening, 8:30 pm'), findsOneWidget);
+  });
 
   testWidgets('the prompt: why, the trackers with their moment and hour, where to change them, the names off', (tester) async {
     PromptAnswer? answer;
@@ -45,8 +86,10 @@ void main() {
     for (final text in [
       'Un petit rappel\u00A0?',
       'Seulement quand un tracker attend encore sa couleur du jour. Jamais quand tout est rempli.',
-      'Sommeil — le matin, 9 h 00',
-      'Humeur — le soir, 20 h 30',
+      'Sommeil',
+      'le matin, 9 h 00',
+      'Humeur',
+      'le soir, 20 h 30',
       'Heures et trackers se changent dans Réglages › Rappels.',
       // Charles, 2026-12-10: « Nommer mes trackers » read as « give my trackers a name ».
       'Afficher le nom des trackers dans les rappels',

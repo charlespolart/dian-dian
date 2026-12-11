@@ -7,6 +7,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:dian_dian/models/tracker_settings.dart';
 import 'package:dian_dian/providers/cells_provider.dart';
 import 'package:dian_dian/providers/language_provider.dart';
+import 'package:dian_dian/providers/legends_provider.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/providers/premium_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
@@ -15,6 +16,7 @@ import 'package:dian_dian/services/reminders.dart';
 import 'package:dian_dian/widgets/reminders_settings.dart';
 import 'package:dian_dian/widgets/tracker_setting_choices.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
+import 'package:dian_dian/widgets/tracker_dot.dart';
 
 import 'helpers.dart';
 import 'reminder_fakes.dart';
@@ -32,6 +34,11 @@ class SettingsRig {
       {...pageJson('s', title: 'Sommeil'), 'reminder': 'morning'},
     ]);
   final cells = CellsProvider(audio: AudioService.silent());
+  late final LegendsProvider legends = LegendsProvider(audio: AudioService.silent(), sink: sink)
+    ..applyBootstrap({
+      'h': [legendJson('h1', 'h', '#FFEC99', 0, label: 'Génial'), legendJson('h2', 'h', '#FFD43B', 1, label: 'Super')],
+      's': [legendJson('s1', 's', '#1864AB', 0, label: '9 h et +'), legendJson('s2', 's', '#1C7ED6', 1, label: '8 h')],
+    });
   final language = LanguageProvider();
   late final ReminderScheduler scheduler = ReminderScheduler(
     reminders: reminders,
@@ -52,6 +59,7 @@ class SettingsRig {
         providers: [
           ChangeNotifierProvider.value(value: language),
           ChangeNotifierProvider.value(value: pages),
+          ChangeNotifierProvider.value(value: legends),
           ChangeNotifierProvider.value(value: scheduler),
         ],
         child: MaterialApp(home: Scaffold(body: SingleChildScrollView(child: child))),
@@ -102,6 +110,26 @@ void main() {
     await tester.tap(find.descendant(of: humeurRow, matching: find.text('No')));
     await tester.pumpAndSettle();
     expect(rig.sink.log, [['page.settings', {'id': 'h', 'reminder': 'none'}]]);
+  });
+
+  // The mockup of 2026-11-24 (histoire 8, panel 1): parity pass.
+  testWidgets('each tracker as the mockup draws it: its colour\'s dot before its name, No / Morning / Evening side by side under it', (tester) async {
+    await open(tester, enabled: true);
+    // « Chaque tracker », its title and its trackers, in a frame of their own.
+    final frame = find.byKey(const Key('reminders.each'));
+    expect((tester.widget<Container>(frame).decoration! as BoxDecoration).border, isNotNull);
+    expect(find.descendant(of: frame, matching: find.text('Each tracker')), findsOneWidget);
+    expect(find.descendant(of: frame, matching: find.byKey(const Key('reminders.tracker'))), findsNWidgets(2));
+    for (final (name, color) in [('Humeur', '#FFD43B'), ('Sommeil', '#1C7ED6')]) {
+      final row = find.ancestor(of: find.text(name), matching: find.byKey(const Key('reminders.tracker')));
+      final dot = find.descendant(of: row, matching: find.byType(TrackerDot));
+      expect(tester.widget<TrackerDot>(dot).color, color, reason: '$name: its legend\'s second colour, as the mockups draw it');
+      expect(tester.getTopLeft(dot).dx, lessThan(tester.getTopLeft(find.text(name)).dx));
+      final answers = [for (final a in ['No', 'Morning', 'Evening']) find.descendant(of: row, matching: find.widgetWithText(ChoiceSegment, a))];
+      final tops = [for (final a in answers) tester.getTopLeft(a).dy];
+      expect(tops.toSet(), hasLength(1), reason: '$name: side by side');
+      expect(tops.first, greaterThan(tester.getBottomLeft(find.text(name)).dy), reason: '$name: under its name');
+    }
   });
 
   testWidgets('an hour: the morning stays before the evening', (tester) async {
