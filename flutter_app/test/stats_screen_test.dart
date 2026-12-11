@@ -1272,6 +1272,36 @@ void main() {
       expect(StatsScreen.computations, before);
     });
 
+    testWidgets('a Cycle in large text: no tile label breaks inside a word (« durée ha / bituelle », review)', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final cycle = templateById('cycle')!;
+      final form = cycle.form(TemplateForm.fresh);
+      final rows = [for (final (i, l) in form.indexed) {...legendJson('c$i', 'p0', l.color, i, label: l.label(Language.fr)), 'inScale': true, 'templateSlot': i}];
+      final starts = [DateTime(2025, 11, 30), DateTime(2025, 12, 28), DateTime(2026, 1, 26), DateTime(2026, 2, 22)];
+      await open(
+        tester,
+        StatsHarness(
+          page: {'title': 'Cycle', 'cadence': 'occasional', 'estimate': true, 'template': 'cycle', 'templateForm': 'new'},
+          legendRows: rows,
+          days: [for (final s in starts) ...run(s, 4, form.first.color)],
+        ),
+        premium: true,
+      );
+      expect(tester.takeException(), isNull);
+      for (final label in ['écart habituel', 'durée habituelle']) {
+        final finder = find.text(label);
+        expect(finder, findsOneWidget, reason: label);
+        final paragraph = tester.renderObject<RenderParagraph>(finder);
+        var at = 0;
+        for (final word in label.split(' ')) {
+          final boxes = paragraph.getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + word.length));
+          expect({for (final b in boxes) b.top}.length, 1, reason: '« $word » of « $label » on one line');
+          at += word.length + 1;
+        }
+      }
+    });
+
     testWidgets('a Cycle: « Prochaines règles, probablement », its window, the band with the window dotted and its key, the mention', (tester) async {
       final cycle = templateById('cycle')!;
       final form = cycle.form(TemplateForm.fresh);

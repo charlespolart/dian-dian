@@ -793,7 +793,10 @@ class _FigureTiles extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          IntrinsicHeight(
+          LayoutBuilder(builder: (context, box) {
+          // Each tile's room for its words: its share of the row, less its gaps, padding and border.
+          final inner = (box.maxWidth - 8 * (tiles.length - 1)) / tiles.length - 14;
+          return IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -821,9 +824,9 @@ class _FigureTiles extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 2),
-                            Text(tile.label, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+                            _WholeWords(tile.label, width: inner, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
                             if (tile.note case final note?)
-                              Text(note, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+                              _WholeWords(note, width: inner, style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
                           ],
                         ),
                       ),
@@ -832,10 +835,50 @@ class _FigureTiles extends StatelessWidget {
                 ],
               ],
             ),
-          ),
+          );
+          }),
           ?seeDays,
         ],
       );
+}
+
+/// Centred words that never break inside a word: in a large text, a word
+/// wider than its tile (« habituelle » at 2×) shrinks the whole text to fit
+/// it, rather than splitting as « ha / bituelle ».
+class _WholeWords extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+
+  /// The room it has: the tiles measure it, as their [IntrinsicHeight] allows
+  /// no [LayoutBuilder] inside.
+  final double width;
+  const _WholeWords(this.text, {required this.style, required this.width});
+
+  @override
+  Widget build(BuildContext context) {
+        final scaler = MediaQuery.textScalerOf(context);
+        var effective = DefaultTextStyle.of(context).style.merge(style);
+        if (MediaQuery.boldTextOf(context)) effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
+        var widest = 0.0;
+        for (final word in text.split(' ')) {
+          final painter = TextPainter(
+            text: TextSpan(text: word, style: effective),
+            textDirection: TextDirection.ltr,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout();
+          widest = math.max(widest, painter.width);
+          painter.dispose();
+        }
+        final fit = widest > width ? width / widest : 1.0;
+        final size = style.fontSize!;
+        return Text(
+          text,
+          textAlign: TextAlign.center,
+          style: style,
+          textScaler: fit < 1 ? TextScaler.linear(scaler.scale(size) / size * fit * 0.98) : null,
+        );
+  }
 }
 
 /// Only when, in days, two colours or more: the rhythm's choice of colour
@@ -997,13 +1040,13 @@ class _Band extends StatelessWidget {
               Row(mainAxisSize: MainAxisSize.min, children: [
                 _Dot(color: color, size: 8),
                 const SizedBox(width: 4),
-                Text(subject.label, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+                Flexible(child: Text(subject.label, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted))),
               ]),
               if (window)
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   SizedBox(width: 8, height: 8, child: CustomPaint(painter: _DashedRing(color: color))),
                   const SizedBox(width: 4),
-                  Text(words.t('statsPage.band.window'), style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+                  Flexible(child: Text(words.t('statsPage.band.window'), style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted))),
                 ]),
             ],
           ),
