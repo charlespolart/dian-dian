@@ -239,7 +239,7 @@ void main() {
     final fr = StatsWords(Language.fr), en = StatsWords(Language.en), zh = StatsWords(Language.zhCN);
     final young = of(tracker(createdAt: '2025-08-24T09:00:00.000Z'), five, [...run(d(2026, 3, 1), 4, '#A2')], d(2026, 3, 20));
     expect(fr.freeItem(young, CardId.trend, year: 2026), (title: 'Tendance', sub: '0 / 2 mois récents'));
-    expect(fr.freeItem(young, CardId.monthByMonth, year: 2026), (title: 'Mois par mois', sub: 'depuis le 1er janvier'), reason: 'the year shown');
+    expect(fr.freeItem(young, CardId.monthByMonth, year: 2026), (title: 'Jours notés par mois, par niveau', sub: 'depuis le 1er janvier'), reason: 'the year shown; the chart\'s title, as on the page');
     expect(fr.freeItem(young, CardId.weekday, year: 2026), (title: 'Jour de la semaine', sub: 'depuis le 24 août 2025'), reason: 'the 12 months, from its start');
     expect(en.freeItem(young, CardId.weekday, year: 2026), (title: 'Day of the week', sub: 'since August 24, 2025'));
     expect(zh.freeItem(young, CardId.weekday, year: 2026).sub, endsWith('自2025年8月24日起'));
@@ -251,7 +251,7 @@ void main() {
     expect(fr.freeItem(nights, CardId.monthByMonth, year: 2026), (title: 'Votre nuit moyenne, mois par mois', sub: 'en heures, depuis le 1er mars'));
     final reading = [for (var i = 0; i < 4; i++) LegendModel(id: 'r$i', pageId: 'p', color: '#R$i', label: ['1 h et +', '30 min', '15 min', 'Rien'][i], position: i, createdAt: '', templateSlot: i, nothing: i == 3)];
     final read = of(tracker(template: 'reading', createdAt: '2026-03-01T09:00:00.000Z'), reading, [...run(d(2026, 3, 1), 8, '#R1')], d(2026, 3, 20));
-    expect(fr.freeItem(read, CardId.monthByMonth, year: 2026), (title: 'Mois par mois', sub: 'depuis le 1er mars'), reason: 'minutes, not nights');
+    expect(fr.freeItem(read, CardId.monthByMonth, year: 2026), (title: 'Jours notés par mois, par niveau', sub: 'depuis le 1er mars'), reason: 'minutes, not nights');
     final unknown = of(tracker(createdAt: ''), five, const [], d(2026, 3, 20));
     expect(fr.freeItem(unknown, CardId.weekday, year: 2026), (title: 'Jour de la semaine', sub: 'et le jour qui se détache'), reason: 'no start known, no date made up');
   });

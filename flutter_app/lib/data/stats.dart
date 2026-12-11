@@ -794,6 +794,23 @@ Map<int, Map<String, int>> weekday(TrackerDays t, {required int year}) {
   return out;
 }
 
+/// Sommeil's « Par jour de la semaine (durée moyenne) »: each weekday's
+/// average night over the 12 months — in minutes, and its nearest level for
+/// the bar's colour; null on a day without a night in the scale.
+Map<int, ({int minutes, LegendModel nearest})?> weekdayAverages(TrackerDays t, {required int year}) {
+  final w = _window(t, year);
+  return {
+    for (var i = 1; i <= 7; i++)
+      i: switch (_average(t, t.days.where((d) => d.weekday == i && _inWindow(d, w)))) {
+        (minutes: final m?, nearest: final n, rank: _, above: _, below: _, about: _) => (minutes: m, nearest: n),
+        _ => null,
+      },
+  };
+}
+
+/// The month and weekday charts in hours: Sommeil, its levels with values.
+bool chartsInHours(TrackerDays t) => t.page.template == 'sleep' && t.scale && t.levels.isNotEmpty && t.levels.every((l) => valueOf(t, l) != null);
+
 enum SpecialKind { shortNights, longestWithoutRest, noSpendDays }
 
 /// A template's own card, while its shape holds.

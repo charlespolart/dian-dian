@@ -151,8 +151,23 @@ class StatsWords {
         CardId.estimate => title(_cycle(d) ? 'estimateCycle' : 'estimate'),
         CardId.hero => title('hero.${heroKind(d)}'),
         CardId.sentences => sentencesTitle(d),
+        CardId.monthByMonth => monthChartTitle(d),
+        CardId.weekday when chartsInHours(d) => title('weekday.sleep'),
         _ => title(id.name),
       };
+
+  /// The month chart in the tracker's words, as the mockups: « Nuits notées
+  /// par mois, par durée » (Sommeil), « Jours de lecture par mois » (only
+  /// when, a template's days), « Jours notés par mois, par niveau / par
+  /// couleur ».
+  String monthChartTitle(TrackerDays d) {
+    final id = _template(d)?.id;
+    if (id == 'sleep') return title('monthByMonth.sleep');
+    if (d.occasional && const {'exercise', 'reading', 'study', 'spending'}.contains(id)) {
+      return _fill('statsPage.title.monthByMonth.with', {'with': t('statsPage.with.$id')});
+    }
+    return title(d.scale ? 'monthByMonth.scale' : 'monthByMonth.kinds');
+  }
 
   /// The hero a tracker gets when its month level is not it: every day ·
   /// kinds (« kinds »), only when in days at a level (« month ») or in kinds

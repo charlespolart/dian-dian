@@ -830,7 +830,7 @@ void main() {
     });
   });
 
-  testWidgets('Sommeil with its shape: its badge, « Votre nuit moyenne, mois par mois · en heures », its short nights', (tester) async {
+  testWidgets('Sommeil with its shape, as the mockup: « Nuits notées par mois, par durée » stacked, « Par jour de la semaine (durée moyenne) », its short nights', (tester) async {
     final labels = ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'];
     await open(
       tester,
@@ -842,8 +842,38 @@ void main() {
       premium: true,
     );
     expect(find.text('Modèle Sommeil · phrases écrites pour lui'), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('stats.card.monthByMonth')), matching: find.text('Votre nuit moyenne, mois par mois')), findsOneWidget);
+    final months = find.byKey(const Key('stats.card.monthByMonth'));
+    expect(find.descendant(of: months, matching: find.text('NUITS NOTÉES PAR MOIS, PAR DURÉE')), findsOneWidget);
+    expect(find.descendant(of: months, matching: find.text('Votre nuit moyenne, mois par mois')), findsNothing, reason: 'stacked counts, not average bars');
+    expect(find.descendant(of: months, matching: find.text('9 h et +')), findsOneWidget, reason: 'its key: each duration');
+    final week = find.byKey(const Key('stats.card.weekday'));
+    expect(find.descendant(of: week, matching: find.text('PAR JOUR DE LA SEMAINE (DURÉE MOYENNE)')), findsOneWidget);
+    // Feb 1 and Mar 1 2026 are Sundays: Sunday 8 h, 8 h, 7 h, 7 h (7 h 30); Monday 8 h, 8 h, 7 h, 5 h (7 h).
+    expect(tester.widget<Text>(find.byKey(const Key('stats.weekday.count.7'))).data, '4');
+    expect(tester.widget<Text>(find.byKey(const Key('stats.weekday.count.3'))).data, '2');
+    expect(tester.getSize(find.byKey(const Key('stats.weekday.bar.7'))).height, greaterThan(tester.getSize(find.byKey(const Key('stats.weekday.bar.1'))).height),
+        reason: 'one bar per day at its average night');
     expect(find.descendant(of: find.byKey(const Key('stats.card.sentences')), matching: find.text('2 nuits de 5 h ou moins, toutes en mars.')), findsOneWidget);
+  });
+
+  testWidgets('the month chart in the tracker\'s words: by level, by colour, its template\'s days; every weekday chart counts its days', (tester) async {
+    await open(tester, StatsHarness(days: [...run(DateTime(2026, 2, 1), 10, '#A2'), ...run(DateTime(2026, 3, 1), 8, '#A1')]), premium: true);
+    expect(find.descendant(of: find.byKey(const Key('stats.card.monthByMonth')), matching: find.text('JOURS NOTÉS PAR MOIS, PAR NIVEAU')), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('stats.weekday.count.1'))).data, '3', reason: 'Mondays: 2 and 9 February, 2 March');
+  });
+
+  testWidgets('only when, a template: « Jours de lecture par mois »; kinds: « … par couleur »', (tester) async {
+    final labels = ['1 h et +', '30 min', '15 min', 'Rien'];
+    await open(
+      tester,
+      StatsHarness(
+        page: {'template': 'reading', 'templateForm': 'new', 'cadence': 'occasional'},
+        legendRows: [for (var i = 0; i < 4; i++) {...legendJson('r$i', 'p0', '#C${i + 1}', i, label: labels[i]), 'inScale': true, 'nothing': i == 3, 'templateSlot': i}],
+        days: [for (var i = 0; i < 20; i++) (DateTime(2026, 2, 1 + 2 * i), '#C${1 + i % 3}')],
+      ),
+      premium: true,
+    );
+    expect(find.descendant(of: find.byKey(const Key('stats.card.monthByMonth')), matching: find.text('JOURS DE LECTURE PAR MOIS')), findsOneWidget);
   });
 
   testWidgets('Lecture with its shape (values in minutes too): its month by month in colours, never « votre nuit moyenne »', (tester) async {

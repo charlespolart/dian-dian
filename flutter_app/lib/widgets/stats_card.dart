@@ -197,13 +197,13 @@ Widget? statsCard({
     case CardId.monthByMonth:
       final bars = monthByMonth(t, year: year);
       if (bars.isEmpty || compact) return null;
-      final hours = nightsInHours(t, bars);
-      if (hours) aside(words.t('statsPage.nightsAverage.title'));
+      // As the mockups: each month's days stacked by colour (Sommeil too —
+      // its average is the hero's and the trend's).
       lines.add(Padding(
         padding: const EdgeInsets.only(top: 8),
-        child: _MonthBars(key: const Key('stats.monthBars'), t: t, bars: bars, hours: hours, names: words.t('statsPage.months').split(',')),
+        child: _MonthBars(key: const Key('stats.monthBars'), t: t, bars: bars, names: words.t('statsPage.months').split(',')),
       ));
-      if (!t.occasional && !hours) lines.add(Padding(padding: const EdgeInsets.only(top: 6), child: _Key(legends: _shown(t), notNoted: words.t('statsPage.notNoted'))));
+      if (!t.occasional) lines.add(Padding(padding: const EdgeInsets.only(top: 6), child: _Key(legends: _shown(t), notNoted: words.t('statsPage.notNoted'))));
     case CardId.weekday:
       final w = weekday(t, year: year);
       if (w.values.every((m) => m.isEmpty) || compact) return null;
@@ -216,7 +216,13 @@ Widget? statsCard({
       }
       lines.add(Padding(
         padding: EdgeInsets.only(top: lines.isEmpty ? 0 : 8),
-        child: _Weekdays(key: const Key('stats.weekdays'), t: t, counts: w, names: words.t('statsPage.weekdays').split(',')),
+        child: _Weekdays(
+          key: const Key('stats.weekdays'),
+          t: t,
+          counts: w,
+          averages: chartsInHours(t) ? weekdayAverages(t, year: year) : null,
+          names: words.t('statsPage.weekdays').split(','),
+        ),
       ));
     case CardId.rhythm:
       final subject = t.occasional ? t.page.rhythmLegendId : null;
@@ -910,9 +916,8 @@ class _Key extends StatelessWidget {
 class _MonthBars extends StatelessWidget {
   final TrackerDays t;
   final List<MonthBars> bars;
-  final bool hours;
   final List<String> names;
-  const _MonthBars({super.key, required this.t, required this.bars, required this.hours, required this.names});
+  const _MonthBars({super.key, required this.t, required this.bars, required this.names});
 
   static const _height = 72.0;
 
@@ -935,19 +940,14 @@ class _MonthBars extends StatelessWidget {
                       widthFactor: 0.62,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(3),
-                        child: hours
-                            ? Container(
-                                height: _height * ((b.minutes ?? 0) / 600).clamp(0.0, 1.0),
-                                color: b.nearest == null ? AppColors.dotEmpty : _colorOf(b.nearest!.color),
-                              )
-                            : Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (b.notNoted > 0) Container(height: _height * b.notNoted / most, decoration: _notNotedLook),
-                                  for (final l in shown.reversed)
-                                    if ((b.counts[l.id] ?? 0) > 0) Container(height: _height * b.counts[l.id]! / most, color: _colorOf(l.color)),
-                                ],
-                              ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (b.notNoted > 0) Container(height: _height * b.notNoted / most, decoration: _notNotedLook),
+                            for (final l in shown.reversed)
+                              if ((b.counts[l.id] ?? 0) > 0) Container(height: _height * b.counts[l.id]! / most, color: _colorOf(l.color)),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -966,15 +966,44 @@ class _MonthBars extends StatelessWidget {
 class _Weekdays extends StatelessWidget {
   final TrackerDays t;
   final Map<int, Map<String, int>> counts;
+
+  /// Sommeil: each day's average night — one bar at its height, in its
+  /// nearest level's colour (« Par jour de la semaine (durée moyenne) »).
+  final Map<int, ({int minutes, LegendModel nearest})?>? averages;
   final List<String> names;
-  const _Weekdays({super.key, required this.t, required this.counts, required this.names});
+  const _Weekdays({super.key, required this.t, required this.counts, required this.names, this.averages});
 
   static const _height = 64.0;
 
   @override
   Widget build(BuildContext context) {
     final shown = _shown(t);
-    final most = counts.values.fold<int>(1, (n, m) => math.max(n, m.values.fold<int>(0, (a, c) => a + c)));
+    final totals = {for (var d = 1; d <= 7; d++) d: counts[d]!.values.fold<int>(0, (a, c) => a + c)};
+    final most = totals.values.fold<int>(1, math.max);
+    // The average bars: from a quarter-step under the shortest level to the
+    // longest, so an hour's difference shows.
+    final values = [for (final l in t.levels) ?valueOf(t, l)?.value];
+    final top = values.isEmpty ? 1 : values.reduce(math.max);
+    final floor = values.isEmpty ? 0 : values.reduce(math.min) - (top - values.reduce(math.min)) / 4;
+    Widget bar(int d) {
+      final avg = averages?[d];
+      if (averages != null) {
+        return Container(
+          key: Key('stats.weekday.bar.$d'),
+          height: avg == null ? 0 : _height * ((avg.minutes - floor) / (top - floor)).clamp(0.05, 1.0),
+          color: avg == null ? AppColors.dotEmpty : _colorOf(avg.nearest.color),
+        );
+      }
+      return Column(
+        key: Key('stats.weekday.bar.$d'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final l in shown.reversed)
+            if ((counts[d]![l.id] ?? 0) > 0) Container(height: _height * counts[d]![l.id]! / most, color: _colorOf(l.color)),
+        ],
+      );
+    }
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -988,21 +1017,14 @@ class _Weekdays extends StatelessWidget {
                     alignment: Alignment.bottomCenter,
                     child: FractionallySizedBox(
                       widthFactor: 0.55,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final l in shown.reversed)
-                              if ((counts[d]![l.id] ?? 0) > 0) Container(height: _height * counts[d]![l.id]! / most, color: _colorOf(l.color)),
-                          ],
-                        ),
-                      ),
+                      child: ClipRRect(borderRadius: BorderRadius.circular(3), child: bar(d)),
                     ),
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(names[d - 1], style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
+                // Its days under its letter, as the mockups (« L 13 »).
+                Text('${totals[d]}', key: Key('stats.weekday.count.$d'), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
               ],
             ),
           ),
