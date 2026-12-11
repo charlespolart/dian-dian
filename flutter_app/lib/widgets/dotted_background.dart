@@ -38,11 +38,11 @@ class PaperPage extends StatelessWidget {
 }
 
 class _DottedPainter extends CustomPainter {
-  // Lighter than the old paper (24 / 2), so text laid on it reads easily,
-  // its dots in the theme's own colour (AppColors.bgDot) — Charles, 2026-12-11,
-  // after comparing grids and colours: 22 pt, lavender.
-  static const double _spacing = 22.0;
-  static const double _radius = 1.7;
+  // The mockups' grid (a small dot every 16 pt), lighter than the old paper
+  // (24 / 2) so text laid on it reads easily, its dots in the theme's own
+  // colour (AppColors.bgDot), not the mockups' — Charles, 2026-12-11.
+  static const double _spacing = 16.0;
+  static const double _radius = 1.4;
 
   @override
   void paint(Canvas canvas, Size size) {
