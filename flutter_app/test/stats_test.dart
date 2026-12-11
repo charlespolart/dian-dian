@@ -239,6 +239,24 @@ void main() {
       expect([tr.fromMinutes, tr.toMinutes], [360, 480]);
     });
 
+    test('… with uneven values (Lecture: 1 h et +, 30 min, 15 min, Rien): each month\'s nearest level by its minutes, so 25 min → 10 min is a change', () {
+      final lecture = [
+        for (final (i, c) in ['#R0', '#R1', '#R2', '#R3'].indexed)
+          LegendModel(id: 'r$i', pageId: pageId, color: c, label: c, position: i, createdAt: '', templateSlot: i, nothing: i == 3),
+      ];
+      // September: 5 × 1 h, 10 × 30 min, 6 × 15 min, 9 × rien = 25 min a day;
+      // December: 2 × 30 min, 2 × 15 min, 6 × rien = 10 min a day. By rank
+      // both months round to 15 min; by minutes they are 30 min, then 15 min.
+      final t = of(tracker(template: 'reading'), lecture, [
+        ...run(d(2026, 9, 1), 5, '#R0'), ...run(d(2026, 9, 6), 10, '#R1'), ...run(d(2026, 9, 16), 6, '#R2'), ...run(d(2026, 9, 22), 9, '#R3'),
+        ...run(d(2026, 10, 1), 30, '#R2'), ...run(d(2026, 11, 1), 30, '#R2'),
+        ...run(d(2026, 12, 1), 2, '#R1'), ...run(d(2026, 12, 3), 2, '#R2'), ...run(d(2026, 12, 5), 6, '#R3'),
+      ], d(2026, 12, 10));
+      final tr = trend(t: t, year: 2026)!;
+      expect([tr.fromMinutes, tr.toMinutes], [25, 10]);
+      expect([tr.kind, tr.fromNearest!.id, tr.toNearest!.id], [TrendKind.changed, 'r1', 'r2']);
+    });
+
     test('Combien de fois et à quel niveau, only when: the count in its unit, the days so far, the most frequent levels; the usual intensity from 3 times', () {
       final t = of(tracker(cadence: Cadence.occasional, createdAt: '2026-01-01T09:00:00Z'), five.take(3).toList(),
           [(d(2026, 3, 2), '#A3'), (d(2026, 3, 4), '#A3'), (d(2026, 3, 9), '#A2'), (d(2026, 2, 1), '#A1')], d(2026, 3, 20));

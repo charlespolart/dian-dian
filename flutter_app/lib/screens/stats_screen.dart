@@ -257,6 +257,7 @@ class _StatsScreenState extends State<StatsScreen> {
       extras: c.extras,
       onEstimate: (on) => unawaited(context.read<PagesProvider>().updateSettings(c.page.id, estimate: on)),
       onSeeLink: (link) => Navigator.of(context).pop(words.linkHighlight(link)),
+      onSeeIn: (id, days) => Navigator.of(context).pop(words.highlightOf(c.days, id, days)),
     );
     if (card == null || freeCards.contains(id)) return card;
     final legendId = c.days.occasional ? c.page.rhythmLegendId : null;
@@ -441,7 +442,9 @@ class _StatsScreenState extends State<StatsScreen> {
     final extras = exampleExtrasOf(c.page, c.legends, words.lang);
     final ids = premiumCards(ex, year: ex.today.year, extras: extras);
     return [
-      for (final id in [if (ids.contains(CardId.links)) CardId.links, for (final id in ids) if (id != CardId.links) id])
+      // « Ce que disent vos nuits » gathers the page's sentences; the strip
+      // shows them one card each.
+      for (final id in [if (ids.contains(CardId.links)) CardId.links, for (final id in ids) if (id != CardId.links && id != CardId.sentences) id])
         ?statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true, compact: true, extras: extras),
     ].take(4).toList();
   }
@@ -452,7 +455,8 @@ class _StatsScreenState extends State<StatsScreen> {
   Widget _freeList(_Computed c, StatsWords words, LanguageProvider lang) {
     final t = c.days;
     final lines = [
-      for (final id in c.premiumList) ...words.freeItems(t, id, year: c.year, extras: c.extras, counted: c.counted),
+      for (final id in c.premiumList)
+        if (id != CardId.sentences) ...words.freeItems(t, id, year: c.year, extras: c.extras, counted: c.counted),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

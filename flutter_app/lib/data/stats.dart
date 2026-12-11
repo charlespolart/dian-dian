@@ -388,6 +388,10 @@ LastYear? lastYear(TrackerDays t) {
   return (value: v, bound: slot == 0 || (slot == form.length - 1 && v > 0));
 }
 
+/// [l]'s value in minutes and whether it is a bound (« 9 h et + »), while
+/// [t] keeps its template's shape; null: a label only.
+({int value, bool bound})? valueOf(TrackerDays t, LegendModel l) => _valueOf(t, l);
+
 /// The month a month card speaks of, the first days' rule applied (a month
 /// under 7 on its first six days gives way to the last complete one).
 ({DateTime month, Progress? current})? _cardMonth(TrackerDays t, int year, int Function(DateTime) weight) {
@@ -452,12 +456,20 @@ class MonthLevel {
   final values = [for (final l in inScale) _valueOf(t, l)];
   int? minutes;
   var about = false;
+  var near = nearest;
   if (values.every((v) => v != null)) {
     final mean = values.fold<int>(0, (n, v) => n + v!.value) / values.length;
     minutes = (mean / 5).round() * 5;
     about = values.any((v) => v!.bound);
+    // Values unevenly spaced (Lecture: 1 h et +, 30 min, 15 min, rien): the
+    // nearest level is the one whose minutes are closest to the average, not
+    // the rounded rank — 25 min is nearer 30 min than 15 min.
+    final valued = [for (final l in t.levels) if (_valueOf(t, l) case final v?) (l, v.value)];
+    if (valued.length == t.levels.length) {
+      near = valued.reduce((a, b) => (b.$2 - mean).abs() < (a.$2 - mean).abs() ? b : a).$1;
+    }
   }
-  return (rank: rank, nearest: nearest, above: high, below: low, minutes: minutes, about: about);
+  return (rank: rank, nearest: near, above: high, below: low, minutes: minutes, about: about);
 }
 
 MonthLevel? monthLevel(TrackerDays t, {required int year}) {
@@ -795,7 +807,11 @@ class Special {
 
   /// Sport, Habitudes: the last day of the longest run without rest.
   final DateTime? runEnd;
-  const Special(this.kind, {this.count = 0, this.of = 0, this.progress, this.month, this.runEnd});
+
+  /// Sommeil: the last short night, and the month they all fall in (null:
+  /// more than one).
+  final DateTime? last, allIn;
+  const Special(this.kind, {this.count = 0, this.of = 0, this.progress, this.month, this.runEnd, this.last, this.allIn});
 }
 
 Special? special(TrackerDays t, {required int year}) {
@@ -807,7 +823,9 @@ Special? special(TrackerDays t, {required int year}) {
       final inScale = yearDays.where((d) => t.levels.contains(t.legendOn(d))).length;
       if (inScale < 7) return Special(SpecialKind.shortNights, progress: Progress(inScale, 7));
       final bottom = t.levels.last;
-      return Special(SpecialKind.shortNights, count: yearDays.where((d) => identical(t.legendOn(d), bottom)).length, of: inScale);
+      final short = [for (final d in yearDays) if (identical(t.legendOn(d), bottom)) d];
+      final months = {for (final d in short) DateTime.utc(d.year, d.month)};
+      return Special(SpecialKind.shortNights, count: short.length, of: inScale, last: short.lastOrNull, allIn: months.length == 1 ? months.single : null);
     case 'exercise':
     case 'habits':
       if (yearDays.length < 14) return Special(SpecialKind.longestWithoutRest, progress: Progress(yearDays.length, 14));
@@ -877,8 +895,10 @@ class RhythmCard {
   /// In times: the usual length of an episode, in days.
   final int? duration;
 
-  /// The longest period without, over the 12 months (the open one counts).
+  /// The longest period without, over the 12 months (the open one counts),
+  /// and its first and last days (the latest of equals).
   final int? longestWithout;
+  final DateTime? withoutFrom, withoutTo;
   final List<EpisodeLine> recent;
 
   /// The gaps [habitual] is the median of: the last six, those set aside out
@@ -897,6 +917,8 @@ class RhythmCard {
     this.progress,
     this.duration,
     this.longestWithout,
+    this.withoutFrom,
+    this.withoutTo,
     this.recent = const [],
     this.kept = const [],
     this.lastStart,
@@ -943,11 +965,16 @@ RhythmCard? rhythmCard(TrackerDays t, {required int year, String? legendId, Set<
   final counting = [for (final g in gaps) if (!aside.contains(g.index)) g.days];
 
   int? without;
+  DateTime? withoutTo;
+  void longer(int n, DateTime to) {
+    if (n > 0 && n >= (without ?? 0)) (without, withoutTo) = (n, to);
+    without ??= 0;
+  }
   if (t.occasional) {
     for (final i in inWindow) {
-      if (i > 0) without = math.max(without ?? 0, _between(all[i - 1].end, all[i].start) - 1);
+      if (i > 0) longer(_between(all[i - 1].end, all[i].start) - 1, _plus(all[i].start, -1));
     }
-    if (all.isNotEmpty) without = math.max(without ?? 0, _between(all.last.end, w.to));
+    if (all.isNotEmpty) longer(_between(all.last.end, w.to), w.to);
   } else {
     // Every day: noted days without the subject, one after another; a day not noted cuts it.
     var run = 0;
@@ -956,7 +983,7 @@ RhythmCard? rhythmCard(TrackerDays t, {required int year, String? legendId, Set<
     for (final d in sorted) {
       final isSubject = rhythm.subjectColors.contains(t.legendOn(d)?.color.toUpperCase());
       run = isSubject ? 0 : (prev != null && _between(prev, d) == 1 ? run + 1 : 1);
-      without = math.max(without ?? 0, run);
+      longer(run, d);
       prev = d;
     }
   }
@@ -983,6 +1010,8 @@ RhythmCard? rhythmCard(TrackerDays t, {required int year, String? legendId, Set<
     gaps: counting.length, // as the range: a gap set aside is in neither
     duration: rhythm.unit == RhythmUnit.times && all.isNotEmpty ? _median([for (final e in all.sublist(math.max(0, all.length - 6))) e.days]).round() : null,
     longestWithout: without,
+    withoutFrom: withoutTo == null ? null : _plus(withoutTo!, -(without! - 1)),
+    withoutTo: withoutTo,
     kept: kept,
     lastStart: all.lastOrNull?.start,
     recent: [

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../models/legend_model.dart';
 import '../models/page_model.dart';
 import '../providers/language_provider.dart';
@@ -21,6 +23,10 @@ typedef FreeLine = ({String title, String? sub});
 
 /// A Premium hero's words: its title, its big value, what sits beside it.
 typedef HeroText = ({String title, String value, String? side});
+
+
+/// An entry of « Ce que disent vos nuits »: its sentence, then its counts.
+typedef EntryText = ({String headline, String? counts});
 
 class StatsWords {
   final Language lang;
@@ -143,7 +149,25 @@ class StatsWords {
             _ => title('rhythm'),
           },
         CardId.estimate => title(_cycle(d) ? 'estimateCycle' : 'estimate'),
+        CardId.hero => title('hero.${heroKind(d)}'),
+        CardId.sentences => sentencesTitle(d),
         _ => title(id.name),
+      };
+
+  /// The hero a tracker gets when its month level is not it: every day ·
+  /// kinds (« kinds »), only when in days at a level (« month ») or in kinds
+  /// (« week »), in times (« times »).
+  String heroKind(TrackerDays d) => !d.occasional
+      ? 'kinds'
+      : rhythmUnitOf(d) == RhythmUnit.times
+          ? 'times'
+          : (d.scale ? 'month' : 'week');
+
+  /// « Ce que disent vos nuits », « Ce que dit votre lecture », « Ce que dit
+  /// Énergie ».
+  String sentencesTitle(TrackerDays d) => switch (_template(d)?.id) {
+        final id? when const {'sleep', 'mood', 'exercise', 'reading', 'habits', 'cycle', 'study', 'spending', 'emotions'}.contains(id) => t('statsPage.title.sentences.$id'),
+        _ => _fill('statsPage.title.sentences.other', {'name': d.page.title}),
       };
 
   /// What Premium adds, named in the free list on the person's own days:
@@ -159,11 +183,12 @@ class StatsWords {
     final from = const [CardId.monthByMonth, CardId.weekday, CardId.colours, CardId.counts].contains(id) ? countedFrom(d, year: year, yearShown: id == CardId.monthByMonth) : null;
     final since = from == null ? null : _fill('statsPage.since.from', {'date': dateIn(from, d.today)});
     if (hours) return (title: title, sub: since == null ? t('statsPage.inHours') : _fill('statsPage.inHoursSince', {'since': since}));
-    return (title: title, sub: since ?? _tells(id));
+    return (title: title, sub: since ?? _tells(id, d));
   }
 
   /// What a ready stat tells, in the free list (« combien, quand, et depuis quand »).
-  String? _tells(CardId id) => switch (id) {
+  String? _tells(CardId id, TrackerDays d) => switch (id) {
+        CardId.hero => t('statsPage.tells.hero.${heroKind(d)}'),
         CardId.monthLevel || CardId.trend || CardId.howMany || CardId.special || CardId.monthByMonth || CardId.weekday || CardId.rhythm || CardId.colours || CardId.counts || CardId.estimate || CardId.links =>
           t('statsPage.tells.${id.name}'),
         _ => null,
@@ -176,13 +201,13 @@ class StatsWords {
   List<FreeLine> freeItems(TrackerDays d, CardId id, {required int year, StatsExtras extras = StatsExtras.none, Set<DateTime> counted = const {}}) => switch (id) {
         CardId.estimate => switch (extras.estimate) {
             Estimate(on: true, :final progress?) => [(title: cardTitle(d, id), sub: progressLine(d, id, progress))],
-            Estimate(on: true, irregular: false) => [(title: cardTitle(d, id), sub: _tells(id))],
+            Estimate(on: true, irregular: false) => [(title: cardTitle(d, id), sub: _tells(id, d))],
             _ => const [],
           },
         CardId.links when extras.links.links.isNotEmpty => [for (final o in extras.linkedTo(d)) freeLink(o)],
         CardId.links => switch (extras.links.nearest) {
             final n? when extras.links.without.isEmpty => [(title: cardTitle(d, id), sub: linkProgress(n, d))],
-            _ => [(title: cardTitle(d, id), sub: _tells(id))],
+            _ => [(title: cardTitle(d, id), sub: _tells(id, d))],
           },
         _ => [freeItem(d, id, year: year, counted: counted)],
       };
@@ -431,7 +456,7 @@ class StatsWords {
       });
     }
     if (d.scale) {
-      final top = _or([for (final l in d.top) l.label]);
+      final top = topWords(d);
       final unit = unitWord(c.top, unitOf(d));
       if (c.previous == null) return _fill('statsPage.month.scale', {'top': top, 'a': c.top, 'b': c.inScale, 'unit': unit, 'month': m});
       return _fill('statsPage.month.scaleAgainst', {'top': top, 'a': c.top, 'b': c.inScale, 'unit': unit, 'month': m, 'c': c.previousTop, 'd': c.previousInScale, 'prev': p});
@@ -516,6 +541,138 @@ class StatsWords {
     return _fill('statsPage.rhythm.habitual', {'gap': gap, 'range': _fill('statsPage.range', {'a': r.shortest, 'b': count(r.longest, 'day')}), 'n': n});
   }
 
+  // --- « Ce que disent vos nuits »: each entry, its sentence then its counts --
+
+  /// A sentence closed as its language closes one.
+  String _sentence(String s) {
+    final zh = lang == Language.zhCN || lang == Language.zhTW;
+    final end = zh ? '。' : '.';
+    return s.endsWith(end) || s.endsWith('.') ? s : '$s$end';
+  }
+
+  String _join(Iterable<String> parts) => parts.join(lang == Language.zhCN || lang == Language.zhTW ? '' : ' ');
+
+  /// A short date's own point closes the sentence (« le 26 févr. », never « févr.. »).
+  String _tidy(String s) => s.replaceAll('..', '.');
+
+  /// The scale's top in words: « 8 h ou plus » for a template's values, its
+  /// labels otherwise (« Haute ou Bonne »).
+  String topWords(TrackerDays d) {
+    final values = [for (final l in d.top) valueOf(d, l)];
+    if (d.top.length > 1 && values.every((v) => v != null)) {
+      return _fill('statsPage.orMore', {'v': duration(values.map((v) => v!.value).reduce(math.min))});
+    }
+    return _or([for (final l in d.top) l.label]);
+  }
+
+  /// A level at the bottom in words: « 5 h ou moins » for a template's bound.
+  String _bottomWords(TrackerDays d, LegendModel l) => switch (valueOf(d, l)) {
+        (value: final v, bound: true) => _fill('statsPage.orLess', {'v': duration(v)}),
+        _ => l.label,
+      };
+
+  /// « 25–29 août », « Aug 25–29 », « 8月25日–29日 »; across months « 28 juil. – 2 août ».
+  String dayRange(DateTime a, DateTime b) {
+    if (a.year == b.year && a.month == b.month && a.day == b.day) return dateShort(a);
+    final same = a.year == b.year && a.month == b.month;
+    return switch (lang) {
+      Language.fr => same ? '${a.day}–${dateShort(b)}' : '${dateShort(a)} – ${dateShort(b)}',
+      Language.en => same ? '${dateShort(a)}–${b.day}' : '${dateShort(a)} – ${dateShort(b)}',
+      _ => same ? '${dateShort(a)}–${b.day}日' : '${dateShort(a)}–${dateShort(b)}',
+    };
+  }
+
+  /// The trend: « Depuis septembre, vos nuits ont pris 1 h 35. », then each
+  /// month's average and nights (« Septembre : environ 6 h 35 (27 nuits). »)
+  /// or, in labels, its days noted (« Septembre : 23 jours notés. »).
+  EntryText trendEntry(TrackerDays d, Trend tr) {
+    if (tr.kind == TrendKind.ends) return (headline: _sentence(trend(d, tr)), counts: null);
+    final from = month(tr.from!), to = month(tr.to!);
+    final about = tr.about ? t('statsPage.about') : '';
+    String said(LegendModel l, int? minutes) => minutes == null ? l.label : '$about${duration(minutes)}';
+    final a = said(tr.fromNearest!, tr.fromMinutes), b = said(tr.toNearest!, tr.toMinutes);
+    final minutes = tr.fromMinutes != null && tr.toMinutes != null;
+    final unit = unitOf(d);
+    final months = {'From': _cap(from), 'from': from, 'To': _cap(to), 'to': to};
+    final counts = minutes
+        ? _fill('statsPage.trend.counts.minutes', {...months, 'a': a, 'b': b, 'n': count(tr.fromDays, unit), 'm': count(tr.toDays, unit)})
+        : _fill('statsPage.trend.counts.days', {...months, 'n': count(tr.fromDays, unit), 'm': tr.toDays, 'mu': count(tr.toDays, unit)});
+    final steady = tr.kind == TrendKind.stable || (minutes && (tr.toMinutes! - tr.fromMinutes!).abs() < 5);
+    final name = d.page.title;
+    final String headline;
+    if (minutes) {
+      headline = steady || _template(d)?.id == 'sleep'
+          ? _sentence(trend(d, tr))
+          : _fill('statsPage.trend.minutes', {'name': name, ...months, 'a': a, 'b': b});
+    } else {
+      headline = steady
+          ? _fill('statsPage.trend.labelsStable', {'name': name, ...months, 'a': b})
+          : _fill('statsPage.trend.labels', {'name': name, ...months, 'a': a, 'b': b});
+    }
+    return (headline: headline, counts: counts);
+  }
+
+  /// A template's own card: « 5 nuits de 5 h ou moins, toutes en septembre. »
+  /// with « La dernière le 26 sept. … »; the longest run without rest and
+  /// its last day; the days without spending.
+  EntryText specialEntry(TrackerDays d, Special s) {
+    switch (s.kind) {
+      case SpecialKind.shortNights:
+        final label = _bottomWords(d, d.levels.last);
+        if (s.count == 0) return (headline: _fill('statsPage.special.short.none', {'label': label, 'm': count(s.of, 'night')}), counts: null);
+        final n = count(s.count, 'night');
+        final head = s.allIn != null
+            ? _fill('statsPage.special.short.allIn', {'n': n, 'label': label, 'month': month(s.allIn!)})
+            : _fill('statsPage.special.short.over', {'n': n, 'label': label, 'm': s.of});
+        return (headline: head, counts: s.last == null ? null : _tidy(_fill('statsPage.special.short.last', {'date': dateShort(s.last!)})));
+      case SpecialKind.longestWithoutRest:
+        return (
+          headline: _sentence(special(d, s)),
+          counts: s.runEnd == null || s.count == 0 ? null : _tidy(_fill('statsPage.special.runEnd', {'date': dateIn(s.runEnd!, d.today)})),
+        );
+      case SpecialKind.noSpendDays:
+        return (headline: _sentence(special(d, s)), counts: null);
+    }
+  }
+
+  /// The rhythm of a tracker counted in days: « En général, un jour de sport
+  /// tous les 3 jours. », then « De 1 à 6 jours selon les fois (36 écarts).
+  /// Plus longue période sans : 5 jours (25–29 août). »
+  EntryText rhythmEntry(TrackerDays d, RhythmCard r) {
+    final h = number(r.habitual!);
+    final every = '$h ${unitWord(h == '1' ? 1 : 2, 'day')}';
+    final origin = shapeOf(d.page, d.legends).template?.id;
+    final of = const {'exercise', 'reading', 'study'}.contains(origin) ? t('statsPage.hero.of.$origin') : null;
+    final headline = of != null ? _fill('statsPage.rhythmEntry.of', {'of': of, 'n': every}) : _fill('statsPage.rhythmEntry.plain', {'n': every});
+    final gaps = count(r.gaps, 'gap');
+    final range = r.shortest == r.longest
+        ? _fill('statsPage.rhythmEntry.same', {'b': count(r.longest, 'day'), 'gaps': gaps})
+        : _fill('statsPage.rhythmEntry.range', {'a': r.shortest, 'b': count(r.longest, 'day'), 'gaps': gaps});
+    final without = (r.longestWithout ?? 0) > 0 && r.withoutFrom != null
+        ? _fill('statsPage.rhythmEntry.without', {'n': count(r.longestWithout!, 'day'), 'range': dayRange(r.withoutFrom!, r.withoutTo!)})
+        : null;
+    return (headline: headline, counts: _tidy(_join([range, ?without])));
+  }
+
+  /// The weekday sentence: Sommeil's « Le dimanche, vos nuits sont les plus
+  /// longues. » with « 8 h ou plus : 9 dimanches sur 11. Le jeudi : … »; any
+  /// other, its note then the day apart.
+  EntryText weekdayEntry(TrackerDays d, WeekdayNote n) {
+    final lines = weekdayNote(d, n);
+    if (_template(d)?.id == 'sleep' && d.scale && !d.occasional) {
+      final values = {'On': _cap(_weekdayOn(n.weekday)), 'on': _weekdayOn(n.weekday), 'top': topWords(d), ..._weekdayCounts(n.said, n.all, n.weekday)};
+      return (headline: _fill('statsPage.weekday.head.sleep', values), counts: _join([_fill('statsPage.weekday.counts.top', values), ...lines.skip(1)]));
+    }
+    return (headline: lines.first, counts: lines.length > 1 ? _join(lines.skip(1)) : null);
+  }
+
+  /// A colour's favourite day: « Course revient surtout le dimanche. », « 7
+  /// dimanches sur 11. »
+  EntryText favouriteEntry(LegendModel l, WeekdayNote n) {
+    final v = {'label': l.label, 'on': _weekdayOn(n.weekday), ..._weekdayCounts(n.said, n.all, n.weekday)};
+    return (headline: _fill('statsPage.favourite.head', v), counts: _fill('statsPage.favourite.counts', v));
+  }
+
   String progress(Progress p, String unit) => _fill('statsPage.progress', {'have': p.have, 'need': p.need, 'unit': unitWord(p.need, unit)});
 
   // --- Lot 3: the estimate, the band, the links, the weekday note -----------
@@ -568,8 +725,16 @@ class StatsWords {
   /// other), « Sans Émotions Joie ».
   String linkSide(LinkSide s, {bool on = true}) {
     if (s.kind == SideKind.scale) {
-      final labels = [for (final l in s.t.levels) if (s.t.top.contains(l) == on) l.label];
-      return '${s.t.page.title} ${_orList(labels)}';
+      final side = [for (final l in s.t.levels) if (s.t.top.contains(l) == on) l];
+      final values = [for (final l in side) valueOf(s.t, l)?.value];
+      // A template's values: « Sommeil 8 h ou plus », « Sommeil 7 h ou moins ».
+      if (side.length > 1 && values.every((v) => v != null)) {
+        final words = on
+            ? _fill('statsPage.orMore', {'v': duration(values.map((v) => v!).reduce(math.min))})
+            : _fill('statsPage.orLess', {'v': duration(values.map((v) => v!).reduce(math.max))});
+        return '${s.t.page.title} $words';
+      }
+      return '${s.t.page.title} ${_orList([for (final l in side) l.label])}';
     }
     final colour = s.colour;
     if (colour == null) return on ? s.t.page.title : _fill('statsPage.link.sans', {'name': s.t.page.title});
@@ -628,7 +793,7 @@ class StatsWords {
     final scale = !d.occasional && d.nothing == null && d.scale;
     final values = {'name': d.page.title, 'on': _weekdayOn(n.weekday), ..._weekdayCounts(n.said, n.all, n.weekday)};
     return [
-      scale ? _fill('statsPage.weekday.noteScale', {...values, 'top': _or([for (final l in d.top) l.label])}) : _fill('statsPage.weekday.note', values),
+      scale ? _fill('statsPage.weekday.noteScale', {...values, 'top': topWords(d)}) : _fill('statsPage.weekday.note', values),
       if (n.lowDay case final low?) _fill('statsPage.weekday.low', {'On': _cap(_weekdayOn(low)), ..._weekdayCounts(n.lowSaid, n.lowAll, low)}),
     ];
   }

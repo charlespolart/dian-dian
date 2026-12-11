@@ -45,7 +45,14 @@ Widget? statsCard({
   StatsExtras extras = StatsExtras.none,
   ValueChanged<bool>? onEstimate,
   ValueChanged<TrackerLink>? onSeeLink,
+  void Function(CardId id, Set<DateTime> days)? onSeeIn,
 }) {
+  // A sentence now told in « Ce que disent vos nuits » leaves its own card
+  // (the paywall's strip and the examples keep it whole).
+  if (!example && !compact && inSentences(t, id) && readiness(t, id, year: year, counted: counted, extras: extras) == null) {
+    final told = id == CardId.rhythm ? rhythmCard(t, year: year, counted: counted)?.habitual != null : true;
+    if (told) return null;
+  }
   final lines = <Widget>[];
   // A hero's title, in place of the card's.
   String? heroTitle;
@@ -148,7 +155,15 @@ Widget? statsCard({
     case CardId.trend:
       final tr = trend(t: t, year: year);
       if (tr == null) return null;
-      tr.progress != null ? stands(tr.progress!) : say(words.trend(t, tr));
+      if (tr.progress != null) {
+        stands(tr.progress!);
+      } else {
+        final e = words.trendEntry(t, tr);
+        say(e.headline);
+        if (e.counts case final c?) aside(c);
+      }
+    case CardId.sentences:
+      return _sentences(t: t, year: year, words: words, extras: extras, counted: counted, onSeeIn: onSeeIn);
     case CardId.howMany:
       final h = howMany(t, year: year);
       if (h == null) return null;
@@ -165,7 +180,13 @@ Widget? statsCard({
     case CardId.special:
       final s = special(t, year: year);
       if (s == null) return null;
-      s.progress != null ? stands(s.progress!) : say(words.special(t, s));
+      if (s.progress != null) {
+        stands(s.progress!);
+      } else {
+        final e = words.specialEntry(t, s);
+        say(e.headline);
+        if (e.counts case final c?) aside(c);
+      }
     case CardId.monthByMonth:
       final bars = monthByMonth(t, year: year);
       if (bars.isEmpty || compact) return null;
@@ -179,8 +200,9 @@ Widget? statsCard({
     case CardId.weekday:
       final w = weekday(t, year: year);
       if (w.values.every((m) => m.isEmpty) || compact) return null;
-      // Its sentence above its chart, next to its proof (lot 3).
-      if (extras.weekday case final n?) {
+      // Its sentence above its chart on an example; on the page it is an
+      // entry of « Ce que disent vos nuits ».
+      if (extras.weekday case final n? when example) {
         for (final s in words.weekdayNote(t, n)) {
           say(s);
         }
@@ -304,6 +326,64 @@ Widget? statsCard({
       ...lines,
       // « Voir ces jours dans la grille › » (never given to an example).
       if (onSeeDays != null) _seeDays(Key('stats.seeDays.${id.name}'), words, onSeeDays),
+    ],
+  );
+}
+
+/// « Ce que disent vos nuits »: each ready sentence as an entry — its
+/// headline, its counts, its own « Voir ces nuits dans la grille › » —
+/// in the stories' order: the trend, each kind's favourite day, the
+/// rhythm in days, the weekday sentence, the template's own card. Null:
+/// nothing ready yet.
+Widget? _sentences({
+  required TrackerDays t,
+  required int year,
+  required StatsWords words,
+  required StatsExtras extras,
+  required Set<DateTime> counted,
+  void Function(CardId id, Set<DateTime> days)? onSeeIn,
+}) {
+  final entries = <(CardId, String, EntryText, Set<DateTime>?)>[];
+  Set<DateTime>? daysFor(CardId id) => daysOf(t, id, year: year, legendId: t.occasional ? t.page.rhythmLegendId : null, counted: counted, extras: extras);
+  if (trend(t: t, year: year) case final tr? when tr.progress == null) {
+    entries.add((CardId.trend, 'trend', words.trendEntry(t, tr), daysFor(CardId.trend)));
+  }
+  if (!t.scale) {
+    for (final l in t.legends) {
+      if (extras.favourites[l.id] case final f?) entries.add((CardId.colours, 'favourite.${l.id}', words.favouriteEntry(l, f), f.days));
+    }
+  }
+  if (inSentences(t, CardId.rhythm)) {
+    final r = rhythmCard(t, year: year, counted: counted);
+    if (r != null && r.habitual != null) entries.add((CardId.rhythm, 'rhythm', words.rhythmEntry(t, r), daysFor(CardId.rhythm)));
+  }
+  if (extras.weekday case final n?) entries.add((CardId.weekday, 'weekday', words.weekdayEntry(t, n), n.days));
+  if (special(t, year: year) case final s? when s.progress == null) {
+    entries.add((CardId.special, 'special', words.specialEntry(t, s), daysFor(CardId.special)));
+  }
+  if (entries.isEmpty) return null;
+  final see = words.t(words.unitOf(t) == 'night' ? 'statsPage.seeNights' : 'statsPage.seeDays');
+  return StatsFrame(
+    key: const Key('stats.card.sentences'),
+    title: words.cardTitle(t, CardId.sentences),
+    children: [
+      for (final (i, (id, name, e, days)) in entries.indexed)
+        StatsEntry(
+          headline: e.headline,
+          counts: e.counts,
+          last: i == entries.length - 1,
+          link: onSeeIn == null || days == null || days.isEmpty
+              ? null
+              : Align(
+                  alignment: Alignment.centerLeft,
+                  child: PressScale(
+                    key: Key('stats.seeDays.sentences.$name'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSeeIn(id, days),
+                    child: Padding(padding: const EdgeInsets.only(top: 6), child: Text(see, style: AppFonts.dot(fontSize: 12, color: AppColors.accent))),
+                  ),
+                ),
+        ),
     ],
   );
 }

@@ -142,12 +142,13 @@ void main() {
     expect(events, ['stats.opened.premium']);
     expect(find.text('Stats · Énergie'), findsOneWidget);
     expect(find.text('Tracker perso · phrases avec ses libellés'), findsOneWidget);
-    final order = ['figures', 'monthLevel', 'trend', 'weekday', 'monthByMonth', 'sinceLast', 'monthVsLast', 'lastYear'];
+    final order = ['figures', 'monthLevel', 'sentences', 'weekday', 'monthByMonth', 'sinceLast', 'monthVsLast', 'lastYear'];
     for (var i = 1; i < order.length; i++) {
       expect(top(tester, order[i]), greaterThan(top(tester, order[i - 1])), reason: '${order[i]} after ${order[i - 1]}');
     }
     expect(find.text('MARS, EN MOYENNE'), findsOneWidget, reason: 'the hero');
-    expect(find.text('Janvier\u00A0: L4\u00A0; mars\u00A0: L2'), findsOneWidget);
+    expect(find.text('Énergie, depuis janvier\u00A0: plutôt L4, puis plutôt L2.'), findsOneWidget);
+    expect(find.text('Janvier\u00A0: 10 jours notés. Mars\u00A0: 10.'), findsOneWidget);
     expect(find.byKey(const Key('stats.premiumList')), findsNothing);
   });
 
@@ -428,9 +429,10 @@ void main() {
 
   testWidgets('« Voir ces jours dans la grille › » under each ready sentence, never under a chart: the page closes, handing its days back', (tester) async {
     final h = await open(tester, StatsHarness(days: history), premium: true);
-    for (final id in ['figures', 'monthLevel', 'trend', 'sinceLast', 'monthVsLast']) {
+    for (final id in ['figures', 'monthLevel', 'sinceLast', 'monthVsLast']) {
       expect(find.descendant(of: find.byKey(Key('stats.card.$id')), matching: find.byKey(Key('stats.seeDays.$id'))), findsOneWidget, reason: id);
     }
+    expect(find.descendant(of: find.byKey(const Key('stats.card.sentences')), matching: find.byKey(const Key('stats.seeDays.sentences.trend'))), findsOneWidget, reason: 'the trend, an entry');
     for (final id in ['monthByMonth', 'weekday', 'lastYear']) {
       expect(find.byKey(Key('stats.seeDays.$id')), findsNothing, reason: '$id: a chart, or no day');
     }
@@ -753,6 +755,80 @@ void main() {
     });
   });
 
+  group('« Ce que disent vos nuits »: the sentences as entries, each with its counts and its days', () {
+    Finder inCard(String card, Finder f) => find.descendant(of: find.byKey(Key('stats.card.$card')), matching: f);
+    final sleepLabels = ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'];
+    final sleepRows = [for (var i = 0; i < 5; i++) {...legendJson('s$i', 'p0', '#B${i + 1}', i, label: sleepLabels[i]), 'inScale': true, 'templateSlot': i}];
+
+    testWidgets('Sommeil: the trend in hours with each month\'s average and nights, then its short nights with the last one\'s date', (tester) async {
+      await open(
+        tester,
+        StatsHarness(
+          page: {'template': 'sleep', 'templateForm': 'new'},
+          legendRows: sleepRows,
+          days: [...run(DateTime(2026, 2, 1), 20, '#B4'), ...run(DateTime(2026, 2, 24), 3, '#B5'), ...run(DateTime(2026, 3, 1), 15, '#B2')],
+        ),
+        premium: true,
+      );
+      expect(inCard('sentences', find.text('CE QUE DISENT VOS NUITS')), findsOneWidget);
+      expect(inCard('sentences', find.text('Depuis février, vos nuits ont pris environ 2 h 10.')), findsOneWidget);
+      expect(inCard('sentences', find.text('Février : environ 5 h 50 (23 nuits). Mars : environ 8 h (15 nuits).')), findsOneWidget);
+      expect(inCard('sentences', find.text('3 nuits de 5 h ou moins, toutes en février.')), findsOneWidget);
+      expect(inCard('sentences', find.text('La dernière le 26 févr. Une moyenne les cacherait : les voici à part.')), findsOneWidget);
+      expect(inCard('sentences', find.text('Voir ces nuits dans la grille ›')), findsNWidgets(2));
+      expect(find.byKey(const Key('stats.card.trend')), findsNothing, reason: 'in the sentences');
+      expect(find.byKey(const Key('stats.card.special')), findsNothing, reason: 'in the sentences');
+      expect(top(tester, 'monthLevel'), lessThan(top(tester, 'sentences')), reason: 'the hero first');
+    });
+
+    testWidgets('a tracker of one\'s own at a level: « CE QUE DIT ÉNERGIE », the trend in its labels with each month\'s days noted', (tester) async {
+      await open(tester, StatsHarness(days: [...run(DateTime(2026, 2, 1), 12, '#A4'), ...run(DateTime(2026, 3, 1), 10, '#A2')]), premium: true);
+      expect(inCard('sentences', find.text('CE QUE DIT ÉNERGIE')), findsOneWidget);
+      expect(inCard('sentences', find.text('Énergie, depuis février : plutôt L4, puis plutôt L2.')), findsOneWidget);
+      expect(inCard('sentences', find.text('Février : 12 jours notés. Mars : 10.')), findsOneWidget);
+    });
+
+    testWidgets('a « see these days » per entry puts that entry\'s days forward', (tester) async {
+      await open(tester, StatsHarness(days: [...run(DateTime(2026, 2, 1), 12, '#A4'), ...run(DateTime(2026, 3, 1), 10, '#A2')]), premium: true);
+      expect(find.byKey(const Key('stats.seeDays.sentences.trend')), findsOneWidget);
+    });
+
+    testWidgets('every day · kinds: each colour\'s favourite day is an entry (« L1 revient surtout le dimanche. »)', (tester) async {
+      // 16 weeks: L1 every Sunday, L2 the other days.
+      final weeks = [for (var i = 0; i < 112; i++) if (DateTime(2026, 1, 4 + i) case final day) (day, day.weekday == DateTime.sunday ? '#A1' : '#A2')];
+      await open(
+        tester,
+        StatsHarness(
+          page: {'scale': false},
+          legendRows: [for (var i = 0; i < 3; i++) legendJson('l$i', 'p0', '#A${i + 1}', i, label: 'L${i + 1}')],
+          days: weeks,
+        ),
+        premium: true,
+      );
+      expect(inCard('sentences', find.text('L1 revient surtout le dimanche.')), findsOneWidget);
+      expect(inCard('sentences', find.byKey(const Key('stats.seeDays.sentences.favourite.l0'))), findsOneWidget);
+    });
+
+    testWidgets('every day with a « rien » (from the Sport template): its rhythm « un jour de sport tous les 3 jours » with its range and longest period without', (tester) async {
+      await open(
+        tester,
+        StatsHarness(
+          page: {'template': 'exercise', 'templateForm': 'new'},
+          legendRows: [
+            for (var i = 0; i < 3; i++) {...legendJson('l$i', 'p0', '#A${i + 1}', i, label: 'L${i + 1}'), 'inScale': true},
+            {...legendJson('l3', 'p0', '#A4', 3, label: 'Rien'), 'inScale': true, 'nothing': true},
+          ],
+          days: [for (var i = 0; i < 60; i++) (DateTime(2026, 1, 15 + i), i % 3 == 0 ? '#A1' : '#A4')],
+        ),
+        premium: true,
+      );
+      expect(inCard('sentences', find.text('CE QUE DIT ÉNERGIE')), findsOneWidget, reason: 'its colours are its own: its name');
+      expect(inCard('sentences', find.text('En général, un jour de sport tous les 3 jours.')), findsOneWidget);
+      expect(inCard('sentences', find.textContaining('Toujours 3 jours (19 écarts). Plus longue période sans : 2 jours (')), findsOneWidget);
+      expect(find.byKey(const Key('stats.card.rhythm')), findsNothing, reason: 'its rhythm is a sentence');
+    });
+  });
+
   testWidgets('Sommeil with its shape: its badge, « Votre nuit moyenne, mois par mois · en heures », its short nights', (tester) async {
     final labels = ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'];
     await open(
@@ -766,7 +842,7 @@ void main() {
     );
     expect(find.text('Modèle Sommeil · phrases écrites pour lui'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('stats.card.monthByMonth')), matching: find.text('Votre nuit moyenne, mois par mois')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('stats.card.special')), matching: find.text('«\u00A05 h et −\u00A0»\u00A0: 2 nuits sur 20 en 12 mois')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('stats.card.sentences')), matching: find.text('2 nuits de 5 h ou moins, toutes en mars.')), findsOneWidget);
   });
 
   testWidgets('Lecture with its shape (values in minutes too): its month by month in colours, never « votre nuit moyenne »', (tester) async {
@@ -1045,9 +1121,10 @@ void main() {
       ];
       final h = await open(tester, StatsHarness(days: weeks), premium: true);
       final sentence = find.text('Énergie, le dimanche\u00A0: L1 ou L2, 12 dimanches sur 12.');
-      expect(find.descendant(of: find.byKey(const Key('stats.card.weekday')), matching: sentence), findsOneWidget);
-      expect(tester.getTopLeft(sentence).dy, lessThan(tester.getTopLeft(find.byKey(const Key('stats.weekdays'))).dy));
-      await tester.tap(find.byKey(const Key('stats.seeDays.weekday')));
+      expect(find.descendant(of: find.byKey(const Key('stats.card.sentences')), matching: sentence), findsOneWidget, reason: 'an entry of « Ce que dit Énergie »');
+      expect(find.descendant(of: find.byKey(const Key('stats.card.weekday')), matching: find.byKey(const Key('stats.weekdays'))), findsOneWidget, reason: 'its chart stays');
+      await tester.ensureVisible(find.byKey(const Key('stats.seeDays.sentences.weekday')));
+      await tester.tap(find.byKey(const Key('stats.seeDays.sentences.weekday')));
       await tester.pumpAndSettle();
       expect(h.highlight!.days.length, 12);
       expect(h.highlight!.days.every((x) => x.weekday == DateTime.sunday), isTrue);

@@ -38,7 +38,23 @@ enum CardId {
   /// Premium, first: the big figure of a tracker whose month level is not
   /// it (every day · kinds, only when) — every day · scale's is Niveau du mois.
   hero,
+
+  /// Premium, after the hero: « Ce que disent vos nuits » — the trend, the
+  /// rhythm in days, the weekday sentence, each colour's favourite day, the
+  /// template's own card, each as an entry with its counts. A sentence not
+  /// ready yet stays its own card (its progress and example) further down.
+  sentences,
 }
+
+/// The cards whose sentence, once ready, is an entry of [CardId.sentences]
+/// (the weekday card keeps its chart). The rhythm only every day with a
+/// « rien »: only when, its card keeps « Rythme de … », the subject the
+/// estimate and the band follow.
+bool inSentences(TrackerDays t, CardId id) => switch (id) {
+      CardId.trend || CardId.special => true,
+      CardId.rhythm => !t.occasional && t.nothing != null,
+      _ => false,
+    };
 
 const freeCards = [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear];
 
@@ -91,6 +107,7 @@ List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras 
     return [
       if (e != null && e.on) CardId.estimate,
       CardId.hero,
+      CardId.sentences,
       if (!t.scale) CardId.howMany,
       CardId.rhythm,
       if (e != null && !e.on) CardId.estimate,
@@ -103,9 +120,11 @@ List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras 
   if (t.nothing != null) {
     return [
       CardId.howMany,
+      if (t.scale && _hasLevels(t)) CardId.monthLevel,
+      CardId.sentences,
       CardId.rhythm,
       if (own) CardId.special,
-      if (t.scale && _hasLevels(t)) ...[CardId.monthLevel, CardId.trend],
+      if (t.scale && _hasLevels(t)) CardId.trend,
       ...links,
       CardId.monthByMonth,
       CardId.weekday,
@@ -113,8 +132,8 @@ List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras 
     ];
   }
   return t.scale
-      ? [if (_hasLevels(t)) ...[CardId.monthLevel, CardId.trend], CardId.weekday, if (own) CardId.special, ...links, CardId.monthByMonth]
-      : [CardId.hero, CardId.counts, ...links, CardId.monthByMonth, CardId.weekday, CardId.colours];
+      ? [if (_hasLevels(t)) CardId.monthLevel, CardId.sentences, if (_hasLevels(t)) CardId.trend, CardId.weekday, if (own) CardId.special, ...links, CardId.monthByMonth]
+      : [CardId.hero, CardId.sentences, CardId.counts, ...links, CardId.monthByMonth, CardId.weekday, CardId.colours];
 }
 
 /// A level to average: a colour of the scale that is not « rien » (a scale

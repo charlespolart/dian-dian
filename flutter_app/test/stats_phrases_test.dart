@@ -37,10 +37,17 @@ void main() {
     expect(StatsWords(Language.en).monthVsLast(t, c), 'L1 or L2: 8 days of 8 in March');
   });
 
+  test('a link\'s side in minutes (template Sommeil): « Sommeil 8 h ou plus », its other days « Sommeil 7 h ou moins »', () {
+    final t = of(tracker(template: 'sleep'), sleep, const [], d(2026, 3, 9));
+    final s = LinkSide(t, SideKind.scale, null, const {}, const {});
+    final fr = StatsWords(Language.fr);
+    expect([fr.linkSide(s), fr.linkSide(s, on: false)], ['T 8 h ou plus', 'T 7 h ou moins']);
+  });
+
   test('… against the month before, and a template\'s nights', () {
     final t = of(tracker(template: 'sleep'), sleep, [...run(d(2026, 2, 1), 10, '#S0'), ...run(d(2026, 2, 11), 4, '#S3'), ...run(d(2026, 3, 1), 8, '#S1')], d(2026, 3, 9));
     final c = monthVsLast(t, year: 2026)!;
-    expect(StatsWords(Language.fr).monthVsLast(t, c), '9 h et + ou 8 h\u00A0: 8 nuits sur 8 en mars, contre 10 sur 14 en février');
+    expect(StatsWords(Language.fr).monthVsLast(t, c), '8 h ou plus\u00A0: 8 nuits sur 8 en mars, contre 10 sur 14 en février');
   });
 
   test('one and other: « 1 jour noté », « 2 jours notés »', () {
