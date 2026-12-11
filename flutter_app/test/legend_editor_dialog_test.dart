@@ -8,6 +8,7 @@ import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/providers/legends_provider.dart';
 import 'package:dian_dian/providers/pages_provider.dart';
 import 'package:dian_dian/services/audio_service.dart';
+import 'package:dian_dian/theme/app_theme.dart';
 import 'package:dian_dian/widgets/legend_editor_dialog.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
 
@@ -535,6 +536,42 @@ void main() {
       await openOrder(tester, language: Language.fr);
       expect(find.text('appui long pour modifier'), findsOneWidget);
       expect(find.text('long press to edit'), findsNothing);
+    });
+
+    // --- The mockups of 2026-11-24 (histoires 6 and 7): parity pass ---
+
+    BoxDecoration boxOf(WidgetTester tester, String key) => tester.widget<Container>(find.byKey(Key(key))).decoration! as BoxDecoration;
+
+    testWidgets('as the mockups draw it: « Légende · Pilule », the order to check in an accent box at the top', (tester) async {
+      await openOrder(tester, page: {'scale': true}, verifyOrder: true, title: 'Pill');
+      expect(find.text('Legend · Pill'), findsOneWidget);
+      const check = 'Check the order: the highest level at the top. Closing the legend means it\'s right.';
+      expect(find.descendant(of: find.byKey(const Key('legend.verifyBox')), matching: find.text(check)), findsOneWidget);
+      expect((boxOf(tester, 'legend.verifyBox').border! as Border).top.color, AppColors.accent);
+      expect(tester.widget<Text>(find.text(check)).textAlign, TextAlign.start, reason: 'a box of text, read from the left');
+      expect(tester.getTopLeft(find.byKey(const Key('legend.verifyBox'))).dy, lessThan(tester.getTopLeft(find.text('Great')).dy));
+    });
+
+    testWidgets('as the mockups draw it: « ⇅ Reverse the order » a framed pill on the right', (tester) async {
+      await openOrder(tester, page: {'scale': true});
+      final pill = find.byKey(const Key('legend.reversePill'));
+      expect(find.descendant(of: pill, matching: find.text('Reverse the order')), findsOneWidget);
+      expect(boxOf(tester, 'legend.reversePill').border, isNotNull);
+      final add = find.ancestor(of: find.text('+ Add'), matching: find.byType(PressScale)).first;
+      expect(tester.getTopRight(pill).dx, closeTo(tester.getTopRight(add).dx, 2), reason: 'on the right, as « + Add » is');
+    });
+
+    testWidgets('as the mockups draw it: a template\'s legend that lost its shape says it in an orange box', (tester) async {
+      await openOrder(tester, page: {'scale': true, 'cadence': 'occasional', 'template': 'cycle', 'templateForm': 'new', 'estimate': true}, legends: [
+        {...legendJson('l1', 'p', '#C92A2A', 0, label: 'Heavy'), 'templateSlot': 0},
+        {...legendJson('l2', 'p', '#FA5252', 1, label: 'Medium'), 'templateSlot': 1},
+        {...legendJson('l3', 'p', '#FFA8A8', 2, label: 'Light'), 'templateSlot': 2},
+        {...legendJson('l4', 'p', '#E599F7', 3, label: 'Traces'), 'inScale': false},
+      ], title: 'Cycle');
+      expect(find.text('Legend · Cycle'), findsOneWidget);
+      final box = find.byKey(const Key('legend.shapeBox'));
+      expect(find.descendant(of: box, matching: find.textContaining('Cycle no longer has the template\'s legend')), findsOneWidget);
+      expect((boxOf(tester, 'legend.shapeBox').border! as Border).top.color, const Color(0xFFF0A85A));
     });
   });
 }

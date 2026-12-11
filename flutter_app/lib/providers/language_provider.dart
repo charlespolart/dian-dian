@@ -299,6 +299,7 @@ class LanguageProvider extends ChangeNotifier {
       // Tracker
       'tracker.colors': 'Couleurs',
       'tracker.legend': 'Légende',
+      'legend.titleOf': 'Légende · {name}',
       'tracker.legendPlaceholder': 'ex.\u00A0: Oui',
       'tracker.stats': 'Stats',
       'tracker.statDays': 'jours',
@@ -1238,6 +1239,7 @@ class LanguageProvider extends ChangeNotifier {
       // Tracker
       'tracker.colors': 'Colors',
       'tracker.legend': 'Legend',
+      'legend.titleOf': 'Legend · {name}',
       'tracker.legendPlaceholder': 'e.g. Yes',
       'tracker.stats': 'Stats',
       'tracker.statDays': 'days',
@@ -2173,6 +2175,7 @@ class LanguageProvider extends ChangeNotifier {
       // Tracker
       'tracker.colors': '颜色',
       'tracker.legend': '图例',
+      'legend.titleOf': '图例 · {name}',
       'tracker.legendPlaceholder': '例：是',
       'tracker.stats': '统计',
       'tracker.statDays': '天',
@@ -3105,6 +3108,7 @@ class LanguageProvider extends ChangeNotifier {
       // Tracker
       'tracker.colors': '顏色',
       'tracker.legend': '圖例',
+      'legend.titleOf': '圖例 · {name}',
       'tracker.legendPlaceholder': '例：是',
       'tracker.stats': '統計',
       'tracker.statDays': '天',
