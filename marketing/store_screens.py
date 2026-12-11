@@ -268,6 +268,13 @@ def device(shot, width, kind):
         r = 16 * k
         cx, cy = pad + width / 2, pad + bezel + ANDROID_STATUS / 2 * k
         d.ellipse((cx - r, cy - r, cx + r, cy + r), fill='#050507')
+    elif kind == 'cover':
+        # The camera, at the top of the right-hand column the outer screen
+        # keeps for it and the time (where the shot shows a plain pill).
+        k = inner_w / sw
+        r = 50 * k
+        cx, cy = pad + bezel + (sw - 150) * k, pad + bezel + 140 * k
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill='#050507')
     elif kind == 'fold':
         # The hinge, across the middle of the unfolded device held upright:
         # a seam through the frame on each side.
