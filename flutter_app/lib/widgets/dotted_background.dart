@@ -40,8 +40,8 @@ class PaperPage extends StatelessWidget {
 class _DottedPainter extends CustomPainter {
   // Lighter than the old paper (24 / 2), so text laid on it reads easily,
   // its dots in the theme's own colour (AppColors.bgDot) — Charles, 2026-12-11,
-  // after comparing grids and colours: 18 pt, lavender.
-  static const double _spacing = 18.0;
+  // after comparing grids and colours: 22 pt, lavender.
+  static const double _spacing = 22.0;
   static const double _radius = 1.7;
 
   @override
