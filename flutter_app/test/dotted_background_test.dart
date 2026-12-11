@@ -20,16 +20,16 @@ void main() {
       final paint = tester.renderObject(find.byType(CustomPaint));
       final cx = size.width / 2, cy = size.height / 2;
       expect(paint, dotAt(cx, cy));
-      expect(paint, dotAt(cx - 20, cy + 20));
-      expect(paint, dotAt(cx + 20, cy - 20));
-      expect(paint, isNot(dotAt(cx + 16, cy)));
+      expect(paint, dotAt(cx - 18, cy + 18));
+      expect(paint, dotAt(cx + 18, cy - 18));
+      expect(paint, isNot(dotAt(cx + 20, cy)));
     });
   }
 
   // The old dots' colours, on a lighter grid (Charles, 2026-12-11: text laid on
   // the paper read poorly; after the mockups' shade, a beige and a greige,
-  // « go 20pt lavande »): a dot every 20 pt, radius 1.7, each theme's dot the
-  // colour it always had — the default theme's lavender.
+  // « go 20pt lavande », then « essaye 18 »): a dot every 18 pt, radius 1.7,
+  // each theme's dot the colour it always had — the default theme's lavender.
   test('the default paper\'s dot: the old lavender', () {
     expect(AppColors.colorsFor(AppThemeType.defaultTheme).bgDot, const Color(0xFFB8C0D8));
   });
