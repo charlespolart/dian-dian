@@ -1321,6 +1321,18 @@ void main() {
       expect(find.byKey(const Key('stats.band.window.2026-03-20')), findsNothing);
       expect(find.byKey(const Key('stats.band.window.2026-03-24')), findsNothing);
       expect(find.descendant(of: rhythm, matching: find.text('fenêtre probable')), findsOneWidget);
+      // As the Cycle mockup: rows of 30 dots, each with its first day — the
+      // 60 days to today, then the suite (review: the mockups' dots).
+      final band = find.byKey(const Key('stats.band'));
+      for (final (i, label) in ['20 janv.', '19 févr.', '21 mars'].indexed) {
+        final row = find.descendant(of: band, matching: find.byKey(Key('stats.band.row.$i')));
+        expect(row, findsOneWidget, reason: 'row $i');
+        expect(find.descendant(of: row, matching: find.text(label)), findsOneWidget, reason: 'row $i: $label');
+      }
+      expect(find.descendant(of: band, matching: find.byKey(const Key('stats.band.row.3'))), findsNothing);
+      // A day of its rhythm a dot of its colour; the window's days dashed, in the third row.
+      expect(find.descendant(of: find.byKey(const Key('stats.band.row.1')), matching: find.byKey(const Key('stats.band.day.2026-02-22'))), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('stats.band.row.2')), matching: find.byKey(const Key('stats.band.window.2026-03-21'))), findsOneWidget);
     });
 
     testWidgets('Jour de la semaine: its sentence above its chart; « Voir ces jours » hands that weekday\'s days', (tester) async {

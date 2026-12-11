@@ -201,6 +201,14 @@ void main() {
     expect(fr.specialEntry(t, two).headline, endsWith(', toutes en mars.'));
   });
 
+  test('gaps set aside: one sentence for them all (review)', () {
+    final fr = StatsWords(Language.fr), en = StatsWords(Language.en), zh = StatsWords(Language.zhCN);
+    expect(fr.ignoredWhy([59]), 'Écart de 59\u00A0j ignoré\u00A0: sans doute un mois non noté. «\u00A0Le compter\u00A0» le réintègre.');
+    expect(fr.ignoredWhy([52, 74, 110]), 'Écarts de 52, 74 et 110\u00A0j ignorés\u00A0: sans doute des mois non notés. «\u00A0Le compter\u00A0» les réintègre.');
+    expect(en.ignoredWhy([52, 74]), 'Gaps of 52 and 74 days set aside: probably months not noted. “Count it” brings them back.');
+    expect(zh.ignoredWhy([52, 74]), '52、74 天的间隔已忽略：可能有几个月没有记录。点“算上”即可重新计入。');
+  });
+
   test('a rate that rounds to 2 says « jours », never « 2 jour » (review)', () {
     final fr = StatsWords(Language.fr);
     // Only when · kinds · in days: 28 days over 99 days is 1,98 a week.

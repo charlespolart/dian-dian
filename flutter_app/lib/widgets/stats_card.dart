@@ -890,12 +890,11 @@ class _Band extends StatelessWidget {
   final Color color;
   const _Band({super.key, required this.t, required this.words, required this.days, required this.subject, required this.color});
 
+  static const _perRow = 30;
+
   @override
   Widget build(BuildContext context) {
-    final todayAt = days.indexWhere((d) => d.day == t.today);
     final window = days.any((d) => d.window);
-    final tint = Color.lerp(color, AppColors.shell, 0.7)!;
-    final ticks = [0, todayAt ~/ 2, todayAt];
     final title = words.bandTitle(days.last.day.isAfter(t.today));
     final windowDays = [for (final d in days) if (d.window) d.day];
     // A screen reader hears the band in words: its subject's days, the window.
@@ -903,6 +902,62 @@ class _Band extends StatelessWidget {
       words.bandLabel(title, subject.label, days.where((d) => d.legend != null).length),
       if (windowDays.isNotEmpty) words.bandWindowLabel(windowDays.first, windowDays.last),
     ].join(' ');
+    // As the Cycle mockup: rows of 30 dots, each with its first day — the 60
+    // days to today, then the suite, filled to its 30 days.
+    final rows = <List<BandDay>>[
+      for (var i = 0; i < days.length; i += _perRow) days.sublist(i, math.min(i + _perRow, days.length)),
+    ];
+    final last = rows.last;
+    if (last.first.day.isAfter(t.today)) {
+      while (last.length < _perRow) {
+        final d = last.last.day;
+        last.add(BandDay(DateTime.utc(d.year, d.month, d.day + 1), null, false));
+      }
+    }
+    final dateStyle = AppFonts.dot(fontSize: 10, color: AppColors.textMuted);
+    var margin = 44.0;
+    for (final row in rows) {
+      var effective = DefaultTextStyle.of(context).style.merge(dateStyle);
+      if (MediaQuery.boldTextOf(context)) effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
+      final painter = TextPainter(
+        text: TextSpan(text: words.dateShort(row.first.day), style: effective),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      margin = math.max(margin, painter.width.ceilToDouble() + 6);
+      painter.dispose();
+    }
+    String iso(DateTime d) => d.toIso8601String().substring(0, 10);
+    Widget dot(BandDay d, double size) {
+      if (d.legend != null) {
+        final today = d.day == t.today;
+        return Container(
+          key: Key('stats.band.day.${iso(d.day)}'),
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: _colorOf(d.legend!.color),
+            shape: BoxShape.circle,
+            border: today ? Border.all(color: AppColors.text, width: 1) : null,
+          ),
+        );
+      }
+      if (d.window) {
+        return SizedBox(key: Key('stats.band.window.${iso(d.day)}'), width: size, height: size, child: CustomPaint(painter: _DashedRing(color: color)));
+      }
+      // Today an open ring; a day to come lighter than a day past.
+      final future = d.day.isAfter(t.today);
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: future ? null : AppColors.dotEmpty,
+          shape: BoxShape.circle,
+          border: Border.all(color: d.day == t.today ? AppColors.textMuted : AppColors.dotBorder, width: d.day == t.today ? 1.2 : 1),
+        ),
+      );
+    }
     final content = Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Column(
@@ -910,43 +965,25 @@ class _Band extends StatelessWidget {
         children: [
           Text(title.toUpperCase(), style: AppFonts.pixel(fontSize: 9, color: AppColors.textMuted)),
           const SizedBox(height: 6),
-          Container(
-            height: 18,
-            decoration: BoxDecoration(border: Border.all(color: AppColors.dotBorder), borderRadius: BorderRadius.circular(3)),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              // The empty days are the strip's own colour: no seam between them.
-              child: ColoredBox(
-                color: AppColors.dotEmpty,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final d in days)
-                      Expanded(
-                        child: d.legend != null
-                            ? ColoredBox(color: _colorOf(d.legend!.color))
-                            : d.window
-                                ? CustomPaint(key: Key('stats.band.window.${d.day.toIso8601String().substring(0, 10)}'), painter: _Dotted(color: color, background: tint))
-                                : const SizedBox.shrink(),
-                      ),
-                  ],
-                ),
+          for (final (i, row) in rows.indexed)
+            Padding(
+              key: Key('stats.band.row.$i'),
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  SizedBox(width: margin, child: Text(words.dateShort(row.first.day), maxLines: 1, style: dateStyle)),
+                  Expanded(
+                    child: LayoutBuilder(builder: (context, box) {
+                      final cell = box.maxWidth / _perRow;
+                      final size = math.min(8.0, cell - 1.5);
+                      return Row(
+                        children: [for (final d in row) SizedBox(width: cell, child: Center(child: dot(d, size)))],
+                      );
+                    }),
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 3),
-          SizedBox(
-            height: 14,
-            child: Stack(
-              children: [
-                for (final i in ticks)
-                  Align(
-                    alignment: Alignment(days.length < 2 ? 0 : -1 + 2 * i / (days.length - 1), 0),
-                    child: Text(words.date(days[i].day), style: AppFonts.dot(fontSize: 10, color: AppColors.textMuted)),
-                  ),
-              ],
-            ),
-          ),
           const SizedBox(height: 4),
           Wrap(
             spacing: 10,
@@ -959,7 +996,7 @@ class _Band extends StatelessWidget {
               ]),
               if (window)
                 Row(mainAxisSize: MainAxisSize.min, children: [
-                  SizedBox(width: 8, height: 8, child: CustomPaint(painter: _Dotted(color: color, background: tint))),
+                  SizedBox(width: 8, height: 8, child: CustomPaint(painter: _DashedRing(color: color))),
                   const SizedBox(width: 4),
                   Text(words.t('statsPage.band.window'), style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
                 ]),
@@ -972,23 +1009,28 @@ class _Band extends StatelessWidget {
   }
 }
 
-/// A day of the window: small dots in [color] on a light [background].
-class _Dotted extends CustomPainter {
-  final Color color, background;
-  const _Dotted({required this.color, required this.background});
+/// A day of the window, as the mockup: a dashed ring in [color].
+class _DashedRing extends CustomPainter {
+  final Color color;
+  const _DashedRing({required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = background);
-    final dot = Paint()..color = color;
-    final r = math.min(1.0, size.width / 2);
-    for (var y = 2.0; y < size.height; y += 4) {
-      canvas.drawCircle(Offset(size.width / 2, y), r, dot);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final r = size.shortestSide / 2 - 0.5;
+    final c = size.center(Offset.zero);
+    const dashes = 8;
+    for (var i = 0; i < dashes; i++) {
+      final from = i * 2 * math.pi / dashes;
+      canvas.drawArc(Rect.fromCircle(center: c, radius: r), from, math.pi / dashes, false, paint);
     }
   }
 
   @override
-  bool shouldRepaint(_Dotted old) => old.color != color || old.background != background;
+  bool shouldRepaint(_DashedRing old) => old.color != color;
 }
 
 /// « 4 / 7 nuits » and a bar in the tracker's first colour.
@@ -1518,15 +1560,11 @@ class _Recent extends StatelessWidget {
                 ),
               ),
             if (onCount != null)
-              for (final e in recent.reversed)
-                if (e.ignored && e.gapBefore != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      words.t('statsPage.rhythm.ignoredWhy').replaceAll('{n}', '${e.gapBefore}'),
-                      style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted),
-                    ),
-                  ),
+              if ([for (final e in recent.reversed) if (e.ignored && e.gapBefore != null) e.gapBefore!] case final gaps when gaps.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(words.ignoredWhy(gaps), style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+              ),
           ],
         );
         }),

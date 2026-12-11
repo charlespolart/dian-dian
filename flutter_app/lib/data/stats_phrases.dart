@@ -41,6 +41,14 @@ class StatsWords {
     return s;
   }
 
+  /// The gaps set aside, in one sentence: « Écarts de 52, 74 et 110 j
+  /// ignorés… » — one note under « Les dernières fois », never one per gap.
+  String ignoredWhy(List<int> gaps) {
+    final head = gaps.take(gaps.length - 1).join(t('statsPage.comma'));
+    final n = gaps.length == 1 ? '${gaps.single}' : '$head${t('statsPage.link.and')}${gaps.last}';
+    return _fill(gaps.length == 1 ? 'statsPage.rhythm.ignoredWhy' : 'statsPage.rhythm.ignoredWhy.many', {'n': n});
+  }
+
   /// [n] with its noun, one or other: « 1 jour », « 8 nuits ».
   String count(int n, String unit) => '$n ${unitWord(n, unit)}';
   String unitWord(int n, String unit) => t('statsPage.unit.$unit.${_one(n) ? 'one' : 'other'}');
