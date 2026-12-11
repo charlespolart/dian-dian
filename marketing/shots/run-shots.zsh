@@ -7,6 +7,8 @@
 #   cd backend && npx tsx scripts/seed-store-accounts.ts ../marketing/out/store-accounts.txt
 #   then, per account: npx tsx scripts/seed-stats-local.ts <email> <en|fr|zh-CN|zh-TW> --replace --store
 # ACCOUNTS overrides the accounts file (default marketing/out/store-accounts.txt, never committed).
+# SCREEN=<display> takes the shots on one screen of a device with two (the
+# iPhone Duo; simctl io <simulator> enumerate lists them).
 # KEEP=1 keeps the installed app (and the widgets placed on the home screen):
 # with --dart-define=SHOT_MODE=widgets --no-uninstall, the run only signs in.
 SIM=$1; LANG_=$2; OUT=$3; shift 3
@@ -19,7 +21,7 @@ mkdir -p $OUT
 xcrun simctl status_bar $SIM override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100 >/dev/null 2>&1
 [ -z "$KEEP" ] && xcrun simctl uninstall $SIM app.mydiandian >/dev/null 2>&1
 xcrun simctl keychain $SIM reset >/dev/null 2>&1
-python3 $ROOT/marketing/shots/shot_server.py $SIM $OUT 3999 > $OUT/server.log 2>&1 &
+python3 $ROOT/marketing/shots/shot_server.py $SIM $OUT 3999 ${SCREEN:+$SCREEN} > $OUT/server.log 2>&1 &
 SERVER=$!
 sleep 1
 cd $ROOT/flutter_app
