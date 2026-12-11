@@ -9,7 +9,7 @@ void main() {
   // a dot at the centre: Flutter's grid must have one there too, whatever the
   // screen size, or the dots jump by half a step when the first frame lands.
   PaintPattern dotAt(double x, double y) =>
-      paints..something((method, args) => method == #drawCircle && args[0] == Offset(x, y) && args[1] == 1.7);
+      paints..something((method, args) => method == #drawCircle && args[0] == Offset(x, y) && args[1] == 1.4);
 
   for (final size in const [Size(393, 852), Size(430, 932), Size(375, 812), Size(1032, 1376)]) {
     testWidgets('a dot sits at the centre of a ${size.width.toInt()}×${size.height.toInt()} screen, and the grid grows from it', (tester) async {
@@ -20,16 +20,18 @@ void main() {
       final paint = tester.renderObject(find.byType(CustomPaint));
       final cx = size.width / 2, cy = size.height / 2;
       expect(paint, dotAt(cx, cy));
-      expect(paint, dotAt(cx - 22, cy + 22));
-      expect(paint, dotAt(cx + 22, cy - 22));
-      expect(paint, isNot(dotAt(cx + 18, cy)));
+      expect(paint, dotAt(cx - 16, cy + 16));
+      expect(paint, dotAt(cx + 16, cy - 16));
+      expect(paint, isNot(dotAt(cx + 24, cy)));
     });
   }
 
   // The old dots' colours, on a lighter grid (Charles, 2026-12-11: text laid on
   // the paper read poorly; after the mockups' shade, a beige and a greige,
-  // « go 20pt lavande », « essaye 18 », then « essaye 22 »): a dot every 22 pt, radius 1.7,
-  // each theme's dot the colour it always had — the default theme's lavender.
+  // after trying 20, 18 and 22 pt: « fait comme maquette en fait, couleur
+  // origine pas couleur maquette »): the mockups' grid, a dot every 16 pt,
+  // radius 1.4, each theme's dot the colour it always had — the default
+  // theme's lavender.
   test('the default paper\'s dot: the old lavender', () {
     expect(AppColors.colorsFor(AppThemeType.defaultTheme).bgDot, const Color(0xFFB8C0D8));
   });
