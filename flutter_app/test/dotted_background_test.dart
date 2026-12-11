@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:dian_dian/theme/app_theme.dart';
 import 'package:dian_dian/widgets/dotted_background.dart';
 
 void main() {
@@ -8,7 +9,7 @@ void main() {
   // a dot at the centre: Flutter's grid must have one there too, whatever the
   // screen size, or the dots jump by half a step when the first frame lands.
   PaintPattern dotAt(double x, double y) =>
-      paints..something((method, args) => method == #drawCircle && args[0] == Offset(x, y) && args[1] == 2.0);
+      paints..something((method, args) => method == #drawCircle && args[0] == Offset(x, y) && args[1] == 1.4);
 
   for (final size in const [Size(393, 852), Size(430, 932), Size(375, 812), Size(1032, 1376)]) {
     testWidgets('a dot sits at the centre of a ${size.width.toInt()}×${size.height.toInt()} screen, and the grid grows from it', (tester) async {
@@ -19,8 +20,32 @@ void main() {
       final paint = tester.renderObject(find.byType(CustomPaint));
       final cx = size.width / 2, cy = size.height / 2;
       expect(paint, dotAt(cx, cy));
-      expect(paint, dotAt(cx - 24, cy + 24));
-      expect(paint, dotAt(cx + 24, cy - 24));
+      expect(paint, dotAt(cx - 16, cy + 16));
+      expect(paint, dotAt(cx + 16, cy - 16));
+      expect(paint, isNot(dotAt(cx + 24, cy)));
+    });
+  }
+
+  // The mockups' paper (Charles, 2026-12-11: « sur les maquettes c'est mieux »):
+  // a dot every 16 pt, small, a shade of the paper itself — text laid on it
+  // stays easy to read. The default theme takes the mockups' colour; every
+  // theme's dots stand out from its paper no more than the mockups' do, and
+  // still show.
+  test('the default paper carries the mockups\' dot colour', () {
+    expect(AppColors.colorsFor(AppThemeType.defaultTheme).bgDot, const Color(0xFFDED7BA));
+  });
+
+  double ratio(Color a, Color b) {
+    final la = a.computeLuminance(), lb = b.computeLuminance();
+    return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
+  }
+
+  for (final type in AppThemeType.values) {
+    test('the ${type.name} paper: its dots as faint as the mockups\', and still there', () {
+      final c = AppColors.colorsFor(type);
+      final mockup = ratio(const Color(0xFFF5F0D0), const Color(0xFFDED7BA));
+      expect(ratio(c.bg, c.bgDot), lessThanOrEqualTo(mockup + 0.01));
+      expect(ratio(c.bg, c.bgDot), greaterThan(1.1));
     });
   }
 }

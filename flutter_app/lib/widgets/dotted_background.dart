@@ -38,8 +38,10 @@ class PaperPage extends StatelessWidget {
 }
 
 class _DottedPainter extends CustomPainter {
-  static const double _spacing = 24.0;
-  static const double _radius = 2.0;
+  // The mockups' paper: a small dot every 16 pt, a shade of the paper
+  // (AppColors.bgDot), so text laid on it reads easily (2026-12-11; was 24 / 2).
+  static const double _spacing = 16.0;
+  static const double _radius = 1.4;
 
   @override
   void paint(Canvas canvas, Size size) {
