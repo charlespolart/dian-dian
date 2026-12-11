@@ -243,8 +243,9 @@ class _DotBgPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = dotColor;
-    const spacing = 10.0;
-    const radius = 0.8;
+    // The app's paper (16 pt, radius 1.4) at the preview's scale, as 10 / 0.8 was for 24 / 2.
+    const spacing = 6.5;
+    const radius = 0.6;
 
     for (double x = spacing; x < size.width; x += spacing) {
       for (double y = spacing; y < size.height; y += spacing) {

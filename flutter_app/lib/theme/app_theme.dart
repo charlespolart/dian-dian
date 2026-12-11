@@ -78,7 +78,7 @@ class AppThemeColors {
 
 const _themes = <AppThemeType, AppThemeColors>{
   AppThemeType.defaultTheme: AppThemeColors(
-    bg: Color(0xFFF5F0D0), bgDot: Color(0xFFB8C0D8),
+    bg: Color(0xFFF5F0D0), bgDot: Color(0xFFDED7BA),
     shell: Color(0xFFFAF5EA), shellBorder: Color(0xFFD8CDB5),
     screen: Color(0x99FFFFFC), screenBorder: Color(0xFFD0C8B0),
     text: Color(0xFF6A6880), textMuted: Color(0xFF9890A0), textWarm: Color(0xFFA09880),
@@ -93,7 +93,7 @@ const _themes = <AppThemeType, AppThemeColors>{
     star: Color(0xFFC8B8A0), dotEmpty: Color(0xFFEFE8D0), dotBorder: Color(0xFFD0C8B0),
   ),
   AppThemeType.ocean: AppThemeColors(
-    bg: Color(0xFFD8E8F0), bgDot: Color(0xFF90B0C8),
+    bg: Color(0xFFD8E8F0), bgDot: Color(0xFFBBD1E0),
     shell: Color(0xFFE8F0F5), shellBorder: Color(0xFFB0C8D8),
     screen: Color(0x99F0F8FF), screenBorder: Color(0xFFA8C0D0),
     text: Color(0xFF405060), textMuted: Color(0xFF708898), textWarm: Color(0xFF607080),
@@ -108,7 +108,7 @@ const _themes = <AppThemeType, AppThemeColors>{
     star: Color(0xFF88A8B8), dotEmpty: Color(0xFFD0E0E8), dotBorder: Color(0xFFB0C8D0),
   ),
   AppThemeType.sakura: AppThemeColors(
-    bg: Color(0xFFFCF0F0), bgDot: Color(0xFFD8B0C0),
+    bg: Color(0xFFFCF0F0), bgDot: Color(0xFFECD4DB),
     shell: Color(0xFFFFF5F5), shellBorder: Color(0xFFE0C0C8),
     screen: Color(0x99FFF8F8), screenBorder: Color(0xFFD8B8C0),
     text: Color(0xFF684858), textMuted: Color(0xFFA08090), textWarm: Color(0xFF987080),
@@ -123,7 +123,7 @@ const _themes = <AppThemeType, AppThemeColors>{
     star: Color(0xFFD0A8B0), dotEmpty: Color(0xFFF0E0E4), dotBorder: Color(0xFFD8C0C8),
   ),
   AppThemeType.forest: AppThemeColors(
-    bg: Color(0xFFE0E8D8), bgDot: Color(0xFF98A890),
+    bg: Color(0xFFE0E8D8), bgDot: Color(0xFFC6D1BE),
     shell: Color(0xFFECF0E8), shellBorder: Color(0xFFC0C8B0),
     screen: Color(0x99F8FFF0), screenBorder: Color(0xFFB0B8A0),
     text: Color(0xFF404838), textMuted: Color(0xFF708068), textWarm: Color(0xFF687860),
@@ -138,7 +138,7 @@ const _themes = <AppThemeType, AppThemeColors>{
     star: Color(0xFFA8B098), dotEmpty: Color(0xFFD8E0D0), dotBorder: Color(0xFFB8C0B0),
   ),
   AppThemeType.sunset: AppThemeColors(
-    bg: Color(0xFFF8E8D8), bgDot: Color(0xFFC8A898),
+    bg: Color(0xFFF8E8D8), bgDot: Color(0xFFE5CEBE),
     shell: Color(0xFFFFF0E8), shellBorder: Color(0xFFD8C0A8),
     screen: Color(0x99FFF8F0), screenBorder: Color(0xFFD0B8A0),
     text: Color(0xFF604840), textMuted: Color(0xFF987868), textWarm: Color(0xFFA08868),
