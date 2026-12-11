@@ -346,10 +346,12 @@ class _PageListScreenState extends State<PageListScreen> {
                     ),
                   ),
                 ),
+                // The sides the system keeps (the iPhone Duo folded: a column
+                // on the right for its camera and the time) stay clear.
                 padding: EdgeInsets.fromLTRB(
-                  20,
+                  20 + MediaQuery.paddingOf(context).left,
                   MediaQuery.of(context).padding.top + 2,
-                  8,
+                  8 + MediaQuery.paddingOf(context).right,
                   2,
                 ),
                 child: Row(
@@ -504,7 +506,11 @@ class _PageListScreenState extends State<PageListScreen> {
                           }
                           return LayoutBuilder(
                             builder: (context, constraints) {
-                              final metrics = gridMetrics(constraints.maxWidth);
+                              // The cards stay clear of the sides the system keeps (the
+                              // iPhone Duo folded: its camera's column, on the right).
+                              final sides = MediaQuery.paddingOf(context);
+                              final width = constraints.maxWidth - sides.left - sides.right;
+                              final metrics = gridMetrics(width);
                               // The grid runs to the screen's edge, under the system bar
                               // (edge to edge) and what is pinned above it (the + button; on the web, the download banner).
                               final bottomRoom = BottomRow.bottom(context) + BottomRow.button + 16 + (_bannerVisible ? 40.0 : 0.0);
@@ -524,7 +530,7 @@ class _PageListScreenState extends State<PageListScreen> {
                                       ),
                               );
                               // Responsive: fit 2 cards on phone, more on tablet
-                              final maxExtent = constraints.maxWidth < 600
+                              final maxExtent = width < 600
                                   ? 180.0
                                   : 200.0;
                               return SlideSwitcher(
@@ -536,8 +542,8 @@ class _PageListScreenState extends State<PageListScreen> {
                                 key: _gridStorageKey,
                                 controller: _scroll,
                                 padding: EdgeInsets.only(
-                                  left: _gridSidePadding,
-                                  right: _gridSidePadding,
+                                  left: _gridSidePadding + sides.left,
+                                  right: _gridSidePadding + sides.right,
                                   top: _gridTopPadding,
                                   bottom: bottomRoom,
                                 ),
@@ -708,7 +714,7 @@ class _PageListScreenState extends State<PageListScreen> {
           // runs edge to edge under it: Android 15+, iPhone; BottomRow) and,
           // on the web, above the download banner.
           Positioned(
-            right: BottomRow.right,
+            right: BottomRow.end(context),
             bottom: BottomRow.bottom(context) + (_bannerVisible ? 40 : 0),
             child: PressScale(
               key: _plusKey,

@@ -171,6 +171,30 @@ void main() {
     });
   }
 
+  // The iPhone Duo folded (Charles's store screenshots, 2026-12-11): its
+  // outer screen keeps a column of 84 points on the right for the camera and
+  // the time, and nothing at the top. The header's buttons, the cards and
+  // the + button stay out of it; on a phone held upright the sides are 0.
+  // 500 points left of the column (466 on the Duo): the header fits under
+  // the test font (helpers.dart, phone()).
+  testWidgets('a screen with a column kept on the right (the iPhone Duo folded): nothing of the list sits in it', (tester) async {
+    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = const Size(584 * 3, 844 * 3);
+    tester.view.viewPadding = const FakeViewPadding(right: 84 * 3, bottom: 34 * 3);
+    tester.view.padding = const FakeViewPadding(right: 84 * 3, bottom: 34 * 3);
+    addTearDown(tester.view.reset);
+    final h = ListHarness(pageCount: 6);
+    await tester.pumpWidget(h.widget);
+    await tester.pumpAndSettle();
+    const edge = 584.0 - 84;
+    for (final e in find.byType(PageCard).evaluate()) {
+      expect(tester.getTopRight(find.byWidget(e.widget)).dx, lessThanOrEqualTo(edge + 0.01), reason: 'a card');
+    }
+    expect(tester.getTopRight(find.byKey(const ValueKey('pageList.settings'))).dx, lessThanOrEqualTo(edge + 0.01), reason: 'settings');
+    final plus = find.ancestor(of: find.byIcon(Icons.add_rounded), matching: find.byType(PressScale)).first;
+    expect(tester.getTopRight(plus).dx, closeTo(edge - 16, 0.01), reason: 'the + button keeps its 16 from the column');
+  });
+
   testWidgets('back from a tracker at the end of the list, its card is scrolled above the system bar and the + button', (tester) async {
     phone(tester);
     tester.view.viewPadding = FakeViewPadding(bottom: 48 * tester.view.devicePixelRatio);
