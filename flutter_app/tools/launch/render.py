@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFont
 CJK = '/System/Library/Fonts/Hiragino Sans GB.ttc'  # index 0: W3
 PIXEL = 'assets/fonts/Silkscreen-Regular.ttf'
 TITLE, SUB = (0x90, 0x90, 0xB0), (0xB0, 0xA8, 0x90)  # AppColors.title / subtitle, default theme
-DOT, SPACING, RADIUS = (0xD0, 0xCB, 0xB0), 20, 1.7   # AppColors.bgDot, _DottedPainter
+DOT, SPACING, RADIUS = (0xB8, 0xC0, 0xD8), 20, 1.7   # AppColors.bgDot, _DottedPainter
 W, H = 200, 124                 # 36 × 1.43 + 8 + 14 × 1.43 + 24 + 20
 Y_TITLE, Y_SUB = 25.75, 69.5    # line centres, as the Column lays them out
 

@@ -26,13 +26,12 @@ void main() {
     });
   }
 
-  // Between the old paper and the mockups' (Charles, 2026-12-11: « fait un
-  // entre 2 »): a dot every 20 pt, radius 1.7, a shade of the paper halfway
-  // in contrast between the old dots (1.58) and the mockups' (1.26). The
-  // default theme's is its paper darkened; every theme's dots stand out no
-  // more than that, and still show.
-  test('the default paper\'s dot: a shade of the paper, between the old and the mockups\'', () {
-    expect(AppColors.colorsFor(AppThemeType.defaultTheme).bgDot, const Color(0xFFD0CBB0));
+  // The old dots' colours, on a lighter grid (Charles, 2026-12-11: text laid on
+  // the paper read poorly; after the mockups' shade, a beige and a greige,
+  // « go 20pt lavande »): a dot every 20 pt, radius 1.7, each theme's dot the
+  // colour it always had — the default theme's lavender.
+  test('the default paper\'s dot: the old lavender', () {
+    expect(AppColors.colorsFor(AppThemeType.defaultTheme).bgDot, const Color(0xFFB8C0D8));
   });
 
   double ratio(Color a, Color b) {
@@ -41,11 +40,11 @@ void main() {
   }
 
   for (final type in AppThemeType.values) {
-    test('the ${type.name} paper: its dots between the old and the mockups\', and still there', () {
+    test('the ${type.name} paper: its dots show, and stay a background', () {
       final c = AppColors.colorsFor(type);
-      expect(ratio(c.bg, c.bgDot), lessThanOrEqualTo(1.43));
       expect(ratio(c.bg, c.bgDot), greaterThan(1.1));
-      if (!c.dark) expect(ratio(c.bg, c.bgDot), greaterThan(1.4), reason: 'halfway: more than the mockups\' 1.26');
+      expect(ratio(c.bg, c.bgDot), lessThanOrEqualTo(2.01));
+      if (!c.dark) expect(ratio(c.bg, c.bgDot), greaterThan(1.55), reason: 'its old colour, not a shade of the paper');
     });
   }
 }
