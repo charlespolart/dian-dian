@@ -24,7 +24,7 @@ import argparse
 import os
 import sys
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import FONT_CJK  # noqa: E402
@@ -77,6 +77,8 @@ LOCALES = {
     'iphone': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-Hans', 'zhTW': 'zh-Hant'},
     'iphone-medium': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-Hans', 'zhTW': 'zh-Hant'},
     'ipad': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-Hans', 'zhTW': 'zh-Hant'},
+    'duo-inner': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-Hans', 'zhTW': 'zh-Hant'},
+    'duo-outer': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-Hans', 'zhTW': 'zh-Hant'},
     'play': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-CN', 'zhTW': 'zh-TW'},
 }
 
@@ -89,8 +91,16 @@ SETS = {
     # display): the large one above is accepted, not required.
     'iphone-medium': dict(size=(1206, 2622), device='phone', width=996, title=102, sub=49),
     'ipad': dict(size=(2064, 2752), device='tablet', width=1700, title=132, sub=64),
+    # The iPhone Duo (Charles, 2026-12-11): its inner screen, unfolded and
+    # held upright, and its outer screen, folded. Optional on the App Store
+    # until April 2027; with them, the app's page shows the Duo badge.
+    'duo-inner': dict(size=(2007, 2853), device='fold', width=1640, title=128, sub=62),
+    'duo-outer': dict(size=(1398, 2034), device='cover', width=1000, title=100, sub=48),
     'play': dict(size=(1080, 1920), device='android', width=760, title=80, sub=40),
 }
+
+# Where each set's raw shots are: <raw dir>/<source>-<lang>/.
+SOURCE = {'ipad': 'ipad', 'duo-inner': 'duo-inner', 'duo-outer': 'duo-outer'}
 
 TITLE_INK = '#4A3F6B'
 
@@ -203,27 +213,49 @@ def android_screen(shot):
     return out
 
 
+# Per frame: the bezel and the outer corner, as shares of the frame's width.
+# The iPhone Duo's inner screen has the same corner all round; its outer
+# screen a tight one on the hinge side (left) and a wide one on the other,
+# as the simulator's screen masks show (21 px and 196 px of 1398).
+BEZEL = {'phone': 0.024, 'android': 0.022, 'tablet': 0.020, 'fold': 0.020, 'cover': 0.026}
+CORNERS = {'phone': (0.16, 0.16), 'android': (0.10, 0.10), 'tablet': (0.05, 0.05), 'fold': (0.105, 0.105),
+           'cover': (0.04, 0.16)}
+
+
+def blob(w, h, left, right):
+    """A w x h mask, its left corners rounded by `left`, its right ones by `right`."""
+    k = 4
+    a = Image.new('L', (w * k, h * k), 0)
+    ImageDraw.Draw(a).rounded_rectangle((0, 0, w * k - 1, h * k - 1), right * k, fill=255, corners=(False, True, True, False))
+    b = Image.new('L', (w * k, h * k), 0)
+    ImageDraw.Draw(b).rounded_rectangle((0, 0, w * k - 1, h * k - 1), left * k, fill=255, corners=(True, False, False, True))
+    return ImageChops.multiply(a, b).resize((w, h), Image.LANCZOS)
+
+
 def device(shot, width, kind):
     """The screen in a drawn frame, with its soft shadow: an RGBA image and its padding."""
     sw, sh = shot.size
-    bezel = round(width * {'phone': 0.024, 'android': 0.022, 'tablet': 0.020}[kind])
+    bezel = round(width * BEZEL[kind])
     inner_w = width - 2 * bezel
     inner_h = round(sh * inner_w / sw)
     h = inner_h + 2 * bezel
-    r_out = round(width * {'phone': 0.16, 'android': 0.10, 'tablet': 0.05}[kind])
-    r_in = r_out - bezel
+    rl, rr = (round(width * c) for c in CORNERS[kind])
     pad = 90
     im = Image.new('RGBA', (width + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
     shadow = Image.new('RGBA', im.size, (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).rounded_rectangle((pad, pad + 26, pad + width, pad + h + 26), r_out, fill=(40, 30, 60, 90))
+    shadow.paste((40, 30, 60, 90), (pad, pad + 26), blob(width, h, rl, rr))
     im = Image.alpha_composite(im, shadow.filter(ImageFilter.GaussianBlur(36)))
+
+    def layer(color, w, h_, left, right, at):
+        part = Image.new('RGBA', (w, h_), color)
+        part.putalpha(blob(w, h_, left, right))
+        im.alpha_composite(part, at)
+    layer(RIM, width, h, rl, rr, (pad, pad))
+    layer(BODY, width - 6, h - 6, rl - 3, rr - 3, (pad + 3, pad + 3))
+    screen = shot.convert('RGBA').resize((inner_w, inner_h), Image.LANCZOS)
+    screen.putalpha(blob(inner_w, inner_h, max(1, rl - bezel), max(1, rr - bezel)))
+    im.alpha_composite(screen, (pad + bezel, pad + bezel))
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((pad, pad, pad + width, pad + h), r_out, fill=RIM)
-    d.rounded_rectangle((pad + 3, pad + 3, pad + width - 3, pad + h - 3), r_out - 3, fill=BODY)
-    screen = shot.convert('RGB').resize((inner_w, inner_h), Image.LANCZOS)
-    mask = Image.new('L', screen.size, 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, inner_w - 1, inner_h - 1), r_in, fill=255)
-    im.paste(screen, (pad + bezel, pad + bezel), mask)
     if kind == 'phone':
         # The Dynamic Island: 125 x 37 pt, 11 pt under the top of a 402 pt wide screen.
         k = inner_w / 402
@@ -236,12 +268,26 @@ def device(shot, width, kind):
         r = 16 * k
         cx, cy = pad + width / 2, pad + bezel + ANDROID_STATUS / 2 * k
         d.ellipse((cx - r, cy - r, cx + r, cy + r), fill='#050507')
+    elif kind == 'cover':
+        # The camera, at the top of the right-hand column the outer screen
+        # keeps for it and the time (where the shot shows a plain pill).
+        k = inner_w / sw
+        r = 50 * k
+        cx, cy = pad + bezel + (sw - 150) * k, pad + bezel + 140 * k
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill='#050507')
+    elif kind == 'fold':
+        # The hinge, across the middle of the unfolded device held upright:
+        # a seam through the frame on each side.
+        t = max(3, round(width * 0.004))
+        cy = round(pad + h / 2)
+        for x0, x1 in ((pad, pad + bezel), (pad + width - bezel, pad + width)):
+            d.rectangle((x0, cy - t // 2, x1, cy + t - t // 2), fill='#050507')
     return im, pad
 
 
 def height_for(shot, width, kind):
     sw, sh = shot.size
-    bezel = round(width * {'phone': 0.024, 'android': 0.022, 'tablet': 0.020}[kind])
+    bezel = round(width * BEZEL[kind])
     return round(sh * (width - 2 * bezel) / sw) + 2 * bezel
 
 
@@ -360,7 +406,7 @@ WIDGETS = [(82, 273, 1124, 759), (82, 875, 568, 1361), (638, 875, 1124, 1361), (
 # edge starts, row by row from the top (or bottom) row.
 CORNER = [107, 78, 67, 60, 56, 52, 49, 46, 43, 41, 39, 37, 35, 33, 32, 30, 29, 27, 26, 25, 24, 23, 22, 20, 19,
           18, 17, 17, 16, 15, 14, 13, 12, 12, 11, 10, 9, 9, 8, 7, 7, 6, 6, 5, 5, 4, 4, 3, 3, 2, 2, 2, 1, 1, 1, 0]
-RIM = 3
+WIDGET_RIM = 3
 
 # Washi tape: the mood colors, see-through.
 TAPES = [(229, 153, 247), (116, 192, 252), (255, 212, 59), (140, 233, 154)]
@@ -403,6 +449,17 @@ SCRAPBOOK = {
     ],
 }
 SCRAPBOOK['iphone-medium'] = SCRAPBOOK['iphone']
+# The iPhone Duo: unfolded, about the iPad's shape (the iPad's pieces and
+# layout); folded, a short screen: three smaller cards a row, the dialog
+# with the month pinned over its corner, the widgets two a row.
+SCRAPBOOK['duo-inner'] = SCRAPBOOK['ipad']
+SCRAPBOOK['duo-outer'] = [
+    [[('card', 0, 40, 64, -3, 0, 0, 40), ('card', 1, 118, 64, 2, 5, 1, 40), ('card', 2, 196, 64, -2, 0, 2, 40)],
+     [('card', 3, 40, 64, 2, 5, 3, 40), ('card', 4, 118, 64, -2, 0, 0, 40), ('card', 5, 196, 64, 3, 5, 1, 40)]],
+    [[('dialog', 0, 12, 196, 2, 0, 2, 60), ('month', 0, 140, 150, -2.5, 170, 0, 48)]],
+    [[('widget', 0, 10, 184, -2, 0, 1, 58), ('widget', 2, 204, 86, 2.5, 4, 3, 40)],
+     [('widget', 1, 10, 86, -2, 4, 0, 40), ('widget', 3, 106, 184, 1.5, 0, 2, 58)]],
+]
 TAPE_H = 18
 
 
@@ -452,8 +509,8 @@ def widget_cut(shot, box):
         dy = min(r, h * k - 1 - r) / k
         i = int(dy)
         # The profile was measured on the rim; the cut stays 3 px inside it.
-        j = i + RIM
-        off = (CORNER[j] + (CORNER[j + 1] - CORNER[j]) * (dy - i) if j + 1 < len(CORNER) else 0) + RIM
+        j = i + WIDGET_RIM
+        off = (CORNER[j] + (CORNER[j + 1] - CORNER[j]) * (dy - i) if j + 1 < len(CORNER) else 0) + WIDGET_RIM
         md.line((off * k, r, (w - off) * k - 1, r), fill=255)
     im.putalpha(mask.resize((w, h), Image.LANCZOS))
     return im
@@ -497,7 +554,7 @@ def scrapbook(raw, lang, set_name, spec):
         'month': [framed(month.crop((MONTH[0], MONTH[1], MONTH[2] + 1, MONTH[3] + 1)), 24, CARD_RADIUS)],
         'widget': [widget_cut(widgets, b) for b in WIDGETS],
     }
-    if set_name == 'ipad':
+    if set_name in ('ipad', 'duo-inner'):
         ipad_home = shot('ipad', '01-home')
         pieces['ipadcard'] = [rounded(ipad_home.crop((x0, y0, x1 + 1, y1 + 1)), IPAD_CARD_RADIUS)
                               for x0, y0, x1, y1 in IPAD_CARDS]
@@ -560,7 +617,7 @@ def main():
     ap.add_argument('--set', choices=list(SETS), default='iphone')
     a = ap.parse_args()
     spec = SETS[a.set]
-    source = 'ipad' if a.set == 'ipad' else 'iphone'
+    source = SOURCE.get(a.set, 'iphone')
     for lang in [a.only] if a.only else LANGS:
         W = spec['size'][0]
         out = os.path.join(a.out, a.set, LOCALES[a.set][lang])
