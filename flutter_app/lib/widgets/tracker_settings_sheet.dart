@@ -290,24 +290,31 @@ class _TrackerSettingsSheetState extends State<TrackerSettingsSheet> {
         },
         child: Container(
           key: const Key('settings.legendRow'),
-          constraints: const BoxConstraints(minHeight: 38),
+          constraints: const BoxConstraints(minHeight: 44),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(color: AppColors.inputBg, border: Border.all(color: softBorder), borderRadius: BorderRadius.circular(8)),
-          child: Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 3,
-                  runSpacing: 3,
-                  children: [
-                    for (final l in legends)
-                      Container(width: 14, height: 14, decoration: BoxDecoration(shape: BoxShape.circle, color: LegendPreview.colorOf(l.color))),
-                  ],
+          // « Modifier la légende › » takes what it needs, up to 60 % of the
+          // row, wrapping beyond (large text); the dots the rest.
+          child: LayoutBuilder(
+            builder: (context, box) => Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 3,
+                    runSpacing: 3,
+                    children: [
+                      for (final l in legends)
+                        Container(width: 14, height: 14, decoration: BoxDecoration(shape: BoxShape.circle, color: LegendPreview.colorOf(l.color))),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(lang.t('trackerSettings.editLegend'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
-            ],
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+                  child: Text(lang.t('trackerSettings.editLegend'), textAlign: TextAlign.right, style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+                ),
+              ],
+            ),
           ),
         ),
       );

@@ -386,8 +386,8 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Container(
                   key: const Key('legend.reversePill'),
-                  height: 28,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  constraints: const BoxConstraints(minHeight: 28),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.inputBg,
                     border: Border.all(color: AppColors.shellBorder),
@@ -399,7 +399,7 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
                     children: [
                       Icon(Icons.swap_vert, size: 14, color: AppColors.text),
                       const SizedBox(width: 4),
-                      Text(lang.t('legend.reverse'), style: AppFonts.dot(fontSize: 12, color: AppColors.text)),
+                      Flexible(child: Text(lang.t('legend.reverse'), style: AppFonts.dot(fontSize: 12, color: AppColors.text))),
                     ],
                   ),
                 ),

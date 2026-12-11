@@ -258,7 +258,7 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
             child: DashedBorder(
               color: AppColors.accent,
               borderRadius: 8,
-              padding: const EdgeInsets.only(left: 10),
+              padding: const EdgeInsets.fromLTRB(10, 7, 0, 7),
               child: Row(
                 children: [
                   Expanded(

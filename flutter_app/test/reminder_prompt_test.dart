@@ -64,6 +64,19 @@ void main() {
     expect(tester.getSize(yes).height, greaterThanOrEqualTo(44));
   });
 
+  testWidgets('VoiceOver reads each tracker of the list in one stop: its name and its moment (review of the parity pass)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester, (context) => TextButton(
+          onPressed: () => ReminderPrompt.show(context, trackers: trackers, settings: const ReminderSettings(), existing: false),
+          child: const Text('open'),
+        ), language: Language.fr);
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(find.text('Sommeil')).label, 'Sommeil\nle matin, 9 h 00');
+    expect(tester.getSemantics(find.text('le soir, 20 h 30')).label, 'Humeur\nle soir, 20 h 30');
+    semantics.dispose();
+  });
+
   testWidgets('a tracker without a legend: an empty ring for a dot', (tester) async {
     await pump(tester, (context) => TextButton(
           onPressed: () => ReminderPrompt.show(context, trackers: const [(title: 'Piano', reminder: Reminder.evening, color: null)], settings: const ReminderSettings(), existing: false),
@@ -72,6 +85,10 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(tester.widget<TrackerDot>(find.byType(TrackerDot)).color, isNull);
+    // What is drawn: a ring, not a filled dot, not nothing.
+    final drawn = tester.widget<Container>(find.descendant(of: find.byType(TrackerDot), matching: find.byType(Container))).decoration! as BoxDecoration;
+    expect([drawn.color, drawn.shape], [isNull, BoxShape.circle]);
+    expect((drawn.border! as Border).top, BorderSide(color: AppColors.dotBorder, width: 1.5));
     expect(find.text('in the evening, 8:30 pm'), findsOneWidget);
   });
 

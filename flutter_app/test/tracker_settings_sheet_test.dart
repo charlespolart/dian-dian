@@ -28,7 +28,7 @@ class SettingsHarness {
   late final LegendsProvider legends;
   late final Widget widget;
 
-  SettingsHarness({Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool days = true, bool highlight = false, Reminder? reminderBefore}) {
+  SettingsHarness({Map<String, dynamic> page = const {}, List<Map<String, dynamic>>? legends, bool days = true, bool highlight = false, Reminder? reminderBefore, Language? language}) {
     pages = PagesProvider(audio: AudioService.silent(), sink: sink)..applyBootstrap([{...pageJson('p', title: 'Reading'), ...page}]);
     this.legends = LegendsProvider(audio: AudioService.silent(), sink: sink)
       ..applyBootstrap({'p': legends ?? [legendJson('l1', 'p', '#FA5252', 0, label: '1 h'), legendJson('l2', 'p', '#FFC9C9', 1, label: 'None')]})
@@ -38,7 +38,11 @@ class SettingsHarness {
       ..setContext(pageId: 'p', year: 2026);
     widget = MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        ChangeNotifierProvider(create: (_) {
+          final lang = LanguageProvider();
+          if (language != null) lang.setLang(language);
+          return lang;
+        }),
         ChangeNotifierProvider.value(value: pages),
         ChangeNotifierProvider.value(value: this.legends),
         ChangeNotifierProvider.value(value: cells),
@@ -108,6 +112,16 @@ void main() {
       final row = find.byKey(const Key('settings.legendRow'));
       expect(find.descendant(of: row, matching: find.text('Edit the legend ›')), findsOneWidget);
       expect((tester.widget<Container>(row).decoration! as BoxDecoration).border, isNotNull, reason: 'a framed row');
+    });
+
+    testWidgets('a finger\'s target (44 points): each answer\'s button and the legend\'s row (review of the parity pass)', (tester) async {
+      await open(tester, page: reading, legends: readingLegends);
+      tester.view.physicalSize = const Size(1600, 2400); // a tablet: every answer on one line, nothing taller than its words
+      await tester.pumpAndSettle();
+      for (final a in ['Every day', 'Only when it happens', 'From more to less', 'Different kinds', 'No', 'Morning', 'Evening']) {
+        expect(tester.getSize(find.widgetWithText(ChoiceSegment, a)).height, greaterThanOrEqualTo(44), reason: a);
+      }
+      expect(tester.getSize(find.byKey(const Key('settings.legendRow'))).height, greaterThanOrEqualTo(44));
     });
 
     testWidgets('one\'s own tracker: its pill has a dashed frame', (tester) async {
@@ -264,14 +278,14 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Books');
     await tester.tapAt(const Offset(4, 4)); // the barrier
     await tester.pumpAndSettle();
-    expect(find.text('Settings · Reading'), findsNothing);
+    expect(find.byType(TrackerSettingsSheet), findsNothing, reason: 'closed');
     expect(h.sink.log.single, ['page.update', {'id': 'p', 'title': 'Books'}]);
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Novels');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Settings · Reading'), findsNothing);
+    expect(find.byType(TrackerSettingsSheet), findsNothing, reason: 'closed');
     expect(h.sink.log.last, ['page.update', {'id': 'p', 'title': 'Novels'}]);
   });
 

@@ -107,28 +107,31 @@ class _ReminderPromptState extends State<ReminderPrompt> {
                   for (final (i, t) in widget.trackers.indexed)
                     KeyedSubtree(
                       key: ValueKey(i),
-                      child: Padding(
-                        key: const Key('reminderPrompt.tracker'),
-                        padding: const EdgeInsets.symmetric(vertical: 5),
-                        // The moment takes what it needs, up to 60 % of the line; the name the rest.
-                        child: LayoutBuilder(
-                          builder: (context, box) => Row(
-                            children: [
-                              TrackerDot(color: t.color),
-                              const SizedBox(width: 8),
-                              Expanded(child: Text(t.title, style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
-                              const SizedBox(width: 8),
-                              ConstrainedBox(
-                                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
-                                child: Text(
-                                  lang
-                                      .t(t.reminder == Reminder.morning ? 'reminderPrompt.morning' : 'reminderPrompt.evening')
-                                      .replaceAll('{time}', reminderTime(t.reminder == Reminder.morning ? s.morningMinutes : s.eveningMinutes, lang.lang)),
-                                  textAlign: TextAlign.right,
-                                  style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted),
+                      // Read in one stop: « Sommeil, le matin, 9 h 00 ».
+                      child: MergeSemantics(
+                        child: Padding(
+                          key: const Key('reminderPrompt.tracker'),
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          // The moment takes what it needs, up to 60 % of the line; the name the rest.
+                          child: LayoutBuilder(
+                            builder: (context, box) => Row(
+                              children: [
+                                TrackerDot(color: t.color),
+                                const SizedBox(width: 8),
+                                Expanded(child: Text(t.title, style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
+                                const SizedBox(width: 8),
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+                                  child: Text(
+                                    lang
+                                        .t(t.reminder == Reminder.morning ? 'reminderPrompt.morning' : 'reminderPrompt.evening')
+                                        .replaceAll('{time}', reminderTime(t.reminder == Reminder.morning ? s.morningMinutes : s.eveningMinutes, lang.lang)),
+                                    textAlign: TextAlign.right,
+                                    style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
