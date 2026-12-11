@@ -171,10 +171,11 @@ void main() {
       final other = of(page('R', cadence: Cadence.occasional, createdAt: '2026-06-01T09:00:00Z', rhythmLegendId: 'l2'), five, days, today);
       expect(firstPremiumReady(other, year: 2026), CardId.rhythm);
       expect(due(only, trackers: [other], coloured: 'R'), isNull, reason: 'the card shows the rhythm of L3, not ready');
-      // Only when · a scale: Combien de fois ready, its rhythm not (two times).
+      // Only when · a scale, two times: « Quand vous lisez » speaks from 3,
+      // the rhythm not ready either — no pop-up.
       final occ = of(page('O', cadence: Cadence.occasional, createdAt: '2025-12-01T09:00:00Z'), five.take(3).toList(),
           [(d(2026, 6, 2), '#A3'), (d(2026, 6, 9), '#A2')], today);
-      expect(firstPremiumReady(occ, year: 2026), CardId.rhythm, reason: 'the fixture: Combien de fois is a line of the rhythm card');
+      expect(firstPremiumReady(occ, year: 2026), isNull);
       expect(due(only, trackers: [occ], coloured: 'O'), isNull);
     });
   });

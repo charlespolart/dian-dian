@@ -450,6 +450,20 @@ void main() {
       expect(fr.linkProgress(PairProgress(humeur, const Progress(7, 10), group: side(sommeil)), sommeil), 'Sommeil 7 h, 6 h ou 5 h et −\u00A0: 7 / 10 jours, notés aussi dans Humeur');
       expect(fr.linkProgress(PairProgress(sommeil, const Progress(7, 10), group: side(migraine)), migraine), 'Sans Migraine\u00A0: 7 / 10 jours, notés aussi dans Sommeil');
       expect(fr.linkWithout(humeur, 70), 'Pas de lien net avec Humeur, sur 70 jours notés dans les deux');
+      // On the page, as the Migraine mockup draws it: a title, the count at the right, a line under.
+      expect(fr.linkOnItsWay(PairProgress(humeur, const Progress(3, 30)), sommeil),
+          (title: 'Lien avec Humeur', label: '3 / 30 jours', sub: 'Jours notés dans les deux. Il en faut 30.'));
+      expect(fr.linkOnItsWay(PairProgress(sommeil, const Progress(5, 10), group: side(migraine), onGroup: true), migraine),
+          (title: 'Lien avec Sommeil', label: '5 / 10 jours de Migraine', sub: 'Jours de Migraine notés aussi dans Sommeil. Il en faut 10.'));
+      expect(fr.linkOnItsWay(PairProgress(sommeil, const Progress(7, 10), group: side(migraine)), migraine),
+          (title: 'Lien avec Sommeil', label: '7 / 10 jours', sub: 'Sans Migraine\u00A0: jours notés aussi dans Sommeil. Il en faut 10.'));
+      // The trackers without a link, in one line.
+      expect(fr.linkWithoutAll([(other: humeur, common: 70)]), 'Pas de lien net avec Humeur, sur 70 jours notés dans les deux');
+      expect(fr.linkWithoutAll([(other: humeur, common: 340), (other: migraine, common: 355), (other: sommeil, common: 348)]),
+          'Pas de lien net avec Humeur, Migraine et Sommeil, sur 340 à 355 jours notés en commun.');
+      expect(fr.linkWithoutAll([(other: humeur, common: 70), (other: migraine, common: 70)]), 'Pas de lien net avec Humeur et Migraine, sur 70 jours notés en commun.');
+      expect(StatsWords(Language.en).linkWithoutAll([(other: humeur, common: 340), (other: migraine, common: 355)]),
+          'No clear link with Humeur and Migraine, over 340 to 355 days noted in common.');
       expect(fr.linkNews(sommeil, [humeur]), ['Un lien apparaît entre Sommeil et Humeur.', 'Avec Premium\u00A0: lequel, et sur combien de jours.']);
       expect(fr.linkNews(sommeil, [humeur, migraine])[0], 'Des liens apparaissent entre Sommeil et Humeur, et entre Sommeil et Migraine.');
       expect(fr.freeLink(humeur), (title: 'Le lien avec Humeur, en détail', sub: 'avec ses comptes'));

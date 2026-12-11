@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:dian_dian/data/rhythm.dart';
 import 'package:dian_dian/data/stats.dart';
 import 'package:dian_dian/data/stats_cards.dart';
 import 'package:dian_dian/data/stats_links.dart';
@@ -44,9 +45,14 @@ void main() {
     expect(premiumCards(of(tracker(scale: false), five, const [], today), year: 2026), [CardId.hero, CardId.sentences, CardId.counts, CardId.monthByMonth, CardId.weekday, CardId.colours]);
   });
 
-  test('only when: the rhythm first (from most to least), Combien de fois first (kinds); never a template\'s card', () {
-    expect(premiumCards(of(tracker(cadence: Cadence.occasional), five, const [], today), year: 2026), [CardId.hero, CardId.sentences, CardId.rhythm, CardId.monthByMonth, CardId.weekday]);
+  test('only when, as the mockups: in days the hero, « Quand vous lisez » (levels), the sentences; in times the hero, the sentences, « Les dernières fois »; never a template\'s card', () {
+    expect(premiumCards(of(tracker(cadence: Cadence.occasional), five, const [], today), year: 2026), [CardId.hero, CardId.howMany, CardId.sentences, CardId.monthByMonth, CardId.weekday]);
     expect(premiumCards(of(tracker(cadence: Cadence.occasional, scale: false), five, const [], today), year: 2026),
+        [CardId.hero, CardId.sentences, CardId.monthByMonth, CardId.colours]);
+    // Every 14 days: counted in times.
+    final times = of(tracker(cadence: Cadence.occasional), five, [for (var i = 0; i < 8; i++) (d(2025, 12, 1 + 14 * i), '#A1')], today);
+    expect(premiumCards(times, year: 2026), [CardId.hero, CardId.sentences, CardId.rhythm, CardId.monthByMonth, CardId.weekday]);
+    expect(premiumCards(of(times.page.copyWith(scale: false), five, [for (var i = 0; i < 8; i++) (d(2025, 12, 1 + 14 * i), '#A1')], today), year: 2026),
         [CardId.hero, CardId.sentences, CardId.howMany, CardId.rhythm, CardId.monthByMonth, CardId.counts]);
     expect(premiumCards(of(tracker(cadence: Cadence.occasional, template: 'sleep'), sleep, const [], today), year: 2026), isNot(contains(CardId.special)));
   });
@@ -63,6 +69,13 @@ void main() {
     final occ = of(tracker(cadence: Cadence.occasional), five, const [], today);
     expect(pageCards(occ, year: 2026, premium: true), isNot(contains(CardId.sinceLast)), reason: 'the rhythm\'s header says it');
     expect(pageCards(occ, year: 2026, premium: false), contains(CardId.sinceLast));
+    // Only when · kinds, in times (Sorties, every 7 days): the hero says it, once.
+    final times = of(tracker(cadence: Cadence.occasional, scale: false), five, [for (var i = 0; i < 8; i++) (d(2025, 12, 1 + 7 * i), '#A${1 + i % 3}')], today);
+    expect(rhythmUnitOf(times), RhythmUnit.times, reason: 'the fixture');
+    expect(pageCards(times, year: 2026, premium: true), isNot(contains(CardId.sinceLast)), reason: 'the hero says it');
+    // In days (Sport, every 2 days): no hero « Depuis la dernière fois », the card stays.
+    final inDays = of(tracker(cadence: Cadence.occasional, scale: false), five, [for (var i = 0; i < 20; i++) (d(2026, 2, 1 + 2 * i), '#A${1 + i % 3}')], today);
+    expect(pageCards(inDays, year: 2026, premium: true), contains(CardId.sinceLast));
   });
 
   test('where a card stands: its progress under its threshold, none once ready or without threshold', () {
@@ -83,15 +96,16 @@ void main() {
     expect(firstPremiumReady(level, year: 2026), CardId.monthLevel);
     expect(firstPremiumReady(of(tracker(), five, [...run(d(2026, 3, 1), 4, '#A2')], today), year: 2026), isNull);
     final occ = of(tracker(cadence: Cadence.occasional, createdAt: '2025-12-01T09:00:00Z'), five.take(3).toList(), [(d(2026, 3, 2), '#A3'), (d(2026, 3, 9), '#A2')], today);
-    expect(firstPremiumReady(occ, year: 2026), CardId.rhythm, reason: 'only when · a scale: Combien de fois is a line of the rhythm card');
-    expect(firstPremiumReady(of(occ.page.copyWith(scale: false), occ.legends, [(d(2026, 3, 2), '#A3'), (d(2026, 3, 9), '#A2')], today), year: 2026), CardId.howMany);
+    expect(firstPremiumReady(occ, year: 2026), isNull, reason: 'two days: « Quand vous lisez » speaks from 3, the rhythm under its threshold');
+    final occ3 = of(occ.page, occ.legends, [(d(2026, 3, 2), '#A3'), (d(2026, 3, 9), '#A2'), (d(2026, 3, 16), '#A2')], today);
+    expect(firstPremiumReady(occ3, year: 2026), CardId.howMany, reason: 'only when · levels in days: « Quand vous lisez »');
     final rhythm = of(tracker(cadence: Cadence.occasional, createdAt: '2026-03-01T09:00:00Z'), five,
         [for (final day in [1, 3, 5, 7, 9]) (d(2026, 3, day), '#A1')], today);
     expect(firstPremiumReady(rhythm, year: 2026), CardId.rhythm, reason: 'under 30 days old: Combien de fois not ready, the rhythm is');
     final both = of(tracker(template: 'reading'), reading, [for (var i = 0; i < 12; i++) (d(2026, 3, 1 + i), i.isEven ? '#R1' : '#R3')], today);
     expect(firstPremiumReady(both, year: 2026), CardId.monthLevel, reason: 'Niveau du mois and Combien de fois both ready: the level first');
     final occLevel = of(tracker(cadence: Cadence.occasional, createdAt: '2025-12-01T09:00:00Z'), five, [...run(d(2026, 3, 1), 8, '#A2')], today);
-    expect(firstPremiumReady(occLevel, year: 2026), CardId.rhythm, reason: 'only when: no Niveau du mois card, whatever the engine could say');
+    expect(firstPremiumReady(occLevel, year: 2026), CardId.howMany, reason: 'only when: no Niveau du mois card, whatever the engine could say; « Quand vous lisez » instead');
   });
 
   group('the days a ready card speaks of, put forward in the grid (task 7)', () {
@@ -185,14 +199,17 @@ void main() {
     final pair = linksOf(links.scale('S', links.range(0, 70), (i) => i < 37), [links.scale('H', links.range(0, 70), (i) => i < 29 || (i >= 37 && i < 46), position: 1)], year: 2026);
     final linked = StatsExtras(links: pair);
 
-    test('only when: the estimate first when on, right after the rhythm when off; the links right before Mois par mois', () {
-      expect(premiumCards(occOn, year: 2026, extras: extrasOf(occOn, year: 2026)), [CardId.estimate, CardId.hero, CardId.sentences, CardId.rhythm, CardId.monthByMonth, CardId.weekday]);
-      expect(premiumCards(occ, year: 2026, extras: extrasOf(occ, year: 2026)), [CardId.hero, CardId.sentences, CardId.rhythm, CardId.estimate, CardId.monthByMonth, CardId.weekday]);
+    test('only when: the estimate first when on; off, in times right before « Les dernières fois », in days not on the page; the links right before Mois par mois', () {
+      expect(premiumCards(occOn, year: 2026, extras: extrasOf(occOn, year: 2026)), [CardId.estimate, CardId.hero, CardId.howMany, CardId.sentences, CardId.monthByMonth, CardId.weekday]);
+      expect(premiumCards(occ, year: 2026, extras: extrasOf(occ, year: 2026)), [CardId.hero, CardId.howMany, CardId.sentences, CardId.monthByMonth, CardId.weekday]);
       expect(premiumCards(occ, year: 2026, extras: StatsExtras(estimate: extrasOf(occ, year: 2026).estimate, links: pair)),
-          [CardId.hero, CardId.sentences, CardId.rhythm, CardId.estimate, CardId.links, CardId.monthByMonth, CardId.weekday]);
+          [CardId.hero, CardId.howMany, CardId.sentences, CardId.links, CardId.monthByMonth, CardId.weekday]);
+      final times = of(occ.page, occ.legends, [for (var i = 0; i < 8; i++) (d(2025, 12, 1 + 14 * i), '#A1')], today);
+      expect(premiumCards(times, year: 2026, extras: StatsExtras(estimate: extrasOf(times, year: 2026).estimate, links: pair)),
+          [CardId.hero, CardId.sentences, CardId.estimate, CardId.rhythm, CardId.links, CardId.monthByMonth, CardId.weekday]);
       final kindsOn = of(occKinds.page.copyWith(estimate: true), occKinds.legends, const [], today);
       expect(premiumCards(kindsOn, year: 2026, extras: StatsExtras(estimate: extrasOf(kindsOn, year: 2026).estimate, links: pair)),
-          [CardId.estimate, CardId.hero, CardId.sentences, CardId.howMany, CardId.rhythm, CardId.links, CardId.monthByMonth, CardId.counts]);
+          [CardId.estimate, CardId.hero, CardId.sentences, CardId.links, CardId.monthByMonth, CardId.colours]);
     });
 
     test('every day: the links right before Mois par mois in each combination', () {

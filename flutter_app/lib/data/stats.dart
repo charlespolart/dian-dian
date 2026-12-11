@@ -878,7 +878,7 @@ class EpisodeLine {
   final int? gapBefore;
   final bool first, ongoing;
 
-  /// Its gap set aside (« sans doute un mois non noté »), « Le compter » to count it.
+  /// Its gap set aside (« ignoré »), « Le compter » to count it.
   final bool ignored;
   const EpisodeLine({required this.start, required this.end, this.intensity, this.gapBefore, this.first = false, this.ongoing = false, this.ignored = false});
 }

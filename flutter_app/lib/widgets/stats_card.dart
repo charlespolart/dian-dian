@@ -50,12 +50,13 @@ Widget? statsCard({
   // A sentence now told in « Ce que disent vos nuits » leaves its own card
   // (the paywall's strip and the examples keep it whole).
   if (!example && !compact && inSentences(t, id) && readiness(t, id, year: year, counted: counted, extras: extras) == null) {
-    final told = id == CardId.rhythm ? rhythmCard(t, year: year, counted: counted)?.habitual != null : true;
+    final told = id == CardId.rhythm ? rhythmCard(t, year: year, legendId: t.occasional ? t.page.rhythmLegendId : null, counted: counted)?.habitual != null : true;
     if (told) return null;
   }
   final lines = <Widget>[];
   // A hero's title, in place of the card's.
   String? heroTitle;
+  Widget? headerTrailing;
   void hero(HeroText h) {
     heroTitle = h.title;
     lines.add(StatsHero(value: h.value, side: h.side));
@@ -163,7 +164,7 @@ Widget? statsCard({
         if (e.counts case final c?) aside(c);
       }
     case CardId.sentences:
-      return _sentences(t: t, year: year, words: words, extras: extras, counted: counted, onSeeIn: onSeeIn);
+      return _sentences(t: t, year: year, words: words, extras: extras, counted: counted, onSeeIn: example || compact ? null : onSeeIn, onSubject: example || compact ? null : onSubject);
     case CardId.howMany:
       final h = howMany(t, year: year);
       if (h == null) return null;
@@ -172,6 +173,12 @@ Widget? statsCard({
       } else if (!t.occasional) {
         // Every day with a « rien »: the Premium hero (« MARS », « 7 jours »).
         hero(words.heroWith(t, h));
+      } else if (t.scale && rhythmUnitOf(t) == RhythmUnit.days) {
+        // « Quand vous lisez »: each level's days over the 12 months.
+        final since = countedFrom(t, year: year) ?? windowOf(t, year: year).from;
+        final line = words.whenLine(t, h, since);
+        if (line == null) return null;
+        say(line);
       } else {
         say(words.howMany(t, h));
         if (words.usual(t, h) case final u?) aside(u);
@@ -216,20 +223,19 @@ Widget? statsCard({
       final r = rhythmCard(t, year: year, legendId: subject, counted: counted);
       if (r == null) return null;
       if (t.occasional && !example && onSubject != null) lines.add(_SubjectPicker(t: t, words: words, onSubject: onSubject));
-      if (t.occasional && t.scale) {
-        // Its header: since the last time, how many times and at what level.
-        final since = [for (final s in sinceLast(t)) if (r.subject.contains(s.legend) && s.daysAgo != null) s.daysAgo!];
-        if (since.isNotEmpty) say(words.sinceLast(SinceLast(_subjectAsLegend(t, r), since.reduce(math.min))));
+      // Only when, in times: « Les dernières fois » — its rhythm, how many
+      // times and at what level are the hero's tiles; here the subject, the
+      // band and the table. An example (the paywall's strip) keeps its
+      // sentence, its only line.
+      final recentCard = t.occasional && !example && !compact;
+      if (recentCard) {
+        heroTitle = words.t('statsPage.title.recent');
+        if (r.progress != null) stands(r.progress!);
+      } else {
+        r.progress != null ? stands(r.progress!) : say(words.rhythm(t, r));
+        if (r.duration != null && r.unit == RhythmUnit.times) aside(words.t('statsPage.rhythm.duration').replaceAll('{d}', words.count(r.duration!, 'day')));
+        if (r.longestWithout != null) aside(words.t('statsPage.rhythm.without').replaceAll('{n}', words.count(r.longestWithout!, 'day')));
       }
-      r.progress != null ? stands(r.progress!) : say(words.rhythm(t, r));
-      if (t.occasional && t.scale) {
-        if (howMany(t, year: year) case final h? when h.progress == null) {
-          say(words.howMany(t, h));
-          if (words.usual(t, h) case final u?) aside(u);
-        }
-      }
-      if (r.duration != null && r.unit == RhythmUnit.times) aside(words.t('statsPage.rhythm.duration').replaceAll('{d}', words.count(r.duration!, 'day')));
-      if (r.longestWithout != null) aside(words.t('statsPage.rhythm.without').replaceAll('{n}', words.count(r.longestWithout!, 'day')));
       // « Les 60 derniers jours (et la suite) » (lot 3).
       if (extras.band.isNotEmpty && !compact) {
         lines.add(_Band(key: const Key('stats.band'), t: t, words: words, days: extras.band, subject: _subjectAsLegend(t, r), color: _subjectColor(t, r)));
@@ -257,35 +263,47 @@ Widget? statsCard({
         say(s);
       }
       if (!example && !compact && onEstimate != null) {
-        // One node for a screen reader: the switch with what it turns on.
-        lines.add(MergeSemantics(
-          child: Row(
-            children: [
-              Expanded(child: Text(words.estimateSwitch(t), style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
-              Switch(key: const Key('stats.estimate.switch'), value: e.on, activeTrackColor: AppColors.accent, onChanged: onEstimate),
-            ],
+        // In the card's header, as the mockups draw it; a screen reader hears
+        // what it turns on.
+        headerTrailing = Semantics(
+          label: words.estimateSwitch(t),
+          child: SizedBox(
+            height: 24,
+            child: FittedBox(
+              child: Switch(key: const Key('stats.estimate.switch'), value: e.on, activeTrackColor: AppColors.accent, onChanged: onEstimate),
+            ),
           ),
-        ));
+        );
       }
       aside(words.mention);
     case CardId.links:
       final l = extras.links;
       if (l.none) return null;
-      for (final (i, link) in l.links.indexed) {
-        if (compact && i > 0) break;
-        if (i > 0) lines.add(const SizedBox(height: 8));
-        for (final s in words.link(link)) {
+      if (compact) {
+        // The paywall's strip: its first link, plainly.
+        for (final s in words.link(l.links.first)) {
           say(s);
         }
-        if (!example && !compact && onSeeLink != null) lines.add(_seeDays(Key('stats.seeDays.links.$i'), words, () => onSeeLink(link)));
-      }
-      if (!compact) {
-        for (final w in l.without) {
-          aside(words.linkWithout(w.other, w.common));
+      } else {
+        // Each link an entry: its sentence, its counts, its own « Voir ces jours ».
+        for (final (i, link) in l.links.indexed) {
+          final two = words.link(link);
+          lines.add(StatsEntry(
+            headline: two.first,
+            counts: two.last,
+            last: i == l.links.length - 1 && l.nearest == null && l.without.isEmpty,
+            link: example || onSeeLink == null ? null : _seeDays(Key('stats.seeDays.links.$i'), words, () => onSeeLink(link)),
+          ));
         }
         if (l.nearest case final n?) {
-          if (lines.isNotEmpty) lines.add(const SizedBox(height: 6));
-          lines.add(_ProgressLine(key: const Key('stats.progress.links'), text: words.linkProgress(n, t), progress: n.progress, color: _firstColor(t)));
+          final w = words.linkOnItsWay(n, t);
+          if (lines.isNotEmpty) lines.add(const SizedBox(height: 4));
+          lines.add(_ProgressLine(key: const Key('stats.progress.links'), label: w.title, text: w.label, progress: n.progress, color: _firstColor(t)));
+          lines.add(Padding(padding: const EdgeInsets.only(top: 6), child: Text(w.sub, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted))));
+        }
+        if (l.without.isNotEmpty) {
+          if (lines.isNotEmpty) lines.add(const SizedBox(height: 8));
+          aside(words.linkWithoutAll(l.without));
         }
       }
       if (lines.isEmpty) return null;
@@ -315,13 +333,13 @@ Widget? statsCard({
     title: heroTitle ?? words.cardTitle(t, id),
     // The free stat on offer (the mockups' accent card).
     highlight: id == CardId.monthVsLast && !example && !compact,
-    trailing: example
+    trailing: headerTrailing ?? (example
         ? Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(border: Border.all(color: AppColors.textMuted), borderRadius: BorderRadius.circular(4)),
             child: Text(words.t('statsPage.example').toUpperCase(), style: AppFonts.pixel(fontSize: 8, color: AppColors.textMuted)),
           )
-        : null,
+        : null),
     children: [
       ...lines,
       // « Voir ces jours dans la grille › » (never given to an example).
@@ -342,6 +360,7 @@ Widget? _sentences({
   required StatsExtras extras,
   required Set<DateTime> counted,
   void Function(CardId id, Set<DateTime> days)? onSeeIn,
+  ValueChanged<String?>? onSubject,
 }) {
   final entries = <(CardId, String, EntryText, Set<DateTime>?)>[];
   Set<DateTime>? daysFor(CardId id) => daysOf(t, id, year: year, legendId: t.occasional ? t.page.rhythmLegendId : null, counted: counted, extras: extras);
@@ -353,20 +372,33 @@ Widget? _sentences({
       if (extras.favourites[l.id] case final f?) entries.add((CardId.colours, 'favourite.${l.id}', words.favouriteEntry(l, f), f.days));
     }
   }
+  Progress? rhythmOnItsWay;
   if (inSentences(t, CardId.rhythm)) {
-    final r = rhythmCard(t, year: year, counted: counted);
+    final r = rhythmCard(t, year: year, legendId: t.occasional ? t.page.rhythmLegendId : null, counted: counted);
     if (r != null && r.habitual != null) entries.add((CardId.rhythm, 'rhythm', words.rhythmEntry(t, r), daysFor(CardId.rhythm)));
+    if (r != null && r.progress != null) rhythmOnItsWay = r.progress;
   }
   if (extras.weekday case final n?) entries.add((CardId.weekday, 'weekday', words.weekdayEntry(t, n), n.days));
   if (special(t, year: year) case final s? when s.progress == null) {
     entries.add((CardId.special, 'special', words.specialEntry(t, s), daysFor(CardId.special)));
   }
-  if (entries.isEmpty) return null;
+  // Only when, in days: the rhythm's sentence follows the whole tracker or
+  // one colour — its choice, here now that the page has no rhythm card. A
+  // colour too rare for a rhythm keeps the card, its progress and the choice
+  // to go back.
+  final pick = onSubject != null && t.occasional && inSentences(t, CardId.rhythm) && [for (final l in _shown(t)) if (!l.nothing) l].length >= 2;
+  if (entries.isEmpty && !(pick && rhythmOnItsWay != null)) return null;
   final see = words.t(words.unitOf(t) == 'night' ? 'statsPage.seeNights' : 'statsPage.seeDays');
   return StatsFrame(
     key: const Key('stats.card.sentences'),
     title: words.cardTitle(t, CardId.sentences),
     children: [
+      if (pick) _SubjectPicker(t: t, words: words, onSubject: onSubject),
+      if (pick && rhythmOnItsWay != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: _ProgressLine(key: const Key('stats.progress.rhythm'), text: words.progressLine(t, CardId.rhythm, rhythmOnItsWay), progress: rhythmOnItsWay, color: _firstColor(t)),
+        ),
       for (final (i, (id, name, e, days)) in entries.indexed)
         StatsEntry(
           headline: e.headline,
@@ -1055,53 +1087,73 @@ class _Recent extends StatelessWidget {
     final dateStyle = AppFonts.dot(fontSize: 12, color: AppColors.text);
     return Padding(
         padding: const EdgeInsets.only(top: 8),
-        // In the largest text the row is shared: the date half at most,
-        // « Le compter » three tenths (its words go to a second line), the
-        // rest for the words between — nothing overflows.
+        // In the largest text the row is shared: the date half at most, the
+        // gap column (« Le compter » under its count) a third at most, the
+        // rest for the level between — nothing overflows.
         child: LayoutBuilder(builder: (context, constraints) {
           final row = constraints.maxWidth;
           final dateWidth = _dateWidth(context, dateStyle, row);
           return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(words.t('statsPage.rhythm.recent'), style: AppFonts.pixel(fontSize: 9, color: AppColors.textMuted)),
-            const SizedBox(height: 4),
-            for (final e in recent.reversed)
-              Padding(
+            // As the mockups draw it, a table: the date, the day's dot and
+            // its level (« en cours » after it), the gap at the right — « la
+            // 1re », « 22 j », a gap set aside greyed « 59 j · ignoré ».
+            for (final (i, e) in recent.reversed.indexed)
+              Container(
                 key: Key('stats.recent.${e.start.toIso8601String().substring(0, 10)}'),
-                padding: const EdgeInsets.symmetric(vertical: 2),
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: i == recent.length - 1 ? null : BoxDecoration(border: Border(bottom: BorderSide(color: Color.lerp(AppColors.shellBorder, AppColors.shell, 0.4)!))),
+                // On one line with the gap; « Le compter » under it.
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(width: dateWidth, child: Text(words.date(e.start), style: dateStyle)),
-                    if (e.intensity != null) ...[_Dot(color: _colorOf(e.intensity!.color), size: 8), const SizedBox(width: 4)],
+                    if (e.intensity != null) ...[Padding(padding: const EdgeInsets.only(top: 5), child: _Dot(color: _colorOf(e.intensity!.color), size: 8)), const SizedBox(width: 6)],
                     Expanded(
                       child: Text(
-                        [
-                          if (e.intensity != null) e.intensity!.label,
-                          if (e.first) words.t('statsPage.rhythm.first') else if (e.gapBefore != null) words.t('statsPage.rhythm.after').replaceAll('{n}', '${e.gapBefore}'),
-                          if (e.ongoing) words.t('statsPage.rhythm.ongoing'),
-                          if (e.ignored) words.t('statsPage.rhythm.ignored'),
-                        ].join(' · '),
-                        style: AppFonts.dot(fontSize: 12, color: e.ignored ? Color.lerp(AppColors.textMuted, AppColors.shell, 0.45) : AppColors.textMuted),
+                        [if (e.intensity != null) e.intensity!.label, if (e.ongoing) words.t('statsPage.rhythm.ongoing')].join(' · '),
+                        style: AppFonts.dot(fontSize: 12, color: AppColors.text),
                       ),
                     ),
-                    if (e.ignored && onCount != null)
-                      PressScale(
-                        key: Key('stats.count.${e.start.toIso8601String().substring(0, 10)}'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => onCount!(e.start),
-                        // A finger's target (44 pt), not the height of its words.
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: 44, maxWidth: row * 0.3),
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 12),
-                            child: Center(
-                              widthFactor: 1,
-                              child: Text(words.t('statsPage.rhythm.count'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
-                            ),
+                    const SizedBox(width: 8),
+                    // The gap column, at the right: its count, and under a gap
+                    // set aside its « Le compter » (a finger's 44 pt). A third
+                    // of the row at most: the largest text never overflows.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: row * 0.35),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            e.first
+                                ? words.t('statsPage.rhythm.first')
+                                : [
+                                    if (e.gapBefore != null) words.t('statsPage.rhythm.gap').replaceAll('{n}', '${e.gapBefore}'),
+                                    if (e.ignored) words.t('statsPage.rhythm.ignored'),
+                                  ].join(' · '),
+                            textAlign: TextAlign.right,
+                            style: AppFonts.dot(fontSize: 12, color: e.ignored ? Color.lerp(AppColors.textMuted, AppColors.shell, 0.45) : AppColors.textMuted),
                           ),
-                        ),
+                          if (e.ignored && onCount != null)
+                            PressScale(
+                              key: Key('stats.count.${e.start.toIso8601String().substring(0, 10)}'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => onCount!(e.start),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  widthFactor: 1,
+                                  heightFactor: 1,
+                                  child: Text(words.t('statsPage.rhythm.count'), textAlign: TextAlign.right, style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
+                    ),
                   ],
                 ),
               ),

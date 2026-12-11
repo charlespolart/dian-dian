@@ -47,12 +47,11 @@ enum CardId {
 }
 
 /// The cards whose sentence, once ready, is an entry of [CardId.sentences]
-/// (the weekday card keeps its chart). The rhythm only every day with a
-/// « rien »: only when, its card keeps « Rythme de … », the subject the
-/// estimate and the band follow.
+/// (the weekday card keeps its chart). The rhythm when counted in days;
+/// in times it is the hero's tiles, its card « Les dernières fois ».
 bool inSentences(TrackerDays t, CardId id) => switch (id) {
       CardId.trend || CardId.special => true,
-      CardId.rhythm => !t.occasional && t.nothing != null,
+      CardId.rhythm => rhythmUnitOf(t) == RhythmUnit.days && (t.occasional || t.nothing != null),
       _ => false,
     };
 
@@ -103,14 +102,32 @@ StatsExtras extrasOf(TrackerDays t, {required int year, List<TrackerDays> others
 List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras = StatsExtras.none}) {
   final e = extras.estimate;
   final links = [if (!extras.links.none) CardId.links];
+  if (t.occasional && rhythmUnitOf(t) == RhythmUnit.days) {
+    // In days (Lecture, Sport, Sorties), as their mockups draw them: the hero,
+    // « Quand vous lisez » (levels), the sentences — the rhythm among them —
+    // the links, the charts. No « Les dernières fois », no band: a list of
+    // runs of days says nothing the sentences don't.
+    return [
+      if (e != null && e.on) CardId.estimate,
+      CardId.hero,
+      if (t.scale) CardId.howMany,
+      CardId.sentences,
+      ...links,
+      CardId.monthByMonth,
+      t.scale ? CardId.weekday : CardId.colours,
+    ];
+  }
   if (t.occasional) {
+    // In times (Migraine, Cycle), as their mockups draw them: the hero and its
+    // tiles, « Prochaine fois », « Les dernières fois » (the rhythm card, its
+    // band and its table), the links.
     return [
       if (e != null && e.on) CardId.estimate,
       CardId.hero,
       CardId.sentences,
       if (!t.scale) CardId.howMany,
-      CardId.rhythm,
       if (e != null && !e.on) CardId.estimate,
+      CardId.rhythm,
       ...links,
       CardId.monthByMonth,
       t.scale ? CardId.weekday : CardId.counts,
@@ -153,8 +170,10 @@ List<CardId> pageCards(TrackerDays t, {required int year, required bool premium,
     // Only when, in times: its hero says what the tiles would (the mockups).
     if (!(t.occasional && rhythmUnitOf(t) == RhythmUnit.times)) CardId.figures,
     ...premiumCards(t, year: year, extras: extras),
+    // « Depuis la dernière fois » is the hero's (only when in times; at a
+    // level, « Combien de fois » says it): never twice on the page.
     for (final c in freeCards.skip(1))
-      if (!(c == CardId.sinceLast && t.occasional && t.scale)) c,
+      if (!(c == CardId.sinceLast && t.occasional && (t.scale || rhythmUnitOf(t) == RhythmUnit.times))) c,
   ];
 }
 
@@ -254,7 +273,10 @@ bool _levelReady(TrackerDays t, int year) {
 
 bool _howManyReady(TrackerDays t, int year) {
   final h = howMany(t, year: year);
-  return h != null && h.progress == null;
+  if (h == null || h.progress != null) return false;
+  // « Quand vous lisez » (only when, levels, in days) speaks from 3 days.
+  if (t.occasional && t.scale && rhythmUnitOf(t) == RhythmUnit.days) return h.usualCounts.values.fold<int>(0, (n, c) => n + c) >= 3;
+  return true;
 }
 
 /// The first Premium card ready, for chantier 6's « stats prêtes » pop-up:
@@ -264,13 +286,14 @@ CardId? firstPremiumReady(TrackerDays t, {required int year}) {
   // Only a card the page has.
   final cards = premiumCards(t, year: year);
   if (cards.contains(CardId.monthLevel) && _levelReady(t, year)) return CardId.monthLevel;
-  // Only when · a scale: « Combien de fois » is a line of the rhythm card's header.
+  // Only when · a scale in times: how many times is the hero's tiles.
   if (_howManyReady(t, year)) {
     if (cards.contains(CardId.howMany)) return CardId.howMany;
-    if (t.occasional && t.scale) return CardId.rhythm;
+    if (t.occasional && t.scale) return CardId.hero;
   }
   final card = t.occasional ? CardId.rhythm : CardId.colours;
-  if (!cards.contains(card)) return null;
+  // Only when in days: the rhythm is a sentence of the page; the pop-up draws it alone.
+  if (!cards.contains(card) && !(t.occasional && inSentences(t, CardId.rhythm))) return null;
   final subjects = t.occasional ? <String?>[null] : <String?>[for (final l in t.legends) if (!l.nothing) l.id];
   for (final s in subjects) {
     if (rhythmCard(t, year: year, legendId: s) case final r? when r.progress == null) return card;

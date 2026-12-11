@@ -143,7 +143,7 @@ class StatsWords {
             'spending' => 'noSpendDays',
             _ => 'longestWithoutRest',
           }),
-        CardId.howMany => title(d.scale ? 'howMany' : 'howManyKinds'),
+        CardId.howMany => d.occasional && d.scale && rhythmUnitOf(d) == RhythmUnit.days ? whenTitle(d) : title(d.scale ? 'howMany' : 'howManyKinds'),
         CardId.rhythm => switch (d.legends.where((l) => l.id == d.page.rhythmLegendId && !l.nothing).firstOrNull) {
             final l? when d.occasional => _fill('statsPage.rhythm.of', {'label': l.label}),
             _ => title('rhythm'),
@@ -539,6 +539,65 @@ class StatsWords {
     final gap = number(r.habitual!), n = count(r.gaps, 'gap');
     if (r.shortest == r.longest) return _fill('statsPage.rhythm.habitualSame', {'gap': gap, 'n': n});
     return _fill('statsPage.rhythm.habitual', {'gap': gap, 'range': _fill('statsPage.range', {'a': r.shortest, 'b': count(r.longest, 'day')}), 'n': n});
+  }
+
+  // --- « Quand vous lisez », the links' lines --------------------------------
+
+  /// « Quand vous lisez » (Lecture), « Quand vous faites du sport », « Quand
+  /// vous étudiez », « À quel niveau » (one's own).
+  String whenTitle(TrackerDays d) => switch (shapeOf(d.page, d.legends).template?.id) {
+        final id? when const {'reading', 'exercise', 'study'}.contains(id) => t('statsPage.title.when.$id'),
+        _ => t('statsPage.title.when.other'),
+      };
+
+  /// « Le plus souvent 15 min (17 fois), puis 30 min (16 fois), puis 1 h et +
+  /// (7 fois), depuis le 24 août. » — each level's days over the 12 months,
+  /// most first (a tie: the higher level first); null under 3 days.
+  String? whenLine(TrackerDays d, HowMany h, DateTime since) {
+    final levels = [for (final l in d.levels) if ((h.usualCounts[l.id] ?? 0) > 0) (l, h.usualCounts[l.id]!)];
+    if (levels.fold<int>(0, (n, e) => n + e.$2) < 3) return null;
+    final order = {for (final (i, l) in d.levels.indexed) l.id: i};
+    levels.sort((a, b) => b.$2 != a.$2 ? b.$2.compareTo(a.$2) : order[a.$1.id]!.compareTo(order[b.$1.id]!));
+    final parts = [
+      for (final (i, (l, n)) in levels.indexed) _fill(i == 0 ? 'statsPage.when.first' : 'statsPage.when.then', {'label': l.label, 'n': count(n, 'time')}),
+    ];
+    return _fill('statsPage.when.since', {'list': parts.join(lang == Language.zhCN || lang == Language.zhTW ? '，' : ', '), 'date': date(since)});
+  }
+
+  /// A pair on its way, as the mockup draws it: « Lien avec Sommeil », « 5 /
+  /// 10 jours de Migraine », « Jours de Migraine notés aussi dans Sommeil. Il
+  /// en faut 10. »
+  ({String title, String label, String sub}) linkOnItsWay(PairProgress p, TrackerDays page) {
+    final title = _fill('statsPage.link.onItsWay', {'other': p.other.page.title});
+    final v = {'have': p.progress.have, 'need': p.progress.need};
+    final g = p.group;
+    if (g == null) {
+      return (title: title, label: _fill('statsPage.link.onItsWay.days', v), sub: _fill('statsPage.link.onItsWay.common', v));
+    }
+    final also = g.t.page.id == page.page.id ? p.other : page;
+    // A whole tracker's days read plainly (« Jours de Migraine »); a side
+    // with a colour or a level keeps its name first (« Sans Migraine : … »).
+    if (g.colour == null && p.onGroup && g.kind != SideKind.scale) {
+      final named = {...v, 'name': g.t.page.title, 'other': also.page.title};
+      return (title: title, label: _fill('statsPage.link.onItsWay.daysOf', named), sub: _fill('statsPage.link.onItsWay.groupOf', named));
+    }
+    return (
+      title: title,
+      label: _fill('statsPage.link.onItsWay.days', v),
+      sub: _fill('statsPage.link.onItsWay.group', {...v, 'side': linkSide(g, on: p.onGroup), 'other': also.page.title}),
+    );
+  }
+
+  /// The trackers tested without a link, in one line: « Pas de lien net avec
+  /// Cycle, Migraine et Sorties, sur 340 à 355 jours notés en commun. »
+  String linkWithoutAll(List<({TrackerDays other, int common})> without) {
+    if (without.length == 1) return linkWithout(without.single.other, without.single.common);
+    final names = [for (final w in without) w.other.page.title];
+    final list = '${names.sublist(0, names.length - 1).join(t('statsPage.comma'))}${t('statsPage.link.and')}${names.last}';
+    final commons = [for (final w in without) w.common];
+    final low = commons.reduce(math.min), high = commons.reduce(math.max);
+    final n = low == high ? count(low, 'day') : _fill('statsPage.range.days', {'a': low, 'b': high});
+    return _fill('statsPage.link.withoutAll', {'list': list, 'n': n});
   }
 
   // --- « Ce que disent vos nuits »: each entry, its sentence then its counts --
