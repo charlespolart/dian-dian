@@ -140,7 +140,9 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
     FocusScope.of(context).unfocus();
     setState(() {
       _sheet = t;
-      _sheetName.text = t.title(lang.lang);
+      // Habitudes names one habit (a tracker per habit): no name to keep,
+      // the field asks which one (Charles, 2026-12-11: « il track rien en particulier »).
+      _sheetName.text = t.id == 'habits' ? '' : t.title(lang.lang);
       _sheetCadence = t.cadence;
       _sheetReminder = t.reminder;
       _sheetReminderBefore = null;
@@ -413,10 +415,11 @@ class _CreateTrackerDialogState extends State<CreateTrackerDialog> {
         SettingTitle(lang.t('sheet.name'), muted: true),
         TextField(
           controller: _sheetName,
+          autofocus: t.id == 'habits',
           inputFormatters: const [Utf16LengthLimit(35)],
           style: AppFonts.dot(fontSize: 14, color: AppColors.inputText),
           decoration: InputDecoration(
-            hintText: lang.t('tracker.titleHint'),
+            hintText: lang.t(t.id == 'habits' ? 'sheet.habitHint' : 'tracker.titleHint'),
             counterText: '',
             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             isDense: true,

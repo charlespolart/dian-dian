@@ -105,6 +105,28 @@ void main() {
     expect(h.events, isEmpty, reason: 'a template is counted by the server, without the account');
   });
 
+  testWidgets('Habits names one habit: the name starts empty and asks which one; « Create » waits for it (Charles, 2026-12-11)', (tester) async {
+    final h = await open(tester);
+    await tapText(tester, 'Habits');
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, '', reason: '« Habits » tracks nothing in particular');
+    expect(field.decoration!.hintText, 'Which habit? e.g. Meditate');
+    expect(field.focusNode?.hasFocus ?? field.autofocus, isTrue, reason: 'the keyboard opens on the question');
+    expect(find.text('One habit per tracker: give it its name. “Rest” is a day off on purpose.'), findsOneWidget);
+    await tapText(tester, 'Create');
+    expect([h.closed, h.sink.log], [isFalse, isEmpty], reason: 'nothing made without a name');
+    await tester.enterText(find.byType(TextField), 'Meditate');
+    await tester.pump();
+    await tapText(tester, 'Create');
+    expect([h.created['title'], h.created['template']], ['Meditate', 'habits']);
+  });
+
+  testWidgets('Habits in French: « Quelle habitude ? »', (tester) async {
+    await open(tester, language: Language.fr);
+    await tapText(tester, 'Habitudes');
+    expect(tester.widget<TextField>(find.byType(TextField)).decoration!.hintText, 'Quelle habitude\u00A0? ex.\u00A0: Méditer');
+  });
+
   testWidgets('on a template\'s sheet: renamed, « Only when it happens » puts the reminder to No', (tester) async {
     final h = await open(tester);
     await tapText(tester, 'Exercise');

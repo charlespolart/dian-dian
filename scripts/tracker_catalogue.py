@@ -36,7 +36,11 @@ templates = [
    'old': [leg('#FA5252', lab('1 h+', '1 h+', '1 小时+', '1 小時+')), leg('#FF8787', lab('30 min', '30 min', '30 分钟', '30 分鐘')),
            leg('#FFA8A8', lab('A few pages', 'Quelques pages', '几页', '幾頁')), leg('#FFC9C9', lab('None', 'Rien', '没读', '沒讀'), nothing=True)]}},
  {'id': 'habits', 'cadence': 'daily', 'scale': True, 'reminder': 'evening', 'estimate': False,
-  'title': lab('Habits', 'Habitudes', '习惯', '習慣'), 'usage': None,
+  'title': lab('Habits', 'Habitudes', '习惯', '習慣'),
+  # One habit per tracker, named by the person (Charles, 2026-12-11: « il track rien en particulier »).
+  'usage': lab('One habit per tracker: give it its name. “Rest” is a day off on purpose.',
+               'Une habitude par tracker\u00a0: donnez-lui son nom. «\u00a0Repos\u00a0» est un jour sans, prévu.',
+               '一个追踪器记录一个习惯：给它起个名字。“休息”是有意安排的休息日。', '一個追蹤器記錄一個習慣：給它取個名字。「休息」是有意安排的休息日。'),
   'forms': {
    'new': [leg('#20C997', lab('Done', 'Fait', '完成')), leg('#63E6BE', lab('Halfway', 'À moitié', '一半')),
            leg('#FFD8A8', lab('Rest', 'Repos', '休息'), in_scale=False, nothing=True), leg('#FFA94D', lab('Missed', 'Raté', '错过', '錯過'))],

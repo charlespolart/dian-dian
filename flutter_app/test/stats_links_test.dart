@@ -229,4 +229,18 @@ void main() {
     final side = sidesOf(t, window: (from: day(0), to: day(10))).single;
     expect([side.noted.length, side.on.length], [4, 2]);
   });
+
+  test('Habitudes: Raté, its bottom, counts « off » as Repos does — the days « avec » are the days done (Charles, 2026-12-11)', () {
+    final p = PageModel(id: 'Hab', userId: 'u', title: 'Méditer', year: 2026, position: 0, createdAt: '2026-01-01T08:00:00Z', cadence: Cadence.daily, scale: true, template: 'habits');
+    final ls = [
+      LegendModel(id: 'h0', pageId: 'Hab', color: '#h0', label: 'Fait', position: 0, createdAt: ''),
+      LegendModel(id: 'h1', pageId: 'Hab', color: '#h1', label: 'À moitié', position: 1, createdAt: ''),
+      LegendModel(id: 'h2', pageId: 'Hab', color: '#h2', label: 'Repos', position: 2, createdAt: '', inScale: false, nothing: true),
+      LegendModel(id: 'h3', pageId: 'Hab', color: '#h3', label: 'Raté', position: 3, createdAt: ''),
+    ];
+    final t = tracker(p, ls, {0: 0, 1: 1, 2: 2, 3: 3, 4: 3, 5: 0});
+    final side = sidesOf(t, window: (from: day(0), to: day(10))).single;
+    expect([side.noted.length, side.on.length], [6, 3]);
+    expect([for (final d in side.on) d.day]..sort(), [1, 2, 6], reason: 'Fait, À moitié, Fait: never Raté nor Repos');
+  });
 }
