@@ -7,6 +7,7 @@ import 'package:dian_dian/data/stats_cards.dart';
 import 'package:dian_dian/data/stats_links.dart';
 import 'package:dian_dian/data/upsell.dart';
 import 'package:dian_dian/providers/language_provider.dart';
+import 'package:dian_dian/theme/app_theme.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
 import 'package:dian_dian/widgets/upsell_dialog.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
@@ -77,10 +78,27 @@ void main() {
     expect(find.text('Premium la tient à jour, avec toutes les autres stats de Sommeil.'), findsOneWidget);
   });
 
-  testWidgets('a link: the two trackers and their days in common, never which way', (tester) async {
+  testWidgets('a link: the two trackers and their days in common, never which way — « Nouveau », then the news, then the days (the mockup and the spec)', (tester) async {
     await open(tester, UpsellLink(link));
-    expect(find.text('Un lien apparaît'), findsOneWidget);
-    expect(find.text('Entre Sommeil et Humeur, sur 70 jours notés dans les deux. Premium vous montre lequel, avec ses comptes.'), findsOneWidget);
+    expect(find.text('Nouveau'), findsOneWidget);
+    expect(find.text('Un lien apparaît entre Sommeil et Humeur.'), findsOneWidget);
+    expect(find.text('Sur 70 jours notés dans les deux. Premium vous montre lequel, avec ses comptes.'), findsOneWidget);
+    final ys = [for (final t in ['Nouveau', 'Un lien apparaît entre Sommeil et Humeur.', 'Sur 70 jours notés dans les deux. Premium vous montre lequel, avec ses comptes.']) tester.getTopLeft(find.text(t)).dy];
+    expect(ys, [...ys]..sort());
+  });
+
+  // The mockup of 2026-11-24 (histoire 9, panels 1 and 2): parity pass.
+  testWidgets('as the mockup draws it: a small title, the news in large words, a full-width accent button, « Plus tard » in plain words', (tester) async {
+    await open(tester, UpsellStatsReady(sommeil, CardId.monthLevel), trialDays: 7);
+    double size(String text) => tester.widget<Text>(find.text(text)).style!.fontSize!;
+    expect(size('Nouveau pour Sommeil'), 11);
+    expect(size('Une stat Premium est prête\u00A0: Niveau du mois.'), 16);
+    final button = find.byKey(const Key('upsell.button'));
+    expect((tester.widget<Container>(button).decoration! as BoxDecoration).color, AppColors.accent);
+    expect(tester.getSize(button).width, closeTo(tester.getSize(find.byKey(const Key('stats.card.monthLevel'))).width, 1), reason: 'as wide as the card');
+    expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
+    expect(tester.widget<Text>(find.text('Plus tard')).style!.fontFamily, isNot(tester.widget<Text>(find.text('Essayer 7 jours gratuits')).style!.fontFamily),
+        reason: '« Plus tard » in the words\' font, not the button\'s');
   });
 
   testWidgets('the year end: the year and its days noted', (tester) async {
@@ -177,7 +195,7 @@ void main() {
 
   test('every word of the pop-up in the four languages; « gratuit » only on the trial\'s button', () {
     final keys = [for (final k in LanguageProvider.keysOf(Language.fr)) if (k.startsWith('upsell.')) k];
-    expect(keys, hasLength(13));
+    expect(keys, hasLength(14));
     for (final lang in Language.values) {
       for (final k in keys) {
         expect(LanguageProvider.textOf(lang, k), isNotNull, reason: '$lang $k');

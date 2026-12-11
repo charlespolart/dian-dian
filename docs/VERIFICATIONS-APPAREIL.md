@@ -188,6 +188,7 @@ Les builds de la release parlent au serveur de production : les comptes créés 
   > Simulateur, Fable, 2026-12-10 : Cycle gardé parmi les trois, colorié aujourd'hui → rien ; témoin dans le même état, Sommeil → la pop-up. Le sujet et le lien sans Cycle : upsell_proposer_test.
 - [x] [sim] Verrouiller juste après avoir colorié (pendant les 1,5 s ou la réclamation) → rien au retour ; en mode avion → rien ; Premium → jamais ; un compte sans adresse dans sa première semaine → l'invitation d'abord (chantier 6)
   > Simulateur, Fable, 2026-12-10 : verrouillé 0,3 s après OK → rien au retour, aucune réclamation ; backend arrêté → rien ; Premium → rien ; le jour de l'invitation → rien (elle passe d'abord).
+- [ ] La pop-up, comme la maquette (2026-12-11) : un petit titre (« NOUVEAU POUR SOMMEIL », « NOUVEAU » pour un lien), la nouvelle en grands mots (« Un lien apparaît entre Sommeil et Humeur. », puis « Sur N jours notés dans les deux… » plus petit), la carte, le bouton à l'accent sur toute la largeur, « Plus tard » en mots simples ; le mur ouvert depuis un lien montre « Un lien apparaît entre… » en tête ; en chinois et en grand texte, rien de coupé
 - [ ] [sim] En paysage → les deux boutons visibles ; VoiceOver → le titre lu comme un en-tête, les deux actions comme des boutons (chantier 6)
   > Simulateur, Fable, 2026-12-10 : le paysage : l'iPad ; VoiceOver : téléphone.
 

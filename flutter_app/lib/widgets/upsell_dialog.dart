@@ -21,8 +21,8 @@ Wall forUpsell(UpsellDue due) => switch (due) {
       UpsellYearEnd() => Wall.upsellYearEnd,
     };
 
-/// What the pop-up says: its title, its first line, and for a stat ready
-/// the line under its card.
+/// What the pop-up says: its title, its first line, and the line under it
+/// (under its card for a stat ready; a link's days in common).
 ({String title, String lead, String? after}) upsellWords(UpsellDue due, StatsWords words) {
   String fill(String key, Map<String, Object> values) {
     var s = words.t(key);
@@ -47,8 +47,8 @@ Wall forUpsell(UpsellDue due) => switch (due) {
       ),
     UpsellLink(:final link) => (
         title: words.t('upsell.link.title'),
-        lead: fill('upsell.link.body', {'a': link.condition.t.page.title, 'b': link.outcome.t.page.title, 'n': link.common}),
-        after: null,
+        lead: fill('upsell.link.body', {'a': link.condition.t.page.title, 'b': link.outcome.t.page.title}),
+        after: fill('upsell.link.after', {'n': link.common}),
       ),
     UpsellYearEnd(:final year, :final days) => (
         title: fill('upsell.yearEnd.title', {'y': year}),
@@ -126,9 +126,12 @@ class UpsellDialog extends StatelessWidget {
     final card = upsellCard(due, words);
     final days = trialDays;
     final button = days != null && days >= 2 ? lang.t('upsell.try').replaceAll('{days}', '$days') : lang.t('upsell.discover');
+    // Drawn as the mockup of 2026-11-24 (histoire 9): a small title, the news
+    // in large words, the card, a full-width accent button, « Plus tard ».
     return AppDialog(
       footer: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
             button: true,
@@ -138,26 +141,27 @@ class UpsellDialog extends StatelessWidget {
             child: PressScale(
               onTap: () => Navigator.of(context).pop(true),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-                decoration: BoxDecoration(
-                  color: AppColors.btnAdd,
-                  border: Border.all(color: AppColors.btnAddBorder),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(button, textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 12, color: AppColors.btnAddText)),
+                key: const Key('upsell.button'),
+                constraints: const BoxConstraints(minHeight: 46),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(12)),
+                child: Text(button, textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 13, color: Colors.white)),
               ),
             ),
           ),
-          Semantics(
-            button: true,
-            excludeSemantics: true,
-            label: lang.t('upsell.later'),
-            onTap: () => Navigator.of(context).pop(false),
-            child: WordButton(
+          Center(
+            child: Semantics(
+              button: true,
+              excludeSemantics: true,
               label: lang.t('upsell.later'),
               onTap: () => Navigator.of(context).pop(false),
-              style: AppFonts.pixel(fontSize: 11, color: AppColors.textMuted),
-              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: WordButton(
+                label: lang.t('upsell.later'),
+                onTap: () => Navigator.of(context).pop(false),
+                style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
             ),
           ),
         ],
@@ -170,14 +174,14 @@ class UpsellDialog extends StatelessWidget {
           children: [
             Semantics(
               header: true,
-              child: Text(said.title, textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 16, color: AppColors.title)),
+              child: Text(said.title, textAlign: TextAlign.center, style: AppFonts.pixel(fontSize: 11, color: AppColors.title)),
             ),
             const SizedBox(height: 12),
-            Text(said.lead, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+            Text(said.lead, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 16, color: AppColors.text)),
             if (card != null) ...[const SizedBox(height: 12), card],
             if (said.after case final after?) ...[
               const SizedBox(height: 12),
-              Text(after, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+              Text(after, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 12.5, color: AppColors.text)),
             ],
             const SizedBox(height: 8),
           ],
