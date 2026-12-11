@@ -128,7 +128,11 @@ class StatsWords {
   String badge(TrackerDays d, {int? trialDay}) {
     final shape = shapeOf(d.page, d.legends);
     final name = shape.template?.title(lang) ?? '';
-    final suffix = trialDay != null ? _fill('statsPage.badge.trial', {'n': trialDay}) : d.occasional ? t('statsPage.badge.occasional') : null;
+    final suffix = trialDay != null
+        ? _fill('statsPage.badge.trial', {'n': trialDay})
+        : d.occasional
+            ? t('statsPage.badge.occasional')
+            : null;
     if (suffix != null) {
       final head = switch (shape.badge) {
         ShapeBadge.template => _fill('statsPage.badge.templateName', {'name': name}),
@@ -157,7 +161,9 @@ class StatsWords {
             'spending' => 'noSpendDays',
             _ => 'longestWithoutRest',
           }),
-        CardId.howMany => d.occasional && d.scale && rhythmUnitOf(d) == RhythmUnit.days ? whenTitle(d) : title(d.scale ? 'howMany' : 'howManyKinds'),
+        CardId.howMany => d.occasional && d.scale && rhythmUnitOf(d) == RhythmUnit.days
+            ? whenTitle(d)
+            : title(d.scale ? 'howMany' : 'howManyKinds'),
         CardId.rhythm => switch (d.legends.where((l) => l.id == d.page.rhythmLegendId && !l.nothing).firstOrNull) {
             final l? when d.occasional => _fill('statsPage.rhythm.of', {'label': l.label}),
             _ => title('rhythm'),
@@ -196,7 +202,8 @@ class StatsWords {
   /// « Ce que disent vos nuits », « Ce que dit votre lecture », « Ce que dit
   /// Énergie ».
   String sentencesTitle(TrackerDays d) => switch (_template(d)?.id) {
-        final id? when const {'sleep', 'mood', 'exercise', 'reading', 'habits', 'cycle', 'study', 'spending', 'emotions'}.contains(id) => t('statsPage.title.sentences.$id'),
+        final id? when const {'sleep', 'mood', 'exercise', 'reading', 'habits', 'cycle', 'study', 'spending', 'emotions'}.contains(id) =>
+          t('statsPage.title.sentences.$id'),
         _ => _fill('statsPage.title.sentences.other', {'name': d.page.title}),
       };
 
@@ -210,7 +217,9 @@ class StatsWords {
     // Sommeil's « Votre nuit moyenne, mois par mois » (the mockup): its month's average, in hours.
     final hours = id == CardId.monthLevel && chartsInHours(d);
     final title = cardTitle(d, id);
-    if (readiness(d, id, year: year, legendId: d.occasional ? d.page.rhythmLegendId : null, counted: counted) case final p?) return (title: title, sub: progressLine(d, id, p));
+    if (readiness(d, id, year: year, legendId: d.occasional ? d.page.rhythmLegendId : null, counted: counted) case final p?) {
+      return (title: title, sub: progressLine(d, id, p));
+    }
     final from = hours || const [CardId.monthByMonth, CardId.weekday, CardId.colours, CardId.counts].contains(id)
         // Month by month, as its chart: from the year shown's start (or the tracker's).
         ? countedFrom(d, year: year, yearShown: id == CardId.monthByMonth || hours)
@@ -241,7 +250,8 @@ class StatsWords {
   /// What a ready stat tells, in the free list (« combien, quand, et depuis quand »).
   String? _tells(CardId id, TrackerDays d) => switch (id) {
         CardId.hero => t('statsPage.tells.hero.${heroKind(d)}'),
-        CardId.monthLevel || CardId.trend || CardId.howMany || CardId.special || CardId.monthByMonth || CardId.weekday || CardId.rhythm || CardId.colours || CardId.counts || CardId.estimate || CardId.links =>
+        CardId.monthLevel || CardId.trend || CardId.howMany || CardId.special || CardId.monthByMonth || CardId.weekday ||
+        CardId.rhythm || CardId.colours || CardId.counts || CardId.estimate || CardId.links =>
           t('statsPage.tells.${id.name}'),
         _ => null,
       };
@@ -250,7 +260,14 @@ class StatsWords {
   /// when on — its progress, or the card ready and regular; each link by its
   /// other tracker, or where the closest pair stands; any other card, its
   /// [freeItem] ([counted]: the gaps counted back, « Le compter »).
-  List<FreeLine> freeItems(TrackerDays d, CardId id, {required int year, StatsExtras extras = StatsExtras.none, Set<DateTime> counted = const {}}) => switch (id) {
+  List<FreeLine> freeItems(
+    TrackerDays d,
+    CardId id, {
+    required int year,
+    StatsExtras extras = StatsExtras.none,
+    Set<DateTime> counted = const {},
+  }) =>
+      switch (id) {
         CardId.estimate => switch (extras.estimate) {
             Estimate(on: true, :final progress?) => [(title: cardTitle(d, id), sub: progressLine(d, id, progress))],
             Estimate(on: true, irregular: false) => [(title: cardTitle(d, id), sub: _tells(id, d))],
@@ -358,7 +375,9 @@ class StatsWords {
     final m = month(l.month);
     final title = _fill('statsPage.hero.average', {'Month': _cap(m), 'month': m});
     final over = count(l.inScale, unitOf(d));
-    if (l.minutes != null) return (title: title, value: duration(l.minutes!), side: _fill('statsPage.hero.per.${unitOf(d)}', {'count': over}));
+    if (l.minutes != null) {
+      return (title: title, value: duration(l.minutes!), side: _fill('statsPage.hero.per.${unitOf(d)}', {'count': over}));
+    }
     final side = identical(l.above, l.below)
         ? _fill('statsPage.hero.over', {'count': over})
         : _fill('statsPage.hero.between', {'a': l.above!.label, 'b': l.below!.label, 'n': l.nearest.label, 'count': over});
@@ -378,7 +397,12 @@ class StatsWords {
     final days = m.until ?? daysOf(m.month);
     final side = m.previous == null
         ? _fill('statsPage.hero.monthDays', {'days': days})
-        : _fill('statsPage.hero.monthDays.against', {'days': days, 'p': m.previousCount, 'pdays': daysOf(m.previous!), 'prev': month(m.previous!)});
+        : _fill('statsPage.hero.monthDays.against', {
+            'days': days,
+            'p': m.previousCount,
+            'pdays': daysOf(m.previous!),
+            'prev': month(m.previous!),
+          });
     return (title: _cap(month(m.month)), value: count(m.count, 'day'), side: _withOf(d, side));
   }
 
@@ -428,18 +452,30 @@ class StatsWords {
 
   /// Its tiles: the usual gap, an episode's usual length, how many times,
   /// the usual level.
-  List<({String value, String label, String? note})> heroTiles(TrackerDays d, {required int year, RhythmCard? rhythm, Figures? figures, HowMany? many}) => [
-        if (rhythm?.habitual case final h?) (value: _fill('statsPage.tile.days', {'n': h.round()}), label: t('statsPage.hero.tile.gap'), note: null),
-        if (rhythm?.duration case final n? when n > 1) (value: _fill('statsPage.tile.days', {'n': n}), label: t('statsPage.hero.tile.duration'), note: null),
+  List<({String value, String label, String? note})> heroTiles(
+    TrackerDays d, {
+    required int year,
+    RhythmCard? rhythm,
+    Figures? figures,
+    HowMany? many,
+  }) =>
+      [
+        if (rhythm?.habitual case final h?)
+          (value: _fill('statsPage.tile.days', {'n': h.round()}), label: t('statsPage.hero.tile.gap'), note: null),
+        if (rhythm?.duration case final n? when n > 1)
+          (value: _fill('statsPage.tile.days', {'n': n}), label: t('statsPage.hero.tile.duration'), note: null),
         if (figures != null)
           (
             value: '${figures.count}',
-            label: d.start != null && d.start!.year == year ? _fill('statsPage.hero.tile.timesSince', {'month': month(d.start!)}) : _fill('statsPage.hero.tile.timesIn', {'year': year}),
+            label: d.start != null && d.start!.year == year
+                ? _fill('statsPage.hero.tile.timesSince', {'month': month(d.start!)})
+                : _fill('statsPage.hero.tile.timesIn', {'year': year}),
             note: null,
           ),
         // Three tiles at most, as the mockups: with the usual length (Cycle),
         // the usual intensity is told in the note under them.
-        if (many?.usual case final u? when (rhythm?.duration ?? 0) <= 1) (value: u.label, label: t('statsPage.hero.tile.usual'), note: null),
+        if (many?.usual case final u? when (rhythm?.duration ?? 0) <= 1)
+          (value: u.label, label: t('statsPage.hero.tile.usual'), note: null),
       ];
 
   /// Under them: « Écart habituel : la médiane de vos 5 écarts, de 9 à 22
@@ -447,7 +483,10 @@ class StatsWords {
   String? heroNote(TrackerDays d, {RhythmCard? rhythm, HowMany? many}) {
     final parts = [
       if (rhythm != null && rhythm.habitual != null)
-        _fill(rhythm.shortest == rhythm.longest ? 'statsPage.hero.note.gapSame' : 'statsPage.hero.note.gap', {'n': rhythm.gaps, 'a': rhythm.shortest, 'b': rhythm.longest}),
+        _fill(
+          rhythm.shortest == rhythm.longest ? 'statsPage.hero.note.gapSame' : 'statsPage.hero.note.gap',
+          {'n': rhythm.gaps, 'a': rhythm.shortest, 'b': rhythm.longest},
+        ),
       if (many != null && many.usual != null)
         _fill('statsPage.hero.note.levels', {
           'list': [for (final l in d.levels) if ((many.usualCounts[l.id] ?? 0) > 0) '${l.label} ${many.usualCounts[l.id]}'].join(', '),
@@ -457,14 +496,21 @@ class StatsWords {
   }
 
   /// A table's right-hand value: « il y a 8 jours », « aujourd'hui ».
-  String sinceShort(int daysAgo) => daysAgo == 0 ? t('statsPage.since.todayShort') : _fill('statsPage.since.agoShort.${daysAgo == 1 ? 'one' : 'other'}', {'n': daysAgo});
+  String sinceShort(int daysAgo) => daysAgo == 0
+      ? t('statsPage.since.todayShort')
+      : _fill('statsPage.since.agoShort.${daysAgo == 1 ? 'one' : 'other'}', {'n': daysAgo});
 
   /// Only when, at a level: the last time in one sentence (« Migraine : il
   /// y a 12 jours, le 11 nov. (Moyenne). »).
   String sinceSubject(TrackerDays d, SinceLast s) {
     if (s.daysAgo == 0) return _fill('statsPage.since.subjectToday', {'title': d.page.title, 'label': s.legend.label});
     final on = DateTime(d.today.year, d.today.month, d.today.day - s.daysAgo!);
-    return _fill('statsPage.since.subject', {'title': d.page.title, 'n': count(s.daysAgo!, 'day'), 'date': dateShort(on), 'label': s.legend.label});
+    return _fill('statsPage.since.subject', {
+      'title': d.page.title,
+      'n': count(s.daysAgo!, 'day'),
+      'date': dateShort(on),
+      'label': s.legend.label,
+    });
   }
 
   String _noted(TrackerDays d, int n) => '$n ${t('statsPage.tile.noted.${unitOf(d)}.${_one(n) ? 'one' : 'other'}')}';
@@ -487,7 +533,8 @@ class StatsWords {
       });
 
   /// When the comparison comes: « Dès 7 nuits en août, puis 7 en septembre. ».
-  String monthSoon(TrackerDays d, DateTime m, int need, {required bool then}) => _fill(then ? 'statsPage.soon.then' : 'statsPage.soon.until', {
+  String monthSoon(TrackerDays d, DateTime m, int need, {required bool then}) =>
+      _fill(then ? 'statsPage.soon.then' : 'statsPage.soon.until', {
         'n': need,
         'unit': unitWord(need, unitOf(d)),
         'month': month(m),
@@ -508,7 +555,8 @@ class StatsWords {
       final until = c.until == null ? '' : _fill('statsPage.month.until', {'d': dayOfMonth(c.until!)});
       final prev = c.previous ?? DateTime.utc(c.month.year, c.month.month - 1);
       return _fill('statsPage.month.occasional', {
-        'Month': _cap(m), 'month': m, 'until': until, 'count': count(c.count, unit), 'Prev': _cap(month(prev)), 'prev': month(prev), 'pcount': count(c.previousCount, unit),
+        'Month': _cap(m), 'month': m, 'until': until, 'count': count(c.count, unit),
+        'Prev': _cap(month(prev)), 'prev': month(prev), 'pcount': count(c.previousCount, unit),
       });
     }
     if (d.scale) {
@@ -615,9 +663,13 @@ class StatsWords {
     final order = {for (final (i, l) in d.levels.indexed) l.id: i};
     levels.sort((a, b) => b.$2 != a.$2 ? b.$2.compareTo(a.$2) : order[a.$1.id]!.compareTo(order[b.$1.id]!));
     final parts = [
-      for (final (i, (l, n)) in levels.indexed) _fill(i == 0 ? 'statsPage.when.first' : 'statsPage.when.then', {'label': l.label, 'n': count(n, 'time')}),
+      for (final (i, (l, n)) in levels.indexed)
+        _fill(i == 0 ? 'statsPage.when.first' : 'statsPage.when.then', {'label': l.label, 'n': count(n, 'time')}),
     ];
-    return _fill('statsPage.when.since', {'list': parts.join(lang == Language.zhCN || lang == Language.zhTW ? '，' : ', '), 'date': date(since)});
+    return _fill('statsPage.when.since', {
+      'list': parts.join(lang == Language.zhCN || lang == Language.zhTW ? '，' : ', '),
+      'date': date(since),
+    });
   }
 
   /// A pair on its way: « Lien avec Sommeil », « Migraine : 5 / 10 jours »,
@@ -734,10 +786,15 @@ class StatsWords {
     switch (s.kind) {
       case SpecialKind.shortNights:
         final label = _bottomWords(d, d.levels.last);
-        if (s.count == 0) return (headline: _fill('statsPage.special.short.none', {'label': label, 'm': count(s.of, 'night')}), counts: null);
+        if (s.count == 0) {
+          return (headline: _fill('statsPage.special.short.none', {'label': label, 'm': count(s.of, 'night')}), counts: null);
+        }
         final n = count(s.count, 'night');
         final head = s.allIn != null
-            ? _fill(s.count == 1 ? 'statsPage.special.short.allIn.one' : 'statsPage.special.short.allIn', {'n': n, 'label': label, 'month': month(s.allIn!)})
+            ? _fill(
+                s.count == 1 ? 'statsPage.special.short.allIn.one' : 'statsPage.special.short.allIn',
+                {'n': n, 'label': label, 'month': month(s.allIn!)},
+              )
             : _fill('statsPage.special.short.over', {'n': n, 'label': label, 'm': s.of});
         final last = s.count == 1 ? 'statsPage.special.short.last.one' : 'statsPage.special.short.last';
         return (headline: head, counts: s.last == null ? null : _tidy(_fill(last, {'date': dateShort(s.last!)})));
@@ -759,7 +816,9 @@ class StatsWords {
     final every = '$h ${unitWord(h == '1' ? 1 : 2, 'day')}';
     final origin = shapeOf(d.page, d.legends).template?.id;
     final of = const {'exercise', 'reading', 'study'}.contains(origin) ? t('statsPage.hero.of.$origin') : null;
-    final headline = of != null ? _fill('statsPage.rhythmEntry.of', {'of': of, 'n': every}) : _fill('statsPage.rhythmEntry.plain', {'n': every});
+    final headline = of != null
+        ? _fill('statsPage.rhythmEntry.of', {'of': of, 'n': every})
+        : _fill('statsPage.rhythmEntry.plain', {'n': every});
     final gaps = count(r.gaps, 'gap');
     final range = r.shortest == r.longest
         ? _fill('statsPage.rhythmEntry.same', {'b': count(r.longest, 'day'), 'gaps': gaps})
@@ -776,8 +835,16 @@ class StatsWords {
   EntryText weekdayEntry(TrackerDays d, WeekdayNote n) {
     final lines = weekdayNote(d, n);
     if (_template(d)?.id == 'sleep' && d.scale && !d.occasional) {
-      final values = {'On': _cap(_weekdayOn(n.weekday)), 'on': _weekdayOn(n.weekday), 'top': topWords(d), ..._weekdayCounts(n.said, n.all, n.weekday)};
-      return (headline: _fill('statsPage.weekday.head.sleep', values), counts: _join([_fill('statsPage.weekday.counts.top', values), ...lines.skip(1)]));
+      final values = {
+        'On': _cap(_weekdayOn(n.weekday)),
+        'on': _weekdayOn(n.weekday),
+        'top': topWords(d),
+        ..._weekdayCounts(n.said, n.all, n.weekday),
+      };
+      return (
+        headline: _fill('statsPage.weekday.head.sleep', values),
+        counts: _join([_fill('statsPage.weekday.counts.top', values), ...lines.skip(1)]),
+      );
     }
     return (headline: lines.first, counts: lines.length > 1 ? _join(lines.skip(1)) : null);
   }
@@ -898,7 +965,10 @@ class StatsWords {
       ];
 
   /// The free list's line for a link that exists.
-  FreeLine freeLink(TrackerDays other) => (title: _fill('statsPage.link.free', {'other': other.page.title}), sub: t('statsPage.link.freeSub'));
+  FreeLine freeLink(TrackerDays other) => (
+        title: _fill('statsPage.link.free', {'other': other.page.title}),
+        sub: t('statsPage.link.freeSub'),
+      );
 
   String _weekdayOn(int w) => _fill('statsPage.weekday.on', {'day': t('date.weekday.$w')});
   Map<String, Object> _weekdayCounts(int said, int all, int w) {
@@ -928,7 +998,9 @@ class StatsWords {
   /// else its habitual gap (« tous les 4 j »), else « trop peu de fois ».
   String colourDays(int n) => _fill('statsPage.colour.days', {'n': n});
   String colourDetail({WeekdayNote? favourite, RhythmCard? rhythm}) {
-    if (favourite != null) return _fill('statsPage.colour.favourite', {'day': t('date.weekdayShort.${favourite.weekday}'), 'n': favourite.said});
+    if (favourite != null) {
+      return _fill('statsPage.colour.favourite', {'day': t('date.weekdayShort.${favourite.weekday}'), 'n': favourite.said});
+    }
     if (rhythm?.habitual case final h? when rhythm!.progress == null) return _fill('statsPage.colour.every', {'n': number(h)});
     return t('statsPage.colour.rare');
   }

@@ -267,8 +267,20 @@ class _StatsScreenState extends State<StatsScreen> {
     final shownId = rhythmInIt ? CardId.rhythm : id;
     if (readiness(c.days, shownId, year: c.year, legendId: legendId, counted: _counted, extras: c.extras) == null) return card;
     final ex = exampleOf(c.page, c.legends);
-    final shown = ex == null ? null : statsCard(t: ex, year: ex.today.year, id: shownId, words: words, example: true, underCard: true, extras: exampleExtrasOf(c.page, c.legends, words.lang));
-    return shown == null ? card : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [card, const SizedBox(height: 4), shown]);
+    final shown = ex == null
+        ? null
+        : statsCard(
+            t: ex,
+            year: ex.today.year,
+            id: shownId,
+            words: words,
+            example: true,
+            underCard: true,
+            extras: exampleExtrasOf(c.page, c.legends, words.lang),
+          );
+    return shown == null
+        ? card
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [card, const SizedBox(height: 4), shown]);
   }
 
   // « Le compter »: the gaps the person counted back, kept on the phone per
@@ -448,7 +460,10 @@ class _StatsScreenState extends State<StatsScreen> {
     return [
       // « Ce que disent vos nuits » gathers the page's sentences; the strip
       // shows them one card each.
-      for (final id in [if (ids.contains(CardId.links)) CardId.links, for (final id in ids) if (id != CardId.links && id != CardId.sentences) id])
+      for (final id in [
+        if (ids.contains(CardId.links)) CardId.links,
+        for (final id in ids) if (id != CardId.links && id != CardId.sentences) id,
+      ])
         ?statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true, compact: true, extras: extras),
     ].take(4).toList();
   }

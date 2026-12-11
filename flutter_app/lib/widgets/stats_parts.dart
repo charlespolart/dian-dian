@@ -32,7 +32,8 @@ class StatsDashedBorder extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(StatsDashedBorder old) => old.color != color || old.radius != radius || old.dash != dash || old.gap != gap || old.width != width;
+  bool shouldRepaint(StatsDashedBorder old) =>
+      old.color != color || old.radius != radius || old.dash != dash || old.gap != gap || old.width != width;
 }
 
 /// The badge under the title: a pill, its border solid for a template with
@@ -54,7 +55,11 @@ class StatsPill extends StatelessWidget {
           ? CustomPaint(key: const Key('stats.badge.dashed'), painter: StatsDashedBorder(color: AppColors.textMuted), child: label)
           : DecoratedBox(
               key: const Key('stats.badge.solid'),
-              decoration: BoxDecoration(color: AppColors.shell, border: Border.all(color: AppColors.shellBorder), borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(
+                color: AppColors.shell,
+                border: Border.all(color: AppColors.shellBorder),
+                borderRadius: BorderRadius.circular(8),
+              ),
               child: label,
             ),
     );
@@ -88,7 +93,12 @@ class StatsFrame extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   children: [
-                    Expanded(child: Text(title!.toUpperCase(), style: AppFonts.pixel(fontSize: 10, color: highlight ? AppColors.accent : AppColors.textMuted))),
+                    Expanded(
+                      child: Text(
+                        title!.toUpperCase(),
+                        style: AppFonts.pixel(fontSize: 10, color: highlight ? AppColors.accent : AppColors.textMuted),
+                      ),
+                    ),
                     ?trailing,
                   ],
                 ),
@@ -124,7 +134,10 @@ class StatsExampleFrame extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(title.toUpperCase(), style: AppFonts.pixel(fontSize: 10, color: AppColors.textMuted))),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(title.toUpperCase(), style: AppFonts.pixel(fontSize: 10, color: AppColors.textMuted)),
+                    ),
                     ...children,
                   ],
                 ),
@@ -162,9 +175,17 @@ class StatsEntry extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(headline, style: AppFonts.dot(fontSize: 15, color: AppColors.text)),
-            if (counts != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(counts!, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted))),
+            if (counts != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(counts!, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+              ),
             ?link,
-            if (!last) Padding(padding: const EdgeInsets.only(top: 10), child: SizedBox(height: 1, child: CustomPaint(painter: StatsDashedLine(color: AppColors.shellBorder)))),
+            if (!last)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: SizedBox(height: 1, child: CustomPaint(painter: StatsDashedLine(color: AppColors.shellBorder))),
+              ),
           ],
         ),
       );
@@ -221,8 +242,12 @@ class StatsRow extends StatelessWidget {
   static double _width(BuildContext context, String text, TextStyle style) {
     var effective = DefaultTextStyle.of(context).style.merge(style);
     if (MediaQuery.boldTextOf(context)) effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
-    final painter = TextPainter(text: TextSpan(text: text, style: effective), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 1)
-      ..layout();
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: effective),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
     final width = painter.width;
     painter.dispose();
     return width;
@@ -247,7 +272,8 @@ class StatsRow extends StatelessWidget {
         final oneRow = action != null || lead + _width(context, label, labelStyle) + after <= constraints.maxWidth;
         final words = [
           if (middle != null) Padding(padding: EdgeInsets.only(left: oneRow ? 8 : 0), child: Text(middle!, style: middleStyle)),
-          if (right != null) Padding(padding: EdgeInsets.only(left: oneRow ? 10 : 8), child: Text(right!, textAlign: TextAlign.right, style: rightStyle)),
+          if (right != null)
+            Padding(padding: EdgeInsets.only(left: oneRow ? 10 : 8), child: Text(right!, textAlign: TextAlign.right, style: rightStyle)),
         ];
         final top = Row(
           children: [
@@ -286,8 +312,12 @@ class StatsDotStrip extends StatelessWidget {
     if (label != null) {
       var effective = DefaultTextStyle.of(context).style.merge(style);
       if (MediaQuery.boldTextOf(context)) effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
-      final painter = TextPainter(text: TextSpan(text: label, style: effective), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 1)
-        ..layout();
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: effective),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
       margin = math.max(margin, painter.width.ceilToDouble() + 6);
       painter.dispose();
     }
@@ -358,13 +388,21 @@ class StatsLockItem extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(title, style: AppFonts.dot(fontSize: 14, color: AppColors.text)),
-                      if (sub != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(sub!, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted))),
+                      if (sub != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(sub!, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+                        ),
                     ],
                   ),
                 ),
               ],
             ),
-            if (!last) Padding(padding: const EdgeInsets.only(top: 8), child: SizedBox(height: 1, child: CustomPaint(painter: StatsDashedLine(color: AppColors.shellBorder)))),
+            if (!last)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SizedBox(height: 1, child: CustomPaint(painter: StatsDashedLine(color: AppColors.shellBorder))),
+              ),
           ],
         ),
       );
@@ -386,14 +424,24 @@ class StatsHero extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       // Beside the value while there is room for a few words, under it else
       // (a long value, the largest text).
-      final painter = TextPainter(text: TextSpan(text: value, style: big), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))
-        ..layout();
+      final painter = TextPainter(
+        text: TextSpan(text: value, style: big),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
       final width = painter.width;
       painter.dispose();
       if (width + 10 + 110 <= box.maxWidth) {
-        return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [valueText, const SizedBox(width: 10), Expanded(child: sideText)]);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [valueText, const SizedBox(width: 10), Expanded(child: sideText)],
+        );
       }
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [valueText, const SizedBox(height: 2), sideText]);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [valueText, const SizedBox(height: 2), sideText],
+      );
     });
   }
 }
@@ -432,7 +480,9 @@ class StatsGauge extends StatelessWidget {
                         children: [
                           for (var i = 0; i < n; i++) ...[
                             if (i > 0) const SizedBox(width: gap),
-                            Expanded(child: DecoratedBox(decoration: BoxDecoration(color: colors[i], borderRadius: BorderRadius.circular(3)))),
+                            Expanded(
+                              child: DecoratedBox(decoration: BoxDecoration(color: colors[i], borderRadius: BorderRadius.circular(3))),
+                            ),
                           ],
                         ],
                       ),
@@ -443,7 +493,10 @@ class StatsGauge extends StatelessWidget {
                         left: x - 2,
                         top: 0,
                         bottom: 0,
-                        child: Container(width: 4, decoration: BoxDecoration(color: AppColors.text, borderRadius: BorderRadius.circular(2))),
+                        child: Container(
+                          width: 4,
+                          decoration: BoxDecoration(color: AppColors.text, borderRadius: BorderRadius.circular(2)),
+                        ),
                       ),
                   ],
                 );

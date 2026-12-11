@@ -808,7 +808,8 @@ Map<int, ({int minutes, LegendModel nearest})?> weekdayAverages(TrackerDays t, {
 }
 
 /// The month and weekday charts in hours: Sommeil, its levels with values.
-bool chartsInHours(TrackerDays t) => t.page.template == 'sleep' && t.scale && t.levels.isNotEmpty && t.levels.every((l) => valueOf(t, l) != null);
+bool chartsInHours(TrackerDays t) =>
+    t.page.template == 'sleep' && t.scale && t.levels.isNotEmpty && t.levels.every((l) => valueOf(t, l) != null);
 
 enum SpecialKind { shortNights, longestWithoutRest, noSpendDays }
 
@@ -841,7 +842,13 @@ Special? special(TrackerDays t, {required int year}) {
       final bottom = t.levels.last;
       final short = [for (final d in yearDays) if (identical(t.legendOn(d), bottom)) d];
       final months = {for (final d in short) DateTime.utc(d.year, d.month)};
-      return Special(SpecialKind.shortNights, count: short.length, of: inScale, last: short.lastOrNull, allIn: months.length == 1 ? months.single : null);
+      return Special(
+        SpecialKind.shortNights,
+        count: short.length,
+        of: inScale,
+        last: short.lastOrNull,
+        allIn: months.length == 1 ? months.single : null,
+      );
     case 'exercise':
     case 'habits':
       if (yearDays.length < 14) return Special(SpecialKind.longestWithoutRest, progress: Progress(yearDays.length, 14));

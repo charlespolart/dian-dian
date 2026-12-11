@@ -54,7 +54,9 @@ Widget? statsCard({
   // A sentence now told in « Ce que disent vos nuits » leaves its own card
   // (the paywall's strip and the examples keep it whole).
   if (!example && !compact && inSentences(t, id) && readiness(t, id, year: year, counted: counted, extras: extras) == null) {
-    final told = id == CardId.rhythm ? rhythmCard(t, year: year, legendId: t.occasional ? t.page.rhythmLegendId : null, counted: counted)?.habitual != null : true;
+    final told = id == CardId.rhythm
+        ? rhythmCard(t, year: year, legendId: t.occasional ? t.page.rhythmLegendId : null, counted: counted)?.habitual != null
+        : true;
     if (told) return null;
   }
   final lines = <Widget>[];
@@ -68,7 +70,13 @@ Widget? statsCard({
   void say(String s) => lines.add(Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(s, style: AppFonts.dot(fontSize: 14, color: AppColors.text))));
   void aside(String s) => lines.add(Padding(padding: const EdgeInsets.only(top: 4), child: Text(s, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted))));
   // A card not ready, as the mockup: « Prête dès 7 nuits dans le mois · 4 / 7 nuits » and its bar.
-  void stands(Progress p) => lines.add(_ProgressLine(key: Key('stats.progress.${id.name}'), label: compact ? null : words.readyFrom(t, id, p), text: words.progressLine(t, id, p), progress: p, color: _firstColor(t)));
+  void stands(Progress p) => lines.add(_ProgressLine(
+        key: Key('stats.progress.${id.name}'),
+        label: compact ? null : words.readyFrom(t, id, p),
+        text: words.progressLine(t, id, p),
+        progress: p,
+        color: _firstColor(t),
+      ));
   void current(Progress? p) {
     if (p == null) return;
     aside(words.t('statsPage.month.current').replaceAll('{have}', '${p.have}').replaceAll('{need}', '${p.need}').replaceAll('{unit}', words.unitWord(p.need, words.unitOf(t))));
@@ -92,7 +100,11 @@ Widget? statsCard({
         say(words.sinceSubject(t, last));
       } else {
         for (final s in all) {
-          lines.add(StatsRow(leading: StatsDot(color: _colorOf(s.legend.color)), label: s.legend.label, right: words.sinceShort(s.daysAgo!)));
+          lines.add(StatsRow(
+            leading: StatsDot(color: _colorOf(s.legend.color)),
+            label: s.legend.label,
+            right: words.sinceShort(s.daysAgo!),
+          ));
         }
       }
     case CardId.monthVsLast:
@@ -114,18 +126,28 @@ Widget? statsCard({
             say(words.monthLine(t, month, month == m.month ? m.until : null, each.fold(0, (a, e) => a + e.$2)));
             lines.add(Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 8),
-              child: Wrap(spacing: 6, runSpacing: 6, children: [for (final (l, n) in each) StatsChip(color: _colorOf(l.color), label: l.label, count: n)]),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [for (final (l, n) in each) StatsChip(color: _colorOf(l.color), label: l.label, count: n)],
+              ),
             ));
           }
         } else if (!t.occasional) {
           // Scale: each month a strip of its days' dots, the earlier first.
           lines.add(const SizedBox(height: 6));
           for (final month in months) {
-            lines.add(StatsDotStrip(label: words.monthShort(month), dots: [for (final d in _daysIn(t, month)) _colorOf(t.legendOn(d)!.color)]));
+            lines.add(StatsDotStrip(
+              label: words.monthShort(month),
+              dots: [for (final d in _daysIn(t, month)) _colorOf(t.legendOn(d)!.color)],
+            ));
           }
         }
         if (m.previous != null && !(t.occasional && _inTimes(t))) {
-          lines.add(Padding(padding: const EdgeInsets.only(top: 8), child: Text(words.monthQuestion(m.previous!), style: AppFonts.dot(fontSize: 13, color: AppColors.text))));
+          lines.add(Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(words.monthQuestion(m.previous!), style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+          ));
         }
       }
       current(m.current);
@@ -179,7 +201,15 @@ Widget? statsCard({
         if (e.counts case final c?) aside(c);
       }
     case CardId.sentences:
-      return _sentences(t: t, year: year, words: words, extras: extras, counted: counted, onSeeIn: example || compact ? null : onSeeIn, onSubject: example || compact ? null : onSubject);
+      return _sentences(
+        t: t,
+        year: year,
+        words: words,
+        extras: extras,
+        counted: counted,
+        onSeeIn: example || compact ? null : onSeeIn,
+        onSubject: example || compact ? null : onSubject,
+      );
     case CardId.howMany:
       final h = howMany(t, year: year);
       if (h == null) return null;
@@ -218,7 +248,12 @@ Widget? statsCard({
         padding: const EdgeInsets.only(top: 8),
         child: _MonthBars(key: const Key('stats.monthBars'), t: t, bars: bars, names: words.t('statsPage.months').split(',')),
       ));
-      if (!t.occasional) lines.add(Padding(padding: const EdgeInsets.only(top: 6), child: _Key(legends: _shown(t), notNoted: words.t('statsPage.notNoted'))));
+      if (!t.occasional) {
+        lines.add(Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: _Key(legends: _shown(t), notNoted: words.t('statsPage.notNoted')),
+        ));
+      }
     case CardId.weekday:
       final w = weekday(t, year: year);
       if (w.values.every((m) => m.isEmpty) || compact) return null;
@@ -254,7 +289,9 @@ Widget? statsCard({
         if (r.progress != null) stands(r.progress!);
       } else {
         r.progress != null ? stands(r.progress!) : say(words.rhythm(t, r));
-        if (r.duration != null && r.unit == RhythmUnit.times) aside(words.t('statsPage.rhythm.duration').replaceAll('{d}', words.count(r.duration!, 'day')));
+        if (r.duration != null && r.unit == RhythmUnit.times) {
+          aside(words.t('statsPage.rhythm.duration').replaceAll('{d}', words.count(r.duration!, 'day')));
+        }
         if (r.longestWithout != null) aside(words.t('statsPage.rhythm.without').replaceAll('{n}', words.count(r.longestWithout!, 'day')));
       }
       // « Les 60 derniers jours (et la suite) » (lot 3).
@@ -313,7 +350,11 @@ Widget? statsCard({
         // As the Cycle mockup: « entre le 28 nov. et le 3 déc. » big, then when.
         lines.add(Padding(
           padding: const EdgeInsets.only(bottom: 4),
-          child: Text(words.estimateWindow(t, e), key: const Key('stats.estimate.window'), style: AppFonts.dot(fontSize: 22, color: AppColors.text)),
+          child: Text(
+            words.estimateWindow(t, e),
+            key: const Key('stats.estimate.window'),
+            style: AppFonts.dot(fontSize: 22, color: AppColors.text),
+          ),
         ));
       }
       for (final s in window ? said.skip(1) : said) {
@@ -339,7 +380,12 @@ Widget? statsCard({
                 child: SizedBox(
                   height: 24,
                   child: FittedBox(
-                    child: Switch(key: const Key('stats.estimate.switch'), value: e.on, activeTrackColor: AppColors.accent, onChanged: onEstimate),
+                    child: Switch(
+                      key: const Key('stats.estimate.switch'),
+                      value: e.on,
+                      activeTrackColor: AppColors.accent,
+                      onChanged: onEstimate,
+                    ),
                   ),
                 ),
               ),
@@ -370,8 +416,17 @@ Widget? statsCard({
         if (l.nearest case final n?) {
           final w = words.linkOnItsWay(n, t);
           if (lines.isNotEmpty) lines.add(const SizedBox(height: 4));
-          lines.add(_ProgressLine(key: const Key('stats.progress.links'), label: w.title, text: w.label, progress: n.progress, color: _firstColor(t)));
-          lines.add(Padding(padding: const EdgeInsets.only(top: 6), child: Text(w.sub, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted))));
+          lines.add(_ProgressLine(
+            key: const Key('stats.progress.links'),
+            label: w.title,
+            text: w.label,
+            progress: n.progress,
+            color: _firstColor(t),
+          ));
+          lines.add(Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(w.sub, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+          ));
         }
         if (l.without.isNotEmpty) {
           if (lines.isNotEmpty) lines.add(const SizedBox(height: 8));
@@ -409,7 +464,11 @@ Widget? statsCard({
       title: words.exampleTitle(id),
       children: [
         // Its month, as its hero titles it (« Novembre »), when it has one.
-        if (heroTitle case final month?) Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(month.toUpperCase(), style: AppFonts.pixel(fontSize: 9, color: AppColors.textMuted))),
+        if (heroTitle case final month?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text(month.toUpperCase(), style: AppFonts.pixel(fontSize: 9, color: AppColors.textMuted)),
+          ),
         ...lines,
       ],
     );
@@ -449,7 +508,8 @@ Widget? _sentences({
   ValueChanged<String?>? onSubject,
 }) {
   final entries = <(CardId, String, EntryText, Set<DateTime>?)>[];
-  Set<DateTime>? daysFor(CardId id) => daysOf(t, id, year: year, legendId: t.occasional ? t.page.rhythmLegendId : null, counted: counted, extras: extras);
+  Set<DateTime>? daysFor(CardId id) =>
+      daysOf(t, id, year: year, legendId: t.occasional ? t.page.rhythmLegendId : null, counted: counted, extras: extras);
   if (trend(t: t, year: year) case final tr? when tr.progress == null) {
     entries.add((CardId.trend, 'trend', words.trendEntry(t, tr), daysFor(CardId.trend)));
   }
@@ -575,7 +635,11 @@ Widget? _hero({
           ? null
           : Padding(
               padding: const EdgeInsets.only(top: 10),
-              child: _Shares(key: const Key('stats.shares'), legends: [for (final (l, _) in m.shares) l], counts: {for (final (l, n) in m.shares) l.id: n}),
+              child: _Shares(
+                key: const Key('stats.shares'),
+                legends: [for (final (l, _) in m.shares) l],
+                counts: {for (final (l, n) in m.shares) l.id: n},
+              ),
             ),
     );
   }
@@ -593,7 +657,10 @@ Widget? _hero({
                 padding: const EdgeInsets.only(top: 8),
                 child: StatsDotStrip(dots: [
                   for (var day = 1; day <= last; day++)
-                    if (t.legendOn(DateTime.utc(m.month.year, m.month.month, day)) case final l? when !l.nothing) _colorOf(l.color) else null,
+                    if (t.legendOn(DateTime.utc(m.month.year, m.month.month, day)) case final l? when !l.nothing)
+                      _colorOf(l.color)
+                    else
+                      null,
                 ]),
               ),
       );
@@ -631,7 +698,11 @@ Widget? _hero({
         const SizedBox(height: 10),
       ],
       _FigureTiles(tiles: tiles),
-      if (note != null) Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text(note, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted))),
+      if (note != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Text(note, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+        ),
     ],
   );
 }
@@ -640,7 +711,8 @@ Widget? _hero({
 bool _inTimes(TrackerDays t) => rhythmUnitOf(t) == RhythmUnit.times;
 
 /// The days of [month] noted, in order.
-List<DateTime> _daysIn(TrackerDays t, DateTime month) => [for (final d in t.days) if (d.year == month.year && d.month == month.month) d]..sort();
+List<DateTime> _daysIn(TrackerDays t, DateTime month) =>
+    [for (final d in t.days) if (d.year == month.year && d.month == month.month) d]..sort();
 
 /// [month]'s colours, each the first legend of its colour, with its days, in
 /// the legend's order; colours not seen that month left out.
@@ -656,7 +728,13 @@ List<(LegendModel, int)> _perColour(TrackerDays t, DateTime month) {
 /// The first days of a tracker's month (histoire 1, écran 7): « AOÛT »,
 /// « 4 nuits notées : 8 h 1 fois, 7 h 3 fois. » and its dots; then
 /// « BIENTÔT, EN GRATUIT », the comparison's progress and when it comes.
-Widget _monthSoFar({required TrackerDays t, required MonthVsLast m, required StatsWords words, required bool example, required bool compact}) {
+Widget _monthSoFar({
+  required TrackerDays t,
+  required MonthVsLast m,
+  required StatsWords words,
+  required bool example,
+  required bool compact,
+}) {
   final days = _daysIn(t, m.month);
   final each = _perColour(t, m.month);
   final prev = DateTime(m.month.year, m.month.month - 1);
@@ -690,7 +768,10 @@ Widget _monthSoFar({required TrackerDays t, required MonthVsLast m, required Sta
           ),
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text(words.monthSoon(t, m.month, need, then: prevNoted < need), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+            child: Text(
+              words.monthSoon(t, m.month, need, then: prevNoted < need),
+              style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted),
+            ),
           ),
         ],
       ),
@@ -732,7 +813,12 @@ class _FigureTiles extends StatelessWidget {
                           children: [
                             FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Text(tile.value, maxLines: 1, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 24, color: AppColors.text)),
+                              child: Text(
+                                tile.value,
+                                maxLines: 1,
+                                textAlign: TextAlign.center,
+                                style: AppFonts.dot(fontSize: 24, color: AppColors.text),
+                              ),
                             ),
                             const SizedBox(height: 2),
                             Text(tile.label, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
@@ -755,7 +841,8 @@ class _FigureTiles extends StatelessWidget {
 /// Only when, in days, two colours or more: the rhythm's choice of colour
 /// sits in « Ce que disent … », and its progress with it while it is on its
 /// way (the page puts its example under that card).
-bool rhythmPickable(TrackerDays t) => t.occasional && inSentences(t, CardId.rhythm) && [for (final l in _shown(t)) if (!l.nothing) l].length >= 2;
+bool rhythmPickable(TrackerDays t) =>
+    t.occasional && inSentences(t, CardId.rhythm) && [for (final l in _shown(t)) if (!l.nothing) l].length >= 2;
 
 Widget _seeDays(Key key, StatsWords words, VoidCallback onTap) => Align(
       alignment: Alignment.centerLeft,
@@ -985,8 +1072,12 @@ class _ColourRow extends StatelessWidget {
   static double _width(BuildContext context, String text, TextStyle style) {
     var effective = DefaultTextStyle.of(context).style.merge(style);
     if (MediaQuery.boldTextOf(context)) effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
-    final painter = TextPainter(text: TextSpan(text: text, style: effective), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 1)
-      ..layout();
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: effective),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
     final width = painter.width;
     painter.dispose();
     return width;
@@ -1336,7 +1427,9 @@ class _Recent extends StatelessWidget {
               Container(
                 key: Key('stats.recent.${e.start.toIso8601String().substring(0, 10)}'),
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                decoration: i == recent.length - 1 ? null : BoxDecoration(border: Border(bottom: BorderSide(color: Color.lerp(AppColors.shellBorder, AppColors.shell, 0.4)!))),
+                decoration: i == recent.length - 1
+                    ? null
+                    : BoxDecoration(border: Border(bottom: BorderSide(color: Color.lerp(AppColors.shellBorder, AppColors.shell, 0.4)!))),
                 // On one line with the gap; « Le compter » under it.
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1354,14 +1447,21 @@ class _Recent extends StatelessWidget {
                               Padding(
                                 key: Key('stats.recent.dot.${day.toIso8601String().substring(0, 10)}'),
                                 padding: const EdgeInsets.only(top: 4),
-                                child: StatsDot(color: switch (t.legendOn(day)) { final l? when !l.nothing => _colorOf(l.color), _ => null }, size: 8),
+                                child: StatsDot(
+                                  color: switch (t.legendOn(day)) { final l? when !l.nothing => _colorOf(l.color), _ => null },
+                                  size: 8,
+                                ),
                               ),
-                            if (e.ongoing) Text(words.t('statsPage.rhythm.ongoing'), style: AppFonts.dot(fontSize: 12, color: AppColors.text)),
+                            if (e.ongoing)
+                              Text(words.t('statsPage.rhythm.ongoing'), style: AppFonts.dot(fontSize: 12, color: AppColors.text)),
                           ],
                         ),
                       )
                     else ...[
-                      if (e.intensity != null) ...[Padding(padding: const EdgeInsets.only(top: 5), child: _Dot(color: _colorOf(e.intensity!.color), size: 8)), const SizedBox(width: 6)],
+                      if (e.intensity != null) ...[
+                        Padding(padding: const EdgeInsets.only(top: 5), child: _Dot(color: _colorOf(e.intensity!.color), size: 8)),
+                        const SizedBox(width: 6),
+                      ],
                       Expanded(
                         child: Text(
                           [if (e.intensity != null) e.intensity!.label, if (e.ongoing) words.t('statsPage.rhythm.ongoing')].join(' · '),
@@ -1387,7 +1487,10 @@ class _Recent extends StatelessWidget {
                                     if (e.ignored) words.t('statsPage.rhythm.ignored'),
                                   ].join(' · '),
                             textAlign: TextAlign.right,
-                            style: AppFonts.dot(fontSize: 12, color: e.ignored ? Color.lerp(AppColors.textMuted, AppColors.shell, 0.45) : AppColors.textMuted),
+                            style: AppFonts.dot(
+                              fontSize: 12,
+                              color: e.ignored ? Color.lerp(AppColors.textMuted, AppColors.shell, 0.45) : AppColors.textMuted,
+                            ),
                           ),
                           if (e.ignored && onCount != null)
                             PressScale(
@@ -1400,7 +1503,11 @@ class _Recent extends StatelessWidget {
                                   alignment: Alignment.centerRight,
                                   widthFactor: 1,
                                   heightFactor: 1,
-                                  child: Text(words.t('statsPage.rhythm.count'), textAlign: TextAlign.right, style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+                                  child: Text(
+                                    words.t('statsPage.rhythm.count'),
+                                    textAlign: TextAlign.right,
+                                    style: AppFonts.dot(fontSize: 12, color: AppColors.accent),
+                                  ),
                                 ),
                               ),
                             ),

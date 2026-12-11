@@ -156,7 +156,15 @@ List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras 
   }
   return t.scale
       // As the Sommeil mockup: the hero, its sentences, the links, then the charts.
-      ? [if (_hasLevels(t)) CardId.monthLevel, CardId.sentences, if (_hasLevels(t)) CardId.trend, if (own) CardId.special, ...links, CardId.monthByMonth, CardId.weekday]
+      ? [
+          if (_hasLevels(t)) CardId.monthLevel,
+          CardId.sentences,
+          if (_hasLevels(t)) CardId.trend,
+          if (own) CardId.special,
+          ...links,
+          CardId.monthByMonth,
+          CardId.weekday,
+        ]
       : [CardId.hero, CardId.sentences, CardId.counts, ...links, CardId.monthByMonth, CardId.weekday, CardId.colours];
 }
 
