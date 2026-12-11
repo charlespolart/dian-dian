@@ -5,11 +5,11 @@ Dian" at 14 px in Silkscreen in the subtitle colour, a 24 px gap and the
 iOS and Android show it centred on the cream before Flutter draws and the
 handover to the loading screen is invisible.
 
-Also the dotted background (DottedBackground: a dot every 16 pt, radius 1.4,
+Also the dotted background (DottedBackground: a dot every 20 pt, radius 1.7,
 AppColors.bgDot, the grid centred on the screen with a dot at its centre):
 for iOS one square image per scale, far larger than any screen, centred and
 cropped by the storyboard, so the grid lands exactly where Flutter draws it;
-for Android a 16 dp tile repeated from the window's top-left corner (Android
+for Android a 20 dp tile repeated from the window's top-left corner (Android
 11 and below only — 12+ shows the system splash), whose phase may differ from
 Flutter's by up to half a step.
 
@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw, ImageFont
 CJK = '/System/Library/Fonts/Hiragino Sans GB.ttc'  # index 0: W3
 PIXEL = 'assets/fonts/Silkscreen-Regular.ttf'
 TITLE, SUB = (0x90, 0x90, 0xB0), (0xB0, 0xA8, 0x90)  # AppColors.title / subtitle, default theme
-DOT, SPACING, RADIUS = (0xDE, 0xD7, 0xBA), 16, 1.4   # AppColors.bgDot, _DottedPainter
+DOT, SPACING, RADIUS = (0xD0, 0xCB, 0xB0), 20, 1.7   # AppColors.bgDot, _DottedPainter
 W, H = 200, 124                 # 36 × 1.43 + 8 + 14 × 1.43 + 24 + 20
 Y_TITLE, Y_SUB = 25.75, 69.5    # line centres, as the Column lays them out
 
@@ -68,7 +68,7 @@ def render_dots(side_pt, scale):
 
 
 def render_tile(scale):
-    """A 16 dp tile with a dot at its centre, for Android's repeat."""
+    """A 20 dp tile with a dot at its centre, for Android's repeat."""
     px = round(SPACING * scale)
     im = Image.new('RGBA', (px, px), (0, 0, 0, 0))
     dot = _dot(scale)

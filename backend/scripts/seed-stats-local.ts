@@ -125,34 +125,35 @@ const notes: Record<string, string[]> = {
   'zh-TW': ['和朋友吃飯', '雪中散步', '讀完了！', '第一次跑 10 公里！', '考試週', '下雨的週日', '去海邊', '開會到很晚'],
 };
 const note = (p: number) => (chance(p) ? notes[lang][Math.floor(rand() * notes[lang].length)] : undefined);
-// A day not noted now and then, as anyone forgets.
-const forgot = (p: number) => chance(p);
+// A day not noted now and then, as anyone forgets — never in the last three
+// weeks, so the streaks of the tiles run up to yesterday.
+const forgot = (d: Date, p: number) => last - d.getTime() > 21 * 86_400_000 && chance(p);
 
 const plans: Plan[] = [
   fromTemplate('mood', (d, c) => {
-    if (forgot(0.04)) return null;
+    if (forgot(d, 0.04)) return null;
     const s = of(d).mood;
     return { color: c[s > 1.0 ? 0 : s > 0.2 ? 1 : s > -0.6 ? 2 : s > -1.4 ? 3 : 4], comment: note(0.03) };
   }),
   fromTemplate('sleep', (d, c) => {
-    if (forgot(0.03)) return null;
+    if (forgot(d, 0.03)) return null;
     const h = of(d).sleep;
     return { color: c[h >= 8.5 ? 0 : h >= 7.5 ? 1 : h >= 6.5 ? 2 : h >= 5.5 ? 3 : 4] };
   }),
   fromTemplate('exercise', (d, c) => {
-    if (forgot(0.03)) return null;
+    if (forgot(d, 0.03)) return null;
     if (sick(d)) return { color: c[3] };
     const l = of(d);
     return { color: l.workout ? c[0] : l.light ? c[1] : c[2], comment: l.workout ? note(0.02) : undefined };
   }),
   fromTemplate('reading', (d, c) => {
-    if (forgot(0.04)) return null;
+    if (forgot(d, 0.04)) return null;
     const m = of(d).read;
     return { color: c[m >= 60 ? 0 : m >= 30 ? 1 : m >= 15 ? 2 : 3], comment: m >= 60 ? note(0.02) : undefined };
   }),
   // The Habits template names one habit (a tracker per habit).
   fromTemplate('habits', (d, c) => {
-    if (forgot(0.04)) return null;
+    if (forgot(d, 0.04)) return null;
     return { color: c[{ done: 0, half: 1, rest: 2, missed: 3 }[of(d).meditation]] };
   }, { en: 'Meditate', fr: 'Méditer', 'zh-CN': '冥想', 'zh-TW': '冥想' }),
   fromTemplate('cycle', (d, c) => {
@@ -160,13 +161,13 @@ const plans: Plan[] = [
     return flow === undefined ? null : { color: c[flow] };
   }),
   fromTemplate('study', (d, c) => {
-    if (forgot(0.04)) return null;
+    if (forgot(d, 0.04)) return null;
     const h = of(d).study;
     return { color: c[h >= 2.6 ? 0 : h >= 1.6 ? 1 : h >= 0.8 ? 2 : h >= 0.3 ? 3 : 4], comment: exams(d) ? note(0.02) : undefined };
   }),
   // An outing is the money of the day; the rest, groceries now and then.
   fromTemplate('spending', (d, c) => {
-    if (forgot(0.05)) return null;
+    if (forgot(d, 0.05)) return null;
     const l = of(d);
     if (l.outing) return { color: c[chance(0.3) ? 0 : 1] };
     const r = rand() - (dow(d) === 5 ? 0.25 : 0);
@@ -174,7 +175,7 @@ const plans: Plan[] = [
   }),
   // The emotion of the day: what the day was made of.
   fromTemplate('emotions', (d, c) => {
-    if (forgot(0.05)) return null;
+    if (forgot(d, 0.05)) return null;
     const l = of(d);
     if (l.migraine || l.mood < -1.4) return { color: c[l.sleep < 6.3 || heavy(d) ? 2 : 4] }; // Tired or Sadness
     if (l.sleep < 6.3 || heavy(d)) return { color: c[2] }; // Tired
