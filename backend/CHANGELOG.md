@@ -11,6 +11,8 @@ working against the new backend.
 ## [Unreleased]
 
 ### Changed
+- The Habits template gets a usage line (one habit per tracker, what « Repos » is), in `src/lib/trackerTemplates.json`; the server reads no usage line.
+- `scripts/seed-stats-local.ts` (local accounts only): the days follow one daily life, so the Stats pages find links between trackers (a period shortens the nights and lowers the mood; a workout, a meditation, reading and an outing lift them; short nights and periods bring migraines); periods of four to six days; its Habits tracker named « Méditer »; `--replace` deletes the account's trackers first, as a phone does.
 - The catalogue's four new templates (`src/lib/trackerTemplates.json`, written by `scripts/tracker_catalogue.py`) take the colours of the approved mockups: Cycle in reds, Études in violets, Dépenses in greens, Émotions' Fatigue and Tristesse swapped back. The server reads no colour of it (recognition goes by labels); only the app's new trackers change.
 
 ## [1.3.1] - 2026-12-10

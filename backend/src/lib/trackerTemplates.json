@@ -486,7 +486,12 @@
         "zh-CN": "习惯",
         "zh-TW": "習慣"
       },
-      "usage": null,
+      "usage": {
+        "en": "One habit per tracker: give it its name. “Rest” is a day off on purpose.",
+        "fr": "Une habitude par tracker : donnez-lui son nom. « Repos » est un jour sans, prévu.",
+        "zh-CN": "一个追踪器记录一个习惯：给它起个名字。“休息”是有意安排的休息日。",
+        "zh-TW": "一個追蹤器記錄一個習慣：給它取個名字。「休息」是有意安排的休息日。"
+      },
       "forms": {
         "new": [
           {

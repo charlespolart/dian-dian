@@ -1187,9 +1187,12 @@ SubjectDays? subjectDays(TrackerDays t, ({DateTime from, DateTime to}) w, {Legen
   final days = t.days.where(inW);
   if (colour != null) return SubjectDays(days.toSet(), {for (final d in days) if (identical(t.legendOn(d), colour)) d});
   if (nothing != null) {
-    // Its « rien » counts « off » even outside the scale (Sport's Repos).
+    // Its « rien » counts « off » even outside the scale (Sport's Repos); so
+    // does Habitudes' bottom (Raté), as in its longest run: a day missed is
+    // not a day « avec » (2026-12-11).
+    final missed = t.page.template == 'habits' ? t.levels.lastOrNull : null;
     final noted = {for (final d in days) if (t.legendOn(d)!.inScale || t.legendOn(d)!.nothing) d};
-    return SubjectDays(noted, {for (final d in noted) if (!t.legendOn(d)!.nothing) d});
+    return SubjectDays(noted, {for (final d in noted) if (!t.legendOn(d)!.nothing && !identical(t.legendOn(d), missed)) d});
   }
   if (!t.scale || t.levels.length < 2) return null;
   final noted = {for (final d in days) if (t.levels.contains(t.legendOn(d))) d};
