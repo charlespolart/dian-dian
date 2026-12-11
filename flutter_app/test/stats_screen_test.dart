@@ -598,6 +598,16 @@ void main() {
     expect(find.descendant(of: card, matching: find.text("Qu'est-ce qui a changé depuis février ?")), findsOneWidget);
   });
 
+  // The accent marks the stat a free person gets; in Premium every stat is
+  // theirs, so this one is framed as the others (Charles, 2026-12-11: « une
+  // raison de pk ce bloc est entouré plus foncé que les autres ? »).
+  testWidgets('Premium: Ce mois-ci comparé framed as the other cards, not highlighted', (tester) async {
+    await open(tester, StatsHarness(days: [...run(DateTime(2026, 2, 1), 10, '#A2'), ...run(DateTime(2026, 3, 1), 9, '#A1')]), premium: true);
+    final card = find.byKey(const Key('stats.card.monthVsLast'));
+    expect(card, findsOneWidget);
+    expect(tester.widget<StatsFrame>(card).highlight, isFalse);
+  });
+
   testWidgets('kinds: each month its line and its colours as chips', (tester) async {
     await open(
       tester,

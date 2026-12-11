@@ -31,6 +31,10 @@ import 'tracker_setting_choices.dart';
 /// [onEstimate], never on an example), the band in the rhythm card, the
 /// links (each with its days, [onSeeLink]), the weekday note above its
 /// chart, each colour's « jour préféré ».
+///
+/// [offered]: the person is free, so « Ce mois-ci comparé » is the stat on
+/// offer, framed in the accent; in Premium every stat is theirs and it is
+/// framed as the others (Charles, 2026-12-11).
 Widget? statsCard({
   required TrackerDays t,
   required int year,
@@ -39,6 +43,7 @@ Widget? statsCard({
   bool example = false,
   bool compact = false,
   bool underCard = false,
+  bool offered = false,
   /// The month level's gauge, drawn unless [compact]; the pop-up draws it
   /// compact all the same (histoire 9).
   bool? gauge,
@@ -476,8 +481,8 @@ Widget? statsCard({
   return StatsFrame(
     key: Key(example ? 'stats.example.${id.name}' : 'stats.card.${id.name}'),
     title: heroTitle ?? words.cardTitle(t, id),
-    // The free stat on offer (the mockups' accent card).
-    highlight: id == CardId.monthVsLast && !example && !compact,
+    // The free stat on offer (the mockups' accent card), for a free person.
+    highlight: offered && id == CardId.monthVsLast && !example && !compact,
     trailing: headerTrailing ?? (example
         ? Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
