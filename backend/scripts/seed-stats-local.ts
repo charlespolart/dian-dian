@@ -8,7 +8,10 @@
  * (Premium stats). A Cycle tracker is created with its consent, as the app
  * creates it after the consent screen.
  *
- * Run: cd backend && npx tsx scripts/seed-stats-local.ts <email> [en|fr|zh-CN|zh-TW] [--replace]
+ * Run: cd backend && npx tsx scripts/seed-stats-local.ts <email> [en|fr|zh-CN|zh-TW] [--replace] [--store]
+ * --store adds four trackers of one's own (water, steps, gratitude, screen
+ * time): fifteen in all, a full grid on the iPad of the store screenshots.
+ * They come last, so the eleven others keep the same days.
  * Refuses a non-local database, and an account that already has trackers —
  * unless --replace: they are deleted first, as a phone deletes them
  * (page.delete), so the account's phones drop them at their next sync.
@@ -22,8 +25,9 @@ import { cells, pages, subscriptions, users } from '../src/db/schema.js';
 import { applyMutation } from '../src/sync/apply.js';
 import { nextRev, touchPageContent } from '../src/lib/revs.js';
 
-const args = process.argv.slice(2).filter((a) => a !== '--replace');
+const args = process.argv.slice(2).filter((a) => a !== '--replace' && a !== '--store');
 const replace = process.argv.includes('--replace');
+const store = process.argv.includes('--store');
 const email = args[0]?.toLowerCase();
 const lang = (args[1] ?? 'en') as 'en' | 'fr' | 'zh-CN' | 'zh-TW';
 if (!email) throw new Error('usage: seed-stats-local.ts <email> [en|fr|zh-CN|zh-TW] [--replace]');
@@ -207,6 +211,74 @@ plans.push({
     return { color: c[r < 0.3 ? 0 : r < 0.6 ? 1 : r < 0.93 ? 2 : 3], comment: note(0.05) };
   },
 });
+
+// For the store screenshots: four daily trackers of one's own, following the
+// same life (a workout walks more, a short night drinks less, an outing
+// keeps off the screen).
+const extra: Record<string, { title: string; labels: string[] }[]> = {
+  en: [
+    { title: 'Water', labels: ['8 glasses', '5 to 7', 'Under 5'] },
+    { title: 'Steps', labels: ['10k or more', '5k to 10k', 'Under 5k'] },
+    { title: 'Gratitude', labels: ['Written', 'Skipped'] },
+    { title: 'Screen time', labels: ['Under 2 h', '2 to 4 h', '4 h or more'] },
+  ],
+  fr: [
+    { title: 'Eau', labels: ['8 verres', '5 à 7', 'Moins de 5'] },
+    { title: 'Pas', labels: ['10 000 et plus', '5 000 à 10 000', 'Moins de 5 000'] },
+    { title: 'Gratitude', labels: ['Écrite', 'Passée'] },
+    { title: 'Écrans', labels: ['Moins de 2 h', '2 à 4 h', '4 h et plus'] },
+  ],
+  'zh-CN': [
+    { title: '喝水', labels: ['8杯', '5到7杯', '少于5杯'] },
+    { title: '步数', labels: ['一万以上', '五千到一万', '五千以下'] },
+    { title: '感恩日记', labels: ['写了', '没写'] },
+    { title: '屏幕时间', labels: ['2小时内', '2到4小时', '4小时以上'] },
+  ],
+  'zh-TW': [
+    { title: '喝水', labels: ['8杯', '5到7杯', '少於5杯'] },
+    { title: '步數', labels: ['一萬以上', '五千到一萬', '五千以下'] },
+    { title: '感恩日記', labels: ['寫了', '沒寫'] },
+    { title: '螢幕時間', labels: ['2小時內', '2到4小時', '4小時以上'] },
+  ],
+};
+if (store) {
+  const [water, steps, gratitude, screen] = extra[lang];
+  const scale = (title: string, labels: string[], colors: string[]) => ({
+    title, cadence: 'daily', scale: true, reminder: 'none', estimate: false,
+    legends: colors.map((color, i) => ({ color, label: labels[i], inScale: true, nothing: false })),
+  });
+  plans.push({
+    ...scale(water.title, water.labels, ['#1971C2', '#4DABF7', '#D0EBFF']),
+    fill: (d, c) => {
+      if (!chance(0.9)) return null;
+      const v = gauss() + (summer(d) ? 0.7 : 0) + (of(d).workout ? 0.6 : 0) - (of(d).sleep < 6.3 ? 0.6 : 0);
+      return { color: c[v > 0.2 ? 0 : v > -0.9 ? 1 : 2] };
+    },
+  });
+  plans.push({
+    ...scale(steps.title, steps.labels, ['#2B8A3E', '#69DB7C', '#D3F9D8']),
+    fill: (d, c) => {
+      if (!chance(0.93)) return null;
+      const v = gauss() + (of(d).workout ? 1.2 : 0) + (of(d).outing ? 0.6 : 0) + (dow(d) >= 5 ? 0.3 : 0) - (sick(d) ? 2 : 0);
+      return { color: c[v > 0.6 ? 0 : v > -0.6 ? 1 : 2] };
+    },
+  });
+  plans.push({
+    ...scale(gratitude.title, gratitude.labels, ['#E64980', '#FFDEEB']),
+    fill: (d, c) => {
+      if (!chance(0.88)) return null;
+      return { color: c[chance(of(d).meditation === 'done' ? 0.85 : 0.55) ? 0 : 1] };
+    },
+  });
+  plans.push({
+    ...scale(screen.title, screen.labels, ['#FFD43B', '#FF922B', '#E8590C']),
+    fill: (d, c) => {
+      if (!chance(0.9)) return null;
+      const v = gauss() - (of(d).outing ? 0.9 : 0) - (of(d).workout ? 0.4 : 0) + (exams(d) ? 0.7 : 0) + (sick(d) ? 1.5 : 0);
+      return { color: c[v < -0.4 ? 0 : v < 0.8 ? 1 : 2] };
+    },
+  });
+}
 
 await db.transaction(async (tx) => {
   const [user] = await tx.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email}`).limit(1);
