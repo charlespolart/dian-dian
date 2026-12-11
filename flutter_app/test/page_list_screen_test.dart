@@ -17,6 +17,7 @@ import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/services/sync_service.dart';
 import 'package:dian_dian/services/tip_journal.dart';
 import 'package:dian_dian/services/ws_service.dart';
+import 'package:dian_dian/widgets/legend_editor_dialog.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
 import 'package:dian_dian/screens/stats_summary_screen.dart';
 
@@ -306,8 +307,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mood'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('+ Create'));
-    await tester.tap(find.text('+ Create'));
+    await tester.ensureVisible(find.text('Create'));
+    await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
     expect(h.selected, [h.pages.pages.last.id]);
     expect(h.pages.pages.last.template, 'mood');
@@ -327,13 +328,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Only the days it happens'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('+ Create'));
-    await tester.tap(find.text('+ Create'));
+    await tester.ensureVisible(find.text('Create'));
+    await tester.tap(find.text('Create'));
     await tester.pump();
     expect(tester.testTextInput.isVisible, isFalse, reason: 'the keyboard goes with the window, not after it');
     await tester.pumpAndSettle();
     expect(h.selected, [h.pages.pages.last.id]);
-    expect(find.text('Legend'), findsNothing, reason: 'the tracker first');
+    expect(find.byType(LegendEditorDialog), findsNothing, reason: 'the tracker first');
   });
 }
 

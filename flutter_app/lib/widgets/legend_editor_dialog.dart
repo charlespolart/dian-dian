@@ -315,12 +315,13 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          lang.t('tracker.legend'),
+          page == null ? lang.t('tracker.legend') : lang.t('legend.titleOf').replaceAll('{name}', page.title),
+          textAlign: TextAlign.center,
           style: AppFonts.pixel(fontSize: 16, color: AppColors.title),
         ),
         const SizedBox(height: 16),
         if (_verify) ...[
-          _note(lang.t('legend.verifyOrder'), color: AppColors.accent),
+          _box('legend.verifyBox', lang.t('legend.verifyOrder'), AppColors.accent),
           const SizedBox(height: 12),
         ],
 
@@ -374,22 +375,33 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
               );
             }),
           ),
+        // « ⇅ Inverser l'ordre », a pill on the right under the rows (mockup, histoire 7).
         if (scale && legends.length >= 2)
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: Alignment.centerRight,
             child: PressScale(
               behavior: HitTestBehavior.opaque,
               onTap: _reverse,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                // « ⇅ » drawn as an icon: the pixel font has no such glyph.
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.swap_vert, size: 14, color: AppColors.accent),
-                    const SizedBox(width: 4),
-                    Text(lang.t('legend.reverse'), style: AppFonts.pixel(fontSize: 10, color: AppColors.accent)),
-                  ],
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Container(
+                  key: const Key('legend.reversePill'),
+                  constraints: const BoxConstraints(minHeight: 28),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.inputBg,
+                    border: Border.all(color: AppColors.shellBorder),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  // « ⇅ » drawn as an icon: the fonts have no such glyph.
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.swap_vert, size: 14, color: AppColors.text),
+                      const SizedBox(width: 4),
+                      Flexible(child: Text(lang.t('legend.reverse'), style: AppFonts.dot(fontSize: 12, color: AppColors.text))),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -404,7 +416,7 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
         ],
         if (_shapeLine(lang) case final line?) ...[
           const SizedBox(height: 8),
-          _note(line),
+          _box('legend.shapeBox', line, _warning),
         ],
 
         const SizedBox(height: 16),
@@ -633,6 +645,24 @@ class _LegendEditorDialogState extends State<LegendEditorDialog> {
   // ---------------------------------------------------------------------------
   // The order of the colours (chantier 5)
   // ---------------------------------------------------------------------------
+
+  /// The warm hue of the mockups' warning (histoire 6): a template's legend
+  /// changed, without anything blocked.
+  static const _warning = Color(0xFFF0A85A);
+
+  /// A box of text framed in [hue], its ground the hue toward the shell
+  /// (mockups of 2026-11-24): the order to check, a template's legend left.
+  Widget _box(String key, String text, Color hue) => Container(
+        key: Key(key),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+        decoration: BoxDecoration(
+          color: Color.lerp(hue, AppColors.shell, 0.85),
+          border: Border.all(color: hue, width: 1.5),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(text, textAlign: TextAlign.start, style: AppFonts.dot(fontSize: 12.5, color: AppColors.text)),
+      );
 
   /// A short line under the list.
   Widget _note(String text, {Color? color}) => Text(

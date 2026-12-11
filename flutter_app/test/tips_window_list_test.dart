@@ -139,8 +139,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cycle').last);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('+ Create').last);
-    await tester.tap(find.text('+ Create').last);
+    await tester.ensureVisible(find.text('Create').last);
+    await tester.tap(find.text('Create').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('healthConsent.accept'))); // a Cycle asks its consent first (open points)
     await tester.pump(const Duration(milliseconds: 500));

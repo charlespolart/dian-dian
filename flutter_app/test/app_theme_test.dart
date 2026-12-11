@@ -1,4 +1,4 @@
-import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dian_dian/theme/app_theme.dart';
@@ -49,6 +49,22 @@ void main() {
       expect(s.statusBarIconBrightness, dark ? Brightness.light : Brightness.dark, reason: '$t (Android)');
       expect(s.statusBarBrightness, dark ? Brightness.dark : Brightness.light, reason: '$t (iOS)');
       expect(s.statusBarColor, AppColors.colorsFor(t).bg, reason: '$t');
+    }
+  });
+
+  // The mockups of 2026-11-24 draw a switch as a pill: the accent on, the
+  // input border off, a light round thumb the same size either way, no
+  // outline (Material's default had a dark ring and a dark thumb off).
+  test('a switch as the mockups draw it, in every theme', () {
+    for (final t in AppThemeType.values) {
+      final c = AppColors.colorsFor(t);
+      final s = AppTheme.themeDataFor(t).switchTheme;
+      const on = {WidgetState.selected};
+      const off = <WidgetState>{};
+      expect([s.trackColor?.resolve(on), s.trackColor?.resolve(off)], [c.accent, c.inputBorder], reason: '$t');
+      expect([s.trackOutlineColor?.resolve(on), s.trackOutlineColor?.resolve(off)], [const Color(0x00000000), const Color(0x00000000)], reason: '$t');
+      expect(s.thumbColor?.resolve(off), s.thumbColor?.resolve(on), reason: '$t: the same thumb either way');
+      expect(s.thumbIcon?.resolve(off), isNotNull, reason: '$t: a thumb as big off as on');
     }
   });
 }

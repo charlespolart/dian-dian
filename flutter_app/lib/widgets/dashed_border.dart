@@ -150,3 +150,41 @@ class _DashedVerticalPainter extends CustomPainter {
   bool shouldRepaint(_DashedVerticalPainter old) =>
       old.color != color || old.dashLength != dashLength;
 }
+
+/// A dashed horizontal line across its width: what parts the rows of a
+/// legend, or the templates from one's own tracker (mockups of 2026-11-24).
+class DashedLine extends StatelessWidget {
+  final Color color;
+  final double strokeWidth;
+
+  const DashedLine({super.key, required this.color, this.strokeWidth = 1.0});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: double.infinity,
+        height: strokeWidth,
+        child: CustomPaint(painter: _DashedHorizontalPainter(color: color, strokeWidth: strokeWidth)),
+      );
+}
+
+class _DashedHorizontalPainter extends CustomPainter {
+  final Color color;
+  final double strokeWidth;
+
+  _DashedHorizontalPainter({required this.color, required this.strokeWidth});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = strokeWidth;
+    final y = size.height / 2;
+    const dash = 4.0, gap = 3.0;
+    for (double x = 0; x < size.width; x += dash + gap) {
+      canvas.drawLine(Offset(x, y), Offset((x + dash).clamp(0, size.width), y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedHorizontalPainter old) => old.color != color || old.strokeWidth != strokeWidth;
+}

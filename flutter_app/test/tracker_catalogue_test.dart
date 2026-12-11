@@ -41,6 +41,22 @@ void main() {
     expect(templateById('mood')!.hasOldForm, isFalse, reason: 'Mood did not change');
   });
 
+  // The mockups of 2026-11-24 (planche « Les neuf modèles »): a scale in one
+  // hue, light to dark; Émotions' Fatigue a pale blue, Tristesse a violet.
+  test('the new templates\' colours are the mockups\': Cycle reds, Études violets, Dépenses greens', () {
+    List<String> colors(String id) => [for (final l in templateById(id)!.form(TemplateForm.fresh)) l.color];
+    expect(colors('cycle'), ['#C92A2A', '#FA5252', '#FFA8A8']);
+    expect(colors('study'), ['#5F3DC4', '#7950F2', '#9775FA', '#B197FC', '#E5DBFF']);
+    expect(colors('spending'), ['#2B8A3E', '#40C057', '#69DB7C', '#B2F2BB', '#E6F7E9']);
+    expect(colors('emotions'), ['#FFD43B', '#8CE99A', '#A5D8FF', '#FFA94D', '#B197FC']);
+    for (final t in trackerTemplates) {
+      for (final f in t.forms) {
+        final cs = [for (final l in t.form(f)) l.color.toUpperCase()];
+        expect(cs.toSet(), hasLength(cs.length), reason: '${t.id}: a day is one colour, never two alike');
+      }
+    }
+  });
+
   test('every label in the four languages fits the server\'s limits', () {
     for (final t in trackerTemplates) {
       for (final lang in Language.values) {

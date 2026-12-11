@@ -27,6 +27,7 @@ import 'package:dian_dian/theme/motion.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
 import 'package:dian_dian/widgets/swipe_nav.dart';
 import 'package:dian_dian/widgets/tracker_grid.dart';
+import 'package:dian_dian/widgets/tracker_settings_sheet.dart';
 import 'package:dian_dian/services/tip_journal.dart';
 import 'package:dian_dian/data/tips.dart';
 import 'package:dian_dian/data/stats_cards.dart';
@@ -557,7 +558,7 @@ void main() {
     expect(tester.getTopLeft(gear).dx, lessThan(tester.getTopLeft(find.byIcon(Icons.bar_chart)).dx));
     await tester.tap(gear);
     await tester.pumpAndSettle();
-    expect(find.text('Tracker settings'), findsOneWidget);
+    expect(find.byType(TrackerSettingsSheet), findsOneWidget);
   });
 
   testWidgets('landscape: the gear sits with the stats and the export icons of the panel', (tester) async {
@@ -567,7 +568,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.tune));
     await tester.pumpAndSettle();
-    expect(find.text('Tracker settings'), findsOneWidget);
+    expect(find.byType(TrackerSettingsSheet), findsOneWidget);
   });
 
   // Chantier 5, lot 1, task 9: the STATS block by cadence.

@@ -10,6 +10,9 @@ working against the new backend.
 
 ## [Unreleased]
 
+### Changed
+- The catalogue's four new templates (`src/lib/trackerTemplates.json`, written by `scripts/tracker_catalogue.py`) take the colours of the approved mockups: Cycle in reds, Études in violets, Dépenses in greens, Émotions' Fatigue and Tristesse swapped back. The server reads no colour of it (recognition goes by labels); only the app's new trackers change.
+
 ## [1.3.1] - 2026-12-10
 
 ### Changed

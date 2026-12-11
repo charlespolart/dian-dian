@@ -7,6 +7,7 @@ import '../data/reminder_proposer.dart';
 import '../data/reminder_texts.dart';
 import '../models/tracker_settings.dart';
 import '../providers/language_provider.dart';
+import '../providers/legends_provider.dart';
 import '../providers/pages_provider.dart';
 import '../services/events_service.dart';
 import '../services/reminder_scheduler.dart';
@@ -14,7 +15,10 @@ import '../services/reminders.dart';
 import '../theme/app_theme.dart';
 import 'app_dialog.dart';
 import 'press_scale.dart';
+import 'dashed_border.dart';
 import 'reminder_prompt.dart';
+import 'tracker_dot.dart';
+import 'tracker_setting_choices.dart';
 
 /// Réglages › Rappels (chantier 4, spec « Réglages : section Rappels »),
 /// beside Sons and Vibrations, in their style: the switch, the two hours,
@@ -88,6 +92,8 @@ class _RemindersSettingsState extends State<RemindersSettings> {
     final lang = context.watch<LanguageProvider>();
     final scheduler = context.watch<ReminderScheduler>();
     final pages = context.watch<PagesProvider>().pages;
+    // Each tracker's dot; without the legends (a screen alone in a test), empty rings.
+    final legends = context.watch<LegendsProvider?>();
     final s = scheduler.settings;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -117,40 +123,53 @@ class _RemindersSettingsState extends State<RemindersSettings> {
             onTap: () => scheduler.update(s.copyWith(nameTrackers: !s.nameTrackers)),
           ),
           const SizedBox(height: 12),
-          _title(lang.t('remindersSettings.each')),
-          const SizedBox(height: 6),
-          for (final page in pages)
-            KeyedSubtree(
-              key: ValueKey(page.id),
-              child: Padding(
-              key: const Key('reminders.tracker'),
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: [
-                  Expanded(child: Text(page.title, style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
-                  for (final r in Reminder.values)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: PressScale(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          if (page.reminder != r) context.read<PagesProvider>().updateSettings(page.id, reminder: r);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: page.reminder == r ? AppColors.accent.withValues(alpha: 0.12) : AppColors.inputBg,
-                            border: Border.all(color: page.reminder == r ? AppColors.accent : AppColors.inputBorder),
-                            borderRadius: BorderRadius.circular(6),
+          // « Chaque tracker », its title and its trackers in a frame of
+          // their own, as the mockup draws it (histoire 8).
+          Container(
+            key: const Key('reminders.each'),
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            decoration: BoxDecoration(color: AppColors.shell, border: Border.all(color: AppColors.shellBorder), borderRadius: BorderRadius.circular(10)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(lang.t('remindersSettings.each'), style: AppFonts.pixel(fontSize: 11, color: AppColors.textMuted)),
+                const SizedBox(height: 8),
+                // Each tracker as the mockup draws it (histoire 8): its dot and
+                // name, then No / Morning / Evening side by side, a dashed line under.
+                for (final page in pages)
+                  KeyedSubtree(
+                    key: ValueKey(page.id),
+                    child: Padding(
+                      key: const Key('reminders.tracker'),
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              TrackerDot(color: trackerDotColor(legends?.legendsFor(page.id) ?? const [])),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text(page.title, style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
+                            ],
                           ),
-                          child: Text(lang.t('reminder.${r.name}'), style: AppFonts.dot(fontSize: 11, color: AppColors.text)),
-                        ),
+                          const SizedBox(height: 6),
+                          ChoiceSegments<Reminder>(
+                            options: [for (final r in Reminder.values) (r, lang.t('reminder.${r.name}'))],
+                            value: page.reminder,
+                            onChanged: (r) {
+                              if (page.reminder != r) context.read<PagesProvider>().updateSettings(page.id, reminder: r);
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          DashedLine(color: softBorder),
+                        ],
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-            ),
+          ),
           const SizedBox(height: 6),
           Text(lang.t('remindersSettings.line'), style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
         ],
