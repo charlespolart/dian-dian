@@ -80,6 +80,13 @@ class StatsWords {
       };
 
   String month(DateTime m) => t('date.month.${m.month}');
+
+  /// « de juin », « d'avril » in French; the month alone elsewhere.
+  String ofMonth(DateTime m) {
+    final name = month(m);
+    if (lang != Language.fr) return name;
+    return RegExp('^[aeiouyâéèêô]').hasMatch(name) ? "d'$name" : 'de $name';
+  }
   String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
   String date(DateTime d) => switch (lang) {
         Language.fr => '${dayOfMonth(d.day)} ${month(d)}',

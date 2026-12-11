@@ -12,7 +12,8 @@ import 'package:dian_dian/widgets/upsell_dialog.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
 
 import 'stats_links_test.dart' as links;
-import 'stats_test.dart' show d, five, of, run;
+import 'package:dian_dian/models/legend_model.dart';
+import 'stats_test.dart' show d, five, of, pageId, run, tracker;
 import 'upsell_test.dart' show page;
 
 // Chantier 6, task 4: the Premium pop-up — its words for each reason, its
@@ -70,11 +71,24 @@ void main() {
   testWidgets('a stat ready: its card on the person\'s own days, compact, without « Voir ces jours »', (tester) async {
     await open(tester, UpsellStatsReady(sommeil, CardId.monthLevel));
     expect(find.text('Nouveau pour Sommeil'), findsOneWidget);
-    expect(find.text('Une stat Premium est prête\u00A0: Niveau du mois.'), findsOneWidget, reason: 'never « : » alone at a line start');
     expect(find.byKey(const Key('stats.card.monthLevel')), findsOneWidget);
     expect(find.byKey(const Key('stats.seeDays.monthLevel')), findsNothing);
     expect(find.byKey(const Key('stats.progress.monthLevel')), findsNothing);
-    expect(find.text('Premium la tient à jour, avec toutes les autres stats de Sommeil.'), findsOneWidget);
+  });
+
+  testWidgets('a stat ready, Sommeil as the mockup: « Votre nuit moyenne de juin est prête. », then what Premium gives every month', (tester) async {
+    final sleep = [for (var i = 0; i < 5; i++) LegendModel(id: 's$i', pageId: pageId, color: '#S$i', label: ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'][i], position: i, createdAt: '', templateSlot: i)];
+    final nights = of(tracker(template: 'sleep').copyWith(title: 'Sommeil'), sleep, run(d(2026, 6, 17), 14, '#S2'), d(2026, 6, 30));
+    await open(tester, UpsellStatsReady(nights, CardId.monthLevel));
+    expect(find.text('Nouveau pour Sommeil'), findsOneWidget);
+    expect(find.text('Votre nuit moyenne de juin est prête.'), findsOneWidget);
+    expect(find.text('Premium vous la donne chaque mois, avec la tendance, les jours de la semaine et les liens avec vos autres trackers.'), findsOneWidget);
+  });
+
+  testWidgets('a level ready on a tracker of its own: « Votre niveau moyen de juin est prêt. »', (tester) async {
+    await open(tester, UpsellStatsReady(sommeil, CardId.monthLevel));
+    expect(find.text('Votre niveau moyen de juin est prêt.'), findsOneWidget);
+    expect(find.text('Premium vous le donne chaque mois, avec la tendance, les jours de la semaine et les liens avec vos autres trackers.'), findsOneWidget);
   });
 
   testWidgets('a link: the two trackers and their days in common, never which way', (tester) async {
@@ -177,7 +191,7 @@ void main() {
 
   test('every word of the pop-up in the four languages; « gratuit » only on the trial\'s button', () {
     final keys = [for (final k in LanguageProvider.keysOf(Language.fr)) if (k.startsWith('upsell.')) k];
-    expect(keys, hasLength(13));
+    expect(keys, hasLength(17));
     for (final lang in Language.values) {
       for (final k in keys) {
         expect(LanguageProvider.textOf(lang, k), isNotNull, reason: '$lang $k');

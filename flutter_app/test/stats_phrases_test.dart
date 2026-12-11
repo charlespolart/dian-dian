@@ -397,6 +397,12 @@ void main() {
       expect(StatsWords(Language.zhTW).estimate(mine, off)[1], startsWith('即使開啟，這裡也不會顯示：最近節奏太不規律'));
     });
 
+    test('« de juin », « d\'avril », « d\'août », « d\'octobre »; the month alone in English', () {
+      final fr = StatsWords(Language.fr);
+      expect([for (final m in [6, 4, 8, 10]) fr.ofMonth(d(2026, m, 1))], ['de juin', "d'avril", "d'août", "d'octobre"]);
+      expect(StatsWords(Language.en).ofMonth(d(2026, 4, 1)), 'April');
+    });
+
     test('the estimate\'s title and switch follow the shape; the mention, in four languages', () {
       final fr = StatsWords(Language.fr);
       expect([fr.cardTitle(cyc, CardId.estimate), fr.estimateSwitch(cyc)], ['Prochaines règles, probablement', 'Estimer les prochaines règles']);
