@@ -38,6 +38,7 @@ Widget? statsCard({
   required StatsWords words,
   bool example = false,
   bool compact = false,
+  bool underCard = false,
   Set<DateTime> counted = const {},
   ValueChanged<DateTime>? onCount,
   ValueChanged<String?>? onSubject,
@@ -63,7 +64,8 @@ Widget? statsCard({
   }
   void say(String s) => lines.add(Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(s, style: AppFonts.dot(fontSize: 14, color: AppColors.text))));
   void aside(String s) => lines.add(Padding(padding: const EdgeInsets.only(top: 4), child: Text(s, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted))));
-  void stands(Progress p) => lines.add(_ProgressLine(key: Key('stats.progress.${id.name}'), text: words.progressLine(t, id, p), progress: p, color: _firstColor(t)));
+  // A card not ready, as the mockup: « Prête dès 7 nuits dans le mois · 4 / 7 nuits » and its bar.
+  void stands(Progress p) => lines.add(_ProgressLine(key: Key('stats.progress.${id.name}'), label: compact ? null : words.readyFrom(t, id, p), text: words.progressLine(t, id, p), progress: p, color: _firstColor(t)));
   void current(Progress? p) {
     if (p == null) return;
     aside(words.t('statsPage.month.current').replaceAll('{have}', '${p.have}').replaceAll('{need}', '${p.need}').replaceAll('{unit}', words.unitWord(p.need, words.unitOf(t))));
@@ -136,7 +138,12 @@ Widget? statsCard({
       } else {
         // The Premium hero, as the mockups draw it: the average big, a gauge
         // of the levels (the lowest at the left) with a cursor at the average.
-        hero(words.heroLevel(t, l));
+        // Its example under a card not ready says it in one sentence (histoire 9).
+        if (example && underCard) {
+          say(words.monthLevel(t, l));
+        } else {
+          hero(words.heroLevel(t, l));
+        }
         final levels = [for (final x in t.levels.reversed) if (!x.nothing) x];
         if (!compact && levels.length > 1 && l.rank != null) {
           lines.add(Padding(
@@ -248,18 +255,46 @@ Widget? statsCard({
       }
       if (r.recent.isNotEmpty && !compact) lines.add(_Recent(t: t, words: words, recent: r.recent, onCount: example ? null : onCount));
     case CardId.colours:
-      for (final l in t.legends) {
-        if (compact && lines.length == 2) break; // read once fitted to the strip
-        if (l.nothing || !identical(legendOfColor(t.legends, l.color), l)) continue;
-        final r = rhythmCard(t, year: year, legendId: l.id);
-        if (r == null) continue;
-        final text = [
-          r.progress != null ? words.progressLine(t, CardId.rhythm, r.progress!) : words.rhythm(t, r),
-          if (extras.favourites[l.id] case final f?) words.favourite(f),
-        ].join(' · ');
-        lines.add(_Labelled(legend: l, text: text));
+      if (compact || example) {
+        // The paywall's strip: each colour's rhythm, its first two.
+        for (final l in t.legends) {
+          if (compact && lines.length == 2) break; // read once fitted to the strip
+          if (l.nothing || !identical(legendOfColor(t.legends, l.color), l)) continue;
+          final r = rhythmCard(t, year: year, legendId: l.id);
+          if (r == null) continue;
+          final text = [
+            r.progress != null ? words.progressLine(t, CardId.rhythm, r.progress!) : words.rhythm(t, r),
+            if (extras.favourites[l.id] case final f?) words.favourite(f),
+          ].join(' · ');
+          lines.add(_Labelled(legend: l, text: text));
+        }
+        if (lines.isEmpty) return null;
+        break;
       }
-      if (lines.isEmpty) return null;
+      // As the Sport mockup, a table: the colour, its days, its favourite day
+      // and its count (else its gap, else « trop peu de fois »); its rhythm
+      // under it when its favourite day takes the row.
+      final counts = {for (final (l, n) in colourCounts(t, year: year)) l.id: n};
+      final rows = <Widget>[];
+      for (final l in t.legends) {
+        if (l.nothing || !identical(legendOfColor(t.legends, l.color), l)) continue;
+        final n = counts[l.id] ?? 0;
+        if (n == 0) continue;
+        final r = rhythmCard(t, year: year, legendId: l.id);
+        final f = extras.favourites[l.id];
+        final ready = r != null && r.progress == null && r.habitual != null;
+        rows.add(_ColourRow(
+          key: Key('stats.colour.${l.id}'),
+          legend: l,
+          days: words.colourDays(n),
+          detail: words.colourDetail(favourite: f, rhythm: r),
+          // Its gap, short, under its label when its favourite day takes the right.
+          under: f != null && ready ? words.colourDetail(rhythm: r) : null,
+          last: false,
+        ));
+      }
+      if (rows.isEmpty) return null;
+      lines.addAll(rows);
     case CardId.estimate:
       final e = extras.estimate;
       // The paywall's strip only shows an estimate that says something.
@@ -281,7 +316,7 @@ Widget? statsCard({
           ),
         );
       }
-      aside(words.mention);
+      aside(words.mentionOf(t));
     case CardId.links:
       final l = extras.links;
       if (l.none) return null;
@@ -333,6 +368,20 @@ Widget? statsCard({
           if (extras.favourites[l.id] case final f?) lines.add(_Labelled(legend: l, text: words.favourite(f)));
         }
       }
+  }
+  // The example under a card not ready (histoire 9): the same body in a
+  // dashed frame, « EXEMPLE » on its edge, « À quoi elle ressemblera ».
+  if (example && underCard) {
+    return StatsExampleFrame(
+      key: Key('stats.example.${id.name}'),
+      pill: words.t('statsPage.example'),
+      title: words.exampleTitle(id),
+      children: [
+        // Its month, as its hero titles it (« Novembre »), when it has one.
+        if (heroTitle case final month?) Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(month.toUpperCase(), style: AppFonts.pixel(fontSize: 9, color: AppColors.textMuted))),
+        ...lines,
+      ],
+    );
   }
   return StatsFrame(
     key: Key(example ? 'stats.example.${id.name}' : 'stats.card.${id.name}'),
@@ -827,6 +876,45 @@ class _Labelled extends StatelessWidget {
                 ]),
               ),
             ),
+          ],
+        ),
+      );
+}
+
+/// A row of « Chaque couleur »: dot, label, its days, its detail at the right.
+class _ColourRow extends StatelessWidget {
+  final LegendModel legend;
+  final String days, detail;
+  final String? under;
+  final bool last;
+  const _ColourRow({super.key, required this.legend, required this.days, required this.detail, this.under, this.last = false});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                _Dot(color: _colorOf(legend.color)),
+                const SizedBox(width: 8),
+                // The only flexible child: its days and its detail sit flush right.
+                Expanded(child: Text(legend.label, style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
+                const SizedBox(width: 8),
+                Text(days, style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+                const SizedBox(width: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 170),
+                  child: Text(detail, textAlign: TextAlign.right, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+                ),
+              ],
+            ),
+            if (under != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 18, top: 2),
+                child: Text(under!, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
+              ),
           ],
         ),
       );

@@ -101,6 +101,11 @@ StatsExtras extrasOf(TrackerDays t, {required int year, List<TrackerDays> others
 /// Jour de la semaine (its sentence) right after Tendance.
 List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras = StatsExtras.none}) {
   final e = extras.estimate;
+  // On, the estimate leads the page — unless it has nothing to say (an
+  // irregular rhythm, a window passed): then it goes where it goes off, never
+  // a « Pas d'estimation » at the top (Migraine's mockup).
+  final leads = e != null && e.on && !e.irregular && !e.passed;
+  final follows = e != null && !leads;
   final links = [if (!extras.links.none) CardId.links];
   if (t.occasional && rhythmUnitOf(t) == RhythmUnit.days) {
     // In days (Lecture, Sport, Sorties), as their mockups draw them: the hero,
@@ -108,10 +113,11 @@ List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras 
     // the links, the charts. No « Les dernières fois », no band: a list of
     // runs of days says nothing the sentences don't.
     return [
-      if (e != null && e.on) CardId.estimate,
+      if (leads) CardId.estimate,
       CardId.hero,
       if (t.scale) CardId.howMany,
       CardId.sentences,
+      if (follows && e.on) CardId.estimate,
       ...links,
       CardId.monthByMonth,
       t.scale ? CardId.weekday : CardId.colours,
@@ -122,11 +128,11 @@ List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras 
     // tiles, « Prochaine fois », « Les dernières fois » (the rhythm card, its
     // band and its table), the links.
     return [
-      if (e != null && e.on) CardId.estimate,
+      if (leads) CardId.estimate,
       CardId.hero,
       CardId.sentences,
       if (!t.scale) CardId.howMany,
-      if (e != null && !e.on) CardId.estimate,
+      if (follows) CardId.estimate,
       CardId.rhythm,
       ...links,
       CardId.monthByMonth,
@@ -149,7 +155,8 @@ List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras 
     ];
   }
   return t.scale
-      ? [if (_hasLevels(t)) CardId.monthLevel, CardId.sentences, if (_hasLevels(t)) CardId.trend, CardId.weekday, if (own) CardId.special, ...links, CardId.monthByMonth]
+      // As the Sommeil mockup: the hero, its sentences, the links, then the charts.
+      ? [if (_hasLevels(t)) CardId.monthLevel, CardId.sentences, if (_hasLevels(t)) CardId.trend, if (own) CardId.special, ...links, CardId.monthByMonth, CardId.weekday]
       : [CardId.hero, CardId.sentences, CardId.counts, ...links, CardId.monthByMonth, CardId.weekday, CardId.colours];
 }
 

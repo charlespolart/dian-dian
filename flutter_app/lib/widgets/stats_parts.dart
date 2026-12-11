@@ -114,8 +114,11 @@ class StatsExampleFrame extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             CustomPaint(
-              painter: StatsDashedBorder(color: AppColors.accent, radius: 10),
-              child: Padding(
+              // Over its fill: filled as a card, the paper does not show through.
+              foregroundPainter: StatsDashedBorder(color: AppColors.accent, radius: 10),
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: AppColors.shell, borderRadius: BorderRadius.circular(10)),
+                child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -125,6 +128,7 @@ class StatsExampleFrame extends StatelessWidget {
                     ...children,
                   ],
                 ),
+              ),
               ),
             ),
             Positioned(

@@ -263,8 +263,8 @@ class _StatsScreenState extends State<StatsScreen> {
     final legendId = c.days.occasional ? c.page.rhythmLegendId : null;
     if (readiness(c.days, id, year: c.year, legendId: legendId, counted: _counted, extras: c.extras) == null) return card;
     final ex = exampleOf(c.page, c.legends);
-    final shown = ex == null ? null : statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true, extras: exampleExtrasOf(c.page, c.legends, words.lang));
-    return shown == null ? card : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [card, const SizedBox(height: 6), shown]);
+    final shown = ex == null ? null : statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true, underCard: true, extras: exampleExtrasOf(c.page, c.legends, words.lang));
+    return shown == null ? card : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [card, const SizedBox(height: 4), shown]);
   }
 
   // « Le compter »: the gaps the person counted back, kept on the phone per

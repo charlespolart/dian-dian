@@ -143,7 +143,7 @@ void main() {
     expect(events, ['stats.opened.premium']);
     expect(find.text('Stats · Énergie'), findsOneWidget);
     expect(find.text('Tracker perso · phrases avec ses libellés'), findsOneWidget);
-    final order = ['figures', 'monthLevel', 'sentences', 'weekday', 'monthByMonth', 'sinceLast', 'monthVsLast', 'lastYear'];
+    final order = ['figures', 'monthLevel', 'sentences', 'monthByMonth', 'weekday', 'sinceLast', 'monthVsLast', 'lastYear'];
     for (var i = 1; i < order.length; i++) {
       expect(top(tester, order[i]), greaterThan(top(tester, order[i - 1])), reason: '${order[i]} after ${order[i - 1]}');
     }
@@ -465,7 +465,8 @@ void main() {
     final example = find.byKey(const Key('stats.example.monthLevel'));
     expect(example, findsOneWidget);
     expect(find.descendant(of: example, matching: find.text('EXEMPLE')), findsOneWidget);
-    expect(find.descendant(of: example, matching: find.text('JUIN, EN MOYENNE')), findsOneWidget, reason: 'the example\'s fictive June');
+    expect(find.descendant(of: example, matching: find.textContaining('Juin\u00A0:')), findsOneWidget, reason: 'the example\'s fictive June, in a sentence as the mockup');
+    expect(find.descendant(of: example, matching: find.byType(StatsHero)), findsNothing, reason: 'never bigger than its card');
     expect(find.byKey(const Key('stats.example.monthByMonth')), findsNothing, reason: 'no threshold, no example');
     expect(find.byKey(const Key('stats.example.sinceLast')), findsNothing, reason: 'a free card');
     expect(find.byKey(const Key('stats.progress.monthVsLast')), findsOneWidget);
@@ -856,6 +857,36 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('stats.card.sentences')), matching: find.text('2 nuits de 5 h ou moins, toutes en mars.')), findsOneWidget);
   });
 
+  testWidgets('a Premium card not ready, as the mockup: « Prête dès 7 nuits dans le mois · 4 / 7 nuits », its example under it in a dashed frame', (tester) async {
+    final labels = ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'];
+    await open(
+      tester,
+      StatsHarness(
+        page: {'template': 'sleep', 'templateForm': 'new', 'createdAt': '2026-03-01T09:00:00Z'},
+        legendRows: [for (var i = 0; i < 5; i++) {...legendJson('s$i', 'p0', '#B${i + 1}', i, label: labels[i]), 'inScale': true, 'templateSlot': i}],
+        days: [...run(DateTime(2026, 3, 1), 4, '#B2')],
+      ),
+      premium: true,
+    );
+    final card = find.byKey(const Key('stats.card.monthLevel'));
+    expect(find.descendant(of: card, matching: find.text('VOTRE NUIT MOYENNE, MOIS PAR MOIS')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Prête dès 7 nuits dans le mois')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('4 / 7 nuits')), findsOneWidget);
+    final example = find.byKey(const Key('stats.example.monthLevel'));
+    expect(tester.widget(example), isA<StatsExampleFrame>());
+    expect(find.descendant(of: example, matching: find.text('À QUOI ELLE RESSEMBLERA')), findsOneWidget);
+    expect(find.descendant(of: example, matching: find.text('EXEMPLE')), findsOneWidget);
+    expect(tester.getTopLeft(example).dy, greaterThan(tester.getBottomLeft(card).dy), reason: 'under its card');
+    expect(find.descendant(of: example, matching: find.textContaining(RegExp(r'^Juin\u00A0: (environ )?\d+ h \d\d par nuit en moyenne · sur \d+ nuits$'))), findsOneWidget);
+    expect(
+      find.descendant(of: example, matching: find.byWidgetPredicate((w) => w is DecoratedBox && (w.decoration as BoxDecoration).color == AppColors.shell)),
+      findsOneWidget,
+      reason: 'filled as a card, the paper does not show through',
+    );
+    final frame = tester.widget<CustomPaint>(find.descendant(of: example, matching: find.byWidgetPredicate((w) => w is CustomPaint && (w.painter is StatsDashedBorder || w.foregroundPainter is StatsDashedBorder))).first);
+    expect(frame.foregroundPainter, isA<StatsDashedBorder>(), reason: 'its dashes drawn over its fill, not under it');
+  });
+
   testWidgets('the month chart in the tracker\'s words: by level, by colour, its template\'s days; every weekday chart counts its days', (tester) async {
     await open(tester, StatsHarness(days: [...run(DateTime(2026, 2, 1), 10, '#A2'), ...run(DateTime(2026, 3, 1), 8, '#A1')]), premium: true);
     expect(find.descendant(of: find.byKey(const Key('stats.card.monthByMonth')), matching: find.text('JOURS NOTÉS PAR MOIS, PAR NIVEAU')), findsOneWidget);
@@ -896,6 +927,43 @@ void main() {
     for (var i = 0; i < 3; i++) {...legendJson('l$i', 'p0', '#A${i + 1}', i, label: 'L${i + 1}'), 'inScale': true},
     {...legendJson('l3', 'p0', '#A4', 3, label: 'Rien'), 'inScale': true, 'nothing': true},
   ];
+
+  testWidgets('« Chaque couleur » as the Sport mockup: its days, its favourite day with its count, « trop peu de fois »', (tester) async {
+    // Sport, only when, kinds, every 3 or 4 days: Course 8 Sundays and 2
+    // Thursdays, Muscu 6 Wednesdays, Yoga twice.
+    final days = [
+      for (var i = 0; i < 8; i++) (DateTime(2026, 1, 4 + 7 * i), '#A1'),
+      (DateTime(2026, 1, 8), '#A1'), (DateTime(2026, 2, 12), '#A1'),
+      for (var i = 0; i < 6; i++) (DateTime(2026, 1, 7 + 7 * i), '#A2'),
+      (DateTime(2026, 1, 16), '#A3'), (DateTime(2026, 1, 30), '#A3'),
+    ];
+    await open(
+      tester,
+      StatsHarness(
+        page: {'title': 'Sport', 'cadence': 'occasional', 'scale': false},
+        legendRows: [for (final (i, l) in ['Course', 'Muscu', 'Yoga'].indexed) {...legendJson('l$i', 'p0', '#A${i + 1}', i, label: l)}],
+        days: days,
+      ),
+      premium: true,
+    );
+    final card = find.byKey(const Key('stats.card.colours'));
+    expect(find.descendant(of: card, matching: find.text('CHAQUE COULEUR')), findsOneWidget);
+    Finder inRow(String id, Finder f) => find.descendant(of: find.byKey(Key('stats.colour.$id')), matching: f);
+    expect(inRow('l0', find.text('Course')), findsOneWidget);
+    expect(inRow('l0', find.text('10 j')), findsOneWidget);
+    expect(inRow('l0', find.text('surtout le dim. (8)')), findsOneWidget);
+    expect(inRow('l2', find.text('2 j')), findsOneWidget);
+    expect(inRow('l2', find.text('trop peu de fois')), findsOneWidget);
+    // One line a colour: its label, its days and its detail on the same row.
+    expect(tester.getCenter(inRow('l0', find.text('10 j'))).dy, closeTo(tester.getCenter(inRow('l0', find.text('Course'))).dy, 2));
+    expect(tester.getTopRight(inRow('l0', find.text('surtout le dim. (8)'))).dx, closeTo(tester.getTopRight(find.byKey(const Key('stats.colour.l0'))).dx, 1));
+    expect(tester.getTopRight(inRow('l2', find.text('trop peu de fois'))).dx, closeTo(tester.getTopRight(find.byKey(const Key('stats.colour.l2'))).dx, 1), reason: 'a short detail at the right too');
+    // Muscu has no favourite day: its gap takes the right; Course's goes
+    // under its label, short, never the rhythm card's long sentence.
+    expect(tester.getTopRight(inRow('l1', find.text('tous les 7 j'))).dx, closeTo(tester.getTopRight(find.byKey(const Key('stats.colour.l1'))).dx, 1));
+    expect(inRow('l0', find.textContaining(RegExp(r'^tous les [\d,]+ j$'))), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.textContaining('En général')), findsNothing);
+  });
 
   testWidgets('only when: « Rythme de … » offers the whole tracker and each colour but « rien »; a choice sets the subject', (tester) async {
     final h = await open(
@@ -1027,7 +1095,7 @@ void main() {
       expect(find.descendant(of: card, matching: find.text('Les jours avec Énergie L1 ou L2\u00A0: Humeur Génial ou Super, 29 fois sur 37.')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.text("Les autres jours\u00A0: 9 fois sur 33. Sur 70 jours notés dans les deux. Ce n'est pas une preuve de cause.")), findsOneWidget);
       expect(top(tester, 'links'), lessThan(top(tester, 'monthByMonth')));
-      expect(top(tester, 'links'), greaterThan(top(tester, 'weekday')));
+      expect(top(tester, 'links'), lessThan(top(tester, 'weekday')), reason: 'as the Sommeil mockup: the links, the month chart, the weekday chart');
       expect(find.byKey(const Key('stats.example.links')), findsNothing);
       await tester.tap(find.byKey(const Key('stats.seeDays.links.0')));
       await tester.pumpAndSettle();
@@ -1078,14 +1146,14 @@ void main() {
       expect(find.descendant(of: ex, matching: find.byKey(const Key('stats.seeDays.links.0'))), findsNothing);
     });
 
-    testWidgets('only when, estimate off: « Estimation désactivée », what it would say, the mention, right after the rhythm; its switch turns it on, first', (tester) async {
+    testWidgets('only when, estimate off: « Estimation désactivée », what it would say, the mention, right before the rhythm; on, irregular, it stays there', (tester) async {
       final starts = [DateTime(2026, 1, 3), DateTime(2026, 1, 13), DateTime(2026, 1, 29), DateTime(2026, 2, 10), DateTime(2026, 2, 28), DateTime(2026, 3, 9)];
       final h = await open(tester, StatsHarness(page: {'title': 'Migraine', 'cadence': 'occasional'}, days: [for (final s in starts) (s, '#A2')]), premium: true);
       final card = find.byKey(const Key('stats.card.estimate'));
       expect(find.descendant(of: card, matching: find.text('PROCHAINE FOIS, PROBABLEMENT')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.text('Estimation désactivée.')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.text('Activée, elle ne dirait rien ici\u00A0: le rythme est trop irrégulier ces derniers temps (de 9 à 18 jours entre deux fois).')), findsOneWidget);
-      expect(find.descendant(of: card, matching: find.text('Calculé à partir de vos cases. Ni avis médical, ni méthode de contraception.')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Calculé à partir de vos cases, rien de plus.')), findsOneWidget, reason: 'the contraception mention is a Cycle\'s');
       expect(find.byKey(const Key('stats.example.estimate')), findsNothing);
       expect(top(tester, 'estimate'), lessThan(top(tester, 'rhythm')), reason: 'as the Migraine mockup: « Prochaine fois », then « Les dernières fois »');
       expect(tester.getCenter(find.byKey(const Key('stats.estimate.switch'))).dy, lessThan(tester.getTopLeft(find.descendant(of: card, matching: find.text('Estimation désactivée.'))).dy),
@@ -1094,6 +1162,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(h.pages.pages.first.estimate, isTrue);
       expect(find.descendant(of: card, matching: find.text("Pas d'estimation\u00A0: le rythme est trop irrégulier ces derniers temps (de 9 à 18 jours entre deux fois).")), findsOneWidget);
+      // On but with nothing to say: still after the hero, never at the top.
+      expect(top(tester, 'estimate'), greaterThan(top(tester, 'hero')));
       expect(top(tester, 'estimate'), lessThan(top(tester, 'rhythm')));
     });
 

@@ -26,9 +26,9 @@ void main() {
   final today = d(2026, 3, 20);
 
   test('every day · from most to least: Niveau du mois, Tendance, Jour de la semaine (lot 3: its sentence and chart), the template\'s card, Mois par mois', () {
-    expect(premiumCards(of(tracker(), five, const [], today), year: 2026), [CardId.monthLevel, CardId.sentences, CardId.trend, CardId.weekday, CardId.monthByMonth]);
+    expect(premiumCards(of(tracker(), five, const [], today), year: 2026), [CardId.monthLevel, CardId.sentences, CardId.trend, CardId.monthByMonth, CardId.weekday]);
     expect(premiumCards(of(tracker(template: 'sleep'), sleep, const [], today), year: 2026),
-        [CardId.monthLevel, CardId.sentences, CardId.trend, CardId.weekday, CardId.special, CardId.monthByMonth]);
+        [CardId.monthLevel, CardId.sentences, CardId.trend, CardId.special, CardId.monthByMonth, CardId.weekday]);
   });
 
   test('every day with a « rien » colour: Combien de fois, the rhythm of the days « avec », the template\'s card, then the level if a scale', () {
@@ -64,7 +64,7 @@ void main() {
   test('the page: Premium — figures, the Premium cards, then the free ones left; free — figures and the free cards', () {
     final t = of(tracker(), five, const [], today);
     expect(pageCards(t, year: 2026, premium: true),
-        [CardId.figures, CardId.monthLevel, CardId.sentences, CardId.trend, CardId.weekday, CardId.monthByMonth, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear]);
+        [CardId.figures, CardId.monthLevel, CardId.sentences, CardId.trend, CardId.monthByMonth, CardId.weekday, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear]);
     expect(pageCards(t, year: 2026, premium: false), [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear]);
     final occ = of(tracker(cadence: Cadence.occasional), five, const [], today);
     expect(pageCards(occ, year: 2026, premium: true), isNot(contains(CardId.sinceLast)), reason: 'the rhythm\'s header says it');
@@ -207,6 +207,13 @@ void main() {
       final times = of(occ.page, occ.legends, [for (var i = 0; i < 8; i++) (d(2025, 12, 1 + 14 * i), '#A1')], today);
       expect(premiumCards(times, year: 2026, extras: StatsExtras(estimate: extrasOf(times, year: 2026).estimate, links: pair)),
           [CardId.hero, CardId.sentences, CardId.estimate, CardId.rhythm, CardId.links, CardId.monthByMonth, CardId.weekday]);
+      // On, but saying nothing (an irregular rhythm): where it goes off, never
+      // a « Pas d'estimation » at the top of the page (Migraine's mockup).
+      final starts = [d(2025, 12, 1), d(2025, 12, 4), d(2025, 12, 20), d(2025, 12, 25), d(2026, 1, 14), d(2026, 1, 17), d(2026, 2, 6)];
+      final irregular = of(occOn.page, occ.legends, [for (final s in starts) (s, '#A1')], d(2026, 2, 10));
+      expect(extrasOf(irregular, year: 2026).estimate!.irregular, isTrue, reason: 'the fixture');
+      expect(premiumCards(irregular, year: 2026, extras: extrasOf(irregular, year: 2026)),
+          [CardId.hero, CardId.sentences, CardId.estimate, CardId.rhythm, CardId.monthByMonth, CardId.weekday]);
       final kindsOn = of(occKinds.page.copyWith(estimate: true), occKinds.legends, const [], today);
       expect(premiumCards(kindsOn, year: 2026, extras: StatsExtras(estimate: extrasOf(kindsOn, year: 2026).estimate, links: pair)),
           [CardId.estimate, CardId.hero, CardId.sentences, CardId.links, CardId.monthByMonth, CardId.colours]);
@@ -214,7 +221,7 @@ void main() {
 
     test('every day: the links right before Mois par mois in each combination', () {
       expect(premiumCards(of(tracker(template: 'sleep'), sleep, const [], today), year: 2026, extras: linked),
-          [CardId.monthLevel, CardId.sentences, CardId.trend, CardId.weekday, CardId.special, CardId.links, CardId.monthByMonth]);
+          [CardId.monthLevel, CardId.sentences, CardId.trend, CardId.special, CardId.links, CardId.monthByMonth, CardId.weekday]);
       expect(premiumCards(of(tracker(template: 'reading'), reading, const [], today), year: 2026, extras: linked),
           [CardId.howMany, CardId.monthLevel, CardId.sentences, CardId.rhythm, CardId.trend, CardId.links, CardId.monthByMonth, CardId.weekday, CardId.colours]);
       expect(premiumCards(of(tracker(scale: false), five, const [], today), year: 2026, extras: linked),

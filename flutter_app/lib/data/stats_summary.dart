@@ -35,7 +35,7 @@ Headline? _said(TrackerDays t, CardId id, {required int year, required StatsWord
       if (e == null || !e.on || e.progress != null) return null;
       // Never a window alone: « probablement » and the fixed mention go with it.
       final line = words.estimate(t, e).firstOrNull;
-      return line == null ? null : (text: '${words.cardTitle(t, id)} · $line', note: words.mention);
+      return line == null ? null : (text: '${words.cardTitle(t, id)} · $line', note: words.mentionOf(t));
     case CardId.monthLevel:
       final l = monthLevel(t, year: year);
       return plain(l == null || l.progress != null ? null : words.monthLevel(t, l));

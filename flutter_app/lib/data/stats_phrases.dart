@@ -152,6 +152,7 @@ class StatsWords {
         CardId.hero => title('hero.${heroKind(d)}'),
         CardId.sentences => sentencesTitle(d),
         CardId.monthByMonth => monthChartTitle(d),
+        CardId.monthLevel when chartsInHours(d) => t('statsPage.nightsAverage.title'),
         CardId.weekday when chartsInHours(d) => title('weekday.sleep'),
         _ => title(id.name),
       };
@@ -192,14 +193,33 @@ class StatsWords {
   /// A stat of the free list: its title in the tracker's words, and under
   /// it its progress, since when it counts, or what it tells.
   FreeLine freeItem(TrackerDays d, CardId id, {required int year, Set<DateTime> counted = const {}}) {
-    final hours = id == CardId.monthByMonth && nightsInHours(d, monthByMonth(d, year: year));
-    final title = hours ? t('statsPage.nightsAverage.title') : cardTitle(d, id);
+    // Sommeil's « Votre nuit moyenne, mois par mois » (the mockup): its month's average, in hours.
+    final hours = id == CardId.monthLevel && chartsInHours(d);
+    final title = cardTitle(d, id);
     if (readiness(d, id, year: year, legendId: d.occasional ? d.page.rhythmLegendId : null, counted: counted) case final p?) return (title: title, sub: progressLine(d, id, p));
-    final from = const [CardId.monthByMonth, CardId.weekday, CardId.colours, CardId.counts].contains(id) ? countedFrom(d, year: year, yearShown: id == CardId.monthByMonth) : null;
+    final from = hours || const [CardId.monthByMonth, CardId.weekday, CardId.colours, CardId.counts].contains(id)
+        ? countedFrom(d, year: year, yearShown: id == CardId.monthByMonth)
+        : null;
     final since = from == null ? null : _fill('statsPage.since.from', {'date': dateIn(from, d.today)});
     if (hours) return (title: title, sub: since == null ? t('statsPage.inHours') : _fill('statsPage.inHoursSince', {'since': since}));
     return (title: title, sub: since ?? _tells(id, d));
   }
+
+  /// A Premium card not ready, at the left of its progress: « Prête dès 7
+  /// nuits dans le mois » (the mockup), « Prête dès 3 écarts ».
+  String readyFrom(TrackerDays d, CardId id, Progress p) {
+    final unit = switch (id) {
+      CardId.trend => 'recentMonth',
+      CardId.rhythm || CardId.estimate => 'gap',
+      CardId.howMany => 'day',
+      _ => unitOf(d),
+    };
+    return _fill(id == CardId.monthLevel ? 'statsPage.readyFrom.month' : 'statsPage.readyFrom', {'n': count(p.need, unit)});
+  }
+
+  /// Over the example under a card not ready: « À quoi elle ressemblera »
+  /// (« il », a link).
+  String exampleTitle(CardId id) => t(id == CardId.links ? 'statsPage.example.underLink' : 'statsPage.example.under');
 
   /// What a ready stat tells, in the free list (« combien, quand, et depuis quand »).
   String? _tells(CardId id, TrackerDays d) => switch (id) {
@@ -758,7 +778,10 @@ class StatsWords {
   String estimateSwitch(TrackerDays d) => t(_cycle(d) ? 'sheet.estimateCycle' : 'trackerSettings.estimate');
 
   /// The fixed mention under every estimate.
-  String get mention => t('statsPage.estimate.mention');
+  /// Under an estimate: « Ni avis médical, ni méthode de contraception » is a
+  /// Cycle's, its shape kept or left; any other tracker's says only where it
+  /// comes from.
+  String mentionOf(TrackerDays d) => t(d.page.template == 'cycle' ? 'statsPage.estimate.mention' : 'statsPage.estimate.mention.other');
 
   String bandTitle(bool withWindow) => t(withWindow ? 'statsPage.band.titleNext' : 'statsPage.band.title');
 
@@ -870,6 +893,16 @@ class StatsWords {
       scale ? _fill('statsPage.weekday.noteScale', {...values, 'top': topWords(d)}) : _fill('statsPage.weekday.note', values),
       if (n.lowDay case final low?) _fill('statsPage.weekday.low', {'On': _cap(_weekdayOn(low)), ..._weekdayCounts(n.lowSaid, n.lowAll, low)}),
     ];
+  }
+
+  /// « Chaque couleur », as the Sport mockup: its days (« 15 j »), and its
+  /// detail — its favourite day with its count (« surtout le dim. (7) »),
+  /// else its habitual gap (« tous les 4 j »), else « trop peu de fois ».
+  String colourDays(int n) => _fill('statsPage.colour.days', {'n': n});
+  String colourDetail({WeekdayNote? favourite, RhythmCard? rhythm}) {
+    if (favourite != null) return _fill('statsPage.colour.favourite', {'day': t('date.weekdayShort.${favourite.weekday}'), 'n': favourite.said});
+    if (rhythm?.habitual case final h? when rhythm!.progress == null) return _fill('statsPage.colour.every', {'n': number(h)});
+    return t('statsPage.colour.rare');
   }
 
   /// A colour's « jour préféré »: « surtout le dimanche (7 dimanches sur 11) ».

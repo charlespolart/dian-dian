@@ -248,7 +248,11 @@ void main() {
     final ready = of(tracker(), five, [...run(d(2026, 3, 1), 10, '#A2')], d(2026, 3, 20));
     expect(fr.freeItem(ready, CardId.monthLevel, year: 2026), (title: 'Niveau du mois', sub: 'le niveau du mois, et comment il se répartit'), reason: 'ready: what it tells');
     final nights = of(tracker(template: 'sleep', createdAt: '2026-03-01T09:00:00.000Z'), sleep, [...run(d(2026, 3, 1), 8, '#S1')], d(2026, 3, 20));
-    expect(fr.freeItem(nights, CardId.monthByMonth, year: 2026), (title: 'Votre nuit moyenne, mois par mois', sub: 'en heures, depuis le 1er mars'));
+    // As the mockup: « Votre nuit moyenne, mois par mois » is the month's average (its 7 nights in the month).
+    expect(fr.freeItem(nights, CardId.monthLevel, year: 2026), (title: 'Votre nuit moyenne, mois par mois', sub: 'en heures, depuis le 1er mars'));
+    expect(fr.freeItem(nights, CardId.monthByMonth, year: 2026), (title: 'Nuits notées par mois, par durée', sub: 'depuis le 1er mars'));
+    final fewNights = of(tracker(template: 'sleep', createdAt: '2026-03-01T09:00:00.000Z'), sleep, [...run(d(2026, 3, 1), 4, '#S1')], d(2026, 3, 20));
+    expect(fr.freeItem(fewNights, CardId.monthLevel, year: 2026), (title: 'Votre nuit moyenne, mois par mois', sub: '4 / 7 nuits'));
     final reading = [for (var i = 0; i < 4; i++) LegendModel(id: 'r$i', pageId: 'p', color: '#R$i', label: ['1 h et +', '30 min', '15 min', 'Rien'][i], position: i, createdAt: '', templateSlot: i, nothing: i == 3)];
     final read = of(tracker(template: 'reading', createdAt: '2026-03-01T09:00:00.000Z'), reading, [...run(d(2026, 3, 1), 8, '#R1')], d(2026, 3, 20));
     expect(fr.freeItem(read, CardId.monthByMonth, year: 2026), (title: 'Jours notés par mois, par niveau', sub: 'depuis le 1er mars'), reason: 'minutes, not nights');
@@ -398,9 +402,13 @@ void main() {
       expect([fr.cardTitle(cyc, CardId.estimate), fr.estimateSwitch(cyc)], ['Prochaines règles, probablement', 'Estimer les prochaines règles']);
       final left = of(occ(template: 'cycle'), [...cycle, colour('#ZZ', 9, inScale: false)], const [], today);
       expect([fr.cardTitle(left, CardId.estimate), fr.estimateSwitch(left)], ['Prochaine fois, probablement', 'Estimer la prochaine fois']);
-      expect(fr.mention, 'Calculé à partir de vos cases. Ni avis médical, ni méthode de contraception.');
+      // The contraception mention is a Cycle's, its shape kept or left (its mockup);
+      // any other tracker's says only where it comes from.
+      expect(fr.mentionOf(cyc), 'Calculé à partir de vos cases. Ni avis médical, ni méthode de contraception.');
+      expect(fr.mentionOf(left), 'Calculé à partir de vos cases. Ni avis médical, ni méthode de contraception.');
+      expect(fr.mentionOf(mine), 'Calculé à partir de vos cases, rien de plus.');
       for (final l in Language.values) {
-        expect(StatsWords(l).mention, isNot(startsWith('statsPage.')), reason: l.name);
+        expect([StatsWords(l).mentionOf(cyc), StatsWords(l).mentionOf(mine)], everyElement(isNot(startsWith('statsPage.'))), reason: l.name);
       }
       expect(fr.progressLine(mine, CardId.estimate, const Progress(2, 3)), '2 / 3 écarts');
     });
@@ -509,7 +517,7 @@ void main() {
       final forbidden = RegExp(r'retard|late\b|overdue|ovulation|fertile|推迟|推遲|迟到|遲到|排卵|易孕', caseSensitive: false);
       for (final l in Language.values) {
         for (final k in LanguageProvider.keysOf(l).where((k) => RegExp(r'^statsPage\.(estimate|band|link|weekday|title\.(estimate|links|linkNews))').hasMatch(k))) {
-          if (k == 'statsPage.estimate.mention') continue;
+          if (k.startsWith('statsPage.estimate.mention')) continue;
           expect(forbidden.hasMatch(LanguageProvider.textOf(l, k)!), isFalse, reason: '${l.name} $k');
         }
       }
