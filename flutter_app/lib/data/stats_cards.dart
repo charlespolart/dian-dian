@@ -2,6 +2,7 @@ import '../models/legend_model.dart';
 import 'legend_colors.dart';
 import 'stats.dart';
 import 'stats_links.dart';
+import 'rhythm.dart';
 
 /// The cards of the Stats page (chantier 5, lot 2, task 6a).
 enum CardId {
@@ -33,6 +34,10 @@ enum CardId {
 
   /// Lot 3: a link's announcement (free view only, never in [freeCards]).
   linkNews,
+
+  /// Premium, first: the big figure of a tracker whose month level is not
+  /// it (every day · kinds, only when) — every day · scale's is Niveau du mois.
+  hero,
 }
 
 const freeCards = [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear];
@@ -85,6 +90,7 @@ List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras 
   if (t.occasional) {
     return [
       if (e != null && e.on) CardId.estimate,
+      CardId.hero,
       if (!t.scale) CardId.howMany,
       CardId.rhythm,
       if (e != null && !e.on) CardId.estimate,
@@ -108,7 +114,7 @@ List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras 
   }
   return t.scale
       ? [if (_hasLevels(t)) ...[CardId.monthLevel, CardId.trend], CardId.weekday, if (own) CardId.special, ...links, CardId.monthByMonth]
-      : [CardId.counts, ...links, CardId.monthByMonth, CardId.weekday, CardId.colours];
+      : [CardId.hero, CardId.counts, ...links, CardId.monthByMonth, CardId.weekday, CardId.colours];
 }
 
 /// A level to average: a colour of the scale that is not « rien » (a scale
@@ -125,7 +131,8 @@ List<CardId> pageCards(TrackerDays t, {required int year, required bool premium,
     return [CardId.figures, CardId.sinceLast, CardId.monthVsLast, if (extras.links.links.isNotEmpty) CardId.linkNews, CardId.lastYear];
   }
   return [
-    CardId.figures,
+    // Only when, in times: its hero says what the tiles would (the mockups).
+    if (!(t.occasional && rhythmUnitOf(t) == RhythmUnit.times)) CardId.figures,
     ...premiumCards(t, year: year, extras: extras),
     for (final c in freeCards.skip(1))
       if (!(c == CardId.sinceLast && t.occasional && t.scale)) c,

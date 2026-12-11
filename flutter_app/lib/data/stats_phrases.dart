@@ -18,6 +18,10 @@ import 'tracker_shape.dart';
 /// A line of the free list: a stat's title, and its muted line under it.
 typedef FreeLine = ({String title, String? sub});
 
+
+/// A Premium hero's words: its title, its big value, what sits beside it.
+typedef HeroText = ({String title, String value, String? side});
+
 class StatsWords {
   final Language lang;
   StatsWords(this.lang);
@@ -56,7 +60,11 @@ class StatsWords {
   }
 
   /// A whole number bare (« 3 »), else one decimal (« 2,6 »).
-  String number(double x) => x == x.roundToDouble() ? '${x.round()}' : decimal(x);
+  String number(double x) {
+    // One decimal at most, and none when it rounds to a whole: « 6 », « 4,2 ».
+    final r = (x * 10).round() / 10;
+    return r == r.roundToDouble() ? '${r.round()}' : decimal(r);
+  }
 
   /// The day of a month as a sentence says it: « 1er », « 1st », « 23rd ».
   String dayOfMonth(int n) => switch (lang) {
@@ -266,6 +274,106 @@ class StatsWords {
         Language.fr || Language.en => t('date.monthShort.${m.month}'),
         _ => month(m),
       };
+
+  /// The Premium hero of an every day · scale tracker (« NOVEMBRE, EN
+  /// MOYENNE », « 8 h 10 », « par nuit · sur 21 nuits »).
+  HeroText heroLevel(TrackerDays d, MonthLevel l) {
+    final m = month(l.month);
+    final title = _fill('statsPage.hero.average', {'Month': _cap(m), 'month': m});
+    final over = count(l.inScale, unitOf(d));
+    if (l.minutes != null) return (title: title, value: duration(l.minutes!), side: _fill('statsPage.hero.per.${unitOf(d)}', {'count': over}));
+    final side = identical(l.above, l.below)
+        ? _fill('statsPage.hero.over', {'count': over})
+        : _fill('statsPage.hero.between', {'a': l.above!.label, 'b': l.below!.label, 'n': l.nearest.label, 'count': over});
+    return (title: title, value: l.nearest.label, side: side);
+  }
+
+  /// Every day · kinds: « NOVEMBRE », its top colour, « 12 jours sur 20 notés ».
+  HeroText heroTop(TrackerDays d, MonthTop m) {
+    final (top, n) = m.shares.first;
+    return (title: _cap(month(m.month)), value: top.label, side: _fill('statsPage.hero.top', {'count': count(n, 'day'), 'noted': m.noted}));
+  }
+
+  /// Only when, in days, at a level: « NOVEMBRE », « 10 jours », « sur 23
+  /// jours · 14 sur 31 en octobre ».
+  HeroText heroMonthDays(TrackerDays d, MonthVsLast m) {
+    int daysOf(DateTime x) => DateTime.utc(x.year, x.month + 1, 0).day;
+    final days = m.until ?? daysOf(m.month);
+    final side = m.previous == null
+        ? _fill('statsPage.hero.monthDays', {'days': days})
+        : _fill('statsPage.hero.monthDays.against', {'days': days, 'p': m.previousCount, 'pdays': daysOf(m.previous!), 'prev': month(m.previous!)});
+    return (title: _cap(month(m.month)), value: count(m.count, 'day'), side: _withOf(d, side));
+  }
+
+  /// Only when, in days, kinds: « EN MOYENNE », « 2,8 jours », « de sport
+  /// par semaine, depuis le 24 août (37 jours sur 92) ».
+  HeroText heroPerWeek(TrackerDays d, PerWeek w) => (
+        title: t('statsPage.hero.onAverage'),
+        value: _fill('statsPage.hero.perWeek.${w.perWeek < 2 && lang == Language.fr || number(w.perWeek) == '1' ? 'one' : 'other'}', {'n': number(w.perWeek)}),
+        side: _withOf(d, _fill('statsPage.hero.perWeek.side', {'date': dateIn(w.from, d.today), 'days': w.days, 'total': w.total})),
+      );
+
+  /// Every day with a « rien » colour: « MARS », « 7 jours », « de sport sur
+  /// 10 notés · 4,2 par semaine ».
+  HeroText heroWith(TrackerDays d, HowMany h) => (
+        title: _cap(month(h.month)),
+        value: count(h.count, 'day'),
+        side: _withOf(d, _fill('statsPage.hero.noted', {'days': h.days, 'rate': number(h.perWeek ?? 0)})),
+      );
+
+  /// The days a figure counts, in the template's words (« de lecture ») or,
+  /// every day, against its « rien » (« sans « Repos » »); null: just days.
+  String? _of(TrackerDays d) {
+    // Its template's subject, even once its colours are its own (« Tracker
+    // perso, depuis le modèle Sport » still counts days of sport).
+    final id = shapeOf(d.page, d.legends).template?.id;
+    if (const {'exercise', 'reading', 'study', 'habits', 'spending'}.contains(id)) return t('statsPage.hero.of.$id');
+    if (!d.occasional && d.nothing != null) return _fill('statsPage.hero.of.other', {'label': d.nothing!.label});
+    return null;
+  }
+
+  String _withOf(TrackerDays d, String rest) => switch (_of(d)) {
+        final of? => _fill('statsPage.hero.withOf', {'of': of, 'rest': rest}),
+        null => rest,
+      };
+
+  /// Only when, in times: « DEPUIS LA DERNIÈRE FOIS », « 12 jours », « le
+  /// 11 nov., Moyenne ».
+  HeroText heroSince(TrackerDays d, SinceLast s) {
+    final on = DateTime(d.today.year, d.today.month, d.today.day - s.daysAgo!);
+    return (
+      title: cardTitle(d, CardId.sinceLast),
+      value: s.daysAgo == 0 ? _cap(t('statsPage.since.todayShort')) : count(s.daysAgo!, 'day'),
+      side: _fill('statsPage.hero.since.side', {'date': dateShort(on), 'label': s.legend.label}),
+    );
+  }
+
+  /// Its tiles: the usual gap, an episode's usual length, how many times,
+  /// the usual level.
+  List<({String value, String label, String? note})> heroTiles(TrackerDays d, {required int year, RhythmCard? rhythm, Figures? figures, HowMany? many}) => [
+        if (rhythm?.habitual case final h?) (value: _fill('statsPage.tile.days', {'n': h.round()}), label: t('statsPage.hero.tile.gap'), note: null),
+        if (rhythm?.duration case final n? when n > 1) (value: _fill('statsPage.tile.days', {'n': n}), label: t('statsPage.hero.tile.duration'), note: null),
+        if (figures != null)
+          (
+            value: '${figures.count}',
+            label: d.start != null && d.start!.year == year ? _fill('statsPage.hero.tile.timesSince', {'month': month(d.start!)}) : _fill('statsPage.hero.tile.timesIn', {'year': year}),
+            note: null,
+          ),
+        if (many?.usual case final u?) (value: u.label, label: t('statsPage.hero.tile.usual'), note: null),
+      ];
+
+  /// Under them: « Écart habituel : la médiane de vos 5 écarts, de 9 à 22
+  /// jours. Intensité : Forte 2, Moyenne 3, Légère 1. »
+  String? heroNote(TrackerDays d, {RhythmCard? rhythm, HowMany? many}) {
+    final parts = [
+      if (rhythm != null && rhythm.habitual != null) _fill('statsPage.hero.note.gap', {'n': rhythm.gaps, 'a': rhythm.shortest, 'b': rhythm.longest}),
+      if (many != null && many.usual != null)
+        _fill('statsPage.hero.note.levels', {
+          'list': [for (final l in d.levels) if ((many.usualCounts[l.id] ?? 0) > 0) '${l.label} ${many.usualCounts[l.id]}'].join(', '),
+        }),
+    ];
+    return parts.isEmpty ? null : parts.join(' ');
+  }
 
   /// A table's right-hand value: « il y a 8 jours », « aujourd'hui ».
   String sinceShort(int daysAgo) => daysAgo == 0 ? t('statsPage.since.todayShort') : _fill('statsPage.since.agoShort.${daysAgo == 1 ? 'one' : 'other'}', {'n': daysAgo});

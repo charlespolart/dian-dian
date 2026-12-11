@@ -324,16 +324,21 @@ class StatsHero extends StatelessWidget {
   const StatsHero({super.key, required this.value, this.side});
 
   @override
-  Widget build(BuildContext context) => Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Flexible(flex: 0, child: Text(value, style: AppFonts.dot(fontSize: 32, color: AppColors.text))),
-          if (side != null) ...[
-            const SizedBox(width: 10),
-            Expanded(child: Text(side!, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted))),
-          ],
-        ],
-      );
+  Widget build(BuildContext context) {
+    final big = AppFonts.dot(fontSize: 32, color: AppColors.text);
+    final valueText = Text(value, style: big);
+    if (side == null) return valueText;
+    final sideText = Text(side!, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted));
+    return LayoutBuilder(builder: (context, box) {
+      // Beside the value while there is room for a few words, under it else
+      // (a long value, the largest text).
+      final painter = TextPainter(text: TextSpan(text: value, style: big), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout();
+      if (painter.width + 10 + 110 <= box.maxWidth) {
+        return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [valueText, const SizedBox(width: 10), Expanded(child: sideText)]);
+      }
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [valueText, const SizedBox(height: 2), sideText]);
+    });
+  }
 }
 
 /// The levels from the lowest (left) to the highest, a cursor at the
@@ -366,6 +371,7 @@ class StatsGauge extends StatelessWidget {
                       top: 4,
                       bottom: 4,
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           for (var i = 0; i < n; i++) ...[
                             if (i > 0) const SizedBox(width: gap),

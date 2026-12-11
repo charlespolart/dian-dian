@@ -47,6 +47,12 @@ Widget? statsCard({
   ValueChanged<TrackerLink>? onSeeLink,
 }) {
   final lines = <Widget>[];
+  // A hero's title, in place of the card's.
+  String? heroTitle;
+  void hero(HeroText h) {
+    heroTitle = h.title;
+    lines.add(StatsHero(value: h.value, side: h.side));
+  }
   void say(String s) => lines.add(Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(s, style: AppFonts.dot(fontSize: 14, color: AppColors.text))));
   void aside(String s) => lines.add(Padding(padding: const EdgeInsets.only(top: 4), child: Text(s, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted))));
   void stands(Progress p) => lines.add(_ProgressLine(key: Key('stats.progress.${id.name}'), text: words.progressLine(t, id, p), progress: p, color: _firstColor(t)));
@@ -120,10 +126,25 @@ Widget? statsCard({
       if (l.progress != null) {
         stands(l.progress!);
       } else {
-        say(words.monthLevel(t, l));
-        if (!compact) lines.add(Padding(padding: const EdgeInsets.only(top: 8), child: _Shares(key: const Key('stats.shares'), legends: t.levels, counts: l.distribution)));
+        // The Premium hero, as the mockups draw it: the average big, a gauge
+        // of the levels (the lowest at the left) with a cursor at the average.
+        hero(words.heroLevel(t, l));
+        final levels = [for (final x in t.levels.reversed) if (!x.nothing) x];
+        if (!compact && levels.length > 1 && l.rank != null) {
+          lines.add(Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: StatsGauge(
+              colors: [for (final x in levels) _colorOf(x.color)],
+              position: (l.rank! - 1) / (levels.length - 1),
+              low: levels.first.label,
+              high: levels.last.label,
+            ),
+          ));
+        }
       }
       current(l.current);
+    case CardId.hero:
+      return _hero(t: t, year: year, words: words, extras: extras, counted: counted, compact: compact, key: Key(example ? 'stats.example.hero' : 'stats.card.hero'));
     case CardId.trend:
       final tr = trend(t: t, year: year);
       if (tr == null) return null;
@@ -133,6 +154,9 @@ Widget? statsCard({
       if (h == null) return null;
       if (h.progress != null) {
         stands(h.progress!);
+      } else if (!t.occasional) {
+        // Every day with a « rien »: the Premium hero (« MARS », « 7 jours »).
+        hero(words.heroWith(t, h));
       } else {
         say(words.howMany(t, h));
         if (words.usual(t, h) case final u?) aside(u);
@@ -266,7 +290,7 @@ Widget? statsCard({
   }
   return StatsFrame(
     key: Key(example ? 'stats.example.${id.name}' : 'stats.card.${id.name}'),
-    title: words.cardTitle(t, id),
+    title: heroTitle ?? words.cardTitle(t, id),
     // The free stat on offer (the mockups' accent card).
     highlight: id == CardId.monthVsLast && !example && !compact,
     trailing: example
@@ -280,6 +304,89 @@ Widget? statsCard({
       ...lines,
       // « Voir ces jours dans la grille › » (never given to an example).
       if (onSeeDays != null) _seeDays(Key('stats.seeDays.${id.name}'), words, onSeeDays),
+    ],
+  );
+}
+
+/// The Premium hero of a tracker whose month level is not it (the mockups'
+/// first card); null: none yet.
+Widget? _hero({
+  required TrackerDays t,
+  required int year,
+  required StatsWords words,
+  required StatsExtras extras,
+  required Set<DateTime> counted,
+  required bool compact,
+  required Key key,
+}) {
+  Widget frame(HeroText h, [Widget? under]) => StatsFrame(
+        key: key,
+        title: h.title,
+        children: [StatsHero(value: h.value, side: h.side), ?under],
+      );
+  if (!t.occasional) {
+    // Every day · kinds: the month's top colour, and the shares.
+    final m = monthTop(t, year: year);
+    if (m == null || m.progress != null || m.shares.isEmpty) return null;
+    return frame(
+      words.heroTop(t, m),
+      compact
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: _Shares(key: const Key('stats.shares'), legends: [for (final (l, _) in m.shares) l], counts: {for (final (l, n) in m.shares) l.id: n}),
+            ),
+    );
+  }
+  if (!_inTimes(t)) {
+    if (t.scale) {
+      // In days, at a level: the month's days, and its dots day by day.
+      final m = monthVsLast(t, year: year);
+      if (m == null || m.progress != null) return null;
+      final last = m.until ?? DateTime.utc(m.month.year, m.month.month + 1, 0).day;
+      return frame(
+        words.heroMonthDays(t, m),
+        compact
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: StatsDotStrip(dots: [
+                  for (var day = 1; day <= last; day++)
+                    if (t.legendOn(DateTime.utc(m.month.year, m.month.month, day)) case final l? when !l.nothing) _colorOf(l.color) else AppColors.dotEmpty,
+                ]),
+              ),
+      );
+    }
+    // In days, kinds: its days a week.
+    final w = perWeekOf(t, year: year);
+    return w == null ? null : frame(words.heroPerWeek(t, w));
+  }
+  // In times: since the last time (unless the estimate on says what comes),
+  // then its tiles, and what they are made of.
+  final r = rhythmCard(t, year: year, legendId: t.page.rhythmLegendId, counted: counted);
+  final ready = r?.progress == null ? r : null;
+  final many = t.scale ? howMany(t, year: year) : null;
+  final since = [for (final s in sinceLast(t)) if (s.daysAgo != null) s];
+  if (since.isEmpty) return null;
+  final tiles = words.heroTiles(t, year: year, rhythm: ready, figures: figures(t, year: year), many: many);
+  final note = compact ? null : words.heroNote(t, rhythm: ready, many: many);
+  // The estimate on, with its window, says what comes: it is the hero. Too
+  // irregular, too few gaps or past, it says why, and since the last time
+  // stays.
+  final e = extras.estimate;
+  final saysWhen = e != null && e.on && e.from != null && !e.passed;
+  final last = saysWhen ? null : words.heroSince(t, since.reduce((a, b) => b.daysAgo! < a.daysAgo! ? b : a));
+  return Column(
+    key: key,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (last != null) ...[
+        StatsFrame(title: last.title, children: [StatsHero(value: last.value, side: last.side)]),
+        const SizedBox(height: 10),
+      ],
+      _FigureTiles(tiles: tiles),
+      if (note != null) Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text(note, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted))),
     ],
   );
 }

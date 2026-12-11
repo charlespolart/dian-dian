@@ -146,7 +146,7 @@ void main() {
     for (var i = 1; i < order.length; i++) {
       expect(top(tester, order[i]), greaterThan(top(tester, order[i - 1])), reason: '${order[i]} after ${order[i - 1]}');
     }
-    expect(find.text('Mars\u00A0: L2 · sur 10 jours'), findsOneWidget);
+    expect(find.text('MARS, EN MOYENNE'), findsOneWidget, reason: 'the hero');
     expect(find.text('Janvier\u00A0: L4\u00A0; mars\u00A0: L2'), findsOneWidget);
     expect(find.byKey(const Key('stats.premiumList')), findsNothing);
   });
@@ -462,7 +462,7 @@ void main() {
     final example = find.byKey(const Key('stats.example.monthLevel'));
     expect(example, findsOneWidget);
     expect(find.descendant(of: example, matching: find.text('EXEMPLE')), findsOneWidget);
-    expect(find.descendant(of: example, matching: find.textContaining('Juin\u00A0: ')), findsOneWidget, reason: 'the example\'s fictive June');
+    expect(find.descendant(of: example, matching: find.text('JUIN, EN MOYENNE')), findsOneWidget, reason: 'the example\'s fictive June');
     expect(find.byKey(const Key('stats.example.monthByMonth')), findsNothing, reason: 'no threshold, no example');
     expect(find.byKey(const Key('stats.example.sinceLast')), findsNothing, reason: 'a free card');
     expect(find.byKey(const Key('stats.progress.monthVsLast')), findsOneWidget);
@@ -497,9 +497,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect([for (final w in tester.widget<PaywallDialog>(find.byType(PaywallDialog)).examples!) w.key],
-        [const Key('stats.example.links'), const Key('stats.example.counts'), const Key('stats.example.colours')]);
+        [const Key('stats.example.links'), const Key('stats.example.hero'), const Key('stats.example.counts'), const Key('stats.example.colours')]);
     // Each colour's rhythm, small enough to read once fitted to the strip: its first two colours.
-    final colours = tester.widget<PaywallDialog>(find.byType(PaywallDialog)).examples![2];
+    final colours = tester.widget<PaywallDialog>(find.byType(PaywallDialog)).examples![3];
     await tester.pumpWidget(MaterialApp(home: Material(child: SingleChildScrollView(child: colours))));
     final lines = find.descendant(of: find.byKey(const Key('stats.example.colours')), matching: find.byType(RichText)).evaluate().where((e) => (e.widget as RichText).text.toPlainText().startsWith('L'));
     expect(lines.length, 2);
@@ -507,8 +507,7 @@ void main() {
 
   testWidgets('Niveau du mois with its distribution; Mois par mois with its bars and « pas noté »; Jour de la semaine\'s chart', (tester) async {
     await open(tester, StatsHarness(days: history), premium: true);
-    expect(find.descendant(of: find.byKey(const Key('stats.card.monthLevel')), matching: find.byKey(const Key('stats.shares'))), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('stats.card.monthLevel')), matching: find.text('L2 10')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('stats.card.monthLevel')), matching: find.byType(StatsGauge)), findsOneWidget, reason: 'the hero\'s gauge');
     expect(find.descendant(of: find.byKey(const Key('stats.card.monthByMonth')), matching: find.byKey(const Key('stats.monthBars'))), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('stats.card.monthByMonth')), matching: find.text('pas noté')), findsOneWidget);
     // « pas noté » drawn as the grid's empty dots, outlined: seen on the card in every theme (dark: the fill alone is the card's colour).
@@ -621,6 +620,137 @@ void main() {
   testWidgets('free, no trial offered: no trial line', (tester) async {
     await open(tester, StatsHarness(days: history));
     expect(find.textContaining('jours gratuits'), findsNothing);
+  });
+
+  group('the Premium hero, as the mockups draw it', () {
+    Finder inCard(String card, Finder f) => find.descendant(of: find.byKey(Key('stats.card.$card')), matching: f);
+
+    testWidgets('every day · scale: « MARS, EN MOYENNE », its level big, a gauge low to high with a cursor at the average', (tester) async {
+      await open(tester, StatsHarness(days: history), premium: true);
+      expect(inCard('monthLevel', find.text('MARS, EN MOYENNE')), findsOneWidget);
+      expect(inCard('monthLevel', find.byType(StatsHero)), findsOneWidget);
+      expect(tester.widget<StatsHero>(inCard('monthLevel', find.byType(StatsHero))).value, 'L2');
+      expect(inCard('monthLevel', find.text('sur 10 jours')), findsOneWidget);
+      final gauge = tester.widget<StatsGauge>(inCard('monthLevel', find.byType(StatsGauge)));
+      expect(gauge.low, 'L5');
+      expect(gauge.high, 'L1');
+      expect(gauge.position, closeTo(0.75, 0.001), reason: 'L2 of L5…L1');
+      final band = find.descendant(of: find.byType(StatsGauge), matching: find.byType(DecoratedBox));
+      expect(tester.getSize(band.first).height, greaterThan(4), reason: 'the levels\' colours are drawn, not only the cursor');
+    });
+
+    testWidgets('Sommeil: the hours big, « par nuit · sur 10 nuits »', (tester) async {
+      final labels = ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'];
+      await open(
+        tester,
+        StatsHarness(
+          page: {'template': 'sleep', 'templateForm': 'new'},
+          legendRows: [for (var i = 0; i < 5; i++) {...legendJson('s$i', 'p0', '#B${i + 1}', i, label: labels[i]), 'inScale': true, 'templateSlot': i}],
+          days: [...run(DateTime(2026, 3, 1), 10, '#B2')],
+        ),
+        premium: true,
+      );
+      expect(tester.widget<StatsHero>(inCard('monthLevel', find.byType(StatsHero))).value, '8 h');
+      expect(inCard('monthLevel', find.text('par nuit · sur 10 nuits')), findsOneWidget);
+    });
+
+    testWidgets('every day · kinds: « MARS », the top colour big, « 6 jours sur 10 notés », the shares', (tester) async {
+      await open(tester, StatsHarness(page: {'scale': false}, days: [...run(DateTime(2026, 3, 1), 6, '#A1'), ...run(DateTime(2026, 3, 7), 4, '#A2')]), premium: true);
+      expect(inCard('hero', find.text('MARS')), findsOneWidget);
+      expect(tester.widget<StatsHero>(inCard('hero', find.byType(StatsHero))).value, 'L1');
+      expect(inCard('hero', find.text('6 jours sur 10 notés')), findsOneWidget);
+      expect(inCard('hero', find.byKey(const Key('stats.shares'))), findsOneWidget);
+      expect(top(tester, 'hero'), lessThan(top(tester, 'counts')), reason: 'first');
+    });
+
+    testWidgets('only when, in days, at a level: « MARS », « 10 jours », out of the days so far against last month, the month\'s dots', (tester) async {
+      await open(
+        tester,
+        StatsHarness(
+          page: {'cadence': 'occasional', 'createdAt': '2026-01-01T09:00:00Z'},
+          days: [for (var i = 0; i < 9; i++) (DateTime(2026, 2, 1 + 3 * i), '#A2'), for (var i = 0; i < 10; i++) (DateTime(2026, 3, 1 + 2 * i), '#A1')],
+        ),
+        premium: true,
+      );
+      expect(inCard('hero', find.text('MARS')), findsOneWidget);
+      expect(tester.widget<StatsHero>(inCard('hero', find.byType(StatsHero))).value, '10 jours');
+      expect(inCard('hero', find.text('sur 20 jours · 9 sur 28 en février')), findsOneWidget);
+      expect(tester.widget<StatsDotStrip>(inCard('hero', find.byType(StatsDotStrip))).dots, hasLength(20));
+    });
+
+    testWidgets('only when, in days, kinds: « EN MOYENNE », the days a week since its start', (tester) async {
+      await open(
+        tester,
+        StatsHarness(page: {'cadence': 'occasional', 'scale': false, 'createdAt': '2026-01-01T09:00:00Z'}, days: [for (var i = 0; i < 27; i++) (DateTime(2026, 1, 1 + 3 * i), '#A${1 + i % 2}')]),
+        premium: true,
+      );
+      expect(inCard('hero', find.text('EN MOYENNE')), findsOneWidget);
+      expect(tester.widget<StatsHero>(inCard('hero', find.byType(StatsHero))).value, '2,4 jours');
+      expect(inCard('hero', find.text('par semaine, depuis le 1er janvier (27 jours sur 79)')), findsOneWidget);
+    });
+
+    testWidgets('only when, in times: since the last time big, then its usual gap, how many times and the usual level; no figure tiles', (tester) async {
+      await open(
+        tester,
+        StatsHarness(
+          page: {'cadence': 'occasional', 'createdAt': '2026-01-01T09:00:00Z'},
+          days: [(DateTime(2026, 1, 10), '#A3'), (DateTime(2026, 1, 30), '#A1'), (DateTime(2026, 2, 20), '#A3'), (DateTime(2026, 3, 8), '#A2')],
+        ),
+        premium: true,
+      );
+      expect(inCard('hero', find.text('DEPUIS LA DERNIÈRE FOIS')), findsOneWidget);
+      expect(tester.widget<StatsHero>(inCard('hero', find.byType(StatsHero))).value, '12 jours');
+      expect(inCard('hero', find.text('le 8 mars, L2')), findsOneWidget);
+      expect(inCard('hero', find.text('20 j')), findsOneWidget);
+      expect(inCard('hero', find.text('écart habituel')), findsOneWidget);
+      expect(inCard('hero', find.text('fois depuis janvier')), findsOneWidget);
+      expect(inCard('hero', find.text('intensité habituelle')), findsOneWidget);
+      expect(inCard('hero', find.text('Écart habituel : la médiane de vos 3 écarts, de 16 à 21 jours. Intensité : L1 1, L2 1, L3 2.')), findsOneWidget);
+      expect(find.byKey(const Key('stats.card.figures')), findsNothing, reason: 'its hero says it');
+    });
+
+    testWidgets('every day with a « rien » colour: « MARS », the days with big, « sans « Rien » sur 10 notés · … par semaine »', (tester) async {
+      await open(
+        tester,
+        StatsHarness(
+          legendRows: [
+            for (var i = 0; i < 3; i++) {...legendJson('l$i', 'p0', '#A${i + 1}', i, label: 'L${i + 1}'), 'inScale': true},
+            {...legendJson('l3', 'p0', '#A4', 3, label: 'Rien'), 'inScale': true, 'nothing': true},
+          ],
+          days: [...run(DateTime(2026, 3, 1), 7, '#A1'), ...run(DateTime(2026, 3, 8), 3, '#A4')],
+        ),
+        premium: true,
+      );
+      expect(inCard('howMany', find.text('MARS')), findsOneWidget);
+      expect(tester.widget<StatsHero>(inCard('howMany', find.byType(StatsHero))).value, '7 jours');
+      expect(tester.widget<StatsHero>(inCard('howMany', find.byType(StatsHero))).side, startsWith('sans «\u00A0Rien\u00A0» sur 10 notés · '));
+    });
+
+    testWidgets('Sport\'s words beside its big figure: « de sport par semaine, depuis le … »', (tester) async {
+      await open(
+        tester,
+        StatsHarness(
+          page: {'cadence': 'occasional', 'scale': false, 'createdAt': '2026-01-01T09:00:00Z', 'template': 'exercise', 'templateForm': 'new'},
+          days: [for (var i = 0; i < 27; i++) (DateTime(2026, 1, 1 + 3 * i), '#A${1 + i % 2}')],
+        ),
+        premium: true,
+      );
+      expect(inCard('hero', find.text('de sport par semaine, depuis le 1er janvier (27 jours sur 79)')), findsOneWidget);
+    });
+
+    testWidgets('only when, in times, the estimate on but without a window (too irregular): the hero still says since the last time', (tester) async {
+      await open(
+        tester,
+        StatsHarness(
+          page: {'cadence': 'occasional', 'createdAt': '2026-01-01T09:00:00Z', 'estimate': true},
+          days: [(DateTime(2026, 1, 1), '#A3'), (DateTime(2026, 1, 4), '#A1'), (DateTime(2026, 1, 30), '#A3'), (DateTime(2026, 2, 5), '#A2'), (DateTime(2026, 3, 8), '#A2')],
+        ),
+        premium: true,
+      );
+      expect(find.byKey(const Key('stats.card.estimate')), findsOneWidget);
+      expect(inCard('hero', find.text('DEPUIS LA DERNIÈRE FOIS')), findsOneWidget);
+      expect(tester.widget<StatsHero>(inCard('hero', find.byType(StatsHero))).value, '12 jours');
+    });
   });
 
   testWidgets('Sommeil with its shape: its badge, « Votre nuit moyenne, mois par mois · en heures », its short nights', (tester) async {

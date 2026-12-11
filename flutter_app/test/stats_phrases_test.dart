@@ -17,6 +17,12 @@ import 'stats_test.dart' show colour, d, five, of, run, tracker;
 void main() {
   final sleep = [for (var i = 0; i < 5; i++) LegendModel(id: 's$i', pageId: 'p', color: '#S$i', label: ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'][i], position: i, createdAt: '', templateSlot: i)];
 
+  test('a rate once rounded: « 6 par semaine », never « 6,0 »', () {
+    expect(StatsWords(Language.fr).number(5.98), '6');
+    expect(StatsWords(Language.fr).number(4.24), '4,2');
+    expect(StatsWords(Language.en).number(2.96), '3');
+  });
+
   test('the badge under the title: a template with its shape, one\'s own, one that left its template', () {
     final fr = StatsWords(Language.fr);
     expect(fr.badge(of(tracker(template: 'sleep'), sleep, const [], d(2026, 3, 1))), 'Modèle Sommeil · phrases écrites pour lui');

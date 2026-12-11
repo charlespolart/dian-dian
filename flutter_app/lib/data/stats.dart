@@ -420,6 +420,10 @@ class MonthLevel {
   /// In the template's unit: minutes rounded to 5, and « environ ».
   final int? minutes;
   final bool about;
+
+  /// Where the average lies, 1 the lowest level … the levels' count the
+  /// highest (the hero's gauge).
+  final double? rank;
   const MonthLevel({
     required this.month,
     this.until,
@@ -432,6 +436,7 @@ class MonthLevel {
     this.inScale = 0,
     this.minutes,
     this.about = false,
+    this.rank,
   });
 }
 
@@ -476,7 +481,57 @@ MonthLevel? monthLevel(TrackerDays t, {required int year}) {
     inScale: inScale,
     minutes: avg.minutes,
     about: avg.about,
+    rank: avg.rank,
   );
+}
+
+/// Every day · kinds, the Premium hero (« NOVEMBRE », its top colour): the
+/// month a card shows, its days noted, each colour's days, most first.
+class MonthTop {
+  final DateTime month;
+  final int? until;
+  final Progress? progress;
+  final int noted;
+  final List<(LegendModel, int)> shares;
+  const MonthTop({required this.month, this.until, this.progress, this.noted = 0, this.shares = const []});
+}
+
+MonthTop? monthTop(TrackerDays t, {required int year}) {
+  if (t.occasional || t.scale) return null;
+  final picked = _cardMonth(t, year, t.notedIn);
+  if (picked == null) return null;
+  final month = picked.month;
+  final until = month.year == t.today.year && month.month == t.today.month ? t.today.day : null;
+  final noted = t.notedIn(month);
+  if (noted < _monthNeed) return MonthTop(month: month, until: until, progress: Progress(noted, _monthNeed));
+  final counts = <LegendModel, int>{};
+  for (final d in t.days.where((d) => _inMonth(d, month))) {
+    final l = legendOfColor(t.legends, t.legendOn(d)!.color) ?? t.legendOn(d)!;
+    counts[l] = (counts[l] ?? 0) + 1;
+  }
+  final shares = [for (final l in t.legends) if (counts[l] case final n?) (l, n)]..sort((a, b) => b.$2.compareTo(a.$2));
+  return MonthTop(month: month, until: until, noted: noted, shares: shares);
+}
+
+/// Only when, in days: its days a week, from its start or the 12 months'
+/// first day, to today (« 2,8 jours de sport par semaine, depuis le 24 août
+/// (37 jours sur 92) »); null under two weeks.
+class PerWeek {
+  final double perWeek;
+  final DateTime from;
+  final int days, total;
+  const PerWeek(this.perWeek, this.from, this.days, this.total);
+}
+
+PerWeek? perWeekOf(TrackerDays t, {required int year}) {
+  if (!t.occasional) return null;
+  final from = countedFrom(t, year: year);
+  if (from == null) return null;
+  final to = _window(t, year).to;
+  final total = to.difference(from).inDays + 1;
+  if (total < 14) return null;
+  final days = t.days.where((d) => !d.isBefore(from) && !d.isAfter(to) && !t.legendOn(d)!.nothing).length;
+  return PerWeek(days * 7 / total, from, days, total);
 }
 
 /// The background cards' window: the 12 months up to today, or to the 31
