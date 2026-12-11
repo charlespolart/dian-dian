@@ -247,6 +247,7 @@ class _StatsScreenState extends State<StatsScreen> {
       year: c.year,
       id: id,
       words: words,
+      offered: !c.premium,
       counted: _counted,
       onCount: _count,
       onSubject: (legendId) => unawaited(context.read<PagesProvider>().setRhythmSubject(c.page.id, legendId)),
