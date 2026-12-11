@@ -12,6 +12,9 @@ count of the tagged commit (same on iOS and Android).
 
 ## [Unreleased]
 
+### Fixed
+- The list stays clear of the sides the system keeps (2026-12-11, found while taking the store screenshots on the iPhone Duo simulator): folded, the Duo's outer screen keeps a column of 84 points on the right for its camera and the time, and the list's third column of cards, its settings button and its + button sat under them. The header, the grid, the + button, the undo bar and the sync toast now add the view's side padding (0 on a phone held upright; `BottomRow.end`, `BesidePlus.rightOf`). The other screens were already inside a `SafeArea`. Tests: `page_list_screen_test.dart` (« nothing of the list sits in it »), `bottom_row_test.dart`.
+
 ## [2.0.0] - 2026-12-11
 
 ### Added

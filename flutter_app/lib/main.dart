@@ -1447,7 +1447,7 @@ class _AppShellState extends State<AppShell> {
                 Consumer<PagesProvider>(
                   builder: (context, pagesProv, _) => SyncToast(
                     status: status,
-                    right: UndoDeleteBar.rightInset,
+                    right: BesidePlus.rightOf(context),
                     // On the + button's bottom line; above the undo bar (centred
                     // on the + button) while it shows.
                     bottom: pagesProv.pendingDeletePage == null
