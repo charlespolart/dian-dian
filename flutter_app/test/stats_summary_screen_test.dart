@@ -202,7 +202,7 @@ void main() {
 
   testWidgets('the estimate says what it is — its card\'s title — and keeps its mention, as on the page', (tester) async {
     await open(tester, SummaryHarness(days: episodes, energyPage: onlyWhen), premium: true);
-    expect(rowText(tester, 'p0'), 'Énergie | Prochaine fois, probablement · Entre le 19 mars et le 22 mars | Calculé à partir de vos cases. Ni avis médical, ni méthode de contraception.');
+    expect(rowText(tester, 'p0'), 'Énergie | Prochaine fois, probablement · Entre le 19 mars et le 22 mars | Calculé à partir de vos cases. Pas un avis médical.');
   });
 
   testWidgets('« Le compter » on a page opened from here: back, the row follows', (tester) async {

@@ -189,6 +189,20 @@ void main() {
     expect([p.isPremium, verify.asked], [true, ['arrival', 'arrival']]);
   });
 
+  test('a store trial: its day, from RevenueCat\'s start (the Stats badge « essai, jour 4 »); none once paid', () async {
+    sdk.premium = true;
+    sdk.trialSince = DateTime(2026, 12, 8, 15);
+    verify.answers.add({'checked': true, 'premium': true, 'found': []});
+    final p = await provider();
+    await p.onAccount('u1', serverKnows: true);
+    await settle();
+    expect(p.trialDay(DateTime(2026, 12, 11, 9)), 4, reason: 'the 8th is its first day');
+    sdk.trialSince = null;
+    sdk.tell(premium: true);
+    await settle();
+    expect(p.trialDay(DateTime(2026, 12, 11, 9)), isNull, reason: 'paid now');
+  });
+
   test('while the server has not answered, Premium is provisional: a gesture it refuses says so', () async {
     sdk.premium = true;
     final p = await provider();

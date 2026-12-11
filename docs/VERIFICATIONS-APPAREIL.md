@@ -272,6 +272,9 @@ TalkBack à la place de VoiceOver, le retour d'Android à la place du bord.
 - [ ] Au trackpad de l'iPad → aucune bulle de zoom (chantier 8, lot 2)
 - [ ] La pop-up Premium sur un petit téléphone → les deux boutons visibles (chantier 6)
 - [ ] La page Stats sur l'iPad → s'affiche bien (chantier 5, lot 2)
+- [ ] Le compte local (backend de dev) avec ses 11 trackers, Premium : chaque page Stats sur l'iPhone, en français puis en anglais → rien ne déborde ni ne se coupe ; le chiffre en grand, « Ce que disent… », les liens, les graphiques puis « Chaque couleur » dans cet ordre (maquettes de la page Stats, 2026-12-11)
+- [ ] Un tracker Sommeil neuf (moins de 7 nuits dans le mois), Premium → « Prête dès 7 nuits dans le mois · 4 / 7 nuits » et sa barre, puis l'exemple dans un cadre pointillé rempli, « EXEMPLE » sur son bord, « À quoi elle ressemblera » (maquettes de la page Stats, 2026-12-11)
+- [ ] La même page en grand texte → les tuiles, le tableau « Chaque couleur » et « Les dernières fois » restent lisibles, rien ne se chevauche
 
 ## Session 5 — Deux téléphones, un compte
 

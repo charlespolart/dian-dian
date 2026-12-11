@@ -2,6 +2,7 @@ import '../models/legend_model.dart';
 import 'legend_colors.dart';
 import 'stats.dart';
 import 'stats_links.dart';
+import 'rhythm.dart';
 
 /// The cards of the Stats page (chantier 5, lot 2, task 6a).
 enum CardId {
@@ -33,7 +34,26 @@ enum CardId {
 
   /// Lot 3: a link's announcement (free view only, never in [freeCards]).
   linkNews,
+
+  /// Premium, first: the big figure of a tracker whose month level is not
+  /// it (every day · kinds, only when) — every day · scale's is Niveau du mois.
+  hero,
+
+  /// Premium, after the hero: « Ce que disent vos nuits » — the trend, the
+  /// rhythm in days, the weekday sentence, each colour's favourite day, the
+  /// template's own card, each as an entry with its counts. A sentence not
+  /// ready yet stays its own card (its progress and example) further down.
+  sentences,
 }
+
+/// The cards whose sentence, once ready, is an entry of [CardId.sentences]
+/// (the weekday card keeps its chart). The rhythm when counted in days;
+/// in times it is the hero's tiles, its card « Les dernières fois ».
+bool inSentences(TrackerDays t, CardId id) => switch (id) {
+      CardId.trend || CardId.special => true,
+      CardId.rhythm => rhythmUnitOf(t) == RhythmUnit.days && (t.occasional || t.nothing != null),
+      _ => false,
+    };
 
 const freeCards = [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear];
 
@@ -81,13 +101,39 @@ StatsExtras extrasOf(TrackerDays t, {required int year, List<TrackerDays> others
 /// Jour de la semaine (its sentence) right after Tendance.
 List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras = StatsExtras.none}) {
   final e = extras.estimate;
+  // On, the estimate leads the page — unless it has nothing to say (an
+  // irregular rhythm, a window passed): then it goes where it goes off, never
+  // a « Pas d'estimation » at the top (Migraine's mockup).
+  final leads = e != null && e.on && !e.irregular && !e.passed;
+  final follows = e != null && !leads;
   final links = [if (!extras.links.none) CardId.links];
-  if (t.occasional) {
+  if (t.occasional && rhythmUnitOf(t) == RhythmUnit.days) {
+    // In days (Lecture, Sport, Sorties), as their mockups draw them: the hero,
+    // « Quand vous lisez » (levels), the sentences — the rhythm among them —
+    // the links, the charts. No « Les dernières fois », no band: a list of
+    // runs of days says nothing the sentences don't.
     return [
-      if (e != null && e.on) CardId.estimate,
+      if (leads) CardId.estimate,
+      CardId.hero,
+      if (t.scale) CardId.howMany,
+      CardId.sentences,
+      if (follows && e.on) CardId.estimate,
+      ...links,
+      CardId.monthByMonth,
+      t.scale ? CardId.weekday : CardId.colours,
+    ];
+  }
+  if (t.occasional) {
+    // In times (Migraine, Cycle), as their mockups draw them: the hero and its
+    // tiles, « Prochaine fois », « Les dernières fois » (the rhythm card, its
+    // band and its table), the links.
+    return [
+      if (leads) CardId.estimate,
+      CardId.hero,
+      CardId.sentences,
       if (!t.scale) CardId.howMany,
+      if (follows) CardId.estimate,
       CardId.rhythm,
-      if (e != null && !e.on) CardId.estimate,
       ...links,
       CardId.monthByMonth,
       t.scale ? CardId.weekday : CardId.counts,
@@ -97,9 +143,11 @@ List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras 
   if (t.nothing != null) {
     return [
       CardId.howMany,
+      if (t.scale && _hasLevels(t)) CardId.monthLevel,
+      CardId.sentences,
       CardId.rhythm,
       if (own) CardId.special,
-      if (t.scale && _hasLevels(t)) ...[CardId.monthLevel, CardId.trend],
+      if (t.scale && _hasLevels(t)) CardId.trend,
       ...links,
       CardId.monthByMonth,
       CardId.weekday,
@@ -107,8 +155,17 @@ List<CardId> premiumCards(TrackerDays t, {required int year, StatsExtras extras 
     ];
   }
   return t.scale
-      ? [if (_hasLevels(t)) ...[CardId.monthLevel, CardId.trend], CardId.weekday, if (own) CardId.special, ...links, CardId.monthByMonth]
-      : [CardId.counts, ...links, CardId.monthByMonth, CardId.weekday, CardId.colours];
+      // As the Sommeil mockup: the hero, its sentences, the links, then the charts.
+      ? [
+          if (_hasLevels(t)) CardId.monthLevel,
+          CardId.sentences,
+          if (_hasLevels(t)) CardId.trend,
+          if (own) CardId.special,
+          ...links,
+          CardId.monthByMonth,
+          CardId.weekday,
+        ]
+      : [CardId.hero, CardId.sentences, CardId.counts, ...links, CardId.monthByMonth, CardId.weekday, CardId.colours];
 }
 
 /// A level to average: a colour of the scale that is not « rien » (a scale
@@ -125,10 +182,13 @@ List<CardId> pageCards(TrackerDays t, {required int year, required bool premium,
     return [CardId.figures, CardId.sinceLast, CardId.monthVsLast, if (extras.links.links.isNotEmpty) CardId.linkNews, CardId.lastYear];
   }
   return [
-    CardId.figures,
+    // Only when, in times: its hero says what the tiles would (the mockups).
+    if (!(t.occasional && rhythmUnitOf(t) == RhythmUnit.times)) CardId.figures,
     ...premiumCards(t, year: year, extras: extras),
+    // « Depuis la dernière fois » is the hero's (only when in times; at a
+    // level, « Combien de fois » says it): never twice on the page.
     for (final c in freeCards.skip(1))
-      if (!(c == CardId.sinceLast && t.occasional && t.scale)) c,
+      if (!(c == CardId.sinceLast && t.occasional && (t.scale || rhythmUnitOf(t) == RhythmUnit.times))) c,
   ];
 }
 
@@ -141,13 +201,41 @@ Progress? readiness(TrackerDays t, CardId id, {required int year, String? legend
       CardId.monthVsLast => monthVsLast(t, year: year)?.progress,
       CardId.monthLevel => monthLevel(t, year: year)?.progress,
       CardId.trend => trend(t: t, year: year)?.progress,
-      CardId.howMany => howMany(t, year: year)?.progress,
+      CardId.howMany => howManyProgress(t, year: year),
+      CardId.hero => heroProgress(t, year: year),
       CardId.special => special(t, year: year)?.progress,
       CardId.rhythm => rhythmCard(t, year: year, legendId: legendId, counted: counted)?.progress,
       CardId.estimate => extras.estimate?.on == true ? extras.estimate!.progress : null,
       CardId.links => extras.links.links.isEmpty && extras.links.without.isEmpty ? extras.links.nearest?.progress : null,
       _ => null,
     };
+
+/// The hero under its threshold: the month's top colour (every day · kinds)
+/// or the month's days (only when, a scale, in days) need 7 in the month;
+/// the days a week (only when · kinds · in days) need 14 days counted. null:
+/// ready, or nothing to stand for (in times, before a first day: no hero).
+Progress? heroProgress(TrackerDays t, {required int year}) {
+  if (!t.occasional) return t.scale ? null : monthTop(t, year: year)?.progress;
+  if (rhythmUnitOf(t) == RhythmUnit.times) return null;
+  if (t.scale) return monthVsLast(t, year: year)?.progress;
+  final from = countedFrom(t, year: year);
+  if (from == null) return null;
+  final total = windowOf(t, year: year).to.difference(from).inDays + 1;
+  return total < 14 ? Progress(total, 14) : null;
+}
+
+/// « Quand vous lisez » (only when · a scale · in days) under its
+/// threshold: its 30 days first, then 3 days at a level in the 12 months.
+Progress? howManyProgress(TrackerDays t, {required int year}) {
+  final h = howMany(t, year: year);
+  if (h == null) return null;
+  if (h.progress != null) return h.progress;
+  if (t.occasional && t.scale && rhythmUnitOf(t) == RhythmUnit.days) {
+    final n = h.usualCounts.values.fold<int>(0, (a, b) => a + b);
+    if (n < 3) return Progress(n, 3);
+  }
+  return null;
+}
 
 /// A card's days put forward in the grid (task 7): the days (any year),
 /// the card's title, its noun — nights for Sommeil, else days.
@@ -228,7 +316,10 @@ bool _levelReady(TrackerDays t, int year) {
 
 bool _howManyReady(TrackerDays t, int year) {
   final h = howMany(t, year: year);
-  return h != null && h.progress == null;
+  if (h == null || h.progress != null) return false;
+  // « Quand vous lisez » (only when, levels, in days) speaks from 3 days.
+  if (t.occasional && t.scale && rhythmUnitOf(t) == RhythmUnit.days) return h.usualCounts.values.fold<int>(0, (n, c) => n + c) >= 3;
+  return true;
 }
 
 /// The first Premium card ready, for chantier 6's « stats prêtes » pop-up:
@@ -238,13 +329,14 @@ CardId? firstPremiumReady(TrackerDays t, {required int year}) {
   // Only a card the page has.
   final cards = premiumCards(t, year: year);
   if (cards.contains(CardId.monthLevel) && _levelReady(t, year)) return CardId.monthLevel;
-  // Only when · a scale: « Combien de fois » is a line of the rhythm card's header.
+  // Only when · a scale in times: how many times is the hero's tiles.
   if (_howManyReady(t, year)) {
     if (cards.contains(CardId.howMany)) return CardId.howMany;
-    if (t.occasional && t.scale) return CardId.rhythm;
+    if (t.occasional && t.scale) return CardId.hero;
   }
   final card = t.occasional ? CardId.rhythm : CardId.colours;
-  if (!cards.contains(card)) return null;
+  // Only when in days: the rhythm is a sentence of the page; the pop-up draws it alone.
+  if (!cards.contains(card) && !(t.occasional && inSentences(t, CardId.rhythm))) return null;
   final subjects = t.occasional ? <String?>[null] : <String?>[for (final l in t.legends) if (!l.nothing) l.id];
   for (final s in subjects) {
     if (rhythmCard(t, year: year, legendId: s) case final r? when r.progress == null) return card;

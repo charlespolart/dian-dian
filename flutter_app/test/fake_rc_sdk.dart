@@ -30,7 +30,10 @@ class FakeSdk implements RcSdk {
   Object? eligibilityError;
   final askedEligibility = <List<String>>[];
 
-  SdkInfo get info => SdkInfo(appUserId: user ?? r'$RCAnonymousID:x', premium: premium, stateKey: premium ? state : null, double: double);
+  /// When the entitlement is in a store trial: the trial's start.
+  DateTime? trialSince;
+
+  SdkInfo get info => SdkInfo(appUserId: user ?? r'$RCAnonymousID:x', premium: premium, stateKey: premium ? state : null, double: double, trialSince: premium ? trialSince : null);
 
   @override
   Future<void> configure(String appUserId) async {

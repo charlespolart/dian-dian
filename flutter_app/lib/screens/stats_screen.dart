@@ -28,6 +28,7 @@ import '../widgets/app_dialog.dart';
 import '../widgets/dotted_background.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/stats_card.dart';
+import '../widgets/stats_parts.dart';
 import '../widgets/top_bar.dart';
 import '../widgets/tracker_setting_choices.dart';
 import '../widgets/tracker_settings_sheet.dart';
@@ -56,6 +57,10 @@ class StatsScreen extends StatefulWidget {
   @visibleForTesting
   static Future<void> Function(String name) track = defaultTrack;
   static Future<void> defaultTrack(String name) => EventsService().track(name);
+
+  /// The store's trial on the subscription, in days, or null (tests: none).
+  @visibleForTesting
+  static Future<int?> Function(PremiumProvider premium) trialLookup = PaywallDialog.trialOffered;
 
   /// How many times a page computed its results (tests: the memo holds).
   @visibleForTesting
@@ -136,9 +141,19 @@ class _StatsScreenState extends State<StatsScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(StatsScreen.track('stats.opened.${context.read<PremiumProvider>().isPremium ? 'premium' : 'free'}'));
+    final premium = context.read<PremiumProvider>();
+    unawaited(StatsScreen.track('stats.opened.${premium.isPremium ? 'premium' : 'free'}'));
     unawaited(_loadPrefs());
+    // « Avec Premium · 7 jours gratuits sur l'abonnement », when the store offers one.
+    if (!premium.isPremium) {
+      unawaited(StatsScreen.trialLookup(premium).then((days) {
+        if (mounted && days != null) setState(() => _trialDays = days);
+      }));
+    }
   }
+
+  /// The store's trial, in days, for the free list's line; null: none offered.
+  int? _trialDays;
 
   /// Leaves the page — only this route, whatever is over it.
   void _close() {
@@ -192,14 +207,23 @@ class _StatsScreenState extends State<StatsScreen> {
         bottom: false, // the scroll runs to the edge (edgeScrollPadding)
         child: Column(
           children: [
-            TopBar(onBack: () => Navigator.of(context).maybePop(), title: page.title),
+            // The mockups' head: « STATS · SOMMEIL », the year at its right.
+            TopBar(
+              onBack: () => Navigator.of(context).maybePop(),
+              title: '${words.t('statsPage.top')} · ${page.title}',
+              trailing: Text('${widget.year}', style: AppFonts.pixel(fontSize: 11, color: AppColors.textMuted)),
+            ),
             Expanded(
               child: SingleChildScrollView(
                 padding: edgeScrollPadding(context, const EdgeInsets.fromLTRB(16, 0, 16, 24)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(words.badge(c.days), key: const Key('stats.badge'), style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
+                    StatsPill(
+                      key: const Key('stats.badge'),
+                      text: words.badge(c.days, trialDay: premium.isPremium ? premium.trialDay(widget.now()) : null),
+                      dashed: words.badgeDashed(c.days),
+                    ),
                     const SizedBox(height: 10),
                     if (_topCard(c, words, lang, pages, cells) case final top?) ...[top, const SizedBox(height: 10)],
                     for (final id in c.cards)
@@ -233,13 +257,30 @@ class _StatsScreenState extends State<StatsScreen> {
       extras: c.extras,
       onEstimate: (on) => unawaited(context.read<PagesProvider>().updateSettings(c.page.id, estimate: on)),
       onSeeLink: (link) => Navigator.of(context).pop(words.linkHighlight(link)),
+      onSeeIn: (id, days) => Navigator.of(context).pop(words.highlightOf(c.days, id, days)),
     );
     if (card == null || freeCards.contains(id)) return card;
     final legendId = c.days.occasional ? c.page.rhythmLegendId : null;
-    if (readiness(c.days, id, year: c.year, legendId: legendId, counted: _counted, extras: c.extras) == null) return card;
+    // « Ce que disent … » carries the rhythm on its way (only when, in days):
+    // the rhythm's example goes under it, as under any card on its way.
+    final rhythmInIt = id == CardId.sentences && rhythmPickable(c.days);
+    final shownId = rhythmInIt ? CardId.rhythm : id;
+    if (readiness(c.days, shownId, year: c.year, legendId: legendId, counted: _counted, extras: c.extras) == null) return card;
     final ex = exampleOf(c.page, c.legends);
-    final shown = ex == null ? null : statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true, extras: exampleExtrasOf(c.page, c.legends, words.lang));
-    return shown == null ? card : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [card, const SizedBox(height: 6), shown]);
+    final shown = ex == null
+        ? null
+        : statsCard(
+            t: ex,
+            year: ex.today.year,
+            id: shownId,
+            words: words,
+            example: true,
+            underCard: true,
+            extras: exampleExtrasOf(c.page, c.legends, words.lang),
+          );
+    return shown == null
+        ? card
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [card, const SizedBox(height: 4), shown]);
   }
 
   // « Le compter »: the gaps the person counted back, kept on the phone per
@@ -417,7 +458,12 @@ class _StatsScreenState extends State<StatsScreen> {
     final extras = exampleExtrasOf(c.page, c.legends, words.lang);
     final ids = premiumCards(ex, year: ex.today.year, extras: extras);
     return [
-      for (final id in [if (ids.contains(CardId.links)) CardId.links, for (final id in ids) if (id != CardId.links) id])
+      // « Ce que disent vos nuits » gathers the page's sentences; the strip
+      // shows them one card each.
+      for (final id in [
+        if (ids.contains(CardId.links)) CardId.links,
+        for (final id in ids) if (id != CardId.links && id != CardId.sentences) id,
+      ])
         ?statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true, compact: true, extras: extras),
     ].take(4).toList();
   }
@@ -427,39 +473,45 @@ class _StatsScreenState extends State<StatsScreen> {
   /// count its days, never a value — and « Voir toutes mes stats ».
   Widget _freeList(_Computed c, StatsWords words, LanguageProvider lang) {
     final t = c.days;
-    return Container(
-      key: const Key('stats.premiumList'),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-      decoration: BoxDecoration(
-        color: AppColors.shell,
-        border: Border.all(color: AppColors.shellBorder),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(words.t('statsPage.premiumList'), style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
-          const SizedBox(height: 6),
-          for (final id in c.premiumList)
-            for (final line in words.freeItems(t, id, year: c.year, extras: c.extras, counted: c.counted))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Text('· $line', style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted)),
-              ),
-          const SizedBox(height: 10),
-          PressScale(
-            key: const Key('stats.seeAll'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => PaywallDialog.show(context, wall: Wall.stats, examples: _paywallExamples(c, words)),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(8)),
-              child: Text(words.t('statsPage.seeAll'), style: AppFonts.pixel(fontSize: 11, color: Colors.white)),
+    final lines = [
+      for (final id in c.premiumList)
+        if (id != CardId.sentences) ...words.freeItems(t, id, year: c.year, extras: c.extras, counted: c.counted),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // As the mockups draw it: each stat with its lock, its title in the
+        // tracker's words, a muted line under it.
+        StatsFrame(
+          key: const Key('stats.premiumList'),
+          title: words.t('statsPage.premiumList.title').replaceAll('{units}', words.unitWord(2, words.unitOf(t))),
+          children: [
+            for (final (i, line) in lines.indexed) StatsLockItem(title: line.title, sub: line.sub, last: i == lines.length - 1),
+          ],
+        ),
+        const SizedBox(height: 12),
+        PressScale(
+          key: const Key('stats.seeAll'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => PaywallDialog.show(context, wall: Wall.stats, examples: _paywallExamples(c, words)),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(10)),
+            child: Text(words.t('statsPage.seeAll'), style: AppFonts.pixel(fontSize: 11, color: Colors.white)),
+          ),
+        ),
+        if (_trialDays case final days?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              words.t('statsPage.trialLine').replaceAll('{days}', '$days'),
+              textAlign: TextAlign.center,
+              style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }

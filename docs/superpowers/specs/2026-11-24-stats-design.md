@@ -765,6 +765,17 @@ au-delà du troisième lien n'est jamais « Pas de lien net ».
 
 ## Écarts avec les maquettes
 
+- Revue du 2026-12-11 (Charles : « tout ce qu'il faut pour que les stats
+  soient vraiment complètes ») : la page suit désormais les maquettes, plan
+  `docs/superpowers/plans/2026-12-11-stats-mockup-parity.md`. Ce qui
+  s'en écarte encore, et pourquoi : « Chaque couleur » donne l'écart
+  habituel quand une couleur n'a pas de jour préféré, et sous la ligne
+  quand elle en a un (la page « tous les jours · sortes » n'a pas d'autre
+  rythme par couleur) ; une estimation activée qui n'a rien à dire (rythme
+  irrégulier) suit le chiffre en grand au lieu d'ouvrir la page ; la
+  mention « ni méthode de contraception » n'est dite que sous l'estimation
+  d'un Cycle ; « record » sous la série des tuiles quand il est plus long ;
+  les phrases restent avant les liens et les graphiques sur Migraine aussi.
 - « Ce jour-là, l'an dernier » n'est pas dessiné ; la carte reste.
 - La carte des trackers existants a un « Plus tard », le filet de sécurité
   non : il reste en haut tant qu'on n'a pas répondu (voir ses règles).

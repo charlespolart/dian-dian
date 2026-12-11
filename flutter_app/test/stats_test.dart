@@ -239,6 +239,24 @@ void main() {
       expect([tr.fromMinutes, tr.toMinutes], [360, 480]);
     });
 
+    test('… with uneven values (Lecture: 1 h et +, 30 min, 15 min, Rien): each month\'s nearest level by its minutes, so 25 min → 10 min is a change', () {
+      final lecture = [
+        for (final (i, c) in ['#R0', '#R1', '#R2', '#R3'].indexed)
+          LegendModel(id: 'r$i', pageId: pageId, color: c, label: c, position: i, createdAt: '', templateSlot: i, nothing: i == 3),
+      ];
+      // September: 5 × 1 h, 10 × 30 min, 6 × 15 min, 9 × rien = 25 min a day;
+      // December: 2 × 30 min, 2 × 15 min, 6 × rien = 10 min a day. By rank
+      // both months round to 15 min; by minutes they are 30 min, then 15 min.
+      final t = of(tracker(template: 'reading'), lecture, [
+        ...run(d(2026, 9, 1), 5, '#R0'), ...run(d(2026, 9, 6), 10, '#R1'), ...run(d(2026, 9, 16), 6, '#R2'), ...run(d(2026, 9, 22), 9, '#R3'),
+        ...run(d(2026, 10, 1), 30, '#R2'), ...run(d(2026, 11, 1), 30, '#R2'),
+        ...run(d(2026, 12, 1), 2, '#R1'), ...run(d(2026, 12, 3), 2, '#R2'), ...run(d(2026, 12, 5), 6, '#R3'),
+      ], d(2026, 12, 10));
+      final tr = trend(t: t, year: 2026)!;
+      expect([tr.fromMinutes, tr.toMinutes], [25, 10]);
+      expect([tr.kind, tr.fromNearest!.id, tr.toNearest!.id], [TrendKind.changed, 'r1', 'r2']);
+    });
+
     test('Combien de fois et à quel niveau, only when: the count in its unit, the days so far, the most frequent levels; the usual intensity from 3 times', () {
       final t = of(tracker(cadence: Cadence.occasional, createdAt: '2026-01-01T09:00:00Z'), five.take(3).toList(),
           [(d(2026, 3, 2), '#A3'), (d(2026, 3, 4), '#A3'), (d(2026, 3, 9), '#A2'), (d(2026, 2, 1), '#A1')], d(2026, 3, 20));
@@ -252,7 +270,7 @@ void main() {
       expect([howMany(young, year: 2026)!.progress!.have, howMany(young, year: 2026)!.progress!.need], [10, 30]);
     });
 
-    test('… every day with a « rien » colour: the days « avec » over the days noted, and per week over the 12 months', () {
+    test('… every day with a « rien » colour: the days « avec » over the days noted, and per week in that month (review: never the 12 months beside it)', () {
       final sport = [colour('#S1', 0), colour('#S2', 1), colour('#R', 2, inScale: false, nothing: true), colour('#M', 3, inScale: false)];
       final t = of(tracker(), sport, [for (var i = 0; i < 28; i++) (d(2026, 2, 1 + i), i % 7 < 3 ? '#S1' : '#R')], d(2026, 3, 1));
       final h = howMany(t, year: 2026)!;
@@ -260,7 +278,7 @@ void main() {
       expect([h.count, h.days], [12, 28]);
       expect(h.perWeek, closeTo(3.0, 0.01));
       final fiveWeeks = of(tracker(), sport, [for (var i = 0; i < 35; i++) (d(2026, 1, 20 + i), i % 7 < 2 ? '#S1' : '#R')], d(2026, 3, 1));
-      expect(howMany(fiveWeeks, year: 2026)!.perWeek, closeTo(2.0, 0.01), reason: '10 days « avec » over 5 weeks noted');
+      expect(howMany(fiveWeeks, year: 2026)!.perWeek, closeTo(6 * 7 / 23, 0.01), reason: 'February: 6 days « avec » over its 23 days noted, January aside');
       expect(howMany(of(tracker(), five, const [], d(2026, 3, 1)), year: 2026), isNull, reason: 'every day without a « rien » colour: no such card');
     });
 

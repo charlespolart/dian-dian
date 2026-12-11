@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../data/stats.dart';
+import '../data/stats_cards.dart';
 import '../data/stats_phrases.dart';
 import '../data/upsell.dart';
 import '../providers/language_provider.dart';
@@ -40,11 +42,20 @@ Wall forUpsell(UpsellDue due) => switch (due) {
         },
         after: null,
       ),
-    UpsellStatsReady(:final t, :final card) => (
-        title: fill('upsell.statsReady.title', {'tracker': t.page.title}),
-        lead: fill('upsell.statsReady.body', {'card': words.cardTitle(t, card)}),
-        after: fill('upsell.statsReady.after', {'tracker': t.page.title}),
-      ),
+    UpsellStatsReady(:final t, :final card) => switch (card == CardId.monthLevel ? monthLevel(t, year: t.today.year) : null) {
+        // As the mockup: « Votre nuit moyenne de septembre est prête. », then
+        // what Premium gives every month.
+        final l? => (
+            title: fill('upsell.statsReady.title', {'tracker': t.page.title}),
+            lead: fill('upsell.statsReady.monthLevel.${chartsInHours(t) ? 'night' : 'level'}', {'of': words.ofMonth(l.month)}),
+            after: words.t('upsell.statsReady.after.monthLevel.${chartsInHours(t) ? 'night' : 'level'}'),
+          ),
+        _ => (
+            title: fill('upsell.statsReady.title', {'tracker': t.page.title}),
+            lead: fill('upsell.statsReady.body', {'card': words.cardTitle(t, card)}),
+            after: fill('upsell.statsReady.after', {'tracker': t.page.title}),
+          ),
+      },
     UpsellLink(:final link) => (
         title: words.t('upsell.link.title'),
         lead: fill('upsell.link.body', {'a': link.condition.t.page.title, 'b': link.outcome.t.page.title}),
@@ -62,7 +73,7 @@ Wall forUpsell(UpsellDue due) => switch (due) {
 /// paywall's strip draws it — nothing to tap, no progress line (dueUpsell
 /// never proposes one that would draw it).
 Widget? upsellCard(UpsellDue due, StatsWords words) => switch (due) {
-      UpsellStatsReady(:final t, :final card) => statsCard(t: t, year: t.today.year, id: card, words: words, compact: true),
+      UpsellStatsReady(:final t, :final card) => statsCard(t: t, year: t.today.year, id: card, words: words, compact: true, gauge: true),
       _ => null,
     };
 
