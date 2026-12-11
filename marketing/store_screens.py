@@ -8,15 +8,16 @@ on an iPhone and an iPad). Images 1 to 3 are one scene, a notebook page of
 pieces cut out of the screens and taped down; images 4 to 8 lay one screen
 each on the app's dotted paper under its caption, in a drawn device frame.
 
-    python3 marketing/store_screens.py <raw dir> <out dir> [--only en] [--set iphone|ipad|play]
+    python3 marketing/store_screens.py <raw dir> <out dir> [--only en] [--set iphone|iphone-medium|ipad|play]
 
 writes <out dir>/<set>/<store language>/01.png to 08.png (see LOCALES).
 
 <raw dir> holds iphone-<lang>/<lang>-<shot>.png and ipad-<lang>/<lang>-<shot>.png
 as the test names them; the home screen with the widgets is taken by hand
 (iphone-<lang>/<lang>-05-widgets.png: Color without opening, The month and
-Today, My trackers, in the app's language). Sizes: App Store iPhone 6.9"
-1320x2868, App Store iPad 13" 2064x2752, Google Play phone 1080x1920 (the
+Today, My trackers, in the app's language). Sizes: App Store iPhone
+1206x2622 (medium display, the required one) and 1320x2868 (large display),
+App Store iPad 13" 2064x2752, Google Play phone 1080x1920 (the
 iPhone screens with an Android status bar; the Android widgets look the same).
 """
 import argparse
@@ -74,6 +75,7 @@ SLIDES = [
 # One folder per store language, as the consoles name them.
 LOCALES = {
     'iphone': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-Hans', 'zhTW': 'zh-Hant'},
+    'iphone-medium': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-Hans', 'zhTW': 'zh-Hant'},
     'ipad': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-Hans', 'zhTW': 'zh-Hant'},
     'play': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-CN', 'zhTW': 'zh-TW'},
 }
@@ -83,6 +85,9 @@ PREMIUM = {'en': 'Premium', 'fr': 'Premium', 'zhCN': '高级版', 'zhTW': '進�
 # Canvas sizes, the largest device width, and the caption's sizes.
 SETS = {
     'iphone': dict(size=(1320, 2868), device='phone', width=1090, title=112, sub=54),
+    # The size App Store Connect requires (iPhone with Dynamic Island, medium
+    # display): the large one above is accepted, not required.
+    'iphone-medium': dict(size=(1206, 2622), device='phone', width=996, title=102, sub=49),
     'ipad': dict(size=(2064, 2752), device='tablet', width=1700, title=132, sub=64),
     'play': dict(size=(1080, 1920), device='android', width=760, title=80, sub=40),
 }
@@ -376,6 +381,7 @@ SCRAPBOOK = {
          [('widget', 1, 20, 124, 2.5, 0, 3, 54), ('widget', 2, 156, 124, -2, 4, 0, 54)],
          [('widget', 3, 18, 264, 1.5, 0, 2, 60)]],
     ],
+    'iphone-medium': None,  # the iPhone layout, set below
     'play': [
         [[('card', 0, 16, 82, -3, 0, 0, 50), ('card', 1, 109, 82, 2, 5, 1, 50), ('card', 2, 202, 82, -2, 0, 2, 50)],
          [('card', 3, 16, 82, 2, 5, 3, 50), ('card', 4, 109, 82, -2, 0, 0, 50), ('card', 5, 202, 82, 3, 5, 1, 50)]],
@@ -396,6 +402,7 @@ SCRAPBOOK = {
          [('widget', 1, 10, 86, -2, 4, 0, 40), ('widget', 3, 106, 184, 1.5, 0, 2, 58)]],
     ],
 }
+SCRAPBOOK['iphone-medium'] = SCRAPBOOK['iphone']
 TAPE_H = 18
 
 
