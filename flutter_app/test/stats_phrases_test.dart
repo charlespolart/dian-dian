@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:dian_dian/data/rhythm.dart';
 import 'package:dian_dian/data/stats.dart';
 import 'package:dian_dian/data/stats_cards.dart';
 import 'package:dian_dian/data/stats_links.dart';
@@ -106,8 +107,10 @@ void main() {
     final kinds = of(tracker(scale: false), five.take(2).toList(), [...run(d(2026, 2, 1), 7, '#A1'), ...run(d(2026, 3, 1), 4, '#A1'), ...run(d(2026, 3, 5), 3, '#A2')], d(2026, 3, 9));
     expect(fr.monthVsLast(kinds, monthVsLast(kinds, year: 2026)!), 'En mars\u00A0: L1 4, L2 3. En février\u00A0: L1 7, L2 0');
     final occ = of(tracker(cadence: Cadence.occasional), five, [(d(2026, 2, 3), '#A1'), (d(2026, 3, 2), '#A1'), (d(2026, 3, 6), '#A1')], d(2026, 3, 9));
-    expect(fr.monthVsLast(occ, monthVsLast(occ, year: 2026)!), "Mars (jusqu'au 9)\u00A0: 2 jours. Février\u00A0: 1");
-    expect(StatsWords(Language.en).monthVsLast(occ, monthVsLast(occ, year: 2026)!), 'March (to the 9th): 2 days. February: 1');
+    // Both months with their unit, and a full stop (review).
+    expect(fr.monthVsLast(occ, monthVsLast(occ, year: 2026)!), "Mars (jusqu'au 9)\u00A0: 2 jours. Février\u00A0: 1 jour.");
+    expect(StatsWords(Language.en).monthVsLast(occ, monthVsLast(occ, year: 2026)!), 'March (to the 9th): 2 days. February: 1 day.');
+    expect(StatsWords(Language.en).monthVsLast(occ, monthVsLast(occ, year: 2026)!), 'March (to the 9th): 2 days. February: 1 day.');
     final first = of(tracker(cadence: Cadence.occasional), five, [(d(2026, 2, 3), '#A1'), (d(2026, 3, 1), '#A1')], d(2026, 3, 1));
     expect(StatsWords(Language.en).monthVsLast(first, monthVsLast(first, year: 2026)!), startsWith('March (to the 1st)'));
     expect(fr.figures(occ, figures(occ, year: 2026)), '3 jours · depuis 3 j');
@@ -164,6 +167,48 @@ void main() {
     final own = of(tracker(), [colour('#O', 0, label: 'Oui'), colour('#N', 1, inScale: false, nothing: true, label: 'Non')],
         [for (var i = 0; i < 28; i++) (d(2026, 2, 1 + i), i % 7 < 3 ? '#O' : '#N')], d(2026, 3, 1));
     expect(fr.howMany(own, howMany(own, year: 2026)!), 'Jours sans «\u00A0Non\u00A0»\u00A0: 12 sur 28 notés en février · 3 par semaine');
+  });
+
+  test('the every-day hero: its rate is the month\'s, as its count — never the 12 months\' beside the month (review)', () {
+    final fr = StatsWords(Language.fr);
+    // January: sport every day; March: 4 days of sport out of 10 noted.
+    final s = of(tracker(template: 'exercise'), sport, [
+      for (var i = 0; i < 31; i++) (d(2026, 1, 1 + i), '#E0'),
+      for (var i = 0; i < 10; i++) (d(2026, 3, 1 + i), i < 4 ? '#E0' : '#E2'),
+    ], d(2026, 3, 10));
+    final h = howMany(s, year: 2026)!;
+    expect(fr.heroWith(s, h).side, contains('2,8 par semaine'));
+    expect(fr.howMany(s, h), endsWith('· 2,8 par semaine'));
+  });
+
+  test('gaps all equal: « tous de 28 jours », never « de 28 à 28 jours » (review)', () {
+    final fr = StatsWords(Language.fr), en = StatsWords(Language.en);
+    final t = of(tracker(cadence: Cadence.occasional), five, const [], d(2026, 3, 20));
+    const r = RhythmCard(subject: [], unit: RhythmUnit.times, habitual: 28, shortest: 28, longest: 28, gaps: 4);
+    expect(fr.heroNote(t, rhythm: r), 'Écart habituel\u00A0: vos 4 écarts font tous 28 jours.');
+    expect(en.heroNote(t, rhythm: r), 'Usual gap: your 4 gaps are all 28 days.');
+  });
+
+  test('one short night: said in the singular (review)', () {
+    final fr = StatsWords(Language.fr), en = StatsWords(Language.en);
+    final t = of(tracker(template: 'sleep'), sleep, const [], d(2026, 3, 20));
+    final one = Special(SpecialKind.shortNights, count: 1, of: 30, allIn: DateTime.utc(2026, 3), last: DateTime.utc(2026, 3, 12));
+    expect(fr.specialEntry(t, one).headline, startsWith('1 nuit de '));
+    expect(fr.specialEntry(t, one).headline, endsWith(', en mars.'));
+    expect(fr.specialEntry(t, one).counts, 'Le 12 mars. Une moyenne la cacherait\u00A0: la voici à part.');
+    expect(en.specialEntry(t, one).counts, 'On Mar 12. An average would hide it: here it is apart.');
+    final two = Special(SpecialKind.shortNights, count: 2, of: 30, allIn: DateTime.utc(2026, 3), last: DateTime.utc(2026, 3, 12));
+    expect(fr.specialEntry(t, two).headline, endsWith(', toutes en mars.'));
+  });
+
+  test('a rate that rounds to 2 says « jours », never « 2 jour » (review)', () {
+    final fr = StatsWords(Language.fr);
+    // Only when · kinds · in days: 28 days over 99 days is 1,98 a week.
+    final t = of(tracker(cadence: Cadence.occasional, scale: false, createdAt: '2026-01-01T09:00:00Z'), five,
+        [for (var i = 0; i < 28; i++) (d(2026, 1, 1 + i * 3), '#A1')], d(2026, 4, 9));
+    final w = perWeekOf(t, year: 2026)!;
+    expect(fr.number(w.perWeek), '2');
+    expect(fr.heroPerWeek(t, w).value, '2 jours');
   });
 
   test('a template\'s own card: its words, one or other; Dépenses in the month shown', () {
@@ -235,6 +280,12 @@ void main() {
     }
   });
 
+  test('English spells « color », in every text of the app (review)', () {
+    for (final k in LanguageProvider.keysOf(Language.en)) {
+      expect(LanguageProvider.textOf(Language.en, k)!.toLowerCase().contains('colour'), isFalse, reason: k);
+    }
+  });
+
   test('the free list: what Premium adds on one\'s own days — its progress, or since when it counts them (spec: « …, depuis le 24 août »)', () {
     final fr = StatsWords(Language.fr), en = StatsWords(Language.en), zh = StatsWords(Language.zhCN);
     final young = of(tracker(createdAt: '2025-08-24T09:00:00.000Z'), five, [...run(d(2026, 3, 1), 4, '#A2')], d(2026, 3, 20));
@@ -251,6 +302,9 @@ void main() {
     // As the mockup: « Votre nuit moyenne, mois par mois » is the month's average (its 7 nights in the month).
     expect(fr.freeItem(nights, CardId.monthLevel, year: 2026), (title: 'Votre nuit moyenne, mois par mois', sub: 'en heures, depuis le 1er mars'));
     expect(fr.freeItem(nights, CardId.monthByMonth, year: 2026), (title: 'Nuits notées par mois, par durée', sub: 'depuis le 1er mars'));
+    // A tracker from last year: month by month, the year shown — never « depuis le 12 décembre 2025 » (own finding).
+    final older = of(tracker(template: 'sleep', createdAt: '2025-06-01T09:00:00.000Z'), sleep, [...run(d(2026, 12, 1), 10, '#S1')], d(2026, 12, 11));
+    expect(fr.freeItem(older, CardId.monthLevel, year: 2026), (title: 'Votre nuit moyenne, mois par mois', sub: 'en heures, depuis le 1er janvier'));
     final fewNights = of(tracker(template: 'sleep', createdAt: '2026-03-01T09:00:00.000Z'), sleep, [...run(d(2026, 3, 1), 4, '#S1')], d(2026, 3, 20));
     expect(fr.freeItem(fewNights, CardId.monthLevel, year: 2026), (title: 'Votre nuit moyenne, mois par mois', sub: '4 / 7 nuits'));
     final reading = [for (var i = 0; i < 4; i++) LegendModel(id: 'r$i', pageId: 'p', color: '#R$i', label: ['1 h et +', '30 min', '15 min', 'Rien'][i], position: i, createdAt: '', templateSlot: i, nothing: i == 3)];
@@ -412,7 +466,8 @@ void main() {
       // any other tracker's says only where it comes from.
       expect(fr.mentionOf(cyc), 'Calculé à partir de vos cases. Ni avis médical, ni méthode de contraception.');
       expect(fr.mentionOf(left), 'Calculé à partir de vos cases. Ni avis médical, ni méthode de contraception.');
-      expect(fr.mentionOf(mine), 'Calculé à partir de vos cases, rien de plus.');
+      expect(fr.mentionOf(mine), 'Calculé à partir de vos cases. Pas un avis médical.');
+      expect(StatsWords(Language.en).mentionOf(mine), 'Computed from your days. Not medical advice.');
       for (final l in Language.values) {
         expect([StatsWords(l).mentionOf(cyc), StatsWords(l).mentionOf(mine)], everyElement(isNot(startsWith('statsPage.'))), reason: l.name);
       }
@@ -468,7 +523,11 @@ void main() {
       expect(fr.linkOnItsWay(PairProgress(humeur, const Progress(3, 30)), sommeil),
           (title: 'Lien avec Humeur', label: '3 / 30 jours', sub: 'Jours notés dans les deux. Il en faut 30.'));
       expect(fr.linkOnItsWay(PairProgress(sommeil, const Progress(5, 10), group: side(migraine), onGroup: true), migraine),
-          (title: 'Lien avec Sommeil', label: '5 / 10 jours de Migraine', sub: 'Jours de Migraine notés aussi dans Sommeil. Il en faut 10.'));
+          (title: 'Lien avec Sommeil', label: 'Migraine\u00A0: 5 / 10 jours', sub: 'Migraine\u00A0: jours notés aussi dans Sommeil. Il en faut 10.'));
+      // A name starting with a vowel reads right too, no « de Alcool » (review, I7).
+      final alcool = TrackerDays.of(page: p('A', 'Alcool', cadence: Cadence.occasional), legends: [lab('A', 0, 'Oui')], cellsByYear: const {}, today: today);
+      expect(fr.linkOnItsWay(PairProgress(sommeil, const Progress(5, 10), group: side(alcool), onGroup: true), alcool).sub,
+          'Alcool\u00A0: jours notés aussi dans Sommeil. Il en faut 10.');
       expect(fr.linkOnItsWay(PairProgress(sommeil, const Progress(7, 10), group: side(migraine)), migraine),
           (title: 'Lien avec Sommeil', label: '7 / 10 jours', sub: 'Sans Migraine\u00A0: jours notés aussi dans Sommeil. Il en faut 10.'));
       // The trackers without a link, in one line.

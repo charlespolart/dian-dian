@@ -218,20 +218,54 @@ class StatsRow extends StatelessWidget {
   final Widget? action;
   const StatsRow({super.key, this.leading, required this.label, this.middle, this.right, this.muted = false, this.action});
 
+  static double _width(BuildContext context, String text, TextStyle style) {
+    var effective = DefaultTextStyle.of(context).style.merge(style);
+    if (MediaQuery.boldTextOf(context)) effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
+    final painter = TextPainter(text: TextSpan(text: text, style: effective), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 1)
+      ..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
   @override
   Widget build(BuildContext context) {
     final color = muted ? AppColors.textMuted : AppColors.text;
+    final labelStyle = AppFonts.dot(fontSize: 14, color: color);
+    final middleStyle = AppFonts.dot(fontSize: 13, color: color);
+    final rightStyle = AppFonts.dot(fontSize: 13, color: AppColors.textMuted);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          if (leading != null) ...[leading!, const SizedBox(width: 8)],
-          Expanded(child: Text(label, style: AppFonts.dot(fontSize: 14, color: color))),
-          if (middle != null) Padding(padding: const EdgeInsets.only(left: 8), child: Text(middle!, style: AppFonts.dot(fontSize: 13, color: color))),
-          if (right != null) Padding(padding: const EdgeInsets.only(left: 10), child: Text(right!, style: AppFonts.dot(fontSize: 13, color: AppColors.textMuted))),
-          ?action,
-        ],
-      ),
+      child: LayoutBuilder(builder: (context, constraints) {
+        // On one row when it fits; in a large text the words after the
+        // label go under it, at the right — nothing overflows.
+        final after = [
+          if (middle != null) 8 + _width(context, middle!, middleStyle),
+          if (right != null) 10 + _width(context, right!, rightStyle),
+        ].fold<double>(0, (a, b) => a + b);
+        final lead = leading == null ? 0 : 18;
+        final oneRow = action != null || lead + _width(context, label, labelStyle) + after <= constraints.maxWidth;
+        final words = [
+          if (middle != null) Padding(padding: EdgeInsets.only(left: oneRow ? 8 : 0), child: Text(middle!, style: middleStyle)),
+          if (right != null) Padding(padding: EdgeInsets.only(left: oneRow ? 10 : 8), child: Text(right!, textAlign: TextAlign.right, style: rightStyle)),
+        ];
+        final top = Row(
+          children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 8)],
+            Expanded(child: Text(label, style: labelStyle)),
+            if (oneRow) ...words,
+            ?action,
+          ],
+        );
+        if (oneRow) return top;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            top,
+            Padding(padding: EdgeInsets.only(left: lead.toDouble(), top: 2), child: Wrap(alignment: WrapAlignment.end, children: words)),
+          ],
+        );
+      }),
     );
   }
 }
@@ -239,16 +273,30 @@ class StatsRow extends StatelessWidget {
 /// The days of a month in a row: one dot per day noted, in its colour.
 class StatsDotStrip extends StatelessWidget {
   final String? label;
-  final List<Color> dots;
+
+  /// Each day's colour; null: not noted, outlined as the grid draws it.
+  final List<Color?> dots;
   const StatsDotStrip({super.key, this.label, required this.dots});
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) {
+    final style = AppFonts.dot(fontSize: 11, color: AppColors.textMuted);
+    // The month's margin: 40 pt, or as wide as « nov. » in a large text.
+    var margin = 40.0;
+    if (label != null) {
+      var effective = DefaultTextStyle.of(context).style.merge(style);
+      if (MediaQuery.boldTextOf(context)) effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
+      final painter = TextPainter(text: TextSpan(text: label, style: effective), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 1)
+        ..layout();
+      margin = math.max(margin, painter.width.ceilToDouble() + 6);
+      painter.dispose();
+    }
+    return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            if (label != null) SizedBox(width: 40, child: Text(label!, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted))),
+            if (label != null) SizedBox(width: margin, child: Text(label!, style: style)),
             Expanded(
               child: Wrap(
                 spacing: 2.5,
@@ -259,6 +307,7 @@ class StatsDotStrip extends StatelessWidget {
           ],
         ),
       );
+  }
 }
 
 /// A colour with its count, in a rounded frame (« ● Course 3 »).
@@ -277,7 +326,8 @@ class StatsChip extends StatelessWidget {
           children: [
             StatsDot(color: color, size: 9),
             const SizedBox(width: 6),
-            Text('$label $count', style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
+            // Wider than the row in a large text: it wraps inside its frame.
+            Flexible(child: Text('$label $count', style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
           ],
         ),
       );
@@ -336,8 +386,11 @@ class StatsHero extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       // Beside the value while there is room for a few words, under it else
       // (a long value, the largest text).
-      final painter = TextPainter(text: TextSpan(text: value, style: big), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout();
-      if (painter.width + 10 + 110 <= box.maxWidth) {
+      final painter = TextPainter(text: TextSpan(text: value, style: big), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))
+        ..layout();
+      final width = painter.width;
+      painter.dispose();
+      if (width + 10 + 110 <= box.maxWidth) {
         return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [valueText, const SizedBox(width: 10), Expanded(child: sideText)]);
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [valueText, const SizedBox(height: 2), sideText]);

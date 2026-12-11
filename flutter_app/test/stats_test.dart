@@ -270,7 +270,7 @@ void main() {
       expect([howMany(young, year: 2026)!.progress!.have, howMany(young, year: 2026)!.progress!.need], [10, 30]);
     });
 
-    test('… every day with a « rien » colour: the days « avec » over the days noted, and per week over the 12 months', () {
+    test('… every day with a « rien » colour: the days « avec » over the days noted, and per week in that month (review: never the 12 months beside it)', () {
       final sport = [colour('#S1', 0), colour('#S2', 1), colour('#R', 2, inScale: false, nothing: true), colour('#M', 3, inScale: false)];
       final t = of(tracker(), sport, [for (var i = 0; i < 28; i++) (d(2026, 2, 1 + i), i % 7 < 3 ? '#S1' : '#R')], d(2026, 3, 1));
       final h = howMany(t, year: 2026)!;
@@ -278,7 +278,7 @@ void main() {
       expect([h.count, h.days], [12, 28]);
       expect(h.perWeek, closeTo(3.0, 0.01));
       final fiveWeeks = of(tracker(), sport, [for (var i = 0; i < 35; i++) (d(2026, 1, 20 + i), i % 7 < 2 ? '#S1' : '#R')], d(2026, 3, 1));
-      expect(howMany(fiveWeeks, year: 2026)!.perWeek, closeTo(2.0, 0.01), reason: '10 days « avec » over 5 weeks noted');
+      expect(howMany(fiveWeeks, year: 2026)!.perWeek, closeTo(6 * 7 / 23, 0.01), reason: 'February: 6 days « avec » over its 23 days noted, January aside');
       expect(howMany(of(tracker(), five, const [], d(2026, 3, 1)), year: 2026), isNull, reason: 'every day without a « rien » colour: no such card');
     });
 

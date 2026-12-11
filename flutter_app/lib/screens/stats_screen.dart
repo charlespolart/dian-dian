@@ -261,9 +261,13 @@ class _StatsScreenState extends State<StatsScreen> {
     );
     if (card == null || freeCards.contains(id)) return card;
     final legendId = c.days.occasional ? c.page.rhythmLegendId : null;
-    if (readiness(c.days, id, year: c.year, legendId: legendId, counted: _counted, extras: c.extras) == null) return card;
+    // « Ce que disent … » carries the rhythm on its way (only when, in days):
+    // the rhythm's example goes under it, as under any card on its way.
+    final rhythmInIt = id == CardId.sentences && rhythmPickable(c.days);
+    final shownId = rhythmInIt ? CardId.rhythm : id;
+    if (readiness(c.days, shownId, year: c.year, legendId: legendId, counted: _counted, extras: c.extras) == null) return card;
     final ex = exampleOf(c.page, c.legends);
-    final shown = ex == null ? null : statsCard(t: ex, year: ex.today.year, id: id, words: words, example: true, underCard: true, extras: exampleExtrasOf(c.page, c.legends, words.lang));
+    final shown = ex == null ? null : statsCard(t: ex, year: ex.today.year, id: shownId, words: words, example: true, underCard: true, extras: exampleExtrasOf(c.page, c.legends, words.lang));
     return shown == null ? card : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [card, const SizedBox(height: 4), shown]);
   }
 

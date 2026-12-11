@@ -316,4 +316,18 @@ void main() {
       expect(extrasOf(kinds, year: 2026).weekday, isNull);
     });
   });
+
+  test('the hero and « Quand vous lisez » say where they stand under their threshold, never vanish (review, I2)', () {
+    // Every day · kinds: 4 days in the month, the month's top colour needs 7.
+    final kinds = of(tracker(scale: false), five, run(d(2026, 3, 1), 4, '#A1'), today);
+    expect(readiness(kinds, CardId.hero, year: 2026), isA<Progress>().having((p) => [p.have, p.need], 'have/need', [4, 7]));
+    // Only when · kinds · in days: 9 days counted, the days a week need 14.
+    final young = of(tracker(cadence: Cadence.occasional, scale: false, createdAt: '2026-03-12T09:00:00.000Z'), five, run(d(2026, 3, 12), 2, '#A1'), today);
+    expect(readiness(young, CardId.hero, year: 2026), isA<Progress>().having((p) => [p.have, p.need], 'have/need', [9, 14]));
+    // Only when · a scale · in days, past its 30 days: 2 days at a level, « Quand vous lisez » needs 3.
+    final two = of(tracker(cadence: Cadence.occasional), five, [(d(2026, 3, 1), '#A1'), (d(2026, 3, 5), '#A2')], today);
+    expect(readiness(two, CardId.howMany, year: 2026), isA<Progress>().having((p) => [p.have, p.need], 'have/need', [2, 3]));
+    // Ready: nothing to stand for.
+    expect(readiness(of(tracker(scale: false), five, run(d(2026, 3, 1), 10, '#A1'), today), CardId.hero, year: 2026), isNull);
+  });
 }

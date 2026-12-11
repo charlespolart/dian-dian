@@ -60,7 +60,7 @@ class TopBar extends StatelessWidget {
                 fontSize: 16,
                 color: AppColors.title,
               ),
-              overflow: TextOverflow.ellipsis,
+              // Never cut: in a large text a long name takes the lines it needs.
             ),
           ),
           ?trailing,

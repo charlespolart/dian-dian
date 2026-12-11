@@ -193,13 +193,41 @@ Progress? readiness(TrackerDays t, CardId id, {required int year, String? legend
       CardId.monthVsLast => monthVsLast(t, year: year)?.progress,
       CardId.monthLevel => monthLevel(t, year: year)?.progress,
       CardId.trend => trend(t: t, year: year)?.progress,
-      CardId.howMany => howMany(t, year: year)?.progress,
+      CardId.howMany => howManyProgress(t, year: year),
+      CardId.hero => heroProgress(t, year: year),
       CardId.special => special(t, year: year)?.progress,
       CardId.rhythm => rhythmCard(t, year: year, legendId: legendId, counted: counted)?.progress,
       CardId.estimate => extras.estimate?.on == true ? extras.estimate!.progress : null,
       CardId.links => extras.links.links.isEmpty && extras.links.without.isEmpty ? extras.links.nearest?.progress : null,
       _ => null,
     };
+
+/// The hero under its threshold: the month's top colour (every day · kinds)
+/// or the month's days (only when, a scale, in days) need 7 in the month;
+/// the days a week (only when · kinds · in days) need 14 days counted. null:
+/// ready, or nothing to stand for (in times, before a first day: no hero).
+Progress? heroProgress(TrackerDays t, {required int year}) {
+  if (!t.occasional) return t.scale ? null : monthTop(t, year: year)?.progress;
+  if (rhythmUnitOf(t) == RhythmUnit.times) return null;
+  if (t.scale) return monthVsLast(t, year: year)?.progress;
+  final from = countedFrom(t, year: year);
+  if (from == null) return null;
+  final total = windowOf(t, year: year).to.difference(from).inDays + 1;
+  return total < 14 ? Progress(total, 14) : null;
+}
+
+/// « Quand vous lisez » (only when · a scale · in days) under its
+/// threshold: its 30 days first, then 3 days at a level in the 12 months.
+Progress? howManyProgress(TrackerDays t, {required int year}) {
+  final h = howMany(t, year: year);
+  if (h == null) return null;
+  if (h.progress != null) return h.progress;
+  if (t.occasional && t.scale && rhythmUnitOf(t) == RhythmUnit.days) {
+    final n = h.usualCounts.values.fold<int>(0, (a, b) => a + b);
+    if (n < 3) return Progress(n, 3);
+  }
+  return null;
+}
 
 /// A card's days put forward in the grid (task 7): the days (any year),
 /// the card's title, its noun — nights for Sommeil, else days.

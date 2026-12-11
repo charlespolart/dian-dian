@@ -646,7 +646,7 @@ class HowMany {
   final LegendModel? usual;
   final Map<String, int> usualCounts;
 
-  /// Every day: the days « avec » per week over the 12 months.
+  /// Every day: the days « avec » per week in the month shown.
   final double? perWeek;
   const HowMany({
     required this.month,
@@ -721,8 +721,6 @@ HowMany? howMany(TrackerDays t, {required int year}) {
   final noted = t.notedIn(month);
   if (noted < _monthNeed) return HowMany(month: month, until: until, progress: Progress(noted, _monthNeed));
   final monthAvec = t.days.where((d) => _inMonth(d, month) && avec(d)).toList();
-  final yearNoted = t.days.where((d) => _inWindow(d, w)).length;
-  final yearAvec = t.days.where((d) => _inWindow(d, w) && avec(d)).length;
   return HowMany(
     month: month,
     until: until,
@@ -730,7 +728,8 @@ HowMany? howMany(TrackerDays t, {required int year}) {
     count: monthAvec.length,
     days: noted,
     levels: _ranked([for (final d in monthAvec) t.legendOn(d)!]),
-    perWeek: yearNoted == 0 ? null : yearAvec / (yearNoted / 7),
+    // The month's own rate, as its count beside it.
+    perWeek: noted == 0 ? null : monthAvec.length * 7 / noted,
   );
 }
 

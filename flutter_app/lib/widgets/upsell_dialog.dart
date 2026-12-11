@@ -73,7 +73,7 @@ Wall forUpsell(UpsellDue due) => switch (due) {
 /// paywall's strip draws it — nothing to tap, no progress line (dueUpsell
 /// never proposes one that would draw it).
 Widget? upsellCard(UpsellDue due, StatsWords words) => switch (due) {
-      UpsellStatsReady(:final t, :final card) => statsCard(t: t, year: t.today.year, id: card, words: words, compact: true),
+      UpsellStatsReady(:final t, :final card) => statsCard(t: t, year: t.today.year, id: card, words: words, compact: true, gauge: true),
       _ => null,
     };
 

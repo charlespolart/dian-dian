@@ -39,6 +39,9 @@ Widget? statsCard({
   bool example = false,
   bool compact = false,
   bool underCard = false,
+  /// The month level's gauge, drawn unless [compact]; the pop-up draws it
+  /// compact all the same (histoire 9).
+  bool? gauge,
   Set<DateTime> counted = const {},
   ValueChanged<DateTime>? onCount,
   ValueChanged<String?>? onSubject,
@@ -144,8 +147,10 @@ Widget? statsCard({
         } else {
           hero(words.heroLevel(t, l));
         }
-        final levels = [for (final x in t.levels.reversed) if (!x.nothing) x];
-        if (!compact && levels.length > 1 && l.rank != null) {
+        // Every level the average is ranked over, « Rien » included (Lecture):
+        // the cursor where the hero's figure is.
+        final levels = t.levels.reversed.toList();
+        if ((gauge ?? !compact) && levels.length > 1 && l.rank != null) {
           lines.add(Padding(
             padding: const EdgeInsets.only(top: 10),
             child: StatsGauge(
@@ -159,7 +164,10 @@ Widget? statsCard({
       }
       current(l.current);
     case CardId.hero:
-      return _hero(t: t, year: year, words: words, extras: extras, counted: counted, compact: compact, key: Key(example ? 'stats.example.hero' : 'stats.card.hero'));
+      return _hero(
+        t: t, year: year, words: words, extras: extras, counted: counted, compact: compact,
+        underCard: example && underCard, key: Key(example ? 'stats.example.hero' : 'stats.card.hero'),
+      );
     case CardId.trend:
       final tr = trend(t: t, year: year);
       if (tr == null) return null;
@@ -175,8 +183,8 @@ Widget? statsCard({
     case CardId.howMany:
       final h = howMany(t, year: year);
       if (h == null) return null;
-      if (h.progress != null) {
-        stands(h.progress!);
+      if (howManyProgress(t, year: year) case final p?) {
+        stands(p);
       } else if (!t.occasional) {
         // Every day with a « rien »: the Premium hero (« MARS », « 7 jours »).
         hero(words.heroWith(t, h));
@@ -290,7 +298,6 @@ Widget? statsCard({
           detail: words.colourDetail(favourite: f, rhythm: r),
           // Its gap, short, under its label when its favourite day takes the right.
           under: f != null && ready ? words.colourDetail(rhythm: r) : null,
-          last: false,
         ));
       }
       if (rows.isEmpty) return null;
@@ -300,7 +307,16 @@ Widget? statsCard({
       // The paywall's strip only shows an estimate that says something.
       if (e == null || (compact && !e.on)) return null;
       if (e.on && e.progress != null) stands(e.progress!);
-      for (final s in words.estimate(t, e)) {
+      final said = words.estimate(t, e);
+      final window = !compact && e.on && e.progress == null && !e.irregular && !e.passed && e.from != null && e.to != null;
+      if (window) {
+        // As the Cycle mockup: « entre le 28 nov. et le 3 déc. » big, then when.
+        lines.add(Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(words.estimateWindow(t, e), key: const Key('stats.estimate.window'), style: AppFonts.dot(fontSize: 22, color: AppColors.text)),
+        ));
+      }
+      for (final s in window ? said.skip(1) : said) {
         say(s);
       }
       if (!example && !compact && onEstimate != null) {
@@ -308,10 +324,25 @@ Widget? statsCard({
         // what it turns on.
         headerTrailing = Semantics(
           label: words.estimateSwitch(t),
-          child: SizedBox(
-            height: 24,
-            child: FittedBox(
-              child: Switch(key: const Key('stats.estimate.switch'), value: e.on, activeTrackColor: AppColors.accent, onChanged: onEstimate),
+          // Drawn small in the header, a finger's target all the same (44 pt):
+          // a touch anywhere in it turns the switch.
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            // A screen reader hears the switch itself, with its name.
+            excludeFromSemantics: true,
+            onTap: () => onEstimate(!e.on),
+            child: SizedBox(
+              key: const Key('stats.estimate.target'),
+              width: 52,
+              height: 44,
+              child: Center(
+                child: SizedBox(
+                  height: 24,
+                  child: FittedBox(
+                    child: Switch(key: const Key('stats.estimate.switch'), value: e.on, activeTrackColor: AppColors.accent, onChanged: onEstimate),
+                  ),
+                ),
+              ),
             ),
           ),
         );
@@ -441,7 +472,7 @@ Widget? _sentences({
   // one colour — its choice, here now that the page has no rhythm card. A
   // colour too rare for a rhythm keeps the card, its progress and the choice
   // to go back.
-  final pick = onSubject != null && t.occasional && inSentences(t, CardId.rhythm) && [for (final l in _shown(t)) if (!l.nothing) l].length >= 2;
+  final pick = onSubject != null && rhythmPickable(t);
   if (entries.isEmpty && !(pick && rhythmOnItsWay != null)) return null;
   final see = words.t(words.unitOf(t) == 'night' ? 'statsPage.seeNights' : 'statsPage.seeDays');
   return StatsFrame(
@@ -452,7 +483,13 @@ Widget? _sentences({
       if (pick && rhythmOnItsWay != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: _ProgressLine(key: const Key('stats.progress.rhythm'), text: words.progressLine(t, CardId.rhythm, rhythmOnItsWay), progress: rhythmOnItsWay, color: _firstColor(t)),
+          child: _ProgressLine(
+            key: const Key('stats.progress.rhythm'),
+            label: words.readyFrom(t, CardId.rhythm, rhythmOnItsWay),
+            text: words.progressLine(t, CardId.rhythm, rhythmOnItsWay),
+            progress: rhythmOnItsWay,
+            color: _firstColor(t),
+          ),
         ),
       for (final (i, (id, name, e, days)) in entries.indexed)
         StatsEntry(
@@ -467,7 +504,15 @@ Widget? _sentences({
                     key: Key('stats.seeDays.sentences.$name'),
                     behavior: HitTestBehavior.opaque,
                     onTap: () => onSeeIn(id, days),
-                    child: Padding(padding: const EdgeInsets.only(top: 6), child: Text(see, style: AppFonts.dot(fontSize: 12, color: AppColors.accent))),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Text(see, style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+                      ),
+                    ),
                   ),
                 ),
         ),
@@ -484,13 +529,42 @@ Widget? _hero({
   required StatsExtras extras,
   required Set<DateTime> counted,
   required bool compact,
+  bool underCard = false,
   required Key key,
 }) {
-  Widget frame(HeroText h, [Widget? under]) => StatsFrame(
-        key: key,
-        title: h.title,
-        children: [StatsHero(value: h.value, side: h.side), ?under],
-      );
+  // Under its threshold: where it stands, « Prête dès 7 jours dans le mois ».
+  if (heroProgress(t, year: year) case final p?) {
+    return StatsFrame(
+      key: key,
+      title: words.cardTitle(t, CardId.hero),
+      children: [
+        _ProgressLine(
+          key: const Key('stats.progress.hero'),
+          label: compact ? null : words.readyFrom(t, CardId.hero, p),
+          text: words.progressLine(t, CardId.hero, p),
+          progress: p,
+          color: _firstColor(t),
+        ),
+      ],
+    );
+  }
+  Widget frame(HeroText h, [Widget? under]) => underCard
+      // Its example under a card not ready (histoire 9).
+      ? StatsExampleFrame(
+          key: key,
+          pill: words.t('statsPage.example'),
+          title: words.exampleTitle(CardId.hero),
+          children: [
+            Text(h.title.toUpperCase(), style: AppFonts.pixel(fontSize: 9, color: AppColors.textMuted)),
+            StatsHero(value: h.value, side: h.side),
+            ?under,
+          ],
+        )
+      : StatsFrame(
+          key: key,
+          title: h.title,
+          children: [StatsHero(value: h.value, side: h.side), ?under],
+        );
   if (!t.occasional) {
     // Every day · kinds: the month's top colour, and the shares.
     final m = monthTop(t, year: year);
@@ -519,7 +593,7 @@ Widget? _hero({
                 padding: const EdgeInsets.only(top: 8),
                 child: StatsDotStrip(dots: [
                   for (var day = 1; day <= last; day++)
-                    if (t.legendOn(DateTime.utc(m.month.year, m.month.month, day)) case final l? when !l.nothing) _colorOf(l.color) else AppColors.dotEmpty,
+                    if (t.legendOn(DateTime.utc(m.month.year, m.month.month, day)) case final l? when !l.nothing) _colorOf(l.color) else null,
                 ]),
               ),
       );
@@ -542,7 +616,11 @@ Widget? _hero({
   // stays.
   final e = extras.estimate;
   final saysWhen = e != null && e.on && e.from != null && !e.passed;
-  final last = saysWhen ? null : words.heroSince(t, since.reduce((a, b) => b.daysAgo! < a.daysAgo! ? b : a));
+  // Its rhythm's colour's last time (« Crise »), not another colour's (« Traces »).
+  final subject = {for (final l in r?.subject ?? const <LegendModel>[]) l.color.toUpperCase()};
+  final ofSubject = [for (final x in since) if (subject.contains(x.legend.color.toUpperCase())) x];
+  final pool = ofSubject.isEmpty ? since : ofSubject;
+  final last = saysWhen ? null : words.heroSince(t, pool.reduce((a, b) => b.daysAgo! < a.daysAgo! ? b : a));
   return Column(
     key: key,
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -652,7 +730,10 @@ class _FigureTiles extends StatelessWidget {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(tile.value, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 24, color: AppColors.text)),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(tile.value, maxLines: 1, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 24, color: AppColors.text)),
+                            ),
                             const SizedBox(height: 2),
                             Text(tile.label, textAlign: TextAlign.center, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
                             if (tile.note case final note?)
@@ -671,15 +752,26 @@ class _FigureTiles extends StatelessWidget {
       );
 }
 
+/// Only when, in days, two colours or more: the rhythm's choice of colour
+/// sits in « Ce que disent … », and its progress with it while it is on its
+/// way (the page puts its example under that card).
+bool rhythmPickable(TrackerDays t) => t.occasional && inSentences(t, CardId.rhythm) && [for (final l in _shown(t)) if (!l.nothing) l].length >= 2;
+
 Widget _seeDays(Key key, StatsWords words, VoidCallback onTap) => Align(
       alignment: Alignment.centerLeft,
       child: PressScale(
         key: key,
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(words.t('statsPage.seeDays'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+        // A finger's target (44 pt), the words at its middle.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(words.t('statsPage.seeDays'), style: AppFonts.dot(fontSize: 12, color: AppColors.accent)),
+          ),
         ),
       ),
     );
@@ -886,13 +978,36 @@ class _ColourRow extends StatelessWidget {
   final LegendModel legend;
   final String days, detail;
   final String? under;
-  final bool last;
-  const _ColourRow({super.key, required this.legend, required this.days, required this.detail, this.under, this.last = false});
+  const _ColourRow({super.key, required this.legend, required this.days, required this.detail, this.under});
+
+  /// [text] on one line as a Text lays it out here: the inherited style,
+  /// the text size, bold text when it is on.
+  static double _width(BuildContext context, String text, TextStyle style) {
+    var effective = DefaultTextStyle.of(context).style.merge(style);
+    if (MediaQuery.boldTextOf(context)) effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
+    final painter = TextPainter(text: TextSpan(text: text, style: effective), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 1)
+      ..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Column(
+  Widget build(BuildContext context) {
+    final labelStyle = AppFonts.dot(fontSize: 13, color: AppColors.text);
+    final detailStyle = AppFonts.dot(fontSize: 12, color: AppColors.textMuted);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: LayoutBuilder(builder: (context, constraints) {
+        // On one row when the label, its days and the detail fit; else (a
+        // large text, a long label) the detail goes under the label, which
+        // keeps its line.
+        final label = 10 + 8 + _width(context, legend.label, labelStyle);
+        final withDays = label + 8 + _width(context, days, labelStyle);
+        final oneRow = withDays + 10 + _width(context, detail, detailStyle) <= constraints.maxWidth;
+        // Longer still: the label alone on its line, its days with the detail under it.
+        final daysBeside = oneRow || withDays <= constraints.maxWidth;
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
@@ -900,24 +1015,32 @@ class _ColourRow extends StatelessWidget {
                 _Dot(color: _colorOf(legend.color)),
                 const SizedBox(width: 8),
                 // The only flexible child: its days and its detail sit flush right.
-                Expanded(child: Text(legend.label, style: AppFonts.dot(fontSize: 13, color: AppColors.text))),
-                const SizedBox(width: 8),
-                Text(days, style: AppFonts.dot(fontSize: 13, color: AppColors.text)),
-                const SizedBox(width: 10),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 170),
-                  child: Text(detail, textAlign: TextAlign.right, style: AppFonts.dot(fontSize: 12, color: AppColors.textMuted)),
-                ),
+                Expanded(child: Text(legend.label, style: labelStyle)),
+                if (daysBeside) ...[const SizedBox(width: 8), Text(days, style: labelStyle)],
+                if (oneRow) ...[
+                  const SizedBox(width: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 170),
+                    child: Text(detail, textAlign: TextAlign.right, style: detailStyle),
+                  ),
+                ],
               ],
             ),
+            if (!oneRow)
+              Padding(
+                padding: const EdgeInsets.only(left: 18, top: 2),
+                child: Text(daysBeside ? detail : '$days · $detail', style: detailStyle),
+              ),
             if (under != null)
               Padding(
                 padding: const EdgeInsets.only(left: 18, top: 2),
                 child: Text(under!, style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
               ),
           ],
-        ),
-      );
+        );
+      }),
+    );
+  }
 }
 
 class _Dot extends StatelessWidget {
@@ -1219,13 +1342,33 @@ class _Recent extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(width: dateWidth, child: Text(words.date(e.start), style: dateStyle)),
-                    if (e.intensity != null) ...[Padding(padding: const EdgeInsets.only(top: 5), child: _Dot(color: _colorOf(e.intensity!.color), size: 8)), const SizedBox(width: 6)],
-                    Expanded(
-                      child: Text(
-                        [if (e.intensity != null) e.intensity!.label, if (e.ongoing) words.t('statsPage.rhythm.ongoing')].join(' · '),
-                        style: AppFonts.dot(fontSize: 12, color: AppColors.text),
+                    if (t.page.template == 'cycle')
+                      // Cycle, as its mockup: a dot for each day of the episode.
+                      Expanded(
+                        child: Wrap(
+                          spacing: 3,
+                          runSpacing: 3,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            for (var day = e.start; !day.isAfter(e.end); day = DateTime.utc(day.year, day.month, day.day + 1))
+                              Padding(
+                                key: Key('stats.recent.dot.${day.toIso8601String().substring(0, 10)}'),
+                                padding: const EdgeInsets.only(top: 4),
+                                child: StatsDot(color: switch (t.legendOn(day)) { final l? when !l.nothing => _colorOf(l.color), _ => null }, size: 8),
+                              ),
+                            if (e.ongoing) Text(words.t('statsPage.rhythm.ongoing'), style: AppFonts.dot(fontSize: 12, color: AppColors.text)),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      if (e.intensity != null) ...[Padding(padding: const EdgeInsets.only(top: 5), child: _Dot(color: _colorOf(e.intensity!.color), size: 8)), const SizedBox(width: 6)],
+                      Expanded(
+                        child: Text(
+                          [if (e.intensity != null) e.intensity!.label, if (e.ongoing) words.t('statsPage.rhythm.ongoing')].join(' · '),
+                          style: AppFonts.dot(fontSize: 12, color: AppColors.text),
+                        ),
                       ),
-                    ),
+                    ],
                     const SizedBox(width: 8),
                     // The gap column, at the right: its count, and under a gap
                     // set aside its « Le compter » (a finger's 44 pt). A third
@@ -1267,6 +1410,16 @@ class _Recent extends StatelessWidget {
                   ],
                 ),
               ),
+            if (onCount != null)
+              for (final e in recent.reversed)
+                if (e.ignored && e.gapBefore != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      words.t('statsPage.rhythm.ignoredWhy').replaceAll('{n}', '${e.gapBefore}'),
+                      style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted),
+                    ),
+                  ),
           ],
         );
         }),

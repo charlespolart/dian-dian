@@ -8,6 +8,7 @@ import 'package:dian_dian/data/stats_links.dart';
 import 'package:dian_dian/data/upsell.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/widgets/paywall_dialog.dart';
+import 'package:dian_dian/widgets/stats_parts.dart';
 import 'package:dian_dian/widgets/upsell_dialog.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
 
@@ -77,10 +78,13 @@ void main() {
   });
 
   testWidgets('a stat ready, Sommeil as the mockup: « Votre nuit moyenne de juin est prête. », then what Premium gives every month', (tester) async {
-    final sleep = [for (var i = 0; i < 5; i++) LegendModel(id: 's$i', pageId: pageId, color: '#S$i', label: ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'][i], position: i, createdAt: '', templateSlot: i)];
-    final nights = of(tracker(template: 'sleep').copyWith(title: 'Sommeil'), sleep, run(d(2026, 6, 17), 14, '#S2'), d(2026, 6, 30));
+    const hex = ['#3F51B5', '#5C6BC0', '#7986CB', '#9FA8DA', '#C5CAE9'];
+    final sleep = [for (var i = 0; i < 5; i++) LegendModel(id: 's$i', pageId: pageId, color: hex[i], label: ['9 h et +', '8 h', '7 h', '6 h', '5 h et −'][i], position: i, createdAt: '', templateSlot: i)];
+    final nights = of(tracker(template: 'sleep').copyWith(title: 'Sommeil'), sleep, run(d(2026, 6, 17), 14, hex[2]), d(2026, 6, 30));
     await open(tester, UpsellStatsReady(nights, CardId.monthLevel));
     expect(find.text('Nouveau pour Sommeil'), findsOneWidget);
+    // The hero as the mockup draws it in the pop-up: its gauge too (review).
+    expect(find.byType(StatsGauge), findsOneWidget);
     expect(find.text('Votre nuit moyenne de juin est prête.'), findsOneWidget);
     expect(find.text('Premium vous la donne chaque mois, avec la tendance, les jours de la semaine et les liens avec vos autres trackers.'), findsOneWidget);
   });
