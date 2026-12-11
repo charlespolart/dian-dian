@@ -944,7 +944,12 @@ class _Band extends StatelessWidget {
         );
       }
       if (d.window) {
-        return SizedBox(key: Key('stats.band.window.${iso(d.day)}'), width: size, height: size, child: CustomPaint(painter: _DashedRing(color: color)));
+        return SizedBox(
+          key: Key('stats.band.window.${iso(d.day)}'),
+          width: size,
+          height: size,
+          child: CustomPaint(painter: _DashedRing(color: color)),
+        );
       }
       // Today an open ring; a day to come lighter than a day past.
       final future = d.day.isAfter(t.today);
@@ -1560,7 +1565,8 @@ class _Recent extends StatelessWidget {
                 ),
               ),
             if (onCount != null)
-              if ([for (final e in recent.reversed) if (e.ignored && e.gapBefore != null) e.gapBefore!] case final gaps when gaps.isNotEmpty)
+              if ([for (final e in recent.reversed) if (e.ignored && e.gapBefore != null) e.gapBefore!]
+                  case final gaps when gaps.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(words.ignoredWhy(gaps), style: AppFonts.dot(fontSize: 11, color: AppColors.textMuted)),
