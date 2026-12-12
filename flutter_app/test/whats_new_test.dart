@@ -53,6 +53,10 @@ void main() {
         expect(RegExp(r"\b(tu|ton|ta|tes|toi)\b").hasMatch(b), isFalse, reason: b);
       }
       expect(whatsNewFor('2.0.0', Language.en)!.join(' '), isNot(contains('colour')), reason: 'English spells color');
+      // The release's two big things after the widgets: the stats and the ready-made trackers.
+      expect(whatsNewFor('2.0.0', Language.en)![1], startsWith('Stats that speak'));
+      expect(whatsNewFor('2.0.0', Language.en)![2], startsWith('Ready-made trackers'));
+      expect(fr[1], startsWith('Des stats qui parlent'));
       for (final lang in [Language.zhCN, Language.zhTW]) {
         expect(whatsNewFor('2.0.0', lang)!.join(), isNot(contains('您')), reason: '$lang says 你');
       }
