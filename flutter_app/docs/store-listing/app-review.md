@@ -20,5 +20,6 @@ Already using the app without an account? Settings > "I already have an account"
 - Restore purchases: Settings, right under Premium.
 - No ads: since 2.0.0 the app shows no ads at all and contains no ads SDK.
 - Home-screen widgets: add "Dian Dian" from the widget gallery; one widget colors today's dot without opening the app.
+- Stats (Premium): in a tracker, tap the chart icon at the top right; the demo account has Premium, so every card is unlocked.
 - Health data: the "Cycle" tracker asks for explicit consent before it records anything.
 ```
