@@ -11,10 +11,10 @@ Votre année en couleurs
 ### Promotional text (170)
 > Set on the 2.0.0 release day, not before: it says there are no ads, and 1.4.0 shows some until then (live text until then: commit 0077fa8).
 
-Nouveau dans la 2.0 : des widgets, le mode hors ligne, plus besoin de compte, et plus aucune publicité. Suivez votre année en couleurs, un point par jour.
+Nouveau dans la 2.0 : des stats qui parlent, des widgets, le hors-ligne, sans compte et sans publicité. Suivez votre année en couleurs, un point par jour.
 
 ### Keywords (100)
-habitude,humeur,journal,tracker,pixel,quotidien,série,bien-être,règles,sommeil,widget
+habitude,humeur,journal,tracker,pixel,quotidien,série,bien-être,règles,sommeil,widget,stats,cycle
 
 ### Description (4000)
 ```text

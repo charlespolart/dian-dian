@@ -11,7 +11,7 @@
 ### Promotional text (170)
 > Set on the 2.0.0 release day, not before: it says there are no ads, and 1.4.0 shows some until then (live text until then: commit 0077fa8).
 
-2.0 新功能：主畫面小工具、離線使用、無需帳戶，而且不再有廣告。用色彩記錄你的一年，每天一個點。
+2.0 新功能：會說話的統計、主畫面小工具、離線使用、無需帳戶，而且不再有廣告。用色彩記錄你的一年，每天一個點。
 
 ### Keywords (100)
 習慣,打卡,心情,情緒,日記,像素,手帳,自律,生理期,經期,睡眠,小工具,目標,健康,行事曆,統計,計畫
