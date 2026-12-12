@@ -22,15 +22,21 @@ Dian Dian is a visual year tracker where every day becomes a colorful dot. Track
 
 Your year at a glance:
 - 12×31 grid showing every day of the year
-- Custom color legends for each tracker
+- Ready-made trackers (Mood, Sleep, Exercise, Reading, Habits, Cycle, Study, Spending, Emotions), or your own with your own colors
 - Quick-fill: select a legend, then tap to color days instantly
 - Add comments to remember what made each day special
 - Zoom from the whole year to a month or a week
-- Stats page: streaks, distribution, monthly progress
 - Gentle reminders in the morning or the evening
 - Export your tracker as a shareable image
 - 7 themes including dark mode
 - Available in English, French, 简体中文, and 繁體中文
+
+Stats that speak:
+- Every tracker gets its own stats page, in plain words
+- Averages, streaks and trends: how this month compares with the last
+- Links between your trackers: how your mood looks on the days you exercise, sleep well or read
+- Your patterns across the week, and your rhythm
+- Cycle: the usual gap between periods and an estimate of the next one (not medical advice, not contraception)
 
 On your home screen:
 - Widgets show your trackers at a glance
@@ -44,10 +50,10 @@ Your way:
 
 Premium unlocks:
 - Unlimited trackers (free: 3)
+- Full stats: averages, trends, links between trackers, estimates
 - All themes
 - Animated cursors
 - Image export
-- Detailed statistics
 
 Simple, beautiful, and private.
 
@@ -71,15 +77,21 @@ Dian Dian is a visual year tracker where every day becomes a colorful dot. Track
 
 YOUR YEAR AT A GLANCE
 • 12×31 grid showing every day of the year
-• Custom color legends for each tracker
+• Ready-made trackers (Mood, Sleep, Exercise, Reading, Habits, Cycle, Study, Spending, Emotions), or your own with your own colors
 • Quick-fill: select a legend, then tap to color days instantly
 • Add comments to remember what made each day special
 • Zoom from the whole year to a month or a week
-• Stats & insights: streaks, distribution, monthly progress
 • Gentle reminders in the morning or the evening
 • Export your tracker as a shareable image
 • 7 themes including dark mode
 • Available in English, French, 简体中文 and 繁體中文
+
+STATS THAT SPEAK
+• Every tracker gets its own stats page, in plain words
+• Averages, streaks and trends: how this month compares with the last
+• Links between your trackers: how your mood looks on the days you exercise, sleep well or read
+• Your patterns across the week, and your rhythm
+• Cycle: the usual gap between periods and an estimate of the next one (not medical advice, not contraception)
 
 ON YOUR HOME SCREEN
 • Widgets show your trackers at a glance
@@ -92,7 +104,7 @@ YOUR WAY
 • Create an account (email code or Google) to find your trackers on all your devices
 
 HOW IT WORKS
-1. Create a tracker and define your color legend (green = gym, blue = reading — whatever you like).
+1. Pick a ready-made tracker, or create your own with your colors (green = gym, blue = reading — whatever you like).
 2. Tap a day to color it.
 3. Watch your year fill up, one dot at a time.
 
@@ -105,10 +117,10 @@ WHAT PEOPLE TRACK
 
 PREMIUM UNLOCKS
 • Unlimited trackers (free plan: 3)
+• Full stats: averages, trends, links between trackers, estimates
 • All themes
 • Animated cursors
 • Image export
-• Detailed statistics
 
 Simple, beautiful, and private.
 

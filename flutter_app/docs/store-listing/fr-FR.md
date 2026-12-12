@@ -22,15 +22,21 @@ Dian Dian est un tracker visuel de l'année où chaque jour devient un point col
 
 Votre année d'un coup d'œil :
 - Une grille 12×31 avec tous les jours de l'année
-- Des légendes de couleurs pour chaque tracker
+- Des trackers prêts à l'emploi (Humeur, Sommeil, Sport, Lecture, Habitudes, Cycle, Études, Dépenses, Émotions), ou les vôtres avec vos couleurs
 - Remplissage rapide : choisissez une légende, puis touchez les jours pour les colorier
 - Des commentaires pour vous souvenir de ce qui a marqué chaque jour
 - Un zoom de l'année entière au mois ou à la semaine
-- Une page Stats : séries, répartition, progression mois par mois
 - Des rappels doux le matin ou le soir
 - L'export de votre tracker en image à partager
 - 7 thèmes, dont un mode sombre
 - Disponible en anglais, français, 简体中文 et 繁體中文
+
+Des stats qui parlent :
+- Chaque tracker a sa page Stats, en toutes lettres
+- Moyennes, séries et tendances : ce mois-ci comparé au mois dernier
+- Les liens entre vos trackers : votre humeur les jours où vous faites du sport, dormez bien ou lisez
+- Vos habitudes dans la semaine et votre rythme
+- Cycle : l'écart habituel entre les règles et une estimation des prochaines (ni avis médical, ni contraception)
 
 Sur l'écran d'accueil :
 - Des widgets pour voir vos trackers d'un coup d'œil
@@ -44,10 +50,10 @@ Sur l'écran d'accueil :
 
 Premium débloque :
 - Trackers illimités (gratuit : 3)
+- Les stats complètes : moyennes, tendances, liens entre trackers, estimations
 - Tous les thèmes
 - Les curseurs animés
 - L'export en image
-- Les statistiques détaillées
 
 Simple, beau et privé.
 
@@ -71,15 +77,21 @@ Dian Dian est un tracker annuel visuel où chaque jour devient un point coloré.
 
 VOTRE ANNÉE D'UN COUP D'ŒIL
 • Une grille 12×31 qui affiche chaque jour de l'année
-• Des légendes de couleurs personnalisées pour chaque tracker
+• Des trackers prêts à l'emploi (Humeur, Sommeil, Sport, Lecture, Habitudes, Cycle, Études, Dépenses, Émotions), ou les vôtres avec vos couleurs
 • Remplissage rapide : choisissez une légende, puis touchez pour colorier
 • Ajoutez des notes pour vous souvenir de ce qui a marqué la journée
 • Un zoom de l'année entière au mois ou à la semaine
-• Stats et analyses : séries, répartition, progression mensuelle
 • Des rappels doux le matin ou le soir
 • Exportez votre tracker en image partageable
 • 7 thèmes, dont un mode sombre
 • Disponible en français, anglais, 简体中文 et 繁體中文
+
+DES STATS QUI PARLENT
+• Chaque tracker a sa page Stats, en toutes lettres
+• Moyennes, séries et tendances : ce mois-ci comparé au mois dernier
+• Les liens entre vos trackers : votre humeur les jours où vous faites du sport, dormez bien ou lisez
+• Vos habitudes dans la semaine et votre rythme
+• Cycle : l'écart habituel entre les règles et une estimation des prochaines (ni avis médical, ni contraception)
 
 SUR L'ÉCRAN D'ACCUEIL
 • Des widgets pour voir vos trackers d'un coup d'œil
@@ -92,7 +104,7 @@ SUR L'ÉCRAN D'ACCUEIL
 • Créez un compte (code par e-mail ou Google) pour retrouver vos trackers sur tous vos appareils
 
 COMMENT ÇA MARCHE
-1. Créez un tracker et définissez votre légende (vert = sport, bleu = lecture — comme vous voulez).
+1. Choisissez un tracker prêt à l'emploi, ou créez le vôtre avec vos couleurs (vert = sport, bleu = lecture — comme vous voulez).
 2. Touchez un jour pour le colorier.
 3. Regardez votre année se remplir, un point à la fois.
 
@@ -105,10 +117,10 @@ CE QUE L'ON SUIT AVEC DIAN DIAN
 
 PREMIUM
 • Trackers illimités (gratuit : 3)
+• Stats complètes : moyennes, tendances, liens entre trackers, estimations
 • Tous les thèmes
 • Curseurs animés
 • Export en image
-• Statistiques détaillées
 
 Simple, joli, et privé.
 
