@@ -80,6 +80,7 @@ LOCALES = {
     'duo-inner': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-Hans', 'zhTW': 'zh-Hant'},
     'duo-outer': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-Hans', 'zhTW': 'zh-Hant'},
     'play': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-CN', 'zhTW': 'zh-TW'},
+    'play-tablet': {'en': 'en-US', 'fr': 'fr-FR', 'zhCN': 'zh-CN', 'zhTW': 'zh-TW'},
 }
 
 PREMIUM = {'en': 'Premium', 'fr': 'Premium', 'zhCN': '高级版', 'zhTW': '進階版'}
@@ -97,10 +98,15 @@ SETS = {
     'duo-inner': dict(size=(2007, 2853), device='fold', width=1640, title=128, sub=62),
     'duo-outer': dict(size=(1398, 2034), device='cover', width=1000, title=100, sub=48),
     'play': dict(size=(1080, 1920), device='android', width=760, title=80, sub=40),
+    # Google Play's tablet slots, 7-inch and 10-inch: both want 16:9 or 9:16,
+    # the 7-inch sides between 320 and 3840 px, the 10-inch between 1080 and
+    # 7680 px, so one 9:16 set fills both. The iPad's shots (the same Flutter
+    # layout an Android tablet gets) with an Android status bar.
+    'play-tablet': dict(size=(1440, 2560), device='atablet', width=1240, title=100, sub=48),
 }
 
 # Where each set's raw shots are: <raw dir>/<source>-<lang>/.
-SOURCE = {'ipad': 'ipad', 'duo-inner': 'duo-inner', 'duo-outer': 'duo-outer'}
+SOURCE = {'ipad': 'ipad', 'duo-inner': 'duo-inner', 'duo-outer': 'duo-outer', 'play-tablet': 'ipad'}
 
 TITLE_INK = '#4A3F6B'
 
@@ -213,12 +219,49 @@ def android_screen(shot):
     return out
 
 
+# The iPad's status bar (2x): its text sits in the first 48 px, on the left
+# (time, date, app name) and on the right (icons), with nothing between.
+# The paper repeats every 32 px.
+IPAD_STATUS, IPAD_PERIOD = 56, 32
+IPAD_TEXT = ((0, 520), (1800, 2064))
+
+
+def android_tablet_screen(shot):
+    """The iPad screen as the same Flutter app shows it on an Android
+    tablet: the iOS status bar (time, date, icons) gives way to an Android
+    one on the same dotted paper. Where the iOS text was, the paper is taken
+    from the same rows twenty periods towards the middle, where the bar is
+    empty on every screen. The height does not change."""
+    shot = shot.convert('RGB')
+    w, h = shot.size
+    out = shot.copy()
+    src, dst = shot.load(), out.load()
+    shift = 20 * IPAD_PERIOD
+    for y in range(IPAD_STATUS):
+        for x0, x1 in IPAD_TEXT:
+            for x in range(x0, min(x1, w)):
+                dst[x, y] = src[x + shift if x < w / 2 else x - shift, y]
+    px = [dst[x, 10] for x in range(0, w, 7)]
+    light = sum(sum(p) for p in px) / len(px) / 3 > 128
+    ink = (28, 27, 31) if light else (240, 240, 245)
+    d = ImageDraw.Draw(out)
+    cy = 30
+    f = ImageFont.truetype('/System/Library/Fonts/HelveticaNeue.ttc', 28, index=0)
+    d.text((48, cy), '9:41', font=f, fill=ink, anchor='lm')
+    x = w - 48
+    d.rounded_rectangle((x - 14, cy - 12, x, cy + 13), 3, fill=ink)
+    d.rectangle((x - 10, cy - 15, x - 4, cy - 12), fill=ink)
+    x -= 30
+    d.pieslice((x - 32, cy - 13, x, cy + 20), 225, 315, fill=ink)
+    return out
+
+
 # Per frame: the bezel and the outer corner, as shares of the frame's width.
 # The iPhone Duo's inner screen has the same corner all round; its outer
 # screen a tight one on the hinge side (left) and a wide one on the other,
 # as the simulator's screen masks show (21 px and 196 px of 1398).
-BEZEL = {'phone': 0.024, 'android': 0.022, 'tablet': 0.020, 'fold': 0.020, 'cover': 0.026}
-CORNERS = {'phone': (0.16, 0.16), 'android': (0.10, 0.10), 'tablet': (0.05, 0.05), 'fold': (0.105, 0.105),
+BEZEL = {'phone': 0.024, 'android': 0.022, 'tablet': 0.020, 'atablet': 0.024, 'fold': 0.020, 'cover': 0.026}
+CORNERS = {'phone': (0.16, 0.16), 'android': (0.10, 0.10), 'tablet': (0.05, 0.05), 'atablet': (0.05, 0.05), 'fold': (0.105, 0.105),
            'cover': (0.04, 0.16)}
 
 
@@ -268,6 +311,11 @@ def device(shot, width, kind):
         r = 16 * k
         cx, cy = pad + width / 2, pad + bezel + ANDROID_STATUS / 2 * k
         d.ellipse((cx - r, cy - r, cx + r, cy + r), fill='#050507')
+    elif kind == 'atablet':
+        # The front camera, in the middle of the top bezel.
+        r = max(4, round(bezel * 0.18))
+        cx, cy = pad + width / 2, pad + bezel / 2
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill='#2A2733')
     elif kind == 'cover':
         # The camera, at the top of the right-hand column the outer screen
         # keeps for it and the time (where the shot shows a plain pill).
@@ -356,6 +404,8 @@ def slide(raw, lang, name, premium, text, spec, reserve):
     shot = Image.open(raw)
     if spec['device'] == 'android':
         shot = android_screen(shot)
+    elif spec['device'] == 'atablet':
+        shot = android_tablet_screen(shot)
     bottom = round(H * 0.025)
     width = spec['width']
     while height_for(shot, width, spec['device']) > H - reserve - bottom and width > 400:
@@ -449,6 +499,10 @@ SCRAPBOOK = {
     ],
 }
 SCRAPBOOK['iphone-medium'] = SCRAPBOOK['iphone']
+# Google Play's tablets: the same 9:16 page as the Play phones, the cards
+# cut from the iPad's home screen (they have the iPhone's shape and size).
+SCRAPBOOK['play-tablet'] = [[[('ipadcard',) + piece[1:] if piece[0] == 'card' else piece for piece in row]
+                             for row in panel] for panel in SCRAPBOOK['play']]
 # The iPhone Duo: unfolded, about the iPad's shape (the iPad's pieces and
 # layout); folded, a short screen: three smaller cards a row, the dialog
 # with the month pinned over its corner, the widgets two a row.
@@ -555,7 +609,7 @@ def scrapbook(raw, lang, set_name, spec):
         'month': [framed(month.crop((MONTH[0], MONTH[1], MONTH[2] + 1, MONTH[3] + 1)), 24, CARD_RADIUS)],
         'widget': [widget_cut(widgets, b) for b in WIDGETS],
     }
-    if set_name in ('ipad', 'duo-inner'):
+    if set_name in ('ipad', 'duo-inner', 'play-tablet'):
         ipad_home = shot('ipad', '01-home')
         pieces['ipadcard'] = [rounded(ipad_home.crop((x0, y0, x1 + 1, y1 + 1)), IPAD_CARD_RADIUS)
                               for x0, y0, x1, y1 in IPAD_CARDS]
