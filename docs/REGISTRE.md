@@ -986,6 +986,15 @@ encore des bannières ; les deux fiches décrivent la version publiée).
   tierces ».
 - App Store, « Classification d'âge » : publicité Non.
 
+Côté Google Play, constaté le 2026-12-12 : Play refuse « Identifiant
+publicitaire : non » tant qu'une version encore active l'utilise (la 1.4.0
+en production, ou une ancienne version sur une piste de test). Le 944 est
+donc soumis avec « Oui », ce qui reste exact tant que ces versions sont
+actives, et la « Sécurité des données » garde ses lignes AdMob jusque-là.
+Une fois le 944 déployé à 100 % et aucune piste de test sur une ancienne
+version : « Identifiant publicitaire » passe à « Non », et la « Sécurité
+des données » est nettoyée comme ci-dessus.
+
 ## Relevés du serveur (2026-11-26, 16:42 UTC)
 
 Lus sur le serveur de production, sans rien y changer.
