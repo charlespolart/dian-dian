@@ -11,10 +11,10 @@ Color your year, day by day
 ### Promotional text (170)
 > Set on the 2.0.0 release day, not before: it says there are no ads, and 1.4.0 shows some until then (live text until then: commit 0077fa8).
 
-New in 2.0: home-screen widgets, works offline, no account needed, and no ads. Track your year in colors, one dot a day.
+New in 2.0: stats that speak, home-screen widgets, works offline, no account needed, and no ads. Track your year in colors, one dot a day.
 
 ### Keywords (100)
-year,tracker,habit,pixel,mood,journal,daily,color,dot,planner,streak,widget,wellness,period,sleep
+habit,pixel,mood,journal,daily,dot,streak,widget,wellness,period,sleep,stats,cycle,routine,study
 
 ### Description (4000)
 ```text
