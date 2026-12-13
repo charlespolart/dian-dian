@@ -13,6 +13,13 @@ Color your year, day by day
 
 New in 2.0: stats that speak, home-screen widgets, works offline, no account needed, and no ads. Track your year in colors, one dot a day.
 
+### Promotional text, next
+> Not live. For the New Year window of the ad plan (26 December 2026 to mid-January): paste it on 26 December, and move it up into « Promotional text » here in the same go. Limit 170.
+
+```text
+2027 starts with one dot. Track your mood, sleep, habits or anything else, and watch your year fill with color. No ads, no account needed.
+```
+
 ### Keywords (100)
 habit,pixel,mood,journal,daily,dot,streak,widget,wellness,period,sleep,stats,cycle,routine,study
 
