@@ -20,7 +20,8 @@ VIDEOS = {
     # avec les bruitages de l'app, voire d'autres bruitages simples ajoutés,
     # pour rester chill et super sobre »). The second half has few gestures,
     # so few sounds: each caption that appears there comes with the app's
-    # smallest bubble (`press`).
+    # smallest bubble (`press`) — heard and kept by Charles (« son ajouté ok
+    # pas mal »).
     'v1': {
         'source': 'week-year-home',
         'lead': 0.9,                     # seconds of still screen before the first gesture

@@ -174,7 +174,8 @@ depuis un modèle ; l'écran de stats.
   juste avec les bruitages de l'app, voire d'autres bruitages simples
   ajoutés, pour rester chill et super sobre »). Un texte qui apparaît peut
   venir avec un petit son du jeu de l'app (la plus petite bulle, `press`) :
-  c'est la ponctuation de la vidéo, à l'essai sur V1.
+  c'est la ponctuation de la vidéo. Entendu sur V1 et gardé par Charles
+  (« son ajouté ok pas mal », 2026-12-13).
 - Plein cadre, sans cadre d'iPhone ni badge App Store : c'est ce qui laisse
   zoomer librement. Un accéléré porte la mention « time-lapse ».
 - Fichier maître unique : 1080×1920, H.264 High, 60 images/s constantes,
