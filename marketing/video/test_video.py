@@ -162,6 +162,17 @@ class Sound(unittest.TestCase):
         track = np.abs(render.mix([(0.1, 'select'), (0.5, 'dot_fill')], 1.0))
         self.assertLess(track[:int(0.4 * render.RATE)].max(), 0.8 * track[int(0.4 * render.RATE):].max())
 
+    def test_a_caption_with_a_sound_plays_it_as_it_appears_the_others_stay_silent(self):
+        captions = [{'text': {'en': 'a'}, 'from': ('start', 0), 'to': ('mark', 'year', 0), 'y': 900},
+                    {'text': {'en': 'b'}, 'from': ('mark', 'year', 1.0), 'to': ('end', 0), 'y': 900, 'sound': 'press'}]
+        self.assertEqual(render.caption_sounds(captions, {'year': 8.5}, 15.0), [(9.5 + render.CAPTION_SOUND_AT, 'press')])
+
+    def test_every_sound_a_video_names_is_one_of_the_apps(self):
+        for name, spec in specs.VIDEOS.items():
+            for c in spec['captions']:
+                if c.get('sound'):
+                    self.assertTrue(os.path.exists(os.path.join(render.SOUNDS, c['sound'] + '.wav')), (name, c['sound']))
+
     def test_silence_stays_silence(self):
         self.assertEqual(np.abs(render.mix([], 1.0)).max(), 0.0)
 

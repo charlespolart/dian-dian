@@ -111,6 +111,14 @@ def opacity(t, start, end, length, fade=FADE):
 
 
 LEVEL = 0.84                # the track's peak, -1.5 dBFS
+CAPTION_SOUND_AT = 0.06     # a caption's sound, this long after it starts to appear
+
+
+def caption_sounds(captions, marks, length):
+    """The (seconds, cue) of the captions that come with a sound. It is the
+    video's own punctuation, not the app's answer to a gesture: one of the
+    app's small cues, so the track stays one family and needs no licence."""
+    return [(anchor(c['from'], marks, length) + CAPTION_SOUND_AT, c['sound']) for c in captions if c.get('sound')]
 
 
 def mix(events, length, rate=RATE):
@@ -242,6 +250,7 @@ def render(spec, lang, out_path, raw_dir=RAW):
         for m in journal:
             if m['sound']:
                 events.append((shown[m['label']] if m['sound'] == 'dot_fill' or not dots else m['t'] - start + delay, m['sound']))
+        events += caption_sounds(spec['captions'], noted, length)
         events.append((length + draw.END_SOUND_AT, 'tracker_create'))
         sound = mix(events, length + spec['end_card'])
 

@@ -16,6 +16,11 @@ VIDEOS = {
     # empty place (the grid fills the card): it sits under the week that
     # just landed in December, clear of the side panel. The last one is on
     # the empty paper under the three cards.
+    # No music (Charles, 2026-12-13: « que des vidéos sans musique, juste
+    # avec les bruitages de l'app, voire d'autres bruitages simples ajoutés,
+    # pour rester chill et super sobre »). The second half has few gestures,
+    # so few sounds: each caption that appears there comes with the app's
+    # smallest bubble (`press`).
     'v1': {
         'source': 'week-year-home',
         'lead': 0.9,                     # seconds of still screen before the first gesture
@@ -29,9 +34,9 @@ VIDEOS = {
             {'text': {'en': 'One dot a day.', 'fr': 'Un point par jour.'},
              'from': ('start', 0), 'to': ('mark', 'year', 0.05), 'y': 996},
             {'text': {'en': 'Your year\nin colors.', 'fr': 'Votre année\nen couleurs.'},
-             'from': ('mark', 'year', 1.0), 'to': ('mark', 'back', 0.05), 'x': 600, 'y': 931},
+             'from': ('mark', 'year', 1.0), 'to': ('mark', 'back', 0.05), 'x': 600, 'y': 931, 'sound': 'press'},
             {'text': {'en': 'Track\nanything.', 'fr': 'Suivez ce que\nvous voulez.'},
-             'from': ('mark', 'back', 1.0), 'to': ('end', 0), 'y': 931},
+             'from': ('mark', 'back', 1.0), 'to': ('end', 0), 'y': 931, 'sound': 'press'},
         ],
         'end_card': 1.7,
     },

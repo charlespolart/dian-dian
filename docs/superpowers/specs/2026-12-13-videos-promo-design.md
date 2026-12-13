@@ -169,8 +169,12 @@ depuis un modèle ; l'écran de stats.
 - Texte : Silkscreen pour l'anglais et le français, à une taille multiple
   entier de son corps, dans la zone commune aux quatre plateformes (x 65–885,
   y 270–1130).
-- Son : les sons de l'app replacés aux instants du journal, rien d'autre ;
-  niveau normalisé.
+- Son : les sons de l'app replacés aux instants du journal. Pas de musique,
+  et c'est un choix (Charles, 2026-12-13 : « que des vidéos sans musique,
+  juste avec les bruitages de l'app, voire d'autres bruitages simples
+  ajoutés, pour rester chill et super sobre »). Un texte qui apparaît peut
+  venir avec un petit son du jeu de l'app (la plus petite bulle, `press`) :
+  c'est la ponctuation de la vidéo, à l'essai sur V1.
 - Plein cadre, sans cadre d'iPhone ni badge App Store : c'est ce qui laisse
   zoomer librement. Un accéléré porte la mention « time-lapse ».
 - Fichier maître unique : 1080×1920, H.264 High, 60 images/s constantes,
