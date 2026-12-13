@@ -156,6 +156,9 @@ Future<void> _weekFill(WidgetTester tester, String mood, List<String> labels) as
     await tester.tap(find.descendant(of: find.byKey(const Key('zoom.period')), matching: find.text('<')));
     await settleFor(tester, const Duration(seconds: 2));
   }
+  // The seed must have left the week empty: on a filled day the brush does
+  // nothing and the day's editor opens.
+  expect(find.text('NOT NOTED YET'), findsNWidgets(7), reason: 'the week is not empty: seed the account again (--empty-from)');
   // The legend's chip of a label: the side panel's, not a day's own line.
   Finder chip(String label) => find.ancestor(of: find.text(label), matching: find.byType(PressScale)).first;
 
@@ -167,11 +170,12 @@ Future<void> _weekFill(WidgetTester tester, String mood, List<String> labels) as
     if (brush != wanted) {
       await touch(tester, tester.getCenter(chip(labels[wanted])), 'legend-$i', 'select');
       brush = wanted;
-      await settleFor(tester, const Duration(milliseconds: 350));
+      await settleFor(tester, const Duration(milliseconds: 260));
     }
     await touch(tester, tester.getCenter(find.byKey(Key('week.dot.$i'))), 'day-$i', 'dot_fill');
-    await settleFor(tester, const Duration(milliseconds: 650));
+    await settleFor(tester, const Duration(milliseconds: 520));
   }
-  await settleFor(tester, const Duration(milliseconds: 1500));
+  // Long enough for a last caption to be read over the full week.
+  await settleFor(tester, const Duration(milliseconds: 3200));
   await recStop();
 }

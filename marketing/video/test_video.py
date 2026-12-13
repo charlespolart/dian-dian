@@ -1,0 +1,156 @@
+"""python3 -m unittest marketing.video.test_video   (from the repository's root)"""
+import os
+import tempfile
+import unittest
+
+import numpy as np
+from PIL import Image
+
+from . import check, draw, render, source
+
+
+def colour(hexa):
+    return tuple(int(hexa[i:i + 2], 16) for i in (1, 3, 5))
+
+
+class ChangeTime(unittest.TestCase):
+    def test_the_first_frame_that_differs(self):
+        track = [[230, 226, 210]] * 30 + [[116, 192, 252]] * 30
+        self.assertEqual(source.change_time(track, 0.45), 0.5)
+
+    def test_a_gesture_noted_a_little_late_is_still_found(self):
+        # The journal's clock and the recording's are not the same one.
+        track = [[230, 226, 210]] * 30 + [[116, 192, 252]] * 30
+        self.assertEqual(source.change_time(track, 0.55), 0.5)
+
+    def test_a_tap_that_changed_nothing_is_an_error_with_its_label(self):
+        with self.assertRaisesRegex(ValueError, 'day-3'):
+            source.change_time([[230, 226, 210]] * 120, 0.5, 'day-3')
+
+    def test_a_gesture_after_the_end_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, 'after the end'):
+            source.change_time([[0, 0, 0]] * 10, 5.0)
+
+
+class Text(unittest.TestCase):
+    def test_the_pixel_font_only_at_multiples_of_8(self):
+        with self.assertRaisesRegex(ValueError, '60 px'):
+            draw.text_image('One dot a day.', 60, '#000000')
+        self.assertGreater(draw.text_image('One dot a day.', 64, '#000000').width, 0)
+
+    def test_the_largest_size_that_fits(self):
+        self.assertEqual(draw.fit_text('One dot a day.').height, draw.text_image('One dot a day.', 64, '#000000').height)
+        long = draw.fit_text("That's the whole app.")
+        self.assertLessEqual(long.width, draw.TEXT_WIDTH)
+        self.assertLess(long.height, draw.text_image('H', 64, '#000000').height)
+
+    def test_a_line_no_size_fits_is_refused_not_cut(self):
+        with self.assertRaisesRegex(ValueError, 'too wide'):
+            draw.fit_text('The year-in-pixels page of your bullet journal, without the markers.')
+
+    def test_a_sticker_stays_inside_the_safe_box(self):
+        for text in ('One dot a day.', "That's the\nwhole app.", 'Un point\npar jour.', "C'est toute\nl'app."):
+            ink = draw.fit_text(text)
+            self.assertLessEqual(draw.W // 2 + ink.width / 2, draw.SAFE[2], text)
+
+
+class EndCard(unittest.TestCase):
+    def filled(self, t):
+        card = draw.end_card(t)
+        moods = [colour(draw.PALETTES['MOOD'][m]) for m in draw.END_MOODS]
+        return [card.getpixel(c) == m for c, m in zip(draw.end_dot_centres(), moods)]
+
+    def test_no_dot_is_filled_when_it_starts(self):
+        self.assertEqual(self.filled(0.0), [False] * 7)
+
+    def test_the_dots_fill_in_order_the_last_one_last(self):
+        self.assertEqual(self.filled(draw.END_DOTS_AT + 3 * draw.END_DOT_EVERY + 0.02), [True] * 4 + [False] * 3)
+        self.assertEqual(self.filled(draw.END_DOTS_AT + 6 * draw.END_DOT_EVERY + draw.END_DOT_POP), [True] * 7)
+
+    def test_the_last_dot_is_ringed_as_today_is_in_the_app(self):
+        # Pale yellow on the paper would be lost without it.
+        x, y = draw.end_dot_centres()[6]
+        for t in (draw.END_FADE, 2.0):   # there as soon as the title is, before its dot fills
+            seen = draw.end_card(t).getpixel((x + draw.END_RING, y))
+            self.assertLessEqual(max(abs(a - b) for a, b in zip(seen, colour(draw.ACCENT))), 3, (t, seen))
+
+    def test_everything_sits_in_the_safe_box(self):
+        blank, card = np.asarray(draw.paper()).astype(int), np.asarray(draw.end_card(2.0)).astype(int)
+        ys, xs = np.where(np.abs(card - blank).sum(axis=2) > 30)
+        self.assertGreaterEqual(xs.min(), draw.SAFE[0])
+        self.assertLessEqual(xs.max(), draw.SAFE[2])
+        self.assertGreaterEqual(ys.min(), draw.SAFE[1])
+        self.assertLessEqual(ys.max(), draw.SAFE[3])
+
+
+class Framing(unittest.TestCase):
+    def test_another_screen_is_refused_with_both_sizes(self):
+        with self.assertRaisesRegex(ValueError, '100x100.*1206x2622'):
+            render.window((100, 100), {'top': 215, 'scale': 0.75})
+
+    def test_the_window_is_centred_and_may_pass_the_sides(self):
+        self.assertEqual(render.window(source.SIZE, {'top': 215, 'scale': 0.75}), (-117, 215, 1440, 2560))
+
+    def test_the_paper_goes_on_around_the_screen_without_a_seam(self):
+        # A screen of paper alone: dots every 48 px. Framed wider and lower
+        # than the screen, the paper drawn around it is the same paper.
+        h, w = 400, 1206
+        screen = np.full((h, w, 3), 244, np.uint8)
+        ys, xs = np.mgrid[0:h, 0:w]
+        screen[((ys - 14) % 48 < 6) & ((xs - 26) % 48 < 6)] = 185
+        win = (-117, 100, 1440, 480)
+        ground = render.paper_around(screen, win)
+        whole = np.full((480, 1440, 3), 244, np.uint8)
+        ys, xs = np.mgrid[100:580, -117:1323]
+        whole[((ys - 14) % 48 < 6) & ((xs - 26) % 48 < 6)] = 185
+        self.assertTrue(np.array_equal(ground, whole))
+
+    def test_a_caption_is_whole_on_the_first_frame_and_fades_elsewhere(self):
+        self.assertEqual(render.opacity(0.0, 0, 3, 9), 1.0)
+        self.assertEqual(render.opacity(3.0, 0, 3, 9), 0.0)
+        self.assertAlmostEqual(render.opacity(2.925, 0, 3, 9), 0.5)
+        self.assertAlmostEqual(render.opacity(5.075, 5, 8, 9), 0.5)
+
+    def test_a_caption_that_stays_to_the_end_does_not_fade_before_the_end_card(self):
+        self.assertEqual(render.opacity(8.99, 7, 9, 9), 1.0)
+
+
+class Sound(unittest.TestCase):
+    def test_a_cue_is_laid_at_its_instant(self):
+        track = render.mix([(0.5, 'dot_fill')], 1.0)
+        loud = np.where(np.abs(track) > 0.01)[0]
+        self.assertEqual(len(track), render.RATE + 1)
+        self.assertAlmostEqual(loud[0] / render.RATE, 0.5, places=2)
+        self.assertLess(loud[-1] / render.RATE, 0.5 + 0.14)
+
+    def test_the_track_peaks_at_its_level_even_when_cues_overlap(self):
+        self.assertAlmostEqual(np.abs(render.mix([(0.1, 'tracker_create')] * 6, 1.0)).max(), render.LEVEL)
+        self.assertAlmostEqual(np.abs(render.mix([(0.1, 'dot_fill')], 1.0)).max(), render.LEVEL)
+
+    def test_the_cues_keep_their_balance(self):
+        track = np.abs(render.mix([(0.1, 'select'), (0.5, 'dot_fill')], 1.0))
+        self.assertLess(track[:int(0.4 * render.RATE)].max(), 0.8 * track[int(0.4 * render.RATE):].max())
+
+    def test_silence_stays_silence(self):
+        self.assertEqual(np.abs(render.mix([], 1.0)).max(), 0.0)
+
+
+class Master(unittest.TestCase):
+    def test_what_the_encoder_writes_is_a_valid_master(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'one.mp4')
+            frames = (Image.new('RGB', (draw.W, draw.H), (244, 239, 208)) for _ in range(60))
+            render.encode(frames, render.mix([(0.2, 'dot_fill')], 1.0), path)
+            self.assertEqual(check.check(path), [])
+
+    def test_another_size_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'small.mp4')
+            os.system(f'ffmpeg -v error -f lavfi -i color=c=red:s=320x240:r=30:d=1 -f lavfi -i anullsrc=r=44100 -t 1 -pix_fmt yuv420p {path}')
+            found = '\n'.join(check.check(path))
+            self.assertIn('width', found)
+            self.assertIn('r_frame_rate', found)
+
+
+if __name__ == '__main__':
+    unittest.main()

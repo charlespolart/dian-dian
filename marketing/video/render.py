@@ -1,0 +1,248 @@
+"""Renders a video of specs.VIDEOS from its raw recording.
+
+    python3 -m marketing.video.render <id> [--lang en] --out <dir> [--raw <dir>]
+
+The recording is read at 60 frames a second; each frame is framed on the
+app's own paper (continued around the screen when the frame is wider or
+taller than it), the captions are laid over it, the end card follows. The
+app's sounds are laid where the journal's gestures show on screen. Writes
+<dir>/<id>-<lang>.mp4 (the master file) and <id>-<lang>.jpg (its cover).
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import wave
+
+import numpy as np
+from PIL import Image
+
+from . import draw, source
+from .specs import VIDEOS
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+RAW = os.path.join(ROOT, 'marketing', 'out', 'social', 'raw')
+SOUNDS = os.path.join(ROOT, 'flutter_app', 'assets', 'sounds')
+FPS = source.FPS
+RATE = 44100                # the app's sounds; ffmpeg resamples to 48 kHz
+FADE = 0.15                 # a caption's fade, in and out
+PAPER = 48                  # the paper's dot grid on the screen, in pixels (16 pt)
+
+
+def window(size, frame):
+    """The part of the screen a frame shows, in the screen's pixels:
+    (x0, y0, width, height). It may reach past the screen's sides and
+    bottom (paper is drawn there), never above its top. A recording of
+    another screen than the one the framings were chosen on is refused."""
+    if tuple(size) != source.SIZE:
+        raise ValueError(f'the recording is {size[0]}x{size[1]}, the framings are for {source.SIZE[0]}x{source.SIZE[1]}')
+    w, h = round(draw.W / frame['scale']), round(draw.H / frame['scale'])
+    return (size[0] - w) // 2, frame['top'], w, h
+
+
+def paper_around(first, win):
+    """The window filled with the app's paper, cut from the recording itself
+    (one period of its dot grid, taken under the card) and repeated in the
+    screen's own phase, so the screen pasted on it shows no seam."""
+    x0, y0, w, h = win
+    ty, tx = first.shape[0] - 54, PAPER       # a clean period: paper only
+    tile = first[ty:ty + PAPER, tx:tx + PAPER]
+    ys = (np.arange(y0, y0 + h) - ty) % PAPER
+    xs = (np.arange(x0, x0 + w) - tx) % PAPER
+    return tile[ys][:, xs]
+
+
+def framed(frame, ground, win):
+    """The frame of the recording in its window, as a 1080x1920 image."""
+    x0, y0, w, h = win
+    canvas = ground.copy()
+    sx0, sx1 = max(0, x0), min(frame.shape[1], x0 + w)
+    sy1 = min(frame.shape[0], y0 + h)
+    canvas[0:sy1 - y0, sx0 - x0:sx1 - x0] = frame[y0:sy1, sx0:sx1]
+    return Image.fromarray(canvas).resize((draw.W, draw.H), Image.LANCZOS)
+
+
+def anchor(a, marks, length):
+    """An anchor of specs.py as seconds into the app's part of the video."""
+    if a[0] == 'start':
+        return a[1]
+    if a[0] == 'end':
+        return length + a[1]
+    return marks[a[1]] + a[2]
+
+
+def opacity(t, start, end, length, fade=FADE):
+    """A caption's opacity at `t`: faded in and out — but whole from the
+    very first frame (the cover), and whole to the last one of the app's
+    part (`length` seconds) when it stays until then: the end card's
+    dissolve takes it away with the screen, not before it."""
+    if t < start or t >= end:
+        return 0.0
+    rise = 1.0 if start <= 0 else min(1.0, (t - start) / fade)
+    fall = 1.0 if end >= length else (end - t) / fade
+    return max(0.0, min(rise, fall))
+
+
+LEVEL = 0.84                # the track's peak, -1.5 dBFS
+
+
+def mix(events, length, rate=RATE):
+    """The sound track: each (seconds, cue) is the app's own wav laid at its
+    instant. The cues keep the balance the app gives them (a choice in the
+    legend is softer than a dot); the whole is raised by one gain to peak at
+    LEVEL — the app's files peak 5 dB under full scale, low next to what
+    plays around a video. Float samples, `length` seconds."""
+    out = np.zeros(int(round(length * rate)) + 1, dtype=np.float64)
+    cache = {}
+    for at, cue in events:
+        if cue not in cache:
+            with wave.open(os.path.join(SOUNDS, cue + '.wav')) as f:
+                if (f.getframerate(), f.getnchannels(), f.getsampwidth()) != (rate, 1, 2):
+                    raise ValueError(f'{cue}.wav: expected {rate} Hz mono 16-bit')
+                cache[cue] = np.frombuffer(f.readframes(f.getnframes()), dtype='<i2').astype(np.float64) / 32768
+        i = int(round(at * rate))
+        clip = cache[cue][:max(0, len(out) - i)]
+        out[i:i + len(clip)] += clip
+    peak = np.abs(out).max()
+    return out / peak * LEVEL if peak > 0 else out
+
+
+def encode(frames, sound, path, fps=FPS, rate=RATE):
+    """Writes the master file: `frames` (1080x1920 RGB images) and `sound`
+    (float samples at `rate`) as H.264 High / AAC-LC, BT.709, constant rate,
+    the index first."""
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = os.path.join(tmp, 'sound.wav')
+        # Both channels written here: ffmpeg's own mono-to-stereo lowers the level by 3 dB.
+        with wave.open(wav, 'wb') as f:
+            f.setnchannels(2)
+            f.setsampwidth(2)
+            f.setframerate(rate)
+            f.writeframes(np.repeat((np.clip(sound, -1, 1) * 32767).astype('<i2'), 2).tobytes())
+        silent = os.path.join(tmp, 'video.mp4')
+        proc = subprocess.Popen(
+            ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{draw.W}x{draw.H}', '-r', str(fps), '-i', '-',
+             '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv',
+             '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'slow', '-crf', '15', '-g', str(fps),
+             '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709', '-r', str(fps), silent],
+            stdin=subprocess.PIPE)
+        count = 0
+        for image in frames:
+            proc.stdin.write(image.tobytes())
+            count += 1
+        proc.stdin.close()
+        if proc.wait():
+            raise RuntimeError('ffmpeg failed on the picture')
+        subprocess.run(
+            ['ffmpeg', '-v', 'error', '-y', '-i', silent, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
+             '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-t', f'{count / fps:.6f}',
+             '-map_metadata', '-1', '-fflags', '+bitexact', '-movflags', '+faststart', path], check=True)
+    return count
+
+
+def render(spec, lang, out_path, raw_dir=RAW):
+    """Renders `spec` in `lang` to `out_path` (.mp4) and its cover (.jpg)."""
+    raw = os.path.join(raw_dir, f"{lang}-{spec['source']}")
+    if not (os.path.exists(raw + '.mov') and os.path.exists(raw + '.json')):
+        # A language is its own recording: the app's words are on the screen.
+        raise SystemExit(f"no recording {raw}.mov with its journal: capture it first (marketing/shots/run-clips.zsh <simulator> {lang} <dir> {spec['source']})")
+    with open(raw + '.json') as f:
+        journal = json.load(f)['marks']
+    win = window(source.probe(raw + '.mov'), spec['frame'])
+    start = max(0.0, journal[0]['t'] - spec['lead'])
+    length = journal[-1]['t'] + spec['tail'] - start
+    first_frame, n_app, n_end = int(round(start * FPS)), int(round(length * FPS)), int(round(spec['end_card'] * FPS))
+    noted = {m['label']: m['t'] - start for m in journal}
+    captions = [(draw.sticker(c['text'][lang]), anchor(c['from'], noted, length), anchor(c['to'], noted, length), c.get('x', draw.W // 2), c['y'])
+                for c in spec['captions']]
+    tracks = {m['label']: [] for m in journal}
+    state = {}
+
+    def pictures():
+        ground = same = picture = None
+        for i, frame in enumerate(source.frames(raw + '.mov')):
+            if i < first_frame:
+                continue
+            k = i - first_frame
+            if k >= n_app:
+                break
+            if ground is None:
+                ground = paper_around(frame, win)
+                state['paper'] = framed(np.zeros((0, frame.shape[1], 3), np.uint8), ground, (win[0], frame.shape[0], win[2], win[3]))
+            for m in journal:
+                tracks[m['label']].append(source.patch(frame, m['x'], m['y']))
+            if same is None or not np.array_equal(same, frame):
+                same, picture = frame.copy(), framed(frame, ground, win)
+            out, t = picture, k / FPS
+            for image, a, b, x, y in captions:
+                o = opacity(t, a, b, length)
+                if o > 0:
+                    out = out.convert('RGBA') if out.mode != 'RGBA' else out.copy()
+                    layer = image if o >= 1 else Image.merge('RGBA', (*image.split()[:3], image.getchannel('A').point(lambda v: int(v * o))))
+                    out.alpha_composite(layer, (x - image.width // 2, y - image.height // 2))
+            out = out.convert('RGB')
+            if k == 0:
+                state['cover'] = out
+            state['last'] = out
+            yield out
+        if len(tracks[journal[0]['label']]) < n_app:
+            raise ValueError(f"the recording ends before {spec['tail']} s after its last gesture")
+        # The end card: the app's part dissolves into its paper, the title comes.
+        for k in range(n_end):
+            t = k / FPS
+            card = draw.end_card(t, state['paper'])
+            yield Image.blend(state['last'], card, min(1.0, t / draw.END_FADE)) if t < draw.END_FADE else card
+
+    # The picture is written first (the gestures' instants are read on the
+    # way), the sound track after it.
+    with tempfile.TemporaryDirectory() as tmp:
+        frames_dir = os.path.join(tmp, 'f')
+        os.makedirs(frames_dir)
+        kept = []
+        for k, image in enumerate(pictures()):
+            p = os.path.join(frames_dir, f'{k:05d}.rgb')
+            with open(p, 'wb') as f:
+                f.write(image.tobytes())
+            kept.append(p)
+        events, shown = [], {}
+        for m in journal:
+            shown[m['label']] = source.change_time(tracks[m['label']], m['t'] - start, m['label'])
+        # A dot's sound is the instant its colour appears. A choice in the
+        # legend sounds when the finger lifts, as a dot does: the dots' own
+        # delay after their note is used for it.
+        dots = [shown[m['label']] - (m['t'] - start) for m in journal if m['sound'] == 'dot_fill']
+        delay = float(np.median(dots)) if dots else 0.0
+        for m in journal:
+            if m['sound']:
+                events.append((shown[m['label']] if m['sound'] == 'dot_fill' or not dots else m['t'] - start + delay, m['sound']))
+        events.append((length + draw.END_SOUND_AT, 'tracker_create'))
+        sound = mix(events, length + spec['end_card'])
+
+        def stored():
+            for p in kept:
+                with open(p, 'rb') as f:
+                    yield Image.frombytes('RGB', (draw.W, draw.H), f.read())
+        encode(stored(), sound, out_path)
+    state['cover'].save(os.path.splitext(out_path)[0] + '.jpg', quality=92)
+    return {'seconds': (n_app + n_end) / FPS, 'sounds': sorted((round(t, 3), c) for t, c in events)}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p.add_argument('video', choices=sorted(VIDEOS))
+    p.add_argument('--lang', default='en')
+    p.add_argument('--out', required=True)
+    p.add_argument('--raw', default=RAW)
+    a = p.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    path = os.path.join(a.out, f'{a.video}-{a.lang}.mp4')
+    done = render(VIDEOS[a.video], a.lang, path, a.raw)
+    print(path, f"{done['seconds']:.2f} s")
+    for t, cue in done['sounds']:
+        print(f'  {t:6.3f}  {cue}')
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -203,3 +203,46 @@ today or earlier (on a Sunday, the current week; otherwise the one before).
   ten, and at every frame around each fill and the cut to the end card.
 - [ ] Show Charles the file's path, with what was decided and what is his
   to judge. Commit.
+
+---
+
+## As built (2026-12-13)
+
+All five tasks done; V1 rendered in English and shown to Charles. What
+differs from the plan above, and why:
+
+- **Colours.** `source.frames` yields the recording's values as they are.
+  The file is tagged Display P3, but the values in it are the app's sRGB
+  colours (#FFD43B reads 252, 209, 55): converting them would oversaturate.
+  The master is tagged BT.709.
+- **Sound.** No `loudnorm`: on a track of sparse short cues it would pump
+  the silence. One gain brings the track's peak to -1.5 dBFS, the cues keep
+  the balance the app gives them. Both channels are written by the mix
+  (ffmpeg's mono-to-stereo lowers the level by 3 dB).
+- **Gestures.** `tester.tapAt` draws the live binding's crosshair on the
+  screen, so in the recording: the scene's gestures are dispatched as the
+  device's own (`shouldPropagateDevicePointerEvents`).
+- **Smoothness.** About 50 frames a second during a dot's pop (largest gap
+  35 ms): no fall-back to still captures.
+- **Framing.** The whole screen under its status bar at 0.75, on the app's
+  own paper continued around it (one period of its dot grid, cut from the
+  recording). Sunday's line stays above the platforms' captions. Not the
+  close-up the design named: the week view's seven lines fill the screen's
+  height, a closer frame loses days or needs a moving camera.
+- **Captions.** The hook stays for as long as the week fills, in the empty
+  band under Thursday's line (it hides nothing); the second line then takes
+  Thursday's line whole. The end card's last dot wears today's ring: pale
+  yellow alone is lost on the paper.
+- **A language is its own recording** (the app's words are on the screen):
+  the French V1 needs `run-clips.zsh … fr … week-fill` on the `promo-fr`
+  account; not captured yet.
+- **Before each capture of `week-fill`** the account is seeded again (the
+  scene fills the week); the test refuses a week that is not empty.
+
+Commands, from the repository's root:
+
+    cd backend && npx tsx scripts/seed-stats-local.ts promo-en@example.com en --replace --free --only=mood,sleep,reading --empty-from=<Monday>
+    zsh marketing/shots/run-clips.zsh <simulator> en "$PWD/marketing/out/social/raw" week-fill
+    python3 -m marketing.video.render v1 --lang en --out <dir>
+    python3 -m marketing.video.check <dir>/v1-en.mp4
+    python3 -m unittest marketing.video.test_video
