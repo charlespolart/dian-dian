@@ -136,6 +136,59 @@ class Framing(unittest.TestCase):
             self.assertEqual(tuple(out[130, x]), (246, 242, 228), x)
             self.assertEqual(tuple(out[300, x]), (244, 244, 244), x)
 
+    def test_a_frame_off_the_screens_centre_and_none_above_its_top(self):
+        self.assertEqual(render.window(source.SIZE, {'top': 400, 'scale': 1.5, 'x': 800}), (440, 400, 720, 1280))
+        with self.assertRaisesRegex(ValueError, "above the screen's top"):
+            render.window(source.SIZE, {'top': -10, 'scale': 0.75})
+
+    def test_a_still_camera_is_its_window_at_every_instant(self):
+        cam = render.camera({'top': 170, 'scale': 0.75}, {}, 10.0)
+        self.assertEqual(cam(0.0), (-117, 170, 1440, 2560))
+        self.assertEqual(cam(9.9), cam(0.0))
+        self.assertEqual(render.reach(cam, 600), (-117, 170, 1440, 2560))
+
+    def test_a_moving_camera_rests_on_its_entries_and_eases_between(self):
+        move = [{'at': ('start', 1.0), 'top': 200, 'scale': 1.0}, {'at': ('mark', 'tap', 0.5), 'top': 600, 'scale': 2.0, 'x': 400}]
+        cam = render.camera(move, {'tap': 2.5}, 10.0)
+        self.assertEqual(cam(0.0), (603 - 540, 200, 1080, 1920))          # before the first entry
+        self.assertEqual(cam(1.0), cam(0.0))
+        self.assertEqual(cam(3.0), (400 - 270, 600, 540, 960))            # on the last one, and after it
+        self.assertEqual(cam(8.0), cam(3.0))
+        x0, y0, w, h = cam(2.0)                                           # half-way: the zoom is even in ratio
+        self.assertAlmostEqual(w, 1080 / 2 ** 0.5)
+        self.assertAlmostEqual(y0, 400)
+        self.assertLess(cam(1.25)[1] - 200, 100)                          # eased: slow to leave
+        box = render.reach(cam, 600)
+        self.assertEqual((box[0], box[1]), (63, 200))
+        self.assertEqual((box[0] + box[2], box[1] + box[3]), (1143, 2120))
+
+    def test_a_moving_window_shows_its_part_of_the_canvas(self):
+        canvas = Image.new('RGB', (200, 400), (10, 20, 30))
+        canvas.paste((200, 100, 50), (100, 200, 200, 400))
+        seen = render.view(canvas, (50, 50, 200, 400), (150, 250, 100, 200))
+        self.assertEqual(seen.size, (draw.W, draw.H))
+        self.assertEqual(seen.getpixel((draw.W // 2, draw.H // 2)), (200, 100, 50))
+
+    def test_a_cut_is_the_whole_recording_unless_marks_are_named(self):
+        journal = [{'label': l, 't': t} for l, t in (('a', 2.0), ('b', 4.0), ('c', 9.0), ('d', 12.0))]
+        self.assertEqual(render.cut(journal, {'lead': 0.5, 'tail': 1.0}), (1.5, 11.5, journal))
+        self.assertEqual(render.cut(journal, {'lead': 0.5, 'tail': 1.0, 'first': 'b', 'last': 'c'}), (3.5, 6.5, journal[1:3]))
+        self.assertEqual(render.cut(journal, {'lead': 5.0, 'tail': 1.0, 'last': 'a'})[0], 0.0)   # never before the recording
+        with self.assertRaisesRegex(ValueError, "no mark 'z'.*a, b, c, d"):
+            render.cut(journal, {'lead': 0.5, 'tail': 1.0, 'first': 'z'})
+        with self.assertRaisesRegex(ValueError, 'comes before'):
+            render.cut(journal, {'lead': 0.5, 'tail': 1.0, 'first': 'c', 'last': 'a'})
+
+    def test_paper_under_a_veil_is_still_paper_a_flat_colour_or_a_content_is_not(self):
+        tile = np.full((48, 48, 3), (244, 238, 207), np.uint8)
+        tile[20:28, 20:28] = (185, 189, 217)
+        self.assertTrue(render.is_paper(tile, tile))
+        self.assertTrue(render.is_paper((tile * 0.55).astype(np.uint8), tile))                 # a dialog's barrier
+        self.assertFalse(render.is_paper(np.full((48, 48, 3), 120, np.uint8), tile))
+        other = tile.copy()
+        other[:, 24:] = (90, 90, 128)                                                          # a card's edge over it
+        self.assertFalse(render.is_paper(other, tile))
+
     def test_a_caption_is_whole_on_the_first_frame_and_fades_elsewhere(self):
         self.assertEqual(render.opacity(0.0, 0, 3, 9), 1.0)
         self.assertEqual(render.opacity(3.0, 0, 3, 9), 0.0)

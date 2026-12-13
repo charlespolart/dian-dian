@@ -10,6 +10,7 @@ app's sounds are laid where the journal's gestures show on screen. Writes
 """
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -29,37 +30,91 @@ FPS = source.FPS
 RATE = 44100                # the app's sounds; ffmpeg resamples to 48 kHz
 FADE = 0.15                 # a caption's fade, in and out
 PAPER = 48                  # the paper's dot grid on the screen, in pixels (16 pt)
+VEIL = 1.5                  # levels: a paper that changed by more is under a veil, by less it is the recording's grain
 
 
 def window(size, frame):
     """The part of the screen a frame shows, in the screen's pixels:
-    (x0, y0, width, height). It may reach past the screen's sides and
-    bottom (paper is drawn there), never above its top. A recording of
-    another screen than the one the framings were chosen on is refused."""
+    (x0, y0, width, height). It is centred on the screen, or on the frame's
+    `x`. It may reach past the screen's sides and bottom (paper is drawn
+    there), never above its top. A recording of another screen than the one
+    the framings were chosen on is refused."""
     if tuple(size) != source.SIZE:
         raise ValueError(f'the recording is {size[0]}x{size[1]}, the framings are for {source.SIZE[0]}x{source.SIZE[1]}')
+    if frame['top'] < 0:
+        raise ValueError(f"a frame above the screen's top: {frame['top']}")
     w, h = round(draw.W / frame['scale']), round(draw.H / frame['scale'])
-    return (size[0] - w) // 2, frame['top'], w, h
+    return (size[0] - w) // 2 if 'x' not in frame else round(frame['x'] - w / 2), frame['top'], w, h
+
+
+def camera(frame, marks, length, size=source.SIZE):
+    """The window at each instant of the app's part: a function of the
+    seconds, giving (x0, y0, width, height) in the screen's pixels. A dict
+    is a still frame (`window`). A list is a move: each entry has its instant
+    (`at`, an anchor) besides `top`, `scale` and, off the screen's centre,
+    `x`; the window eases from an entry to the next and rests before the
+    first and after the last."""
+    if isinstance(frame, dict):
+        still = window(size, frame)
+        return lambda t: still
+    for k in frame:
+        window(size, k)
+    keys = [(anchor(k['at'], marks, length), k['scale'], k['top'], k.get('x', size[0] / 2)) for k in frame]
+
+    def at(t):
+        j = next((n for n, k in enumerate(keys) if k[0] > t), len(keys))
+        a, b = keys[max(0, j - 1)], keys[min(j, len(keys) - 1)]
+        u = 0.0 if b[0] <= a[0] else min(1.0, max(0.0, (t - a[0]) / (b[0] - a[0])))
+        u = u * u * (3 - 2 * u)
+        scale = a[1] * (b[1] / a[1]) ** u          # a zoom is even in ratio, not in pixels
+        w, h = draw.W / scale, draw.H / scale
+        return a[3] + (b[3] - a[3]) * u - w / 2, a[2] + (b[2] - a[2]) * u, w, h
+    return at
+
+
+def reach(cam, n):
+    """The box, in whole pixels of the screen, that holds the window of each
+    of the `n` frames: (x0, y0, width, height)."""
+    wins = [cam(k / FPS) for k in range(max(1, n))]
+    x0, y0 = math.floor(min(w[0] for w in wins)), math.floor(min(w[1] for w in wins))
+    return x0, y0, math.ceil(max(w[0] + w[2] for w in wins)) - x0, math.ceil(max(w[1] + w[3] for w in wins)) - y0
+
+
+def paper_tile(frame):
+    """One period of the paper's dot grid, where a screen of the app shows
+    paper only: under the card, at the left."""
+    ty, tx = frame.shape[0] - 54, PAPER
+    return frame[ty:ty + PAPER, tx:tx + PAPER]
+
+
+def is_paper(tile, first):
+    """Whether `tile` still reads as the paper period `first`: as it is, or
+    under a veil (a dialog's barrier dims the whole screen, its paper too).
+    A flat colour or another content does not."""
+    a = first.astype(float) - np.median(first.reshape(-1, 3), axis=0)
+    b = tile.astype(float) - np.median(tile.reshape(-1, 3), axis=0)
+    norm = np.sqrt((a * a).sum() * (b * b).sum())
+    return bool(norm > 0 and (a * b).sum() / norm > 0.95)
 
 
 def paper_around(first, win):
     """The window filled with the app's paper, cut from the recording itself
-    (one period of its dot grid, taken under the card) and repeated in the
-    screen's own phase, so the screen pasted on it shows no seam."""
+    (one period of its dot grid) and repeated in the screen's own phase, so
+    the screen pasted on it shows no seam."""
     x0, y0, w, h = win
-    ty, tx = first.shape[0] - 54, PAPER       # a clean period: paper only
-    tile = first[ty:ty + PAPER, tx:tx + PAPER]
+    ty, tx = first.shape[0] - 54, PAPER
+    tile = paper_tile(first)
     ys = (np.arange(y0, y0 + h) - ty) % PAPER
     xs = (np.arange(x0, x0 + w) - tx) % PAPER
     return tile[ys][:, xs]
 
 
-def framed(frame, ground, win):
-    """The frame of the recording in its window, as a 1080x1920 image. Beside
-    the screen the paper goes on — except on the lines where the screen's own
-    edge is not paper (the list's header, a band of another colour across
-    the screen): there the edge's colour goes on to the frame's side, as the
-    band would on a wider screen."""
+def laid(frame, ground, win):
+    """The frame of the recording laid in its window, at the screen's own
+    scale. Beside the screen the paper goes on — except on the lines where
+    the screen's own edge is not paper (the list's header, a band of another
+    colour across the screen): there the edge's colour goes on to the
+    window's side, as the band would on a wider screen."""
     x0, y0, w, h = win
     canvas = ground.copy()
     sx0, sx1 = max(0, x0), min(frame.shape[1], x0 + w)
@@ -73,7 +128,39 @@ def framed(frame, ground, win):
         paper = ground[0:rows, edge.start - x0:edge.stop - x0].astype(int).mean(axis=1)
         band = np.abs(colour - paper).max(axis=1) > 6
         canvas[0:rows, side][band] = colour[band].round().astype(np.uint8)[:, None, :]
-    return Image.fromarray(canvas).resize((draw.W, draw.H), Image.LANCZOS)
+    return canvas
+
+
+def view(canvas, box, win):
+    """What the window shows of a canvas laid over `box`, as a 1080x1920
+    image."""
+    if tuple(win) == tuple(box):
+        return canvas.resize((draw.W, draw.H), Image.LANCZOS)
+    x, y = win[0] - box[0], win[1] - box[1]
+    return canvas.resize((draw.W, draw.H), Image.LANCZOS, box=(x, y, x + win[2], y + win[3]))
+
+
+def framed(frame, ground, win):
+    """The frame of the recording in a still window, as a 1080x1920 image."""
+    return view(Image.fromarray(laid(frame, ground, win)), win, win)
+
+
+def cut(journal, spec):
+    """The part of a recording a video uses: (start, seconds, marks). It
+    runs from `lead` seconds before its first mark to `tail` after its last
+    one: the recording's own first and last, unless the spec names others
+    (`first`, `last`: one recording may serve several videos). The marks
+    are those in between."""
+    labels = [m['label'] for m in journal]
+    for key in ('first', 'last'):
+        if spec.get(key) and spec[key] not in labels:
+            raise ValueError(f"no mark {spec[key]!r} in the recording's journal ({', '.join(labels)})")
+    i = labels.index(spec['first']) if spec.get('first') else 0
+    j = labels.index(spec['last']) if spec.get('last') else len(journal) - 1
+    if j < i:
+        raise ValueError(f"the last mark ({spec['last']}) comes before the first ({spec['first']})")
+    start = max(0.0, journal[i]['t'] - spec['lead'])
+    return start, journal[j]['t'] + spec['tail'] - start, journal[i:j + 1]
 
 
 def caption(c, lang):
@@ -183,31 +270,27 @@ def render(spec, lang, out_path, raw_dir=RAW):
         raise SystemExit(f"no recording {raw}.mov with its journal: capture it first (marketing/shots/run-clips.zsh <simulator> {lang} <dir> {spec['source']})")
     with open(raw + '.json') as f:
         journal = json.load(f)['marks']
-    win = window(source.probe(raw + '.mov'), spec['frame'])
-    start = max(0.0, journal[0]['t'] - spec['lead'])
-    length = journal[-1]['t'] + spec['tail'] - start
-    first_frame, n_app, n_end = int(round(start * FPS)), int(round(length * FPS)), int(round(spec['end_card'] * FPS))
+    # The app's part: what is read from the recording, then its last picture
+    # held still (`hold`: the recording itself goes on to something else).
+    start, moving, journal = cut(journal, spec)
+    length = moving + spec.get('hold', 0)
+    first_frame, n_read, n_app, n_end = int(round(start * FPS)), int(round(moving * FPS)), int(round(length * FPS)), int(round(spec['end_card'] * FPS))
     noted = {m['label']: m['t'] - start for m in journal}
+    cam = camera(spec['frame'], noted, length, source.probe(raw + '.mov'))
+    box = reach(cam, n_app)
     captions = [(image, anchor(c['from'], noted, length), anchor(c['to'], noted, length), x, y)
                 for c in spec['captions'] for image, x, y in [caption(c, lang)]]
     tracks = {m['label']: [] for m in journal}
     state = {}
 
     def pictures():
-        ground = same = picture = None
-        for i, frame in enumerate(source.frames(raw + '.mov')):
-            if i < first_frame:
-                continue
-            k = i - first_frame
-            if k >= n_app:
-                break
-            if ground is None:
-                ground = paper_around(frame, win)
-                state['paper'] = framed(np.zeros((0, frame.shape[1], 3), np.uint8), ground, (win[0], frame.shape[0], win[2], win[3]))
-            for m in journal:
-                tracks[m['label']].append(source.patch(frame, m['x'], m['y']))
-            if same is None or not np.array_equal(same, frame):
-                same, picture = frame.copy(), framed(frame, ground, win)
+        same = tile = canvas = picture = drawn = None
+
+        def shot(k):
+            nonlocal picture, drawn
+            win = cam(k / FPS)
+            if drawn != win:
+                picture, drawn = view(canvas, box, win), win
             out, t = picture, k / FPS
             for image, a, b, x, y in captions:
                 o = opacity(t, a, b, length)
@@ -219,9 +302,36 @@ def render(spec, lang, out_path, raw_dir=RAW):
             if k == 0:
                 state['cover'] = out
             state['last'] = out
-            yield out
-        if len(tracks[journal[0]['label']]) < n_app:
-            raise ValueError(f"the recording ends before {spec['tail']} s after its last gesture")
+            return out
+
+        read = 0
+        for i, frame in enumerate(source.frames(raw + '.mov')):
+            if i < first_frame:
+                continue
+            k = i - first_frame
+            if k >= n_read:
+                break
+            read += 1
+            for m in journal:
+                tracks[m['label']].append(source.patch(frame, m['x'], m['y']))
+            if same is None or not np.array_equal(same, frame):
+                same = frame.copy()
+                if tile is None:
+                    state['first_tile'] = paper_tile(frame).copy()
+                    # The end card's paper: the one of the last window.
+                    state['paper'] = view(Image.fromarray(paper_around(frame, box)), box, cam((n_app - 1) / FPS))
+                # The paper beside the screen follows the screen's own: a
+                # dialog's barrier dims it with the rest. The recording's
+                # grain (a level or two) is not a change.
+                now = paper_tile(frame)
+                if tile is None or (np.abs(now.astype(int) - tile).mean() > VEIL and is_paper(now, state['first_tile'])):
+                    tile, state['ground'] = now.astype(int), paper_around(frame, box)
+                canvas, drawn = Image.fromarray(laid(frame, state['ground'], box)), None
+            yield shot(k)
+        if read < n_read:
+            raise ValueError(f"the recording ends before {spec['tail']} s after the video's last gesture")
+        for k in range(n_read, n_app):
+            yield shot(k)
         # The end card: the app's part dissolves into its paper, the title comes.
         for k in range(n_end):
             t = k / FPS
