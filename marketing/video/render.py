@@ -55,13 +55,38 @@ def paper_around(first, win):
 
 
 def framed(frame, ground, win):
-    """The frame of the recording in its window, as a 1080x1920 image."""
+    """The frame of the recording in its window, as a 1080x1920 image. Beside
+    the screen the paper goes on — except on the lines where the screen's own
+    edge is not paper (the list's header, a band of another colour across
+    the screen): there the edge's colour goes on to the frame's side, as the
+    band would on a wider screen."""
     x0, y0, w, h = win
     canvas = ground.copy()
     sx0, sx1 = max(0, x0), min(frame.shape[1], x0 + w)
     sy1 = min(frame.shape[0], y0 + h)
-    canvas[0:sy1 - y0, sx0 - x0:sx1 - x0] = frame[y0:sy1, sx0:sx1]
+    rows = sy1 - y0
+    canvas[0:rows, sx0 - x0:sx1 - x0] = frame[y0:sy1, sx0:sx1]
+    for side, edge in ((slice(0, sx0 - x0), slice(sx0, sx0 + 3)), (slice(sx1 - x0, w), slice(sx1 - 3, sx1))):
+        if side.stop <= side.start or rows <= 0:
+            continue
+        colour = frame[y0:sy1, edge].astype(int).mean(axis=1)
+        paper = ground[0:rows, edge.start - x0:edge.stop - x0].astype(int).mean(axis=1)
+        band = np.abs(colour - paper).max(axis=1) > 6
+        canvas[0:rows, side][band] = colour[band].round().astype(np.uint8)[:, None, :]
     return Image.fromarray(canvas).resize((draw.W, draw.H), Image.LANCZOS)
+
+
+def caption(c, lang):
+    """A caption's sticker and its centre. Its text is as large as its place
+    allows inside the safe box (a caption off the frame's centre has less
+    room); a sticker above or below the box: ValueError, never a caption
+    under a platform's buttons."""
+    x, y = c.get('x', draw.W // 2), c['y']
+    image = draw.sticker(c['text'][lang], 2 * min(x - draw.SAFE[0], draw.SAFE[2] - x))
+    top = y - image.height // 2
+    if top < draw.SAFE[1] or top + image.height > draw.SAFE[3]:
+        raise ValueError(f"outside the safe box ({draw.SAFE[1]}-{draw.SAFE[3]}) at y {y}: {c['text'][lang]!r}")
+    return image, x, y
 
 
 def anchor(a, marks, length):
@@ -155,8 +180,8 @@ def render(spec, lang, out_path, raw_dir=RAW):
     length = journal[-1]['t'] + spec['tail'] - start
     first_frame, n_app, n_end = int(round(start * FPS)), int(round(length * FPS)), int(round(spec['end_card'] * FPS))
     noted = {m['label']: m['t'] - start for m in journal}
-    captions = [(draw.sticker(c['text'][lang]), anchor(c['from'], noted, length), anchor(c['to'], noted, length), c.get('x', draw.W // 2), c['y'])
-                for c in spec['captions']]
+    captions = [(image, anchor(c['from'], noted, length), anchor(c['to'], noted, length), x, y)
+                for c in spec['captions'] for image, x, y in [caption(c, lang)]]
     tracks = {m['label']: [] for m in journal}
     state = {}
 

@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from . import check, draw, render, source
+from . import check, draw, render, source, specs
 
 
 def colour(hexa):
@@ -40,7 +40,7 @@ class Text(unittest.TestCase):
 
     def test_the_largest_size_that_fits(self):
         self.assertEqual(draw.fit_text('One dot a day.').height, draw.text_image('One dot a day.', 64, '#000000').height)
-        long = draw.fit_text("That's the whole app.")
+        long = draw.fit_text('Your year in colors.')
         self.assertLessEqual(long.width, draw.TEXT_WIDTH)
         self.assertLess(long.height, draw.text_image('H', 64, '#000000').height)
 
@@ -48,10 +48,28 @@ class Text(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'too wide'):
             draw.fit_text('The year-in-pixels page of your bullet journal, without the markers.')
 
-    def test_a_sticker_stays_inside_the_safe_box(self):
-        for text in ('One dot a day.', "That's the\nwhole app.", 'Un point\npar jour.', "C'est toute\nl'app."):
-            ink = draw.fit_text(text)
-            self.assertLessEqual(draw.W // 2 + ink.width / 2, draw.SAFE[2], text)
+    def test_every_caption_of_every_video_has_its_ink_inside_the_safe_box(self):
+        for name, spec in specs.VIDEOS.items():
+            for c in spec['captions']:
+                for lang, text in c['text'].items():
+                    image, x, y = render.caption(c, lang)
+                    ink = image.width - 80                      # the sticker's side padding
+                    self.assertGreaterEqual(x - ink / 2, draw.SAFE[0], (name, lang, text))
+                    self.assertLessEqual(x + ink / 2, draw.SAFE[2], (name, lang, text))
+                    self.assertGreaterEqual(y - image.height // 2, draw.SAFE[1], (name, lang, text))
+                    self.assertLessEqual(y - image.height // 2 + image.height, draw.SAFE[3], (name, lang, text))
+
+    def test_a_caption_off_centre_takes_a_smaller_size_rather_than_leave_the_box(self):
+        text = {'fr': 'Votre année\nen couleurs.'}
+        centred, _, _ = render.caption({'text': text, 'y': 900}, 'fr')
+        aside, x, _ = render.caption({'text': text, 'x': 600, 'y': 900}, 'fr')
+        self.assertLess(aside.width, centred.width)
+        self.assertLessEqual(x + (aside.width - 80) / 2, draw.SAFE[2])
+
+    def test_a_caption_above_or_below_the_safe_box_is_refused(self):
+        for y in (280, 1120):
+            with self.assertRaisesRegex(ValueError, 'outside the safe box'):
+                render.caption({'text': {'en': 'One dot a day.'}, 'y': y}, 'en')
 
 
 class EndCard(unittest.TestCase):
@@ -86,10 +104,10 @@ class EndCard(unittest.TestCase):
 class Framing(unittest.TestCase):
     def test_another_screen_is_refused_with_both_sizes(self):
         with self.assertRaisesRegex(ValueError, '100x100.*1206x2622'):
-            render.window((100, 100), {'top': 215, 'scale': 0.75})
+            render.window((100, 100), {'top': 170, 'scale': 0.75})
 
     def test_the_window_is_centred_and_may_pass_the_sides(self):
-        self.assertEqual(render.window(source.SIZE, {'top': 215, 'scale': 0.75}), (-117, 215, 1440, 2560))
+        self.assertEqual(render.window(source.SIZE, {'top': 170, 'scale': 0.75}), (-117, 170, 1440, 2560))
 
     def test_the_paper_goes_on_around_the_screen_without_a_seam(self):
         # A screen of paper alone: dots every 48 px. Framed wider and lower
@@ -104,6 +122,19 @@ class Framing(unittest.TestCase):
         ys, xs = np.mgrid[100:580, -117:1323]
         whole[((ys - 14) % 48 < 6) & ((xs - 26) % 48 < 6)] = 185
         self.assertTrue(np.array_equal(ground, whole))
+
+    def test_a_band_across_the_screen_goes_on_to_the_frames_sides(self):
+        # The list's header: another colour from edge to edge of the screen.
+        # Beside it the frame takes its colour, not paper; beside paper, paper.
+        h, w = 400, 1206
+        screen = np.full((h, w, 3), 244, np.uint8)
+        screen[100:160] = (246, 242, 228)
+        win = (-117, 0, 1440, 400)
+        ground = render.paper_around(screen, win)
+        out = np.asarray(render.framed(screen, ground, win).resize((1440, 400), Image.NEAREST))
+        for x in (5, 1435):
+            self.assertEqual(tuple(out[130, x]), (246, 242, 228), x)
+            self.assertEqual(tuple(out[300, x]), (244, 244, 244), x)
 
     def test_a_caption_is_whole_on_the_first_frame_and_fades_elsewhere(self):
         self.assertEqual(render.opacity(0.0, 0, 3, 9), 1.0)

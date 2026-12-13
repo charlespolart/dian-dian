@@ -245,12 +245,12 @@ Le 16 janvier : continuer, ajuster ou arrêter.
 
 ## Premier lot
 
-Douze vidéos (6 à 12 s) et six diaporamas. Accroches en anglais, variante
+Douze vidéos (6 à 12 s prévues ; Charles a trouvé la V1 de 10,9 s « un peu court », elle fait 17 s : viser 12 à 18 s quand la vidéo montre plus d'un écran) et six diaporamas. Accroches en anglais, variante
 française pour chacune.
 
 | # | Vidéo | Ce qu'on voit | Accroche |
 |---|---|---|---|
-| V1 | Un point par jour | Gros plan, une semaine d'humeur se remplit | One dot a day. That's the whole app. |
+| V1 | Un point par jour | Une semaine d'humeur se remplit, puis l'année entière, puis la liste des trackers (17 s) | One dot a day. / Your year in colors. / Track anything. |
 | V2 | 365 points vides | La grille 2027 vide, puis le premier point | January 1st. 365 empty dots. |
 | V3 | L'année en 8 secondes | La grille se remplit en accéléré | A whole year, one dot a day. |
 | V4 | Humeur, sommeil, lecture | Trois trackers, un point chacun | Mood. Sleep. Reading. One dot each. |

@@ -5,23 +5,33 @@ A caption is placed by its centre: 'y', and 'x' when not the frame's middle.
 """
 
 VIDEOS = {
-    # V1, the test video (Charles, 2026-12-13). A week of mood filled with
-    # the brush. The hook sits in the empty band under Thursday's line,
-    # where it hides nothing, for as long as the week fills; the second
-    # line then takes Thursday's line whole (never half of a dot or a word),
-    # clear of the side panel.
+    # V1, the test video (Charles, 2026-12-13): from a day to everything. A
+    # week of mood filled with the brush, then the whole year, then the list
+    # of the trackers. The words are the App Store listing's (« Track your
+    # year in colors, one dot a day », « Track anything »). Charles, on the
+    # first cut: « That's the whole app » — « y a pas que ça dans l'app »,
+    # and the video was « un peu court » (10.9 s).
+    # The hook sits in the empty band under Thursday's line, where it hides
+    # nothing, for as long as the week fills. The year's caption has no
+    # empty place (the grid fills the card): it sits under the week that
+    # just landed in December, clear of the side panel. The last one is on
+    # the empty paper under the three cards.
     'v1': {
-        'source': 'week-fill',
+        'source': 'week-year-home',
         'lead': 0.9,                     # seconds of still screen before the first gesture
-        'tail': 2.3,                     # … and after the last one
-        # The whole screen under its status bar at 0.75: the seven lines
-        # read at phone size and Sunday's stays above the platforms' captions.
-        'frame': {'top': 215, 'scale': 0.75},
+        'tail': 3.4,                     # … and after the last one
+        # The whole screen under its status bar at 0.75 (from just under the
+        # Dynamic Island, so the list's header keeps its logo whole): the
+        # week's seven lines read at phone size and Sunday's stays above the
+        # platforms' captions.
+        'frame': {'top': 170, 'scale': 0.75},
         'captions': [
             {'text': {'en': 'One dot a day.', 'fr': 'Un point par jour.'},
-             'from': ('start', 0), 'to': ('mark', 'day-6', 0.7), 'y': 962},
-            {'text': {'en': "That's the\nwhole app.", 'fr': "C'est toute\nl'app."},
-             'from': ('mark', 'day-6', 0.7), 'to': ('end', 0), 'x': 600, 'y': 893},
+             'from': ('start', 0), 'to': ('mark', 'year', 0.05), 'y': 996},
+            {'text': {'en': 'Your year\nin colors.', 'fr': 'Votre année\nen couleurs.'},
+             'from': ('mark', 'year', 1.0), 'to': ('mark', 'back', 0.05), 'x': 600, 'y': 931},
+            {'text': {'en': 'Track\nanything.', 'fr': 'Suivez ce que\nvous voulez.'},
+             'from': ('mark', 'back', 1.0), 'to': ('end', 0), 'y': 931},
         ],
         'end_card': 1.7,
     },

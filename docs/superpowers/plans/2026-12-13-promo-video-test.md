@@ -234,15 +234,40 @@ differs from the plan above, and why:
   Thursday's line whole. The end card's last dot wears today's ring: pale
   yellow alone is lost on the paper.
 - **A language is its own recording** (the app's words are on the screen):
-  the French V1 needs `run-clips.zsh … fr … week-fill` on the `promo-fr`
-  account; not captured yet.
-- **Before each capture of `week-fill`** the account is seeded again (the
-  scene fills the week); the test refuses a week that is not empty.
+  the French V1 needs `run-clips.zsh … fr … week-year-home` on the
+  `promo-fr` account; not captured yet.
+- **Before each capture of `week-year-home`** the account is seeded again
+  (the scene fills the week); the test refuses a week that is not empty.
+
+### Second cut (2026-12-13, after Charles saw the first)
+
+His words: « "that's the whole app", humm nan? Y a pas que ça dans l'app,
+comprend pas la phrase. Un peu court la vidéo aussi. » (the first cut: the
+week alone, 10.9 s).
+
+- **The scene goes on** (`week-year-home`, in place of `week-fill`): after
+  the week, the selector's YEAR (the app's `panel_close`), 3.6 s on the
+  year, the top bar's arrow (`tracker_close`), then the list of the three
+  trackers. 17.3 s with the end card.
+- **The words** are the App Store listing's: « One dot a day. » while the
+  week fills, « Your year in colors. » on the year, « Track anything. » on
+  the list (French: « Un point par jour. », « Votre année en couleurs. »,
+  « Suivez ce que vous voulez. »). Nothing says the app is only this.
+- **Framing from y 170** (just under the Dynamic Island) instead of 215:
+  the list's header keeps its logo whole. Where the screen's edge is not
+  paper (that header, a band across the screen), the edge's colour goes on
+  to the frame's sides (`render.framed`).
+- **A caption is sized to its place**: off the frame's centre it has less
+  room in the safe box and takes a smaller size; above or below the box it
+  is refused (`render.caption`). A test runs every caption of every video,
+  in every language.
+- The year's caption covers three lines of the grid (days 14 to 16): the
+  card has no empty place at that level, and under it is the platforms'.
 
 Commands, from the repository's root:
 
     cd backend && npx tsx scripts/seed-stats-local.ts promo-en@example.com en --replace --free --only=mood,sleep,reading --empty-from=<Monday>
-    zsh marketing/shots/run-clips.zsh <simulator> en "$PWD/marketing/out/social/raw" week-fill
+    zsh marketing/shots/run-clips.zsh <simulator> en "$PWD/marketing/out/social/raw" week-year-home
     python3 -m marketing.video.render v1 --lang en --out <dir>
     python3 -m marketing.video.check <dir>/v1-en.mp4
     python3 -m unittest marketing.video.test_video

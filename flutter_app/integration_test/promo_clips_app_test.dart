@@ -39,7 +39,7 @@ const _usages = [
   Usage.zoomLetter, Usage.pageSwipe, Usage.pageArrows, Usage.sidebarSwipe, Usage.sidebarChevron, Usage.viewZoomed,
 ];
 
-/// week-fill: the moods of the week, Monday to Sunday, as positions in the
+/// week-year-home: the moods of the week, Monday to Sunday, as positions in the
 /// Mood template's legend (0 Great … 4 Low) — the row of dots of the App
 /// Store header, its last one filled.
 const _weekMoods = [3, 2, 1, 1, 4, 2, 0];
@@ -134,19 +134,20 @@ void main() {
     await settleFor(tester, const Duration(seconds: 5));
 
     switch (_clip) {
-      case 'week-fill':
-        await _weekFill(tester, mood, labelsOf('mood'));
+      case 'week-year-home':
+        await _weekYearHome(tester, mood, labelsOf('mood'));
       default:
         fail('no such clip: "$_clip"');
     }
   });
 }
 
-/// A week of mood filled day by day with the brush: choose a colour in the
-/// legend, touch the day. The week is the latest whose seven days are today
-/// or earlier (this one on a Sunday, the one before otherwise), which the
-/// seed left empty (`--empty-from`, its Monday).
-Future<void> _weekFill(WidgetTester tester, String mood, List<String> labels) async {
+/// From a day to everything (V1): a week of mood filled day by day with the
+/// brush (choose a colour in the legend, touch the day), then the whole
+/// year, then back to the list of the trackers. The week is the latest
+/// whose seven days are today or earlier (this one on a Sunday, the one
+/// before otherwise), which the seed left empty (`--empty-from`, its Monday).
+Future<void> _weekYearHome(WidgetTester tester, String mood, List<String> labels) async {
   await tester.tap(find.text(mood).first);
   await waitFor(tester, find.byKey(const Key('zoom.level.week')));
   await settleFor(tester, const Duration(seconds: 2));
@@ -162,7 +163,7 @@ Future<void> _weekFill(WidgetTester tester, String mood, List<String> labels) as
   // The legend's chip of a label: the side panel's, not a day's own line.
   Finder chip(String label) => find.ancestor(of: find.text(label), matching: find.byType(PressScale)).first;
 
-  await recStart('week-fill');
+  await recStart('week-year-home');
   await settleFor(tester, const Duration(milliseconds: 1200));
   int? brush;
   for (var i = 0; i < 7; i++) {
@@ -175,7 +176,14 @@ Future<void> _weekFill(WidgetTester tester, String mood, List<String> labels) as
     await touch(tester, tester.getCenter(find.byKey(Key('week.dot.$i'))), 'day-$i', 'dot_fill');
     await settleFor(tester, const Duration(milliseconds: 520));
   }
-  // Long enough for a last caption to be read over the full week.
-  await settleFor(tester, const Duration(milliseconds: 3200));
+  await settleFor(tester, const Duration(milliseconds: 900));
+  // The year: the selector's top level (the app plays the panel's closing
+  // sound when the view goes up a level).
+  await touch(tester, tester.getCenter(find.byKey(const Key('zoom.level.year'))), 'year', 'panel_close');
+  await settleFor(tester, const Duration(milliseconds: 3600));
+  // Back to the trackers: the top bar's arrow.
+  await touch(tester, tester.getCenter(find.text('<').first), 'back', 'tracker_close');
+  // Long enough for a last caption to be read over the list.
+  await settleFor(tester, const Duration(milliseconds: 4200));
   await recStop();
 }
