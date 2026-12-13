@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from . import check, draw, render, source, specs
+from . import check, draw, publish, render, source, specs
 
 
 def colour(hexa):
@@ -243,6 +243,75 @@ class Sound(unittest.TestCase):
 
     def test_silence_stays_silence(self):
         self.assertEqual(np.abs(render.mix([], 1.0)).max(), 0.0)
+
+
+def a_post(**changes):
+    post = {'date': '2026-12-22', 'piece': 'v1', 'name': 'one-dot-a-day', 'kind': 'video',
+            'words': {'en': {'line': 'One dot a day.', 'more': 'A year in pixels.', 'title': 'One dot a day', 'tags': ['yearinpixels', 'moodtracker']},
+                      'fr': {'line': 'Un point par jour.', 'more': 'Une année en pixels.', 'title': 'Un point par jour', 'tags': ['yearinpixels']}}}
+    post.update(changes)
+    return post
+
+
+class Publication(unittest.TestCase):
+    def test_english_has_a_text_per_network_another_language_its_pinterest_alone(self):
+        en = publish.texts(a_post(), 'en')
+        self.assertEqual(sorted(en), ['instagram.txt', 'pinterest.txt', 'tiktok.txt', 'youtube.txt'])
+        self.assertIn('#yearinpixels #moodtracker', en['tiktok.txt'])
+        self.assertIn('utm_source=youtube&utm_medium=social&utm_campaign=videos-en', en['youtube.txt'])
+        self.assertIn('BOARD\nYear in Pixels', en['pinterest.txt'])
+        fr = publish.texts(a_post(), 'fr')
+        self.assertEqual(list(fr), ['pinterest-fr.txt'])
+        self.assertIn('utm_source=pinterest&utm_medium=social&utm_campaign=videos-fr', fr['pinterest-fr.txt'])
+
+    def test_a_text_over_its_limit_or_too_many_hashtags_names_the_post(self):
+        long = a_post()
+        long['words']['en']['title'] = 'x' * 101
+        with self.assertRaisesRegex(ValueError, '2026-12-22-v1-one-dot-a-day.*youtube title is 101 characters, 100 at most'):
+            publish.texts(long, 'en')
+        many = a_post()
+        many['words']['en']['tags'] = list('abcdef')
+        with self.assertRaisesRegex(ValueError, '6 hashtags, 5 at most'):
+            publish.texts(many, 'en')
+
+    def test_a_folder_holds_what_was_made_and_the_words_and_the_index_lists_the_lot(self):
+        def make(post, lang, directory):
+            open(os.path.join(directory, f"{post['piece']}-{lang}.mp4"), 'w').close()
+            return [f"{post['piece']}-{lang}.mp4"]
+        lot = [a_post(), a_post(date='2026-12-23', piece='v4', name='one-dot-each', note='after V1')]
+        with tempfile.TemporaryDirectory() as out:
+            publish.build(lot, out, 'en', make)
+            self.assertEqual(sorted(os.listdir(os.path.join(out, '2026-12-22-v1-one-dot-a-day'))),
+                             ['instagram.txt', 'pinterest.txt', 'tiktok.txt', 'v1-en.mp4', 'youtube.txt'])
+            with open(os.path.join(out, 'index.csv')) as f:
+                lines = f.read().splitlines()
+            self.assertEqual(lines[0], 'date,piece,kind,folder,note,tiktok,instagram,youtube,pinterest,pinterest_fr')
+            self.assertEqual(lines[2], '2026-12-23,v4,video,2026-12-23-v4-one-dot-each,after V1,,,,,')
+            # What Charles ticked stays when a part of the lot is built again.
+            with open(os.path.join(out, 'index.csv'), 'w') as f:
+                f.write('\n'.join([lines[0], lines[1][:-4] + 'x,,,,', lines[2]]) + '\n')      # tiktok ticked
+            publish.build(lot[1:], out, 'fr', make, lot)
+            with open(os.path.join(out, 'index.csv')) as f:
+                again = f.read().splitlines()
+            self.assertEqual(len(again), 3)
+            self.assertEqual(again[1], '2026-12-22,v1,video,2026-12-22-v1-one-dot-a-day,,x,,,,')
+            self.assertIn('pinterest-fr.txt', os.listdir(os.path.join(out, '2026-12-23-v4-one-dot-each')))
+
+    def test_a_post_nothing_was_made_for_is_an_error_not_an_empty_folder(self):
+        with tempfile.TemporaryDirectory() as out:
+            with self.assertRaisesRegex(ValueError, 'nothing to upload was made'):
+                publish.build([a_post()], out, 'en', lambda post, lang, directory: [])
+            with self.assertRaisesRegex(ValueError, 'v1-en.mp4 missing'):
+                publish.build([a_post()], out, 'en', lambda post, lang, directory: ['v1-en.mp4'])
+
+    def test_a_wrong_text_stops_the_lot_before_anything_is_rendered(self):
+        made = []
+        bad = a_post(date='2026-12-23', piece='v4', name='x')
+        bad['words']['en']['tags'] = list('abcdef')
+        with tempfile.TemporaryDirectory() as out:
+            with self.assertRaises(ValueError):
+                publish.build([a_post(), bad], out, 'en', lambda post, lang, directory: made.append(post['piece']))
+        self.assertEqual(made, [])
 
 
 class Master(unittest.TestCase):

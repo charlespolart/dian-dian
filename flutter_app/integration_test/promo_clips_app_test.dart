@@ -22,9 +22,13 @@ import 'package:integration_test/integration_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:provider/provider.dart';
+
 import 'package:dian_dian/data/tips.dart';
 import 'package:dian_dian/main.dart' as app;
+import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/services/api_service.dart';
+import 'package:dian_dian/widgets/cell_editor_dialog.dart';
 import 'package:dian_dian/widgets/press_scale.dart';
 
 const _email = String.fromEnvironment('SHOT_EMAIL');
@@ -74,6 +78,13 @@ Finder _chip(String label) => find.ancestor(of: find.text(label), matching: find
 
 /// The tracker's back arrow, in its top bar.
 Finder _back() => find.ancestor(of: find.text('<'), matching: find.byType(PressScale)).first;
+
+/// A text of the app in the language it runs in (a button to find).
+String _word(WidgetTester tester, String key) =>
+    Provider.of<LanguageProvider>(tester.element(find.byType(app.AppShell)), listen: false).t(key);
+
+/// Notes an instant of the scene that is no gesture (a hold begins).
+Future<void> note(String label) => _ask('/mark?label=$label&x=0&y=0');
 
 Future<void> settleFor(WidgetTester tester, Duration total) async {
   final end = DateTime.now().add(total);
@@ -167,6 +178,14 @@ void main() {
         await _weekYearHome(tester, mood, account.labels('mood'));
       case 'three-dots':
         await _threeDots(tester, account);
+      case 'zoom':
+        await _zoom(tester, account);
+      case 'note':
+        await _note(tester, account);
+      case 'new-year':
+        await _newYear(tester, account);
+      case 'years':
+        await _years(tester, account);
       default:
         fail('no such clip: "$_clip"');
     }
@@ -179,9 +198,7 @@ void main() {
 /// whose seven days are today or earlier (this one on a Sunday, the one
 /// before otherwise), which the seed left empty (`--empty-from`, its Monday).
 Future<void> _weekYearHome(WidgetTester tester, String mood, List<String> labels) async {
-  await tester.tap(find.text(mood).first);
-  await waitFor(tester, find.byKey(const Key('zoom.level.week')));
-  await settleFor(tester, const Duration(seconds: 2));
+  await _open(tester, mood);
   await tester.tap(find.byKey(const Key('zoom.level.week')));
   await settleFor(tester, const Duration(seconds: 3));
   if (DateTime.now().weekday != DateTime.sunday) {
@@ -247,5 +264,110 @@ Future<void> _threeDots(WidgetTester tester, _Account account) async {
   }
   // Long enough for a last caption to be read over the list.
   await settleFor(tester, const Duration(milliseconds: 2600));
+  await recStop();
+}
+
+/// Opens a tracker from the list, off the record, and waits for its screen.
+Future<void> _open(WidgetTester tester, String title) async {
+  await tester.tap(find.text(title).first);
+  await waitFor(tester, find.byKey(const Key('zoom.level.week')));
+  await settleFor(tester, const Duration(seconds: 2));
+}
+
+/// From the year to today (V6): Sleep's year, its month, its week with the
+/// selector, today's dot placed in the week, and back to the year.
+/// Seed: `--only=mood,sleep,reading` (today empty).
+Future<void> _zoom(WidgetTester tester, _Account account) async {
+  final today = DateTime.now();
+  expect(account.noted('sleep', today.year).contains((today.month, today.day)), isFalse, reason: 'sleep already has today: seed the account again');
+  await _open(tester, account.title('sleep'));
+  await recStart('zoom');
+  await settleFor(tester, const Duration(milliseconds: 1800));
+  await touch(tester, tester.getCenter(find.byKey(const Key('zoom.level.month'))), 'month', 'panel_open');
+  await settleFor(tester, const Duration(milliseconds: 2200));
+  await touch(tester, tester.getCenter(find.byKey(const Key('zoom.level.week'))), 'week', 'panel_open');
+  await settleFor(tester, const Duration(milliseconds: 2000));
+  await touch(tester, tester.getCenter(_chip(account.labels('sleep')[1])), 'legend', 'select');
+  await settleFor(tester, const Duration(milliseconds: 350));
+  await touch(tester, tester.getCenter(find.byKey(Key('week.dot.${today.weekday - 1}'))), 'day', 'dot_fill');
+  await settleFor(tester, const Duration(milliseconds: 1500));
+  await touch(tester, tester.getCenter(find.byKey(const Key('zoom.level.year'))), 'year', 'panel_close');
+  await settleFor(tester, const Duration(milliseconds: 3600));
+  await recStop();
+}
+
+/// A note on a dot (V5): Mood's week, today's line opens the day's editor,
+/// a colour, a note typed, OK; then the year, where the dot keeps its mark.
+/// Seed: `--only=mood,sleep,reading` (today empty).
+Future<void> _note(WidgetTester tester, _Account account) async {
+  final today = DateTime.now();
+  expect(account.noted('mood', today.year).contains((today.month, today.day)), isFalse, reason: 'mood already has today: seed the account again');
+  const texts = {'en': 'Long walk, good coffee', 'fr': 'Grande balade, bon café'};
+  final text = texts[_prefix] ?? texts['en']!;
+  await _open(tester, account.title('mood'));
+  await tester.tap(find.byKey(const Key('zoom.level.week')));
+  await settleFor(tester, const Duration(seconds: 3));
+  final dialog = find.byType(CellEditorDialog);
+
+  await recStart('note');
+  await settleFor(tester, const Duration(milliseconds: 1500));
+  await touch(tester, tester.getCenter(find.byKey(Key('week.dot.${today.weekday - 1}'))), 'open', 'dialog_open');
+  await waitFor(tester, dialog);
+  await settleFor(tester, const Duration(milliseconds: 1100));
+  await touch(tester, tester.getCenter(find.descendant(of: dialog, matching: find.text(account.labels('mood')[1]))), 'pick', 'select');
+  await settleFor(tester, const Duration(milliseconds: 700));
+  final field = find.descendant(of: dialog, matching: find.byType(TextField));
+  await touch(tester, tester.getCenter(field), 'field', '');
+  await settleFor(tester, const Duration(milliseconds: 500));
+  await note('type');
+  for (var n = 1; n <= text.length; n++) {
+    await tester.enterText(field, text.substring(0, n));
+    await settleFor(tester, const Duration(milliseconds: 55));
+  }
+  await note('typed');
+  await settleFor(tester, const Duration(milliseconds: 900));
+  await touch(tester, tester.getCenter(find.descendant(of: dialog, matching: find.text(_word(tester, 'common.ok')))), 'ok', 'dot_fill');
+  await settleFor(tester, const Duration(milliseconds: 2200));
+  await touch(tester, tester.getCenter(find.byKey(const Key('zoom.level.year'))), 'year', 'panel_close');
+  await settleFor(tester, const Duration(milliseconds: 3600));
+  await recStop();
+}
+
+/// The new year (V2): Mood's year, the period's arrow to the next one — its
+/// grid is empty —, the first dot on 1 January, then January alone.
+/// Seed: any (the next year must be empty).
+Future<void> _newYear(WidgetTester tester, _Account account) async {
+  final next = DateTime.now().year + 1;
+  expect(account.noted('mood', next), isEmpty, reason: 'mood already has days in $next: seed the account again');
+  await _open(tester, account.title('mood'));
+  await recStart('new-year');
+  await settleFor(tester, const Duration(milliseconds: 2400));
+  await touch(tester, tester.getCenter(find.descendant(of: find.byKey(const Key('zoom.period')), matching: find.text('>'))), 'next', 'step_next');
+  await settleFor(tester, const Duration(milliseconds: 3000));
+  await touch(tester, tester.getCenter(_chip(account.labels('mood')[1])), 'legend', 'select');
+  await settleFor(tester, const Duration(milliseconds: 350));
+  await touch(tester, tester.getCenter(find.byKey(const Key('grid.day.1-1')).last), 'day', 'dot_fill');
+  await settleFor(tester, const Duration(milliseconds: 1800));
+  await touch(tester, tester.getCenter(find.byKey(const Key('grid.month.1')).last), 'january', 'panel_open');
+  await settleFor(tester, const Duration(milliseconds: 3600));
+  await recStop();
+}
+
+/// Each tracker's year, held still (V8, V9, and stills): from the list,
+/// open, six seconds, back.
+/// Seed: `--only=mood,sleep,reading`.
+Future<void> _years(WidgetTester tester, _Account account) async {
+  await recStart('years');
+  await settleFor(tester, const Duration(milliseconds: 1000));
+  var i = 0;
+  for (final template in const ['mood', 'sleep', 'reading']) {
+    await touch(tester, tester.getCenter(find.text(account.title(template)).first), 'open-$i', 'tracker_open');
+    await settleFor(tester, const Duration(milliseconds: 1500));
+    await note('still-$i');
+    await settleFor(tester, const Duration(milliseconds: 6000));
+    await touch(tester, tester.getCenter(_back()), 'back-$i', 'tracker_close');
+    await settleFor(tester, const Duration(milliseconds: 1300));
+    i++;
+  }
   await recStop();
 }
