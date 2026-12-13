@@ -259,15 +259,18 @@ def video(images, path, seconds=SLIDE):
     return render.encode(frames(), sound, path)
 
 
-def publish(piece, lang, directory, load=still):
+def publish(piece, lang, directory, load=still, feed=True):
     """Writes a slideshow's files into `directory`: the tall slides
-    (`<piece>-<lang>-01.jpg` …), the feed ones under `instagram/`, and the
-    video of the tall ones. Returns their names."""
+    (`<piece>-<lang>-01.jpg` …), the feed ones under `instagram/` (unless
+    `feed` is off: a language that goes to Pinterest alone has no use for
+    them), and the video of the tall ones. Returns their names."""
     names = []
     tall = [image for image, _ in compose(piece, lang, 'tall', load)]
-    feed = [image for image, _ in compose(piece, lang, 'feed', load)]
-    os.makedirs(os.path.join(directory, 'instagram'), exist_ok=True)
-    for sub, images in (('', tall), ('instagram', feed)):
+    sets = [('', tall)]
+    if feed:
+        sets.append(('instagram', [image for image, _ in compose(piece, lang, 'feed', load)]))
+        os.makedirs(os.path.join(directory, 'instagram'), exist_ok=True)
+    for sub, images in sets:
         for n, image in enumerate(images, 1):
             name = os.path.join(sub, f'{piece}-{lang}-{n:02d}.jpg')
             image.save(os.path.join(directory, name), quality=93, subsampling=0)

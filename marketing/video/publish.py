@@ -149,7 +149,7 @@ def make(post, lang, directory):
             raise ValueError(f"{path}: {'; '.join(problems)}")
         return [os.path.basename(path), os.path.splitext(os.path.basename(path))[0] + '.jpg']
     from . import slides
-    return slides.publish(post['piece'], lang, directory)
+    return slides.publish(post['piece'], lang, directory, feed=lang == 'en')      # Instagram is English alone
 
 
 def main():

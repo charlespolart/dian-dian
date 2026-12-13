@@ -3,6 +3,7 @@ from datetime import date
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 from PIL import Image
@@ -417,6 +418,16 @@ class Slides(unittest.TestCase):
             bottom = fmt['screen'] + round((source.SIZE[1] - slides.CUT) * fmt['scale'])
             if bottom < fmt['size'][1]:
                 self.assertEqual(tuple(image[bottom - 8, mid]), (200, 10, 10), kind)
+
+    def test_a_slideshow_is_published_tall_for_instagram_and_as_a_video_french_without_instagram(self):
+        short = {'dx': [slides.SLIDESHOWS['d6'][0] | {'cover': 'x'}, slides.END]}
+        with mock.patch.dict(slides.SLIDESHOWS, short), mock.patch.object(slides, 'video', lambda images, path: open(path, 'w').close()):
+            with tempfile.TemporaryDirectory() as out:
+                self.assertEqual(slides.publish('dx', 'en', out, a_screen),
+                                 ['dx-en-01.jpg', 'dx-en-02.jpg', 'instagram/dx-en-01.jpg', 'instagram/dx-en-02.jpg', 'dx-en.mp4'])
+                self.assertEqual(Image.open(os.path.join(out, 'instagram', 'dx-en-01.jpg')).size, (1080, 1350))
+                self.assertEqual(slides.publish('dx', 'fr', out, a_screen, feed=False), ['dx-fr-01.jpg', 'dx-fr-02.jpg', 'dx-fr.mp4'])
+                self.assertFalse(os.path.exists(os.path.join(out, 'instagram', 'dx-fr-01.jpg')))
 
     def test_a_missing_still_names_the_scene_to_capture(self):
         with tempfile.TemporaryDirectory() as raw:
