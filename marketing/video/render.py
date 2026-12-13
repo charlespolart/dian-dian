@@ -145,6 +145,12 @@ def framed(frame, ground, win):
     return view(Image.fromarray(laid(frame, ground, win)), win, win)
 
 
+def instants(marks, start, speed=1):
+    """When each mark falls in the video, in seconds: {label: seconds}. A
+    recording played `speed` times faster brings its marks that much closer."""
+    return {m['label']: (m['t'] - start) / speed for m in marks}
+
+
 def cut(journal, spec):
     """The part of a recording a video uses: (start, seconds, marks). It
     runs from `lead` seconds before its first mark to `tail` after its last
@@ -166,10 +172,10 @@ def cut(journal, spec):
 def caption(c, lang):
     """A caption's sticker and its centre. Its text is as large as its place
     allows inside the safe box (a caption off the frame's centre has less
-    room); a sticker above or below the box: ValueError, never a caption
-    under a platform's buttons."""
+    room), or of the `size` it asks for (a small label); a sticker above or
+    below the box: ValueError, never a caption under a platform's buttons."""
     x, y = c.get('x', draw.W // 2), c['y']
-    image = draw.sticker(c['text'][lang], 2 * min(x - draw.SAFE[0], draw.SAFE[2] - x))
+    image = draw.sticker(c['text'][lang], 2 * min(x - draw.SAFE[0], draw.SAFE[2] - x), c.get('size'))
     top = y - image.height // 2
     if top < draw.SAFE[1] or top + image.height > draw.SAFE[3]:
         raise ValueError(f"outside the safe box ({draw.SAFE[1]}-{draw.SAFE[3]}) at y {y}: {c['text'][lang]!r}")
@@ -272,15 +278,20 @@ def render(spec, lang, out_path, raw_dir=RAW):
         journal = json.load(f)['marks']
     # The app's part: what is read from the recording, then its last picture
     # held still (`hold`: the recording itself goes on to something else).
+    # `speed`: one frame read in so many (a time-lapse).
     start, moving, journal = cut(journal, spec)
-    length = moving + spec.get('hold', 0)
-    first_frame, n_read, n_app, n_end = int(round(start * FPS)), int(round(moving * FPS)), int(round(length * FPS)), int(round(spec['end_card'] * FPS))
-    noted = {m['label']: m['t'] - start for m in journal}
+    speed = spec.get('speed', 1)
+    length = moving / speed + spec.get('hold', 0)
+    first_frame, n_read, n_app, n_end = int(round(start * FPS)), int(round(moving / speed * FPS)), int(round(length * FPS)), int(round(spec['end_card'] * FPS))
+    noted = instants(journal, start, speed)
     cam = camera(spec['frame'], noted, length, source.probe(raw + '.mov'))
     box = reach(cam, n_app)
     captions = [(image, anchor(c['from'], noted, length), anchor(c['to'], noted, length), x, y)
                 for c in spec['captions'] for image, x, y in [caption(c, lang)]]
-    tracks = {m['label']: [] for m in journal}
+    # Only a mark with a sound is looked for on the screen: the others are
+    # instants for the captions and the frame (a hold, the start of a typing).
+    sounded = [m for m in journal if m['sound']]
+    tracks = {m['label']: [] for m in sounded}
     state = {}
 
     def pictures():
@@ -306,13 +317,13 @@ def render(spec, lang, out_path, raw_dir=RAW):
 
         read = 0
         for i, frame in enumerate(source.frames(raw + '.mov')):
-            if i < first_frame:
+            if i < first_frame or (i - first_frame) % speed:
                 continue
-            k = i - first_frame
+            k = (i - first_frame) // speed
             if k >= n_read:
                 break
             read += 1
-            for m in journal:
+            for m in sounded:
                 tracks[m['label']].append(source.patch(frame, m['x'], m['y']))
             if same is None or not np.array_equal(same, frame):
                 same = frame.copy()
@@ -350,16 +361,15 @@ def render(spec, lang, out_path, raw_dir=RAW):
                 f.write(image.tobytes())
             kept.append(p)
         events, shown = [], {}
-        for m in journal:
-            shown[m['label']] = source.change_time(tracks[m['label']], m['t'] - start, m['label'])
+        for m in sounded:
+            shown[m['label']] = source.change_time(tracks[m['label']], noted[m['label']], m['label'])
         # A dot's sound is the instant its colour appears. A choice in the
         # legend sounds when the finger lifts, as a dot does: the dots' own
         # delay after their note is used for it.
-        dots = [shown[m['label']] - (m['t'] - start) for m in journal if m['sound'] == 'dot_fill']
+        dots = [shown[m['label']] - noted[m['label']] for m in sounded if m['sound'] == 'dot_fill']
         delay = float(np.median(dots)) if dots else 0.0
-        for m in journal:
-            if m['sound']:
-                events.append((shown[m['label']] if m['sound'] == 'dot_fill' or not dots else m['t'] - start + delay, m['sound']))
+        for m in sounded:
+            events.append((shown[m['label']] if m['sound'] == 'dot_fill' or not dots else noted[m['label']] + delay, m['sound']))
         events += caption_sounds(spec['captions'], noted, length)
         events.append((length + draw.END_SOUND_AT, 'tracker_create'))
         sound = mix(events, length + spec['end_card'])

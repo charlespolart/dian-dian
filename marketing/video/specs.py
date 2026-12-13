@@ -41,4 +41,39 @@ VIDEOS = {
         ],
         'end_card': 1.7,
     },
+    # V4: three trackers, one dot each. On a tracker's screen a caption has
+    # one free place inside the safe box: across the grid at the height where
+    # the side panel is empty (between its EDIT button and TODAY), under
+    # today's line. The list has paper there. So the captions sit there for
+    # the whole video.
+    'v4': {
+        'source': 'three-dots',
+        'lead': 1.0,
+        'tail': 3.2,
+        'frame': {'top': 170, 'scale': 0.75},
+        'captions': [
+            {'text': {'en': 'Mood. Sleep.\nReading.', 'fr': 'Humeur. Sommeil.\nLecture.'},
+             'from': ('start', 0), 'to': ('mark', 'back-2', 0.05), 'y': 1045},
+            {'text': {'en': 'One dot each.', 'fr': 'Un point chacun.'},
+             'from': ('mark', 'back-2', 0.9), 'to': ('end', 0), 'y': 1045, 'sound': 'press'},
+        ],
+        'end_card': 1.7,
+    },
+    # V12: the same recording, its first tracker alone, the list held at the
+    # end. Short by its idea (the habit takes five seconds).
+    'v12': {
+        'source': 'three-dots',
+        'first': 'open-0', 'last': 'back-0',
+        'lead': 1.0,
+        'tail': 0.9,
+        'hold': 2.4,
+        'frame': {'top': 170, 'scale': 0.75},
+        'captions': [
+            {'text': {'en': 'The 5-second\nhabit.', 'fr': "L'habitude de\n5 secondes."},
+             'from': ('start', 0), 'to': ('mark', 'back-0', 0.05), 'y': 1045},
+            {'text': {'en': 'Open. One dot.\nDone.', 'fr': 'Ouvrir. Un point.\nFini.'},
+             'from': ('mark', 'back-0', 0.9), 'to': ('end', 0), 'y': 1045, 'sound': 'press'},
+        ],
+        'end_card': 1.7,
+    },
 }

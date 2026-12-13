@@ -11,7 +11,8 @@
 // them the test is skipped.
 //
 // A scene only shows what someone can do in the app on the day of the
-// capture: no day in the future, no clock moved.
+// capture: no clock moved, no day put in the account ahead of its date.
+// Each scene says which seed it needs and refuses another starting state.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -43,6 +44,36 @@ const _usages = [
 /// Mood template's legend (0 Great … 4 Low) — the row of dots of the App
 /// Store header, its last one filled.
 const _weekMoods = [3, 2, 1, 1, 4, 2, 0];
+
+/// What a scene knows of the account before the app starts: its trackers,
+/// their legends, the days noted (the server's copy).
+class _Account {
+  _Account(this.pages, this.legends, this.cells);
+  final List<Map<String, dynamic>> pages, legends;
+  final Map<String, dynamic> cells;
+
+  Map<String, dynamic> page(String template) =>
+      pages.firstWhere((p) => p['template'] == template, orElse: () => throw TestFailure('no $template tracker on this account: seed it again'));
+  String title(String template) => page(template)['title'] as String;
+  List<String> labels(String template) => [
+        for (final l in legends.where((l) => l['pageId'] == page(template)['id']).toList()
+          ..sort((a, b) => (a['position'] as int).compareTo(b['position'] as int)))
+          l['label'] as String,
+      ];
+
+  /// The days noted of a tracker in a year, as (month, day).
+  Set<(int, int)> noted(String template, int year) => {
+        for (final c in ((cells[page(template)['id']] as List?) ?? const []).cast<List>())
+          if (c[0] == year) (c[1] as int, c[2] as int),
+      };
+}
+
+/// The legend's chip of a label in the tracker's side panel (a day's own
+/// line writes its label in capitals: another text).
+Finder _chip(String label) => find.ancestor(of: find.text(label), matching: find.byType(PressScale)).first;
+
+/// The tracker's back arrow, in its top bar.
+Finder _back() => find.ancestor(of: find.text('<'), matching: find.byType(PressScale)).first;
 
 Future<void> settleFor(WidgetTester tester, Duration total) async {
   final end = DateTime.now().add(total);
@@ -100,20 +131,18 @@ void main() {
     final session = jsonDecode(login.body) as Map<String, dynamic>;
     final copy = jsonDecode((await http.get(Uri.parse('$base/api/sync?since=0'), headers: {'Authorization': 'Bearer ${session['accessToken']}'})).body)
         as Map<String, dynamic>;
-    final pages = (copy['pages'] as List).cast<Map<String, dynamic>>();
-    final legends = (copy['legends'] as List).cast<Map<String, dynamic>>();
-    Map<String, dynamic> pageOf(String template) => pages.firstWhere((p) => p['template'] == template);
-    List<String> labelsOf(String template) => [
-          for (final l in legends.where((l) => l['pageId'] == pageOf(template)['id']).toList()
-            ..sort((a, b) => (a['position'] as int).compareTo(b['position'] as int)))
-            l['label'] as String,
-        ];
+    final account = _Account((copy['pages'] as List).cast<Map<String, dynamic>>(), (copy['legends'] as List).cast<Map<String, dynamic>>(),
+        (copy['cells'] as Map).cast<String, dynamic>());
 
-    // What's new of this version, every tip and the reminders' question, as seen already.
+    // What's new of this version, every tip and the reminders' question, as
+    // seen already; and the Premium pop-up, which opens by itself once today
+    // is coloured on a free account, as shown today already.
     final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now();
     await prefs.setString('whats_new_seen_version', (await PackageInfo.fromPlatform()).version);
     await prefs.setString(tipKeys(session['userId'] as String)[0], jsonEncode({for (final u in _usages) u: 5}));
     await prefs.setString('reminders_prompt', 'done');
+    await prefs.setString('paywall_seen_day', DateTime(now.year, now.month, now.day).toIso8601String());
     await prefs.setString('app_language', 'en');
 
     app.main();
@@ -129,13 +158,15 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), _email);
     await tester.enterText(find.byType(TextField).at(1), _password);
     await tester.tap(find.text('Log in').last);
-    final mood = pageOf('mood')['title'] as String;
+    final mood = account.title('mood');
     await waitFor(tester, find.text(mood), timeout: const Duration(seconds: 40));
     await settleFor(tester, const Duration(seconds: 5));
 
     switch (_clip) {
       case 'week-year-home':
-        await _weekYearHome(tester, mood, labelsOf('mood'));
+        await _weekYearHome(tester, mood, account.labels('mood'));
+      case 'three-dots':
+        await _threeDots(tester, account);
       default:
         fail('no such clip: "$_clip"');
     }
@@ -160,16 +191,13 @@ Future<void> _weekYearHome(WidgetTester tester, String mood, List<String> labels
   // The seed must have left the week empty: on a filled day the brush does
   // nothing and the day's editor opens.
   expect(find.text('NOT NOTED YET'), findsNWidgets(7), reason: 'the week is not empty: seed the account again (--empty-from)');
-  // The legend's chip of a label: the side panel's, not a day's own line.
-  Finder chip(String label) => find.ancestor(of: find.text(label), matching: find.byType(PressScale)).first;
-
   await recStart('week-year-home');
   await settleFor(tester, const Duration(milliseconds: 1200));
   int? brush;
   for (var i = 0; i < 7; i++) {
     final wanted = _weekMoods[i];
     if (brush != wanted) {
-      await touch(tester, tester.getCenter(chip(labels[wanted])), 'legend-$i', 'select');
+      await touch(tester, tester.getCenter(_chip(labels[wanted])), 'legend-$i', 'select');
       brush = wanted;
       await settleFor(tester, const Duration(milliseconds: 260));
     }
@@ -182,8 +210,42 @@ Future<void> _weekYearHome(WidgetTester tester, String mood, List<String> labels
   await touch(tester, tester.getCenter(find.byKey(const Key('zoom.level.year'))), 'year', 'panel_close');
   await settleFor(tester, const Duration(milliseconds: 3600));
   // Back to the trackers: the top bar's arrow.
-  await touch(tester, tester.getCenter(find.text('<').first), 'back', 'tracker_close');
+  await touch(tester, tester.getCenter(_back()), 'back', 'tracker_close');
   // Long enough for a last caption to be read over the list.
   await settleFor(tester, const Duration(milliseconds: 4200));
+  await recStop();
+}
+
+/// One dot each (V4; its first tracker alone is V12): from the list, each
+/// tracker in turn — open it, choose a colour in its legend, today's dot in
+/// the year's grid, back to the list.
+/// Seed: `--only=mood,sleep,reading` (it fills up to yesterday: today is
+/// empty in each).
+Future<void> _threeDots(WidgetTester tester, _Account account) async {
+  final today = DateTime.now();
+  // The colour each tracker gets today, as a position in its legend.
+  const picks = {'mood': 1, 'sleep': 1, 'reading': 0};
+  for (final template in picks.keys) {
+    expect(account.noted(template, today.year).contains((today.month, today.day)), isFalse,
+        reason: '$template already has today: seed the account again');
+  }
+  await recStart('three-dots');
+  await settleFor(tester, const Duration(milliseconds: 1100));
+  var i = 0;
+  for (final pick in picks.entries) {
+    await touch(tester, tester.getCenter(find.text(account.title(pick.key)).first), 'open-$i', 'tracker_open');
+    // The screens' morph, then the tracker's controls coming in: a tap
+    // before that is dropped.
+    await settleFor(tester, const Duration(milliseconds: 1250));
+    await touch(tester, tester.getCenter(_chip(account.labels(pick.key)[pick.value])), 'legend-$i', 'select');
+    await settleFor(tester, const Duration(milliseconds: 320));
+    await touch(tester, tester.getCenter(find.byKey(const Key('grid.today'))), 'day-$i', 'dot_fill');
+    await settleFor(tester, const Duration(milliseconds: 850));
+    await touch(tester, tester.getCenter(_back()), 'back-$i', 'tracker_close');
+    await settleFor(tester, const Duration(milliseconds: 1050));
+    i++;
+  }
+  // Long enough for a last caption to be read over the list.
+  await settleFor(tester, const Duration(milliseconds: 2600));
   await recStop();
 }

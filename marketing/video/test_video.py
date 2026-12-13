@@ -53,7 +53,7 @@ class Text(unittest.TestCase):
             for c in spec['captions']:
                 for lang, text in c['text'].items():
                     image, x, y = render.caption(c, lang)
-                    ink = image.width - 80                      # the sticker's side padding
+                    ink = image.width - 2 * image.info['pad']
                     self.assertGreaterEqual(x - ink / 2, draw.SAFE[0], (name, lang, text))
                     self.assertLessEqual(x + ink / 2, draw.SAFE[2], (name, lang, text))
                     self.assertGreaterEqual(y - image.height // 2, draw.SAFE[1], (name, lang, text))
@@ -64,7 +64,17 @@ class Text(unittest.TestCase):
         centred, _, _ = render.caption({'text': text, 'y': 900}, 'fr')
         aside, x, _ = render.caption({'text': text, 'x': 600, 'y': 900}, 'fr')
         self.assertLess(aside.width, centred.width)
-        self.assertLessEqual(x + (aside.width - 80) / 2, draw.SAFE[2])
+        self.assertLessEqual(x + (aside.width - 2 * aside.info['pad']) / 2, draw.SAFE[2])
+
+    def test_a_label_takes_the_size_it_asks_for_or_is_refused(self):
+        label, _, _ = render.caption({'text': {'en': 'time-lapse'}, 'x': 200, 'y': 400, 'size': 24}, 'en')
+        fitted, _, _ = render.caption({'text': {'en': 'time-lapse'}, 'y': 400}, 'en')
+        self.assertLess(label.height, fitted.height / 2)
+        self.assertLess(label.info['pad'], fitted.info['pad'])
+        with self.assertRaisesRegex(ValueError, 'multiples of 8'):
+            render.caption({'text': {'en': 'time-lapse'}, 'y': 400, 'size': 20}, 'en')
+        with self.assertRaisesRegex(ValueError, 'too wide'):
+            render.caption({'text': {'en': 'a label much too long for its corner'}, 'x': 120, 'y': 400, 'size': 24}, 'en')
 
     def test_a_caption_above_or_below_the_safe_box_is_refused(self):
         for y in (280, 1120):
@@ -178,6 +188,11 @@ class Framing(unittest.TestCase):
             render.cut(journal, {'lead': 0.5, 'tail': 1.0, 'first': 'z'})
         with self.assertRaisesRegex(ValueError, 'comes before'):
             render.cut(journal, {'lead': 0.5, 'tail': 1.0, 'first': 'c', 'last': 'a'})
+
+    def test_a_recording_played_faster_brings_its_marks_closer(self):
+        marks = [{'label': 'a', 't': 3.0}, {'label': 'b', 't': 9.0}]
+        self.assertEqual(render.instants(marks, 1.0), {'a': 2.0, 'b': 8.0})
+        self.assertEqual(render.instants(marks, 1.0, 4), {'a': 0.5, 'b': 2.0})
 
     def test_paper_under_a_veil_is_still_paper_a_flat_colour_or_a_content_is_not(self):
         tile = np.full((48, 48, 3), (244, 238, 207), np.uint8)

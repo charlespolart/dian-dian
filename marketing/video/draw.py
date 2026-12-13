@@ -48,13 +48,22 @@ def fit_text(text, max_width=TEXT_WIDTH, sizes=(64, 56, 48, 40), fill=CARD, font
     raise ValueError(f'too wide for {max_width} px at {sizes[-1]} px: {text!r}')
 
 
-def sticker(text, max_width=TEXT_WIDTH):
-    """A caption: the text, cream on the app's ink colour, in a rounded box."""
-    ink = fit_text(text, max_width)
-    pad_x, pad_y = 40, 26
+def sticker(text, max_width=TEXT_WIDTH, size=None):
+    """A caption: the text, cream on the app's ink colour, in a rounded box.
+    The text takes the largest size that fits `max_width`, or `size` when one
+    is asked (a small label: « time-lapse »), refused if it does not fit.
+    The box's side padding is kept in `info['pad']`."""
+    if size is None:
+        ink = fit_text(text, max_width)
+    else:
+        ink = text_image(text, size, CARD)
+        if ink.width > max_width:
+            raise ValueError(f'too wide for {max_width} px at {size} px: {text!r}')
+    pad_x, pad_y, radius = (40, 26, 22) if size is None or size >= 40 else (size * 5 // 8, size * 3 // 8, size // 3)
     img = Image.new('RGBA', (ink.width + 2 * pad_x, ink.height + 2 * pad_y), (0, 0, 0, 0))
-    ImageDraw.Draw(img).rounded_rectangle([0, 0, img.width - 1, img.height - 1], radius=22, fill=TEXT)
+    ImageDraw.Draw(img).rounded_rectangle([0, 0, img.width - 1, img.height - 1], radius=radius, fill=TEXT)
     img.alpha_composite(ink, (pad_x, pad_y))
+    img.info['pad'] = pad_x
     return img
 
 
