@@ -293,6 +293,36 @@ fonction Premium montrée (stats de V11) est dite Premium dans la légende.
   pas (pas d'image générée), le second des couleurs que l'app ne propose pas
   telles quelles.
 
+### Tel que construit (2026-12-13)
+
+Ce qui s'écarte des deux tableaux ci-dessus, et pourquoi. Le détail est
+dans `marketing/video/specs.py` (vidéos), `slides.py` (diaporamas) et
+`lot.py` (dates et textes des publications).
+
+- **D3** s'appelle « 9 tracker ideas for 2027 » : l'app a neuf modèles, pas
+  douze, et le titre suit l'app.
+- **V2** finit sur « 364 to go. », **V6** sur « And back. » : une troisième
+  phrase là où la dernière partie de la vidéo restait sans texte.
+- **V11** dit « The full page is Premium. » à l'image, à la fin, et pas
+  seulement dans la légende de la publication : qui regarde sans lire la
+  légende le sait aussi. Elle est tournée sur le compte promo passé en
+  Premium pour la capture, puis remis en gratuit.
+- **V3** dure 16 s (une année remplie à la main en 64 s, montrée six fois
+  plus vite) et porte une petite étiquette « time-lapse » tant que l'image
+  est accélérée. Le premier jour de chaque mois garde son son.
+- **V12** fait 9 s : c'est son idée (« The 5-second habit »).
+- **V2 et V7** resserrent le cadre sur le premier point : un point parmi
+  365 est trop petit en plan large.
+- **Diaporamas** : un titre en grand sur une vraie capture qui sort par le
+  bas, puis une capture entière par image sous sa phrase. Deux formats,
+  recomposés et non recadrés : 1080×1920 (TikTok, Pinterest) et 1080×1350
+  (carrousel Instagram), plus une vidéo des images pour YouTube.
+- **Calendrier** : dix-huit pièces, une par jour du 22 décembre au 8
+  janvier. V8 le 31 décembre, V2 le 1er janvier ; V10 en dernier, le 8, et
+  seulement si la fiche Google Play est passée à la version sans annonces.
+- **Liens** : `utm_campaign=videos-en` ou `videos-fr`, un par réseau
+  (`utm_source`), comme les épingles.
+
 ## Ordre de construction
 
 1. **Une vidéo d'essai** (V1) de bout en bout, montrée à Charles avant tout
