@@ -245,6 +245,30 @@ class Sound(unittest.TestCase):
         self.assertEqual(np.abs(render.mix([], 1.0)).max(), 0.0)
 
 
+class Watch(unittest.TestCase):
+    JOURNAL = [{'t': 1.0, 'label': 'next', 'x': 232, 'y': 533, 'sound': 'step_next'},
+               {'t': 2.0, 'label': 'still', 'x': 0, 'y': 0, 'sound': ''},
+               {'t': 3.0, 'label': 'day', 'x': 425, 'y': 513, 'sound': 'dot_fill'}]
+
+    def test_a_gesture_is_looked_for_at_its_place_unless_the_video_names_another(self):
+        self.assertEqual([(m['label'], m['x'], m['y']) for m in render.watched(self.JOURNAL, {})],
+                         [('next', 232, 533), ('day', 425, 513)])
+        self.assertEqual([(m['label'], m['x'], m['y']) for m in render.watched(self.JOURNAL, {'watch': {'next': (425, 513)}})],
+                         [('next', 425, 513), ('day', 425, 513)])
+        self.assertEqual(self.JOURNAL[0]['x'], 232)        # the journal itself is left as it is
+
+    def test_a_watched_name_the_recording_does_not_hold_is_refused(self):
+        for name in ('nxet', 'still'):                     # a typo; a mark without a sound is never looked for
+            with self.assertRaisesRegex(ValueError, f'watch: no sounded mark named {name}'):
+                render.watched(self.JOURNAL, {'watch': {name: (1, 1)}})
+
+    def test_every_video_watches_only_marks_of_its_own_scene(self):
+        for name, spec in specs.VIDEOS.items():
+            self.assertLessEqual(len(spec.get('watch', {})), 3, name)
+            for place in spec.get('watch', {}).values():
+                self.assertTrue(0 <= place[0] < source.SIZE[0] and 0 <= place[1] < source.SIZE[1], name)
+
+
 def a_post(**changes):
     post = {'date': '2026-12-22', 'piece': 'v1', 'name': 'one-dot-a-day', 'kind': 'video',
             'words': {'en': {'line': 'One dot a day.', 'more': 'A year in pixels.', 'title': 'One dot a day', 'tags': ['yearinpixels', 'moodtracker']},

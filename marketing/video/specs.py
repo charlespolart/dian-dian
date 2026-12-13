@@ -76,4 +76,118 @@ VIDEOS = {
         ],
         'end_card': 1.7,
     },
+    # V8: Mood's year held still, and a slow move over it: close on its first
+    # months, down across the year, then back to the whole grid. The grid of
+    # the year view: columns x 424..1118, lines y 516..2404 on the screen, 63
+    # px apart.
+    'v8': {
+        'source': 'years',
+        'first': 'still-0', 'last': 'still-0',
+        'lead': 0.0,
+        'tail': 5.8,
+        'hold': 5.6,
+        'frame': [
+            {'at': ('start', 0.4), 'top': 430, 'scale': 1.5, 'x': 650},
+            {'at': ('start', 5.2), 'top': 1130, 'scale': 1.5, 'x': 890},
+            {'at': ('start', 8.2), 'top': 170, 'scale': 0.75},
+        ],
+        'captions': [
+            {'text': {'en': '2026,\nin pixels.', 'fr': '2026,\nen pixels.'},
+             'from': ('start', 0), 'to': ('start', 6.6), 'y': 700},
+            {'text': {'en': 'What will 2027\nlook like?', 'fr': 'À quoi ressemblera\n2027 ?'},
+             'from': ('start', 8.4), 'to': ('end', 0), 'y': 1045, 'sound': 'press'},
+        ],
+        'end_card': 1.7,
+    },
+    # V9: Sleep's year, text alone, the frame closing in slowly. The text
+    # sits where the side panel is empty while the panel is in the frame.
+    'v9': {
+        'source': 'years',
+        'first': 'still-1', 'last': 'still-1',
+        'lead': 0.0,
+        'tail': 5.8,
+        'hold': 4.4,
+        'frame': [
+            {'at': ('start', 0.3), 'top': 170, 'scale': 0.75},
+            {'at': ('start', 9.8), 'top': 400, 'scale': 1.1, 'x': 700},
+        ],
+        'captions': [
+            {'text': {'en': 'The year-in-pixels\npage of your\nbullet journal,', 'fr': 'La page year in pixels\nde votre\nbullet journal,'},
+             'from': ('start', 0), 'to': ('start', 5.0), 'y': 1030},
+            {'text': {'en': 'without\nthe markers.', 'fr': 'sans\nles feutres.'},
+             'from': ('start', 5.2), 'to': ('end', 0), 'y': 1030, 'sound': 'press'},
+        ],
+        'end_card': 1.7,
+    },
+    # V6: Sleep's year, month, week, today's dot, and the year again. In the
+    # month view the caption's band holds days to come (empty lines); in the
+    # week view one line fits under Thursday's.
+    'v6': {
+        'source': 'zoom',
+        'lead': 1.6,
+        'tail': 3.2,
+        'frame': {'top': 170, 'scale': 0.75},
+        'captions': [
+            {'text': {'en': 'Zoom from your\nyear to today.', 'fr': "Zoomez de l'année\nà aujourd'hui."},
+             'from': ('start', 0), 'to': ('mark', 'week', 0.05), 'y': 1045},
+            {'text': {'en': 'Today.', 'fr': "Aujourd'hui."},
+             'from': ('mark', 'week', 0.9), 'to': ('mark', 'year', 0.05), 'y': 996, 'sound': 'press'},
+            {'text': {'en': 'And back.', 'fr': 'Et retour.'},
+             'from': ('mark', 'year', 1.0), 'to': ('end', 0), 'y': 1045, 'sound': 'press'},
+        ],
+        'end_card': 1.7,
+    },
+    # V5: a note on today's dot. The day's editor opens over the middle of
+    # the screen (y 680..1875): the frame closes in on it while the note is
+    # typed, the hook above it (over Tuesday's line, which it covers whole
+    # before the editor opens); then it goes down to today's line, where the
+    # note now reads, and back to the whole screen for the year.
+    'v5': {
+        'source': 'note',
+        'lead': 1.3,
+        'tail': 3.3,
+        'frame': [
+            {'at': ('mark', 'open', 0.0), 'top': 170, 'scale': 0.75},
+            {'at': ('mark', 'open', 0.6), 'top': 170, 'scale': 1.0},
+            {'at': ('mark', 'ok', 0.1), 'top': 170, 'scale': 1.0},
+            {'at': ('mark', 'ok', 0.9), 'top': 950, 'scale': 1.0},
+            {'at': ('mark', 'year', -0.1), 'top': 950, 'scale': 1.0},
+            {'at': ('mark', 'year', 0.6), 'top': 170, 'scale': 0.75},
+        ],
+        'captions': [
+            {'text': {'en': 'Every dot can\nkeep a note.', 'fr': 'Chaque point peut\ngarder une note.'},
+             'from': ('start', 0), 'to': ('mark', 'ok', 0.05), 'x': 600, 'y': 425},
+            {'text': {'en': 'A year you can\nread back.', 'fr': 'Une année\nà relire.'},
+             'from': ('mark', 'year', 1.0), 'to': ('end', 0), 'y': 1045, 'sound': 'press'},
+        ],
+        'end_card': 1.7,
+    },
+    # V2: the new year. Mood's 2026, the period's arrow to 2027 (the app
+    # shows it, empty, and takes a dot there like anywhere), the first dot
+    # on 1 January, then January alone.
+    'v2': {
+        'source': 'new-year',
+        # The arrow looks the same before and after: its tap shows on the
+        # year's first day, coloured in 2026 and empty in 2027.
+        'watch': {'next': (425, 513)},
+        'lead': 2.0,
+        'tail': 3.3,
+        # The empty year is seen whole, then the frame closes in on its
+        # first days (the legend stays in it): one dot in 365 is small.
+        'frame': [
+            {'at': ('mark', 'next', 1.5), 'top': 170, 'scale': 0.75},
+            {'at': ('mark', 'legend', -0.3), 'top': 190, 'scale': 1.2, 'x': 500},
+        ],
+        'captions': [
+            {'text': {'en': 'January 1st.', 'fr': '1er janvier.'},
+             'from': ('start', 0), 'to': ('mark', 'next', 0.3), 'y': 1045},
+            # Once the frame has closed in, the legend fills the left of it:
+            # these two sit on the grid alone, on days that are empty.
+            {'text': {'en': '365 empty\ndots.', 'fr': '365 points\nvides.'},
+             'from': ('mark', 'next', 0.9), 'to': ('mark', 'day', 0.4), 'x': 642, 'y': 1000, 'sound': 'press'},
+            {'text': {'en': '364\nto go.', 'fr': 'Plus que\n364.'},
+             'from': ('mark', 'day', 1.0), 'to': ('end', 0), 'x': 642, 'y': 1000, 'sound': 'press'},
+        ],
+        'end_card': 1.7,
+    },
 }

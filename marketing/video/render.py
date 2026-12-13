@@ -30,6 +30,7 @@ FPS = source.FPS
 RATE = 44100                # the app's sounds; ffmpeg resamples to 48 kHz
 FADE = 0.15                 # a caption's fade, in and out
 PAPER = 48                  # the paper's dot grid on the screen, in pixels (16 pt)
+USUAL = 0.75                # the scale the end card's paper is drawn at (draw.paper)
 VEIL = 1.5                  # levels: a paper that changed by more is under a veil, by less it is the recording's grain
 
 
@@ -203,6 +204,19 @@ def opacity(t, start, end, length, fade=FADE):
     return max(0.0, min(rise, fall))
 
 
+def watched(journal, spec):
+    """The marks that carry a sound, each with the place where its gesture
+    shows. That place is the gesture's own unless the video's `watch` names
+    another: an arrow keeps its look while the page it turns changes, so the
+    tap is looked for on the page. A name in `watch` that the recording does
+    not hold is refused."""
+    watch = spec.get('watch', {})
+    unknown = sorted(set(watch) - {m['label'] for m in journal if m['sound']})
+    if unknown:
+        raise ValueError(f"watch: no sounded mark named {', '.join(unknown)} in the recording")
+    return [dict(m, x=watch[m['label']][0], y=watch[m['label']][1]) if m['label'] in watch else m for m in journal if m['sound']]
+
+
 LEVEL = 0.84                # the track's peak, -1.5 dBFS
 CAPTION_SOUND_AT = 0.06     # a caption's sound, this long after it starts to appear
 
@@ -290,7 +304,7 @@ def render(spec, lang, out_path, raw_dir=RAW):
                 for c in spec['captions'] for image, x, y in [caption(c, lang)]]
     # Only a mark with a sound is looked for on the screen: the others are
     # instants for the captions and the frame (a hold, the start of a typing).
-    sounded = [m for m in journal if m['sound']]
+    sounded = watched(journal, spec)
     tracks = {m['label']: [] for m in sounded}
     state = {}
 
@@ -329,8 +343,13 @@ def render(spec, lang, out_path, raw_dir=RAW):
                 same = frame.copy()
                 if tile is None:
                     state['first_tile'] = paper_tile(frame).copy()
-                    # The end card's paper: the one of the last window.
-                    state['paper'] = view(Image.fromarray(paper_around(frame, box)), box, cam((n_app - 1) / FPS))
+                    # The end card's paper: the one that goes on around
+                    # the screen at the videos' usual scale, so the screen
+                    # dissolves into its own paper; the card's own when the
+                    # video ends closer or wider (its dots keep one size
+                    # from a video to the next).
+                    last = cam((n_app - 1) / FPS)
+                    state['paper'] = view(Image.fromarray(paper_around(frame, box)), box, last) if abs(draw.W / last[2] - USUAL) < 0.001 else None
                 # The paper beside the screen follows the screen's own: a
                 # dialog's barrier dims it with the rest. The recording's
                 # grain (a level or two) is not a change.
