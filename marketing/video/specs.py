@@ -190,4 +190,81 @@ VIDEOS = {
         ],
         'end_card': 1.7,
     },
+    # V7: a tracker from a template, on the list's 2027. No caption while
+    # the creation's two windows are open: they fill the safe box. Then the
+    # frame closes in on the new tracker's first days, as V2 does.
+    'v7': {
+        'source': 'template',
+        # The list's arrow keeps its look: its tap shows on the Sleep card,
+        # full in 2026 and empty in 2027.
+        'watch': {'next': (571, 803)},
+        'lead': 1.2,
+        'tail': 3.3,
+        'frame': [
+            {'at': ('mark', 'create', 1.5), 'top': 170, 'scale': 0.75},
+            {'at': ('mark', 'legend', -0.3), 'top': 190, 'scale': 1.2, 'x': 500},
+        ],
+        'captions': [
+            {'text': {'en': 'Your 2027\ntracker,', 'fr': 'Votre tracker\n2027,'},
+             'from': ('start', 0), 'to': ('mark', 'plus', 0.1), 'y': 1045},
+            {'text': {'en': 'ready in\n10 seconds.', 'fr': 'prêt en\n10 secondes.'},
+             'from': ('mark', 'day', 0.9), 'to': ('end', 0), 'x': 642, 'y': 1000, 'sound': 'press'},
+        ],
+        'end_card': 1.7,
+    },
+    # V10: V1's scene on Sleep, under the three things the app does not
+    # ask for. Published once Google Play shows the version without ads.
+    'v10': {
+        'source': 'sleep-week',
+        'lead': 0.9,
+        'tail': 3.4,
+        'frame': {'top': 170, 'scale': 0.75},
+        'captions': [
+            {'text': {'en': 'No ads.', 'fr': 'Sans pub.'},
+             'from': ('start', 0), 'to': ('mark', 'year', 0.05), 'y': 996},
+            {'text': {'en': 'No account\nneeded.', 'fr': 'Sans compte.'},
+             'from': ('mark', 'year', 1.0), 'to': ('mark', 'back', 0.05), 'x': 600, 'y': 931, 'sound': 'press'},
+            {'text': {'en': 'Just dots.', 'fr': 'Juste\ndes points.'},
+             'from': ('mark', 'back', 1.0), 'to': ('end', 0), 'y': 931, 'sound': 'press'},
+        ],
+        'end_card': 1.7,
+    },
+    # V3: a year filled by hand, six times faster, and said so: the small
+    # label stays as long as the picture is speeded up, in the side panel's
+    # empty part (under EDIT, above the caption, clear of both). The first
+    # day of each month keeps its sound.
+    'v3': {
+        'source': 'year-lapse',
+        'speed': 6,
+        'last': 'filled',
+        'lead': 1.5,
+        'tail': 3.6,
+        'hold': 2.6,
+        'frame': {'top': 170, 'scale': 0.75},
+        'captions': [
+            {'text': {'en': 'time-lapse', 'fr': 'accéléré'},
+             'from': ('start', 0), 'to': ('mark', 'filled', 0.3), 'x': 240, 'y': 993, 'size': 24},
+            {'text': {'en': 'A whole year,', 'fr': 'Toute une année,'},
+             'from': ('start', 0), 'to': ('mark', 'month-7', 0.0), 'y': 1084},
+            {'text': {'en': 'one dot a day.', 'fr': 'un point par jour.'},
+             'from': ('mark', 'month-7', 0.5), 'to': ('end', 0), 'y': 1084, 'sound': 'press'},
+        ],
+        'end_card': 1.7,
+    },
+    # V11: the stats page of a Premium account, scrolled slowly — and said
+    # to be Premium on the picture, not in the post alone. The hook leaves
+    # before the page moves: a text over a text that scrolls reads badly.
+    'v11': {
+        'source': 'stats',
+        'lead': 1.7,
+        'tail': 2.5,
+        'frame': {'top': 170, 'scale': 0.75},
+        'captions': [
+            {'text': {'en': 'What 365 days\nlook like\nin numbers.', 'fr': '365 jours,\nen chiffres.'},
+             'from': ('start', 0), 'to': ('mark', 'scroll', 0.6), 'y': 1010},
+            {'text': {'en': 'The full page\nis Premium.', 'fr': 'La page complète\nest Premium.'},
+             'from': ('mark', 'end', 0.3), 'to': ('end', 0), 'y': 1045, 'sound': 'press'},
+        ],
+        'end_card': 1.7,
+    },
 }

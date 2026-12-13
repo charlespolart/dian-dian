@@ -112,23 +112,29 @@ def paper_around(first, win):
 
 def laid(frame, ground, win):
     """The frame of the recording laid in its window, at the screen's own
-    scale. Beside the screen the paper goes on — except on the lines where
-    the screen's own edge is not paper (the list's header, a band of another
-    colour across the screen): there the edge's colour goes on to the
-    window's side, as the band would on a wider screen."""
+    scale. Beside the screen the paper goes on — except on the lines of a
+    band, another colour across the whole screen (the list's header): there
+    the band's colour goes on to the window's sides, as it would on a wider
+    screen. A band shows the same colour, not paper, at both edges of the
+    screen: what passes one edge only (a page sliding in, a card crossing
+    it) is none, and the sides stay paper."""
     x0, y0, w, h = win
     canvas = ground.copy()
     sx0, sx1 = max(0, x0), min(frame.shape[1], x0 + w)
     sy1 = min(frame.shape[0], y0 + h)
     rows = sy1 - y0
     canvas[0:rows, sx0 - x0:sx1 - x0] = frame[y0:sy1, sx0:sx1]
-    for side, edge in ((slice(0, sx0 - x0), slice(sx0, sx0 + 3)), (slice(sx1 - x0, w), slice(sx1 - 3, sx1))):
-        if side.stop <= side.start or rows <= 0:
-            continue
-        colour = frame[y0:sy1, edge].astype(int).mean(axis=1)
-        paper = ground[0:rows, edge.start - x0:edge.stop - x0].astype(int).mean(axis=1)
-        band = np.abs(colour - paper).max(axis=1) > 6
-        canvas[0:rows, side][band] = colour[band].round().astype(np.uint8)[:, None, :]
+    sides = ((slice(0, sx0 - x0), slice(sx0, sx0 + 3)), (slice(sx1 - x0, w), slice(sx1 - 3, sx1)))
+    # Both edges of the screen must be in the window: a frame closed in on
+    # a part of the screen has no side to fill, or one alone.
+    if rows <= 0 or sx0 != 0 or sx1 != frame.shape[1]:
+        return canvas
+    colours = [frame[y0:sy1, edge].astype(int).mean(axis=1) for _, edge in sides]
+    papers = [ground[0:rows, edge.start - x0:edge.stop - x0].astype(int).mean(axis=1) for _, edge in sides]
+    band = (np.abs(colours[0] - colours[1]).max(axis=1) <= 6) & (np.abs(colours[0] - papers[0]).max(axis=1) > 6) & (np.abs(colours[1] - papers[1]).max(axis=1) > 6)
+    for (side, _), colour in zip(sides, colours):
+        if side.stop > side.start:
+            canvas[0:rows, side][band] = colour[band].round().astype(np.uint8)[:, None, :]
     return canvas
 
 

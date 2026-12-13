@@ -191,8 +191,9 @@ each network, in English), `marketing/video/publish.py`, tests.
   ≤ 100, description with the link), `pinterest.txt` (title ≤ 100,
   description ≤ 500, link, board), and `<out>/index.csv` (date, piece, kind,
   folder, one column per network to tick).
-- [ ] Links: `https://diandian.overridedev.com/?utm_source=<network>&utm_medium=social&utm_campaign=videos`
-  (one campaign per network).
+- [ ] Links: `https://diandian.overridedev.com/?utm_source=<network>&utm_medium=social&utm_campaign=videos-<lang>`
+  (one campaign per network and language, as the pins' `mood-en`; the App
+  Store sees the network alone, `ct=<source>`).
 - [ ] Calendar: 22 December to 7 January, one post a day; V2, V7, V8, D1,
   D3, D6 between 26 December and 3 January; V10 last and marked « waits for
   Google Play ».

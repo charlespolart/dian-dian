@@ -59,8 +59,9 @@ def texts(post, lang):
     for name, limit in LIMITS.items():
         if len(out[name]) > limit:
             raise ValueError(f'{who}: {name} is {len(out[name])} characters, {limit} at most')
+    board = post.get('board', BOARD['en']) if lang == 'en' else BOARD[lang]
     pinterest = (f"TITLE\n{out['pinterest title']}\n\nDESCRIPTION\n{out['pinterest description']}\n\n"
-                 f"LINK\n{link('pinterest', lang)}\n\nBOARD\n{BOARD[lang]}\n")
+                 f"LINK\n{link('pinterest', lang)}\n\nBOARD\n{board}\n")
     if lang != 'en':
         return {f'pinterest-{lang}.txt': pinterest}
     return {
@@ -71,9 +72,30 @@ def texts(post, lang):
     }
 
 
+README = """The lot's posts, one folder a day: <date>-<piece>-<name>.
+
+A video (v…): the .mp4 goes to TikTok, Instagram (Reel), YouTube (Short) and
+Pinterest (video pin); the .jpg beside it is its cover.
+A slideshow (d…): the numbered .jpg go to TikTok (photo mode) and to
+Pinterest; those under instagram/ to an Instagram carousel; the .mp4 to
+YouTube, which has no photo mode.
+
+The words to paste are in tiktok.txt, instagram.txt, youtube.txt and
+pinterest.txt (pinterest-fr.txt: the French board, with the -fr files).
+The link in the bio of TikTok and Instagram:
+  {tiktok}
+  {instagram}
+
+index.csv lists the lot; put an x in a network's column once the post is
+out there. Rebuilding the lot keeps what is ticked.
+"""
+
+
 def index(posts, out_dir):
     """Writes `<out>/index.csv`: one line per post, in the order of their
     dates. The ticks already in the file are kept."""
+    with open(os.path.join(out_dir, 'README.txt'), 'w', encoding='utf-8') as f:
+        f.write(README.format(tiktok=link('tiktok'), instagram=link('instagram')))
     path = os.path.join(out_dir, 'index.csv')
     ticked = {}
     if os.path.exists(path):

@@ -1,4 +1,5 @@
 """python3 -m unittest marketing.video.test_video   (from the repository's root)"""
+from datetime import date
 import os
 import tempfile
 import unittest
@@ -6,7 +7,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from . import check, draw, publish, render, source, specs
+from . import check, draw, lot, publish, render, slides, source, specs
 
 
 def colour(hexa):
@@ -145,6 +146,22 @@ class Framing(unittest.TestCase):
         for x in (5, 1435):
             self.assertEqual(tuple(out[130, x]), (246, 242, 228), x)
             self.assertEqual(tuple(out[300, x]), (244, 244, 244), x)
+
+    def test_what_passes_one_side_of_the_screen_is_no_band(self):
+        # A page sliding in, a card crossing the edge: colour at one edge
+        # only, or another colour at each. The frame's sides stay paper.
+        h, w = 400, 1206
+        screen = np.full((h, w, 3), 244, np.uint8)
+        screen[100:160, :300] = (120, 180, 240)                 # at the left edge alone
+        screen[200:260, :300] = (120, 180, 240)                 # one colour at the left,
+        screen[200:260, 900:] = (250, 210, 60)                  # another at the right
+        win = (-117, 0, 1440, 400)
+        ground = render.paper_around(screen, win)
+        out = np.asarray(render.framed(screen, ground, win).resize((1440, 400), Image.NEAREST))
+        for y in (130, 230):
+            for x in (5, 1435):
+                self.assertEqual(tuple(out[y, x]), (244, 244, 244), (x, y))
+            self.assertEqual(tuple(out[y, 117 + 5]), (120, 180, 240))   # the screen itself is untouched
 
     def test_a_frame_off_the_screens_centre_and_none_above_its_top(self):
         self.assertEqual(render.window(source.SIZE, {'top': 400, 'scale': 1.5, 'x': 800}), (440, 400, 720, 1280))
@@ -336,6 +353,82 @@ class Publication(unittest.TestCase):
             with self.assertRaises(ValueError):
                 publish.build([a_post(), bad], out, 'en', lambda post, lang, directory: made.append(post['piece']))
         self.assertEqual(made, [])
+
+
+class Lot(unittest.TestCase):
+    def test_every_post_has_its_piece_and_words_that_fit_in_both_languages(self):
+        for post in lot.POSTS:
+            self.assertTrue(post['piece'] in (specs.VIDEOS if post['kind'] == 'video' else slides.SLIDESHOWS), post['name'])
+            self.assertEqual(len(publish.texts(post, 'en')), 4)
+            self.assertEqual(list(publish.texts(post, 'fr')), ['pinterest-fr.txt'])
+            self.assertRegex(post['name'], '^[a-z0-9-]+$')
+
+    def test_every_piece_goes_out_once_one_a_day_from_22_december(self):
+        pieces = [post['piece'] for post in lot.POSTS]
+        self.assertEqual(sorted(pieces), sorted(list(specs.VIDEOS) + list(slides.SLIDESHOWS)))
+        dates = [date.fromisoformat(post['date']) for post in lot.POSTS]
+        self.assertEqual(dates[0], date(2026, 12, 22))
+        self.assertEqual([(b - a).days for a, b in zip(dates, dates[1:])], [1] * (len(dates) - 1))
+
+    def test_the_new_year_pieces_fall_in_their_window_and_no_ads_comes_last_with_its_condition(self):
+        when = {post['piece']: date.fromisoformat(post['date']) for post in lot.POSTS}
+        for piece in ('v2', 'v7', 'v8', 'd1', 'd3', 'd6'):
+            self.assertTrue(date(2026, 12, 26) <= when[piece] <= date(2027, 1, 3), piece)
+        self.assertEqual(when['v8'], date(2026, 12, 31))
+        self.assertEqual(when['v2'], date(2027, 1, 1))
+        self.assertEqual(lot.POSTS[-1]['piece'], 'v10')
+        self.assertIn('Google Play', lot.POSTS[-1]['note'])
+
+    def test_an_english_post_names_its_board_french_goes_to_the_french_one(self):
+        post = next(p for p in lot.POSTS if p['piece'] == 'v6')
+        self.assertIn('BOARD\nSleep Tracker', publish.texts(post, 'en')['pinterest.txt'])
+        self.assertIn("BOARD\nSuivi d'humeur & habitudes (FR)", publish.texts(post, 'fr')['pinterest-fr.txt'])
+        self.assertIn('BOARD\nYear in Pixels', publish.texts(lot.POSTS[0], 'en')['pinterest.txt'])
+
+
+def a_screen(name, lang):
+    """A stand-in for a capture: the screen's size, paper all over."""
+    return np.full((source.SIZE[1], source.SIZE[0], 3), 240, np.uint8)
+
+
+class Slides(unittest.TestCase):
+    def test_every_slide_of_every_slideshow_has_its_size_and_its_texts_in_the_safe_box(self):
+        for piece in slides.SLIDESHOWS:
+            for lang in ('en', 'fr'):
+                for kind, fmt in slides.FORMATS.items():
+                    made = slides.compose(piece, lang, kind, a_screen)
+                    self.assertEqual(len(made), len(slides.SLIDESHOWS[piece]))
+                    for image, boxes in made:
+                        self.assertEqual(image.size, fmt['size'])
+                        for box in boxes:
+                            self.assertTrue(box[0] >= fmt['safe'][0] and box[1] >= fmt['safe'][1] and box[2] <= fmt['safe'][2] and box[3] <= fmt['safe'][3],
+                                            (piece, lang, kind, box))
+                    self.assertEqual(made[-1][1], [])                   # the end card closes each
+
+    def test_a_still_sits_whole_on_the_paper_under_its_text(self):
+        shot = a_screen('x', 'en').copy()
+        shot[slides.CUT:slides.CUT + 40] = (10, 200, 10)                # the first lines shown
+        shot[-40:] = (200, 10, 10)                                      # the screen's last lines
+        for kind, fmt in slides.FORMATS.items():
+            image = np.asarray(slides.staged(shot, fmt))
+            mid = fmt['size'][0] // 2
+            self.assertEqual(tuple(image[fmt['screen'] + 8, mid]), (10, 200, 10), kind)
+            self.assertFalse((image[fmt['screen'] - 8, mid] == (10, 200, 10)).all(), kind)
+            bottom = fmt['screen'] + round((source.SIZE[1] - slides.CUT) * fmt['scale'])
+            if bottom < fmt['size'][1]:
+                self.assertEqual(tuple(image[bottom - 8, mid]), (200, 10, 10), kind)
+
+    def test_a_missing_still_names_the_scene_to_capture(self):
+        with tempfile.TemporaryDirectory() as raw:
+            with self.assertRaisesRegex(ValueError, 'capture it first'):
+                slides.still('mood-year', 'en', raw)
+
+    def test_the_slides_make_a_valid_master_with_a_bubble_at_each_change(self):
+        images = [image for image, _ in slides.compose('d6', 'en', 'tall', a_screen)][:2]
+        with tempfile.TemporaryDirectory() as out:
+            path = os.path.join(out, 'd.mp4')
+            self.assertEqual(slides.video(images, path, 0.5), render.FPS)
+            self.assertEqual(check.check(path), [])
 
 
 class Master(unittest.TestCase):
