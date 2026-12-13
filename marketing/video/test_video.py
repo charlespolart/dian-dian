@@ -1,6 +1,10 @@
 """python3 -m unittest marketing.video.test_video   (from the repository's root)"""
+import csv
 from datetime import date
+import json
 import os
+import re
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -45,6 +49,39 @@ class Text(unittest.TestCase):
         long = draw.fit_text('Your year in colors.')
         self.assertLessEqual(long.width, draw.TEXT_WIDTH)
         self.assertLess(long.height, draw.text_image('H', 64, '#000000').height)
+
+    def test_an_accent_over_the_first_line_and_a_tail_under_the_last_are_kept(self):
+        plain, accent, tail = (draw.text_image(t, 64, '#000000') for t in ('ETE', 'ÉTÉ', 'ETE,'))
+        self.assertEqual((plain.info['rise'], plain.info['drop']), (0, 0))
+        self.assertEqual(accent.info['rise'], 24)                               # three of the font's eight units
+        self.assertEqual(accent.height, plain.height + 24)
+        self.assertIsNotNone(accent.crop((0, 0, accent.width, 16)).getbbox(), 'the accent has no ink')
+        self.assertGreater(tail.info['drop'], 0)
+        self.assertEqual(tail.height, plain.height + tail.info['drop'])
+        self.assertIsNotNone(tail.crop((0, plain.height, tail.width, tail.height)).getbbox(), 'the comma has no tail')
+
+    def test_lines_stand_one_unit_further_apart_when_an_accent_comes_between_them(self):
+        tight, apart = draw.text_image('UNE\nANNEE', 64, '#000000'), draw.text_image('UNE\nANNÉE', 64, '#000000')
+        self.assertEqual(apart.height, tight.height + 8)
+        self.assertEqual(apart.info['rise'], 0)
+
+    def test_lines_start_together_when_asked_from_the_left(self):
+        centred, left = draw.text_image('A\nLONGER LINE', 64, '#000000'), draw.text_image('A\nLONGER LINE', 64, '#000000', align='left')
+        def starts(image):      # where the ink of each line starts
+            return [image.crop((0, top, image.width, top + 40)).getbbox()[0] for top in (0, 64)]
+        self.assertEqual(starts(left)[0], starts(left)[1])
+        self.assertGreater(starts(centred)[0], starts(centred)[1] + 100)
+
+    def test_a_sticker_keeps_clear_room_over_an_accent_and_under_a_tail(self):
+        def ink_rows(image):
+            cream = (np.asarray(image.convert('RGB')).astype(int) - np.array(colour(draw.CARD))).__abs__().sum(axis=2) < 30
+            rows = np.flatnonzero(cream.any(axis=1))
+            return rows[0], image.height - 1 - rows[-1]
+        plain, accent, tail = draw.sticker('ETE'), draw.sticker('ÉTÉ'), draw.sticker('FAÇON')
+        self.assertEqual(ink_rows(plain), (26, 26))
+        self.assertEqual(ink_rows(accent), (13, 26))                            # half the padding stays clear over the accent
+        self.assertEqual(accent.height, plain.height + 11)
+        self.assertEqual(ink_rows(tail), (26, 13))                              # and under the cedilla
 
     def test_a_line_no_size_fits_is_refused_not_cut(self):
         with self.assertRaisesRegex(ValueError, 'too wide'):
@@ -143,7 +180,7 @@ class Framing(unittest.TestCase):
         screen[100:160] = (246, 242, 228)
         win = (-117, 0, 1440, 400)
         ground = render.paper_around(screen, win)
-        out = np.asarray(render.framed(screen, ground, win).resize((1440, 400), Image.NEAREST))
+        out = np.asarray(render.view(Image.fromarray(render.laid(screen, ground, win)), win, win).resize((1440, 400), Image.NEAREST))
         for x in (5, 1435):
             self.assertEqual(tuple(out[130, x]), (246, 242, 228), x)
             self.assertEqual(tuple(out[300, x]), (244, 244, 244), x)
@@ -158,7 +195,7 @@ class Framing(unittest.TestCase):
         screen[200:260, 900:] = (250, 210, 60)                  # another at the right
         win = (-117, 0, 1440, 400)
         ground = render.paper_around(screen, win)
-        out = np.asarray(render.framed(screen, ground, win).resize((1440, 400), Image.NEAREST))
+        out = np.asarray(render.view(Image.fromarray(render.laid(screen, ground, win)), win, win).resize((1440, 400), Image.NEAREST))
         for y in (130, 230):
             for x in (5, 1435):
                 self.assertEqual(tuple(out[y, x]), (244, 244, 244), (x, y))
@@ -280,11 +317,79 @@ class Watch(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f'watch: no sounded mark named {name}'):
                 render.watched(self.JOURNAL, {'watch': {name: (1, 1)}})
 
-    def test_every_video_watches_only_marks_of_its_own_scene(self):
+    def test_a_video_watches_a_few_places_all_on_the_screen(self):
         for name, spec in specs.VIDEOS.items():
             self.assertLessEqual(len(spec.get('watch', {})), 3, name)
             for place in spec.get('watch', {}).values():
                 self.assertTrue(0 <= place[0] < source.SIZE[0] and 0 <= place[1] < source.SIZE[1], name)
+
+
+SCENES = os.path.join(render.ROOT, 'flutter_app', 'integration_test', 'promo_clips_app_test.dart')
+
+
+def scenes():
+    """What the capture scenes note, read in their source: for each
+    recording's name, the marks' names as patterns (a number the scene counts
+    is any number) and the sounds it names."""
+    with open(SCENES, encoding='utf-8') as f:
+        text = f.read()
+    found = {}
+    for body in re.split(r'\n(?=Future<void> _\w+\()', text)[1:]:
+        function = re.match(r'Future<void> (_\w+)\(', body).group(1)
+        names = re.findall(r"recStart\('([^']+)'\)", body)
+        if 'recStart(name)' in body:                       # a scene two recordings share: named where it is called
+            names += re.findall(function + r"\(tester, account, '([^']+)'", text)
+        marks = re.findall(r"\btouch\(tester, .*, '([^']*)', '([^']*)'\);", body) + [(m, '') for m in re.findall(r"\binstant\('([^']+)'\)", body)]
+        for name in names:
+            found[name] = {'marks': [re.sub(r'\\\$(\\\{[^}]*\\\}|\w+)', r'\\d+', re.escape(label)) for label, _ in marks],
+                           'sounds': {sound for _, sound in marks if sound}}
+    return found
+
+
+def named(spec):
+    """The marks a video names: its anchors', its first and last, those it
+    watches at another place."""
+    def anchors(value):
+        if isinstance(value, tuple) and value[:1] == ('mark',):
+            yield value[1]
+        elif isinstance(value, dict):
+            for inner in value.values():
+                yield from anchors(inner)
+        elif isinstance(value, (list, tuple)):
+            for inner in value:
+                yield from anchors(inner)
+    return set(anchors(spec)) | {spec[k] for k in ('first', 'last') if k in spec} | set(spec.get('watch', {}))
+
+
+class Scenes(unittest.TestCase):
+    """A video and its scene are written apart, in two languages: a mark
+    renamed in one is found here, before a capture."""
+
+    def test_every_recording_a_video_reads_is_one_a_scene_makes(self):
+        made = scenes()
+        self.assertGreaterEqual(len(made), 10)
+        for name, spec in specs.VIDEOS.items():
+            self.assertIn(spec['source'], made, name)
+
+    def test_every_mark_a_video_names_is_one_its_scene_notes(self):
+        made = scenes()
+        for name, spec in specs.VIDEOS.items():
+            patterns = made[spec['source']]['marks']
+            self.assertTrue(named(spec), name)
+            for label in named(spec):
+                self.assertTrue(any(re.fullmatch(pattern, label) for pattern in patterns),
+                                f"{name}: no mark « {label} » in the scene {spec['source']}")
+
+    def test_a_mark_of_another_scene_or_a_typo_is_not_found(self):
+        patterns = scenes()['week-year-home']['marks']
+        for label, there in (('day-6', True), ('legend-0', True), ('year', True), ('back', True),
+                             ('day-', False), ('day-x', False), ('yaer', False), ('back-0', False), ('still-0', False)):
+            self.assertEqual(any(re.fullmatch(pattern, label) for pattern in patterns), there, label)
+
+    def test_every_sound_a_scene_names_is_one_of_the_apps(self):
+        for name, scene in scenes().items():
+            self.assertTrue(scene['sounds'], name)
+            render.known(scene['sounds'])
 
 
 def a_post(**changes):
@@ -345,6 +450,74 @@ class Publication(unittest.TestCase):
                 publish.build([a_post()], out, 'en', lambda post, lang, directory: [])
             with self.assertRaisesRegex(ValueError, 'v1-en.mp4 missing'):
                 publish.build([a_post()], out, 'en', lambda post, lang, directory: ['v1-en.mp4'])
+            self.assertEqual(sorted(os.listdir(out)), ['README.txt', 'index.csv'])
+
+    def test_a_piece_that_fails_leaves_nothing_half_made_and_the_index_is_already_there(self):
+        def make(post, lang, directory):
+            open(os.path.join(directory, f"{post['piece']}-{lang}.mp4"), 'w').close()
+            if post['piece'] == 'v4':
+                raise ValueError('not a valid master')          # written, then refused by its check
+            return [f"{post['piece']}-{lang}.mp4"]
+        lot = [a_post(), a_post(date='2026-12-23', piece='v4', name='one-dot-each')]
+        with tempfile.TemporaryDirectory() as out:
+            with self.assertRaisesRegex(ValueError, 'not a valid master'):
+                publish.build(lot, out, 'en', make)
+            self.assertEqual(sorted(os.listdir(out)), ['2026-12-22-v1-one-dot-a-day', 'README.txt', 'index.csv'])
+
+    def test_what_a_piece_no_longer_makes_is_removed_and_another_languages_files_stay(self):
+        def slides_of(n):
+            def make(post, lang, directory):
+                names = [f'd1-{lang}-{i:02d}.jpg' for i in range(1, n + 1)] + [f'instagram/d1-{lang}-01.jpg']
+                os.makedirs(os.path.join(directory, 'instagram'))
+                for name in names:
+                    open(os.path.join(directory, name), 'w').close()
+                return names
+            return make
+        post = a_post(piece='d1', kind='slides', name='five-things')
+        with tempfile.TemporaryDirectory() as out:
+            publish.build([post], out, 'en', slides_of(3))
+            publish.build([post], out, 'fr', slides_of(3))
+            publish.build([post], out, 'en', slides_of(2))
+            directory = os.path.join(out, '2026-12-22-d1-five-things')
+            self.assertEqual(sorted(n for n in os.listdir(directory) if n.endswith('.jpg')),
+                             ['d1-en-01.jpg', 'd1-en-02.jpg', 'd1-fr-01.jpg', 'd1-fr-02.jpg', 'd1-fr-03.jpg'])
+            self.assertEqual(sorted(os.listdir(os.path.join(directory, 'instagram'))), ['d1-en-01.jpg', 'd1-fr-01.jpg'])
+
+    def index_rows(self, out):
+        with open(os.path.join(out, 'index.csv'), newline='', encoding='utf-8') as f:
+            return list(csv.DictReader(f))
+
+    def test_a_post_moved_to_another_day_keeps_its_folder_and_its_ticks(self):
+        def make(post, lang, directory):
+            open(os.path.join(directory, 'v1-en.mp4'), 'w').close()
+            return ['v1-en.mp4']
+        with tempfile.TemporaryDirectory() as out:
+            publish.build([a_post()], out, 'en', make)
+            rows = self.index_rows(out)
+            rows[0]['tiktok'] = 'x'
+            with open(os.path.join(out, 'index.csv'), 'w', newline='', encoding='utf-8') as f:
+                w = csv.DictWriter(f, fieldnames=list(rows[0]), delimiter=';')      # as a spreadsheet may save it
+                w.writeheader()
+                w.writerows(rows)
+            publish.build([a_post(date='2026-12-24')], out, 'en')                   # the words alone
+            self.assertEqual(sorted(d for d in os.listdir(out) if d.startswith('2026')), ['2026-12-24-v1-one-dot-a-day'])
+            self.assertIn('v1-en.mp4', os.listdir(os.path.join(out, '2026-12-24-v1-one-dot-a-day')))
+            again = self.index_rows(out)                                            # written back with commas
+            self.assertEqual((again[0]['date'], again[0]['folder'], again[0]['tiktok']), ('2026-12-24', '2026-12-24-v1-one-dot-a-day', 'x'))
+
+    def test_an_index_that_is_not_the_lots_stops_everything_before_a_piece_is_made(self):
+        made = []
+        with tempfile.TemporaryDirectory() as out:
+            with open(os.path.join(out, 'index.csv'), 'w') as f:
+                f.write('something else\nentirely\n')
+            with self.assertRaisesRegex(ValueError, 'index.csv'):
+                publish.build([a_post()], out, 'en', lambda post, lang, directory: made.append(post['piece']))
+        self.assertEqual(made, [])
+
+    def test_two_posts_of_one_piece_are_refused(self):
+        with tempfile.TemporaryDirectory() as out:
+            with self.assertRaisesRegex(ValueError, 'v1 is posted twice'):
+                publish.build([a_post(), a_post(date='2026-12-25')], out, 'en')
 
     def test_a_wrong_text_stops_the_lot_before_anything_is_rendered(self):
         made = []
@@ -387,6 +560,16 @@ class Lot(unittest.TestCase):
         self.assertIn('BOARD\nYear in Pixels', publish.texts(lot.POSTS[0], 'en')['pinterest.txt'])
 
 
+def heard(path, rate=48000):
+    """The sound of a file, as mono samples."""
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-vn', '-ac', '1', '-ar', str(rate), '-f', 'f32le', '-'], capture_output=True, check=True).stdout
+    return np.frombuffer(raw, '<f4')
+
+
+def at(seconds, rate=48000):
+    return int(seconds * rate)
+
+
 def a_screen(name, lang):
     """A stand-in for a capture: the screen's size, paper all over."""
     return np.full((source.SIZE[1], source.SIZE[0], 3), 240, np.uint8)
@@ -409,25 +592,50 @@ class Slides(unittest.TestCase):
     def test_a_still_sits_whole_on_the_paper_under_its_text(self):
         shot = a_screen('x', 'en').copy()
         shot[slides.CUT:slides.CUT + 40] = (10, 200, 10)                # the first lines shown
-        shot[-40:] = (200, 10, 10)                                      # the screen's last lines
+        shot[slides.CARD_END - 40:slides.CARD_END] = (200, 10, 10)      # the last lines of the tracker's card
         for kind, fmt in slides.FORMATS.items():
             image = np.asarray(slides.staged(shot, fmt))
             mid = fmt['size'][0] // 2
             self.assertEqual(tuple(image[fmt['screen'] + 8, mid]), (10, 200, 10), kind)
             self.assertFalse((image[fmt['screen'] - 8, mid] == (10, 200, 10)).all(), kind)
-            bottom = fmt['screen'] + round((source.SIZE[1] - slides.CUT) * fmt['scale'])
-            if bottom < fmt['size'][1]:
-                self.assertEqual(tuple(image[bottom - 8, mid]), (200, 10, 10), kind)
+            # The card ends inside the slide, with a little paper under it.
+            end = fmt['screen'] + (slides.CARD_END - slides.CUT) * fmt['scale']
+            self.assertLessEqual(end, fmt['size'][1] - 16, kind)
+            self.assertEqual(tuple(image[int(end) - 8, mid]), (200, 10, 10), kind)
 
-    def test_a_slideshow_is_published_tall_for_instagram_and_as_a_video_french_without_instagram(self):
+    def test_a_still_whose_corner_is_covered_takes_its_paper_from_another_and_its_band_goes_to_the_sides(self):
+        # The list of trackers: a header band across the screen, and a card
+        # where a tracker's screen shows paper (the corner the paper is cut
+        # from). Staged with a screen of paper beside it, the slide's margin
+        # is that paper, and the band's colour beside the band.
+        paper = np.full((source.SIZE[1], source.SIZE[0], 3), 244, np.uint8)
+        paper[6::render.PAPER, 6::render.PAPER] = 180
+        listed = paper.copy()
+        listed[slides.CUT:slides.CUT + 200] = (252, 250, 226)                         # the header band
+        listed[-400:, 30:600] = (120, 80, 200)                                         # a card over the corner
+        fmt = slides.FORMATS['tall']
+        alone, helped = np.asarray(slides.staged(listed, fmt)).astype(int), np.asarray(slides.staged(listed, fmt, paper=paper)).astype(int)
+        margin, above, band_line, paper_line = 60, fmt['screen'] - 100, fmt['screen'] + 40, fmt['screen'] + 400
+        self.assertGreater(np.abs(alone[above, :margin] - 244).max(), 40, 'the card was expected to be taken for paper')
+        self.assertLess(np.abs(helped[above, :margin] - 244).mean(), 8)                  # paper, over the screen
+        self.assertLess(np.abs(helped[paper_line, :margin] - 244).mean(), 8)             # and beside it
+        self.assertLess(np.abs(helped[band_line, :margin] - (252, 250, 226)).max(), 3)   # the band goes on
+        self.assertLess(np.abs(helped[band_line, -margin:] - (252, 250, 226)).max(), 3)
+        # A tracker's own screen keeps its own paper, dimmed or not.
+        dimmed = (paper * 0.6).astype(np.uint8)
+        self.assertLess(np.abs(np.asarray(slides.staged(dimmed, fmt, paper=paper)).astype(int)[paper_line, :margin] - 146).mean(), 8)
+
+    def test_a_slideshow_is_published_as_photos_in_two_formats_and_a_video_or_as_the_video_and_its_cover(self):
         short = {'dx': [slides.SLIDESHOWS['d6'][0] | {'cover': 'x'}, slides.END]}
         with mock.patch.dict(slides.SLIDESHOWS, short), mock.patch.object(slides, 'video', lambda images, path: open(path, 'w').close()):
             with tempfile.TemporaryDirectory() as out:
                 self.assertEqual(slides.publish('dx', 'en', out, a_screen),
                                  ['dx-en-01.jpg', 'dx-en-02.jpg', 'instagram/dx-en-01.jpg', 'instagram/dx-en-02.jpg', 'dx-en.mp4'])
                 self.assertEqual(Image.open(os.path.join(out, 'instagram', 'dx-en-01.jpg')).size, (1080, 1350))
-                self.assertEqual(slides.publish('dx', 'fr', out, a_screen, feed=False), ['dx-fr-01.jpg', 'dx-fr-02.jpg', 'dx-fr.mp4'])
-                self.assertFalse(os.path.exists(os.path.join(out, 'instagram', 'dx-fr-01.jpg')))
+                # A language that goes to Pinterest alone: the video and its cover.
+                self.assertEqual(slides.publish('dx', 'fr', out, a_screen, photos=False), ['dx-fr.mp4', 'dx-fr.jpg'])
+                self.assertEqual(Image.open(os.path.join(out, 'dx-fr.jpg')).size, (1080, 1920))
+                self.assertFalse(os.path.exists(os.path.join(out, 'dx-fr-01.jpg')))
 
     def test_a_missing_still_names_the_scene_to_capture(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -438,8 +646,104 @@ class Slides(unittest.TestCase):
         images = [image for image, _ in slides.compose('d6', 'en', 'tall', a_screen)][:2]
         with tempfile.TemporaryDirectory() as out:
             path = os.path.join(out, 'd.mp4')
-            self.assertEqual(slides.video(images, path, 0.5), render.FPS)
+            self.assertEqual(slides.video(images, path, 0.5), render.FPS)       # two slides, half a second each
             self.assertEqual(check.check(path), [])
+            sound = heard(path)
+            self.assertLess(np.abs(sound[at(0.1):at(0.45)]).max(), 0.02)        # nothing under the first slide
+            self.assertGreater(np.abs(sound[at(0.5):at(0.65)]).max(), 0.3)      # the bubble as the second comes
+
+
+class Render(unittest.TestCase):
+    """render.render itself, on a recording made here: a second and a half
+    of paper where a patch takes its colour at 0.7 s (frame 42), with a
+    journal that notes the gesture just before it."""
+
+    SPEC = {'source': 'made', 'lead': 0.3, 'tail': 0.5, 'frame': {'top': 170, 'scale': 0.75}, 'end_card': 0.5,
+            'captions': [{'text': {'en': 'One dot.'}, 'from': ('mark', 'dot', 0.1), 'to': ('end', 0), 'y': 500, 'sound': 'press'}]}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        w, h = source.SIZE
+        paper = np.full((h, w, 3), 244, np.uint8)
+        paper[6::render.PAPER, 6::render.PAPER] = 190
+        after = paper.copy()
+        after[1150:1250, 550:650] = (40, 90, 200)
+        proc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{w}x{h}', '-r', '60', '-i', '-',
+                                 '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', os.path.join(cls.tmp.name, 'en-made.mov')],
+                                stdin=subprocess.PIPE)
+        for i in range(90):
+            proc.stdin.write((paper if i < 42 else after).tobytes())
+        proc.stdin.close()
+        assert proc.wait() == 0
+        with open(os.path.join(cls.tmp.name, 'en-made.json'), 'w') as f:
+            json.dump({'name': 'en-made', 'marks': [{'t': 0.5, 'label': 'still', 'x': 0, 'y': 0, 'sound': ''},
+                                                    {'t': 0.68, 'label': 'dot', 'x': 600, 'y': 1200, 'sound': 'dot_fill'}]}, f)
+
+    def made(self, name, **changes):
+        path = os.path.join(self.tmp.name, name + '.mp4')
+        return path, render.render(dict(self.SPEC, **changes), 'en', path, self.tmp.name)
+
+    def frame(self, path, seconds):
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{seconds:.3f}', '-i', path, '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'],
+                             capture_output=True, check=True).stdout
+        return np.frombuffer(raw, np.uint8).reshape(draw.H, draw.W, 3).astype(int)
+
+    def test_the_part_between_lead_and_tail_then_the_end_card_with_each_sound_where_it_shows(self):
+        # From 0.2 s (0.3 before the first mark) to 1.18 s (0.5 after the
+        # last): 59 frames, then half a second of end card.
+        path, done = self.made('plain')
+        self.assertAlmostEqual(done['seconds'], (59 + 30) / 60, places=3)
+        # The dot sounds where its colour appears (frame 42 of the recording,
+        # 0.5 s into the video), not where it was noted (0.48 s); the caption
+        # 0.06 s after it starts to appear; the end card's cue with its dots.
+        self.assertEqual(done['sounds'], [(0.5, 'dot_fill'), (0.64, 'press'), (round(0.98 + draw.END_SOUND_AT, 3), 'tracker_create')])
+        self.assertEqual(check.check(path), [])
+        self.assertEqual(Image.open(path[:-4] + '.jpg').size, (draw.W, draw.H))
+        sound = heard(path)
+        self.assertLess(np.abs(sound[at(0.05):at(0.45)]).max(), 0.02)           # silence until the dot
+        self.assertGreater(np.abs(sound[at(0.5):at(0.6)]).max(), 0.2)           # its sound as its colour appears
+        # The patch (screen 600, 1200) lands at (538, 772) of the frame.
+        self.assertGreater(self.frame(path, 0.2)[790, 538].min(), 220)                       # paper before the gesture
+        self.assertLess(np.abs(self.frame(path, 0.8)[790, 538] - (40, 90, 200)).max(), 30)   # the dot's colour after
+        self.assertLess(self.frame(path, 0.8)[500, 540].sum(), 400)                          # the caption's box is over the picture
+
+    def test_a_faster_part_then_its_last_picture_held_under_a_moving_frame(self):
+        # One frame in two: 29 frames for the same part, then 0.4 s held
+        # while the frame closes in; the end card on its own paper.
+        path, done = self.made('fast', speed=2, hold=0.4, captions=[],
+                               frame=[{'at': ('start', 0), 'top': 170, 'scale': 0.75}, {'at': ('end', -0.1), 'top': 600, 'scale': 1.5}])
+        self.assertAlmostEqual(done['seconds'], (53 + 30) / 60, places=3)
+        self.assertEqual(done['sounds'][0], (0.25, 'dot_fill'))
+        self.assertEqual(check.check(path), [])
+        # Closed in at 1.5 from line 600: the patch fills the frame's middle.
+        self.assertLess(np.abs(self.frame(path, 0.85)[900, 540] - (40, 90, 200)).max(), 30)
+
+    def test_a_recording_that_ends_too_soon_is_refused_and_leaves_no_file(self):
+        with self.assertRaisesRegex(ValueError, 'the recording ends before'):
+            self.made('short', tail=5)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, 'short.mp4')))
+
+    def test_what_a_spec_gets_wrong_is_said_before_any_picture_is_made(self):
+        cases = {
+            'no mark': dict(captions=[{'text': {'en': 'x'}, 'from': ('mark', 'dott', 0), 'to': ('end', 0), 'y': 500}]),
+            'in order': dict(frame=[{'at': ('end', 0), 'top': 170, 'scale': 0.75}, {'at': ('start', 0), 'top': 170, 'scale': 1.0}]),
+            'no sound named': dict(captions=[{'text': {'en': 'x'}, 'from': ('start', 0), 'to': ('end', 0), 'y': 500, 'sound': 'pres'}]),
+        }
+        for message, changes in cases.items():
+            with mock.patch.object(source, 'frames', side_effect=AssertionError('the recording was read')):
+                with self.assertRaisesRegex(ValueError, message):
+                    self.made('wrong', **changes)
+
+    def test_two_marks_of_one_name_are_refused(self):
+        marks = [{'t': 1.0, 'label': 'day', 'sound': ''}, {'t': 2.0, 'label': 'day', 'sound': ''}]
+        with self.assertRaisesRegex(ValueError, "two marks named 'day'"):
+            render.cut(marks, {'lead': 0.5, 'tail': 0.5})
+
+    def test_a_sound_before_the_video_starts_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'before the video starts'):
+            render.mix([(-0.1, 'press')], 1.0)
 
 
 class Master(unittest.TestCase):
@@ -457,6 +761,21 @@ class Master(unittest.TestCase):
             found = '\n'.join(check.check(path))
             self.assertIn('width', found)
             self.assertIn('r_frame_rate', found)
+
+    def test_a_generators_name_in_the_tags_or_a_provenance_box_or_a_late_index_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'one.mp4')
+            frames = [Image.new('RGB', (draw.W, draw.H), (244, 239, 208))] * 30
+            render.encode(iter(frames), render.mix([], 0.5), path)
+            self.assertEqual(check.check(path), [])
+            tagged, late, signed = (os.path.join(tmp, name) for name in ('tagged.mp4', 'late.mp4', 'signed.mp4'))
+            subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-c', 'copy', '-movflags', '+faststart', '-metadata', 'comment=Generated with Sora', tagged], check=True)
+            self.assertEqual(check.check(tagged), ['metadata names a generator: comment=Generated with Sora'])
+            subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-c', 'copy', late], check=True)          # the index after the data
+            self.assertEqual(check.check(late), ['the index (moov) is not at the start: not written for streaming'])
+            with open(path, 'rb') as f, open(signed, 'wb') as g:
+                g.write(f.read() + (24).to_bytes(4, 'big') + b'uuid' + b'c2pa' + bytes(12))                 # a box appended, as a manifest is
+            self.assertEqual(check.check(signed), ['the file carries a provenance box (c2pa)'])
 
 
 if __name__ == '__main__':

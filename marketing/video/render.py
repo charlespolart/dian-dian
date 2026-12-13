@@ -21,7 +21,7 @@ import numpy as np
 from PIL import Image
 
 from . import draw, source
-from .specs import VIDEOS
+from .specs import LANGS, VIDEOS
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 RAW = os.path.join(ROOT, 'marketing', 'out', 'social', 'raw')
@@ -61,6 +61,8 @@ def camera(frame, marks, length, size=source.SIZE):
     for k in frame:
         window(size, k)
     keys = [(anchor(k['at'], marks, length), k['scale'], k['top'], k.get('x', size[0] / 2)) for k in frame]
+    if any(b[0] < a[0] for a, b in zip(keys, keys[1:])):
+        raise ValueError(f"the frame's moves are not in order of time: {', '.join(f'{k[0]:.2f}' for k in keys)} s")
 
     def at(t):
         j = next((n for n, k in enumerate(keys) if k[0] > t), len(keys))
@@ -147,11 +149,6 @@ def view(canvas, box, win):
     return canvas.resize((draw.W, draw.H), Image.LANCZOS, box=(x, y, x + win[2], y + win[3]))
 
 
-def framed(frame, ground, win):
-    """The frame of the recording in a still window, as a 1080x1920 image."""
-    return view(Image.fromarray(laid(frame, ground, win)), win, win)
-
-
 def instants(marks, start, speed=1):
     """When each mark falls in the video, in seconds: {label: seconds}. A
     recording played `speed` times faster brings its marks that much closer."""
@@ -172,6 +169,11 @@ def cut(journal, spec):
     j = labels.index(spec['last']) if spec.get('last') else len(journal) - 1
     if j < i:
         raise ValueError(f"the last mark ({spec['last']}) comes before the first ({spec['first']})")
+    kept = labels[i:j + 1]
+    twice = sorted({label for label in kept if kept.count(label) > 1})
+    if twice:
+        # Instants and sounds are kept by name: two of one would pass for one.
+        raise ValueError(f"two marks named {', '.join(repr(label) for label in twice)} in the video's part of the recording")
     start = max(0.0, journal[i]['t'] - spec['lead'])
     return start, journal[j]['t'] + spec['tail'] - start, journal[i:j + 1]
 
@@ -195,6 +197,8 @@ def anchor(a, marks, length):
         return a[1]
     if a[0] == 'end':
         return length + a[1]
+    if a[1] not in marks:
+        raise ValueError(f"no mark {a[1]!r} in the video's part of the recording ({', '.join(marks)})")
     return marks[a[1]] + a[2]
 
 
@@ -234,6 +238,13 @@ def caption_sounds(captions, marks, length):
     return [(anchor(c['from'], marks, length) + CAPTION_SOUND_AT, c['sound']) for c in captions if c.get('sound')]
 
 
+def known(cues):
+    """Refuses a cue the app has no sound for, by its name."""
+    missing = sorted({cue for cue in cues if not os.path.exists(os.path.join(SOUNDS, cue + '.wav'))})
+    if missing:
+        raise ValueError(f"no sound named {', '.join(missing)} in the app ({SOUNDS})")
+
+
 def mix(events, length, rate=RATE):
     """The sound track: each (seconds, cue) is the app's own wav laid at its
     instant. The cues keep the balance the app gives them (a choice in the
@@ -243,6 +254,8 @@ def mix(events, length, rate=RATE):
     out = np.zeros(int(round(length * rate)) + 1, dtype=np.float64)
     cache = {}
     for at, cue in events:
+        if at < 0:
+            raise ValueError(f'{cue} at {at:.3f} s: before the video starts (a longer lead)')
         if cue not in cache:
             with wave.open(os.path.join(SOUNDS, cue + '.wav')) as f:
                 if (f.getframerate(), f.getnchannels(), f.getsampwidth()) != (rate, 1, 2):
@@ -258,15 +271,10 @@ def mix(events, length, rate=RATE):
 def encode(frames, sound, path, fps=FPS, rate=RATE):
     """Writes the master file: `frames` (1080x1920 RGB images) and `sound`
     (float samples at `rate`) as H.264 High / AAC-LC, BT.709, constant rate,
-    the index first."""
+    the index first. The frames go straight to the encoder as they come —
+    none is kept — and `sound` may be a function, called once the last one
+    is in: a video reads its gestures' instants on the way."""
     with tempfile.TemporaryDirectory() as tmp:
-        wav = os.path.join(tmp, 'sound.wav')
-        # Both channels written here: ffmpeg's own mono-to-stereo lowers the level by 3 dB.
-        with wave.open(wav, 'wb') as f:
-            f.setnchannels(2)
-            f.setsampwidth(2)
-            f.setframerate(rate)
-            f.writeframes(np.repeat((np.clip(sound, -1, 1) * 32767).astype('<i2'), 2).tobytes())
         silent = os.path.join(tmp, 'video.mp4')
         proc = subprocess.Popen(
             ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{draw.W}x{draw.H}', '-r', str(fps), '-i', '-',
@@ -275,12 +283,26 @@ def encode(frames, sound, path, fps=FPS, rate=RATE):
              '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709', '-r', str(fps), silent],
             stdin=subprocess.PIPE)
         count = 0
-        for image in frames:
-            proc.stdin.write(image.tobytes())
-            count += 1
-        proc.stdin.close()
+        try:
+            for image in frames:
+                proc.stdin.write(image.tobytes())
+                count += 1
+            proc.stdin.close()
+        except BaseException:
+            proc.kill()
+            proc.stdin.close()
+            proc.wait()
+            raise
         if proc.wait():
             raise RuntimeError('ffmpeg failed on the picture')
+        samples = sound() if callable(sound) else sound
+        wav = os.path.join(tmp, 'sound.wav')
+        # Both channels written here: ffmpeg's own mono-to-stereo lowers the level by 3 dB.
+        with wave.open(wav, 'wb') as f:
+            f.setnchannels(2)
+            f.setsampwidth(2)
+            f.setframerate(rate)
+            f.writeframes(np.repeat((np.clip(samples, -1, 1) * 32767).astype('<i2'), 2).tobytes())
         subprocess.run(
             ['ffmpeg', '-v', 'error', '-y', '-i', silent, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
              '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-t', f'{count / fps:.6f}',
@@ -311,6 +333,7 @@ def render(spec, lang, out_path, raw_dir=RAW):
     # Only a mark with a sound is looked for on the screen: the others are
     # instants for the captions and the frame (a hold, the start of a typing).
     sounded = watched(journal, spec)
+    known([m['sound'] for m in sounded] + [c['sound'] for c in spec['captions'] if c.get('sound')] + ['tracker_create'])
     tracks = {m['label']: [] for m in sounded}
     state = {}
 
@@ -374,36 +397,24 @@ def render(spec, lang, out_path, raw_dir=RAW):
             card = draw.end_card(t, state['paper'])
             yield Image.blend(state['last'], card, min(1.0, t / draw.END_FADE)) if t < draw.END_FADE else card
 
-    # The picture is written first (the gestures' instants are read on the
-    # way), the sound track after it.
-    with tempfile.TemporaryDirectory() as tmp:
-        frames_dir = os.path.join(tmp, 'f')
-        os.makedirs(frames_dir)
-        kept = []
-        for k, image in enumerate(pictures()):
-            p = os.path.join(frames_dir, f'{k:05d}.rgb')
-            with open(p, 'wb') as f:
-                f.write(image.tobytes())
-            kept.append(p)
-        events, shown = [], {}
-        for m in sounded:
-            shown[m['label']] = source.change_time(tracks[m['label']], noted[m['label']], m['label'])
-        # A dot's sound is the instant its colour appears. A choice in the
-        # legend sounds when the finger lifts, as a dot does: the dots' own
-        # delay after their note is used for it.
+    events = []
+
+    def track():
+        """The sound, once the picture is through: where each gesture showed."""
+        shown = {m['label']: source.change_time(tracks[m['label']], noted[m['label']], m['label']) for m in sounded}
+        # A dot's sound is laid where the screen answers its gesture: at its
+        # place the colour appears (in the day's editor, the editor closes
+        # on it). A choice in the legend sounds when the finger lifts, as a
+        # dot does: the dots' own delay after their note is used for it.
         dots = [shown[m['label']] - noted[m['label']] for m in sounded if m['sound'] == 'dot_fill']
         delay = float(np.median(dots)) if dots else 0.0
         for m in sounded:
             events.append((shown[m['label']] if m['sound'] == 'dot_fill' or not dots else noted[m['label']] + delay, m['sound']))
-        events += caption_sounds(spec['captions'], noted, length)
+        events.extend(caption_sounds(spec['captions'], noted, length))
         events.append((length + draw.END_SOUND_AT, 'tracker_create'))
-        sound = mix(events, length + spec['end_card'])
+        return mix(events, length + spec['end_card'])
 
-        def stored():
-            for p in kept:
-                with open(p, 'rb') as f:
-                    yield Image.frombytes('RGB', (draw.W, draw.H), f.read())
-        encode(stored(), sound, out_path)
+    encode(pictures(), track, out_path)
     state['cover'].save(os.path.splitext(out_path)[0] + '.jpg', quality=92)
     return {'seconds': (n_app + n_end) / FPS, 'sounds': sorted((round(t, 3), c) for t, c in events)}
 
@@ -411,7 +422,7 @@ def render(spec, lang, out_path, raw_dir=RAW):
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('video', choices=sorted(VIDEOS))
-    p.add_argument('--lang', default='en')
+    p.add_argument('--lang', default='en', choices=LANGS)
     p.add_argument('--out', required=True)
     p.add_argument('--raw', default=RAW)
     a = p.parse_args()

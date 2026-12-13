@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw
 
 from . import draw, render, source
 from .draw import PALETTES, TEXT, TITLE
+from .specs import LANGS
 
 CUT = 170                   # the screen is shown from this line down: under the status bar
 SLIDE, FADE = 2.5, 0.25     # the video: seconds a slide, and its crossfade into the next
@@ -34,9 +35,11 @@ HEAD_SIZES = (96, 88, 80, 72, 64, 56, 48)
 # capture under a title, which runs off the bottom of the slide.
 FORMATS = {
     'tall': {'size': (draw.W, draw.H), 'safe': draw.SAFE, 'text': 280, 'screen': 480, 'scale': 0.6, 'cover': 0.6},
-    'feed': {'size': (1080, 1350), 'safe': (60, 50, 1020, 1300), 'text': 60, 'screen': 250, 'scale': 0.47, 'cover': 0.6},
+    'feed': {'size': (1080, 1350), 'safe': (60, 50, 1020, 1300), 'text': 60, 'screen': 250, 'scale': 0.46, 'cover': 0.6},
 }
 LIST_SIZES = (64, 56, 48)
+CARD_END = 2510                # the line of the screen where a tracker's card ends (measured on the stills: 2507)
+PAPER_FROM = 'mood-year'       # a still whose corner shows the paper, for those whose corner does not
 
 TEMPLATES = {
     'mood': {'en': 'Mood', 'fr': 'Humeur'},
@@ -91,7 +94,7 @@ SLIDESHOWS = {
     ],
     'd6': [
         {'title': {'en': 'New Year\nreset\nchecklist', 'fr': 'Nouvelle\nannée :\nla checklist'}, 'cover': 'mood-next-year'},
-        {'head': {'en': 'Four steps.', 'fr': 'Quatre étapes.'},
+        {'head': {'en': 'Four steps.', 'fr': 'Quatre étapes.'}, 'under': 'list',
          'list': [{'en': 'Pick one thing\nto track', 'fr': 'Choisir une chose\nà suivre'},
                   {'en': 'Choose\nyour colors', 'fr': 'Choisir\nses couleurs'},
                   {'en': 'Place\nthe first dot', 'fr': 'Poser\nle premier point'},
@@ -102,8 +105,9 @@ SLIDESHOWS = {
 }
 
 
+@functools.lru_cache(maxsize=None)
 def still(name, lang, raw_dir=render.RAW):
-    """A capture of the app, as an (H, W, 3) array."""
+    """A capture of the app, as an (H, W, 3) array (kept: one is read once)."""
     path = os.path.join(raw_dir, f'{lang}-still-{name}.png')
     if not os.path.exists(path):
         raise ValueError(f'no still {path}: capture it first (the scene « stills »)')
@@ -113,19 +117,24 @@ def still(name, lang, raw_dir=render.RAW):
     return shot
 
 
-def staged(shot, fmt, at=None, scale=None):
+def staged(shot, fmt, at=None, scale=None, paper=None):
     """The still on the app's paper: the screen from its cut line down,
     centred, its cut line on the line `at` of the image (the format's own
     by default) at `scale` (the format's); the paper goes on around it in
-    the screen's own phase, so no seam shows."""
+    the screen's own phase, so no seam shows, and a band across the screen
+    (the list's header) goes on to the slide's sides, as in the videos.
+
+    The paper is cut from the still's own corner (dimmed with it under a
+    dialog) — or, where that corner shows something else (the list of
+    trackers: a card), from `paper`, a screen that shows it."""
     size, scale, at = fmt['size'], scale or fmt['scale'], fmt['screen'] if at is None else at
     w, h = round(size[0] / scale), round(size[1] / scale)
     if w < shot.shape[1]:
         raise ValueError(f'a scale of {scale} would cut the sides of the screen')
     x0, y0 = (shot.shape[1] - w) // 2, CUT - round(at / scale)
-    canvas = render.paper_around(shot, (x0, y0, w, h)).copy()
-    rows = min(shot.shape[0], y0 + h) - CUT
-    canvas[CUT - y0:CUT - y0 + rows, -x0:-x0 + shot.shape[1]] = shot[CUT:CUT + rows]
+    own = paper is None or render.is_paper(render.paper_tile(shot), render.paper_tile(paper))
+    canvas = render.paper_around(shot if own else paper, (x0, y0, w, h)).copy()
+    canvas[CUT - y0:] = render.laid(shot, canvas[CUT - y0:], (x0, CUT, w, h - (CUT - y0)))
     return Image.fromarray(canvas).resize(size, Image.LANCZOS)
 
 
@@ -173,55 +182,58 @@ def _week(image, mid, y):
     """The week of dots of the end card."""
     d = ImageDraw.Draw(image)
     for i, colour in enumerate(draw.END_MOODS):
-        x = mid + (i - 3) * 72
-        d.ellipse([x - 24, y - 24, x + 24, y + 24], fill=PALETTES['MOOD'][colour])
+        x, r = mid + (i - 3) * draw.DOT_STEP, draw.DOT_R
+        d.ellipse([x - r, y - r, x + r, y + r], fill=PALETTES['MOOD'][colour])
 
 
-def _title(slide, lang, fmt, load, what):
+def _title(slide, lang, fmt, stage, what):
     """A title: large, the week of dots under it, and under them a capture
     of the app running off the bottom of the slide — or, without one, the
-    title in the middle of the safe box."""
+    title in the middle of the safe box. `stage(name, at, scale)` gives a
+    capture staged on its paper."""
     size, safe, mid = fmt['size'], fmt['safe'], fmt['size'][0] // 2
     head = draw.fit_text(slide['title'][lang], _width(fmt), HEAD_SIZES, TITLE)
-    block = head.height + 70 + 48
+    block = head.height + 70 + 2 * draw.DOT_R
     if 'cover' not in slide:
         image = _paper(size).convert('RGBA')
         top = (safe[1] + safe[3]) // 2 - block // 2
     else:
         top = safe[1] + 20
-        image = staged(load(slide['cover'], lang), fmt, top + block + 90, fmt['cover']).convert('RGBA')
+        image = stage(slide['cover'], top + block + 90, fmt['cover']).convert('RGBA')
     box = _paste(image, head, top, fmt, what)
-    _week(image, mid, box[3] + 70 + 24)
+    _week(image, mid, box[3] + 70 + draw.DOT_R)
     return image.convert('RGB'), [box]
 
 
-def _list(slide, lang, fmt, what):
+def _list(slide, lang, fmt, stage, what):
     """A list: its heading as a caption, then a dot and a line for each
-    entry, at the largest size at which the whole fits the safe box."""
+    entry, at the largest size at which the whole fits the safe box; under
+    it, when the slide names one (`under`), a capture of the app running off
+    the bottom, as under a title."""
     size, safe = fmt['size'], fmt['safe']
-    image = _paper(size).convert('RGBA')
-    boxes = [_paste(image, _caption(slide['head'][lang], fmt), fmt['text'], fmt, what)]
-    top = boxes[0][3] + 80
+    head = _caption(slide['head'][lang], fmt)
+    top = fmt['text'] + head.height + 80
     for px in LIST_SIZES:
-        entries = [[draw.text_image(row, px, TEXT) for row in entry[lang].split('\n')] for entry in slide['list']]
-        bullet, gap = px, px
-        heights = [px * (len(rows) - 1) + rows[0].height for rows in entries]
-        wide = bullet * 2 + max(row.width for rows in entries for row in rows)
-        if wide <= safe[2] - safe[0] and top + sum(heights) + gap * (len(entries) - 1) <= safe[3]:
+        entries = [draw.text_image(entry[lang], px, TEXT, align='left') for entry in slide['list']]
+        bullet, gap, cap = px, px, draw.text_image('H', px, TEXT).height
+        heights = [e.height - e.info['rise'] - e.info['drop'] for e in entries]      # of the capitals
+        wide = bullet * 2 + max(e.width for e in entries)
+        if wide <= safe[2] - safe[0] and top + sum(heights) + gap * (len(entries) - 1) + entries[-1].info['drop'] <= safe[3]:
             break
     else:
         raise ValueError(f'{what}: the list does not fit the safe box, even at {LIST_SIZES[-1]} px')
     left = (safe[0] + safe[2]) // 2 - wide // 2 + bullet * 2      # in the middle of the safe box, which is not the slide's
+    bottom = top + sum(heights) + gap * (len(entries) - 1) + entries[-1].info['drop']
+    image = (stage(slide['under'], bottom + 110, fmt['cover']) if 'under' in slide else _paper(size)).convert('RGBA')
+    boxes = [_paste(image, head, fmt['text'], fmt, what)]
     d = ImageDraw.Draw(image)
     y = top
-    for i, (rows, height) in enumerate(zip(entries, heights)):
+    for i, (entry, height) in enumerate(zip(entries, heights)):
         r = bullet * 0.42
-        cx, cy = left - bullet * 1.25, y + rows[0].height / 2
+        cx, cy = left - bullet * 1.25, y + cap / 2
         d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=PALETTES['MOOD'][i % len(PALETTES['MOOD'])])
-        # Lines of a text are centred on each other: here they start at the same place.
-        for k, row in enumerate(rows):
-            image.alpha_composite(row, (left, y + k * px))
-        boxes.append((left, y, left + max(row.width for row in rows), y + height))
+        image.alpha_composite(entry, (left, y - entry.info['rise']))
+        boxes.append((left, y - entry.info['rise'], left + entry.width, y + height + entry.info['drop']))
         y += height + gap
     return image.convert('RGB'), boxes
 
@@ -229,19 +241,23 @@ def _list(slide, lang, fmt, what):
 def compose(piece, lang, kind='tall', load=still):
     """The slides of a slideshow in a format, as (image, boxes of its texts)."""
     fmt = FORMATS[kind]
+
+    def stage(name, at=None, scale=None):
+        return staged(load(name, lang), fmt, at, scale, load(PAPER_FROM, lang))
+
     out = []
     for n, slide in enumerate(SLIDESHOWS[piece], 1):
         what = f'{piece} slide {n} ({lang}, {kind})'
         if 'end' in slide:
             out.append((_end(fmt['size']), []))
         elif 'still' in slide:
-            image = staged(load(slide['still'], lang), fmt).convert('RGBA')
+            image = stage(slide['still']).convert('RGBA')
             box = _paste(image, _caption(slide['text'][lang], fmt), fmt['text'], fmt, what)
             out.append((image.convert('RGB'), [box]))
         elif 'title' in slide:
-            out.append(_title(slide, lang, fmt, load, what))
+            out.append(_title(slide, lang, fmt, stage, what))
         else:
-            out.append(_list(slide, lang, fmt, what))
+            out.append(_list(slide, lang, fmt, stage, what))
     return out
 
 
@@ -259,31 +275,35 @@ def video(images, path, seconds=SLIDE):
     return render.encode(frames(), sound, path)
 
 
-def publish(piece, lang, directory, load=still, feed=True):
-    """Writes a slideshow's files into `directory`: the tall slides
-    (`<piece>-<lang>-01.jpg` …), the feed ones under `instagram/` (unless
-    `feed` is off: a language that goes to Pinterest alone has no use for
-    them), and the video of the tall ones. Returns their names."""
+def publish(piece, lang, directory, load=still, photos=True):
+    """Writes a slideshow's files into `directory` and returns their names.
+    With `photos`: the tall slides (`<piece>-<lang>-01.jpg` …, for a photo
+    post), the feed ones under `instagram/` (a carousel), and the video of
+    the tall ones. Without (a language that goes to Pinterest alone, where
+    a carousel holds five images at most): the video and its cover, the
+    first slide."""
     names = []
     tall = [image for image, _ in compose(piece, lang, 'tall', load)]
-    sets = [('', tall)]
-    if feed:
-        sets.append(('instagram', [image for image, _ in compose(piece, lang, 'feed', load)]))
+    if photos:
         os.makedirs(os.path.join(directory, 'instagram'), exist_ok=True)
-    for sub, images in sets:
-        for n, image in enumerate(images, 1):
-            name = os.path.join(sub, f'{piece}-{lang}-{n:02d}.jpg')
-            image.save(os.path.join(directory, name), quality=93, subsampling=0)
-            names.append(name)
+        for sub, images in (('', tall), ('instagram', [image for image, _ in compose(piece, lang, 'feed', load)])):
+            for n, image in enumerate(images, 1):
+                name = os.path.join(sub, f'{piece}-{lang}-{n:02d}.jpg')
+                image.save(os.path.join(directory, name), quality=93, subsampling=0)
+                names.append(name)
     name = f'{piece}-{lang}.mp4'
     video(tall, os.path.join(directory, name))
-    return names + [name]
+    names.append(name)
+    if not photos:
+        tall[0].save(os.path.join(directory, f'{piece}-{lang}.jpg'), quality=93, subsampling=0)
+        names.append(f'{piece}-{lang}.jpg')
+    return names
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('piece', choices=sorted(SLIDESHOWS))
-    p.add_argument('--lang', default='en')
+    p.add_argument('--lang', default='en', choices=LANGS)
     p.add_argument('--out', required=True)
     p.add_argument('--raw', default=render.RAW)
     a = p.parse_args()

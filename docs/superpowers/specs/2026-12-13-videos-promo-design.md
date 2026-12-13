@@ -315,13 +315,45 @@ dans `marketing/video/specs.py` (vidéos), `slides.py` (diaporamas) et
   365 est trop petit en plan large.
 - **Diaporamas** : un titre en grand sur une vraie capture qui sort par le
   bas, puis une capture entière par image sous sa phrase. Deux formats,
-  recomposés et non recadrés : 1080×1920 (TikTok, Pinterest) et 1080×1350
-  (carrousel Instagram), plus une vidéo des images pour YouTube.
+  recomposés et non recadrés : 1080×1920 (TikTok) et 1080×1350 (carrousel
+  Instagram), plus une vidéo des images pour YouTube et Pinterest (un
+  carrousel Pinterest tient cinq images au plus : le diaporama y va en
+  épingle vidéo, sa première image en couverture).
+- **Français** : pour le tableau Pinterest français seulement. Une vidéo
+  en `.mp4`, un diaporama en `.mp4` avec sa couverture ; pas d'images
+  Instagram en français.
 - **Calendrier** : dix-huit pièces, une par jour du 22 décembre au 8
   janvier. V8 le 31 décembre, V2 le 1er janvier ; V10 en dernier, le 8, et
   seulement si la fiche Google Play est passée à la version sans annonces.
 - **Liens** : `utm_campaign=videos-en` ou `videos-fr`, un par réseau
-  (`utm_source`), comme les épingles.
+  (`utm_source`), comme les épingles. L'App Store ne voit que le réseau
+  (`ct`) : une vidéo sur Pinterest s'y confond avec les épingles, seul
+  Google Play voit `videos-en`.
+
+La chaîne aussi s'écarte de ce que disent « Capture », « Rendu » et « La
+signature de fin » plus haut :
+
+- **Compte gratuit** : pas de nouveau script. `seed-stats-local.ts` a reçu
+  `--free`, `--only=` et `--empty-from=`, et refuse une option inconnue.
+- **Accéléré** : filmé d'une traite, l'année remplie à la main dans l'app,
+  puis accéléré au rendu. Pas d'images fixes assemblées : la cadence tient.
+- **Cadre** : l'écran est réduit à 0,75 (Lanczos) et posé sur le papier à
+  points de l'app, prolongé autour ; un gros plan agrandit jusqu'à 1,5. Ce
+  n'est donc ni « sans mise à l'échelle » ni au plus proche voisin : la
+  vue semaine remplit la hauteur de l'écran, et un recadrage exact perdait
+  des jours.
+- **Signature de fin** : 1,7 s, pas « environ une seconde » : les sept
+  points ont le temps de se remplir.
+- **Texte** : un accent sur une capitale et la queue d'une virgule font
+  partie du texte ; l'étiquette leur fait de la place.
+- **Scènes** : chacune vérifie le compte avant d'enregistrer (ses trackers,
+  gratuit ou Premium, pas de trou en fin d'année) et refuse un jour pour
+  lequel sa vidéo n'est pas écrite : l'année du lot (2026, puis seule
+  `years` rejoue, sur 2026), un dimanche pour `note` et `stills` (la ligne
+  d'aujourd'hui est alors la dernière de la semaine, là où V5 cadre).
+  `REHEARSAL=1` rejoue une scène n'importe quel jour pour la tester, dans
+  un dossier à part.
+- **Dates** : le lot va jusqu'au 8 janvier, pas le 7.
 
 ## Ordre de construction
 
@@ -367,8 +399,8 @@ présence du son, absence de métadonnées de provenance IA.
 Les épingles anglaises du lot 1 portent des libellés d'humeur que l'app n'a
 pas (« Amazing, Great, Good, Okay, Meh » dans `marketing/pinterest/pins.py`,
 contre « Great, Good, Okay, Meh, Low » dans le modèle Humeur de l'app ; les
-libellés français concordent). À corriger dans le générateur avant le lot 2
-de Pinterest ; les épingles déjà publiées restent.
+libellés français concordent). Corrigé dans le générateur sur cette branche
+(2026-12-13) ; les épingles déjà publiées restent.
 
 ## Laissé au constructeur
 

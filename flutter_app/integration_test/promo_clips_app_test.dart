@@ -1,18 +1,22 @@
 // The raw recordings of the promo videos (Charles, 2026-12-13): the real
 // app on a simulator, against a RUNNING local backend on :3001, signed in
-// to a promo account — free, three trackers (backend/scripts/
-// seed-stats-local.ts --free --only=mood,sleep,reading). A small server on
-// the Mac (SHOT_PORT) records the simulator's screen while a scene plays,
-// and notes each gesture: its instant, where on the screen, the sound the
-// app plays. The video itself has no sound and shows no touch;
-// marketing/video lays the sounds where the dots change.
-//   zsh marketing/shots/run-clips.zsh <simulator> <en|fr|zhCN|zhTW> <out dir> <clip>
+// to a promo account that backend/scripts/seed-stats-local.ts prepared for
+// the scene (most: free, three trackers — `--free
+// --only=mood,sleep,reading`). A small server on the Mac (SHOT_PORT)
+// records the simulator's screen while a scene plays, and notes each
+// gesture: its instant, where on the screen, the sound the app plays. The
+// video itself has no sound and shows no touch; marketing/video lays the
+// sounds where the dots change.
+//   zsh marketing/shots/run-clips.zsh <simulator> <en|fr> <out dir> <clip>
 // which passes SHOT_EMAIL, SHOT_PASSWORD, SHOT_PREFIX and CLIP; without
 // them the test is skipped.
 //
 // A scene only shows what someone can do in the app on the day of the
 // capture: no clock moved, no day put in the account ahead of its date.
-// Each scene says which seed it needs and refuses another starting state.
+// Each scene says which seed it needs and refuses another starting state:
+// other trackers, a free account where Premium is filmed, a year that ends
+// in a hole — and another year or day of the week than the one its video
+// is written for.
 import 'dart:convert';
 import 'dart:math';
 
@@ -49,6 +53,12 @@ const _usages = [
   Usage.zoomLetter, Usage.pageSwipe, Usage.pageArrows, Usage.sidebarSwipe, Usage.sidebarChevron, Usage.viewZoomed,
 ];
 
+/// The year the lot's words name (« 2026, in pixels », « Your 2027 tracker »,
+/// « 365 empty dots »: marketing/video/specs.py, slides.py, lot.py). The
+/// scenes play in it; once it is over they refuse to, but for `years`,
+/// which goes back to it (V8 is filmed again on a full year).
+const _lotYear = 2026;
+
 /// week-year-home: the moods of the week, Monday to Sunday, as positions in the
 /// Mood template's legend (0 Great … 4 Low) — the row of dots of the App
 /// Store header, its last one filled.
@@ -59,41 +69,115 @@ const _weekMoods = [3, 2, 1, 1, 4, 2, 0];
 const _weekNights = [1, 2, 1, 3, 2, 0, 1];
 
 /// What a scene knows of the account before the app starts: its trackers,
-/// their legends, the days noted (the server's copy).
+/// their legends, the days noted, whether it is Premium (the server's copy).
 class _Account {
-  _Account(this.pages, this.legends, this.cells);
+  _Account(this.pages, this.legends, this.cells, this.premium);
   final List<Map<String, dynamic>> pages, legends;
   final Map<String, dynamic> cells;
+  final bool premium;
+
+  /// The server's copy as it is now.
+  static Future<_Account> read(String token) async {
+    final copy = jsonDecode((await http.get(Uri.parse('${ApiService.baseUrl}/api/sync?since=0'), headers: {'Authorization': 'Bearer $token'})).body)
+        as Map<String, dynamic>;
+    return _Account((copy['pages'] as List).cast<Map<String, dynamic>>(), (copy['legends'] as List).cast<Map<String, dynamic>>(),
+        (copy['cells'] as Map).cast<String, dynamic>(), copy['premium'] == true);
+  }
 
   Map<String, dynamic> page(String template) =>
       pages.firstWhere((p) => p['template'] == template, orElse: () => throw TestFailure('no $template tracker on this account: seed it again'));
   String title(String template) => page(template)['title'] as String;
-  List<String> labels(String template) => [
-        for (final l in legends.where((l) => l['pageId'] == page(template)['id']).toList()
-          ..sort((a, b) => (a['position'] as int).compareTo(b['position'] as int)))
-          l['label'] as String,
-      ];
+  List<String> labels(String template) => [for (final l in _legend(template)) l['label'] as String];
+
+  List<Map<String, dynamic>> _legend(String template) =>
+      legends.where((l) => l['pageId'] == page(template)['id']).toList()..sort((a, b) => (a['position'] as int).compareTo(b['position'] as int));
 
   /// The days noted of a tracker in a year, as (month, day).
   Set<(int, int)> noted(String template, int year) => {
         for (final c in ((cells[page(template)['id']] as List?) ?? const []).cast<List>())
           if (c[0] == year) (c[1] as int, c[2] as int),
       };
+
+  /// The colour of each day noted of a tracker in a year, as a position in
+  /// its legend.
+  Map<(int, int), int> colours(String template, int year) {
+    final position = {for (final (i, l) in _legend(template).indexed) l['color']: i};
+    return {
+      for (final c in ((cells[page(template)['id']] as List?) ?? const []).cast<List>())
+        if (c[0] == year) (c[1] as int, c[2] as int): position[c[3]] ?? -1,
+    };
+  }
+
+  /// Refuses another account than the scene's: [templates] alone (and
+  /// [others] trackers of one's own), free or Premium. A video shows the
+  /// list, and a free account's screens differ from a Premium one's.
+  void expectState({required List<String> templates, required bool premium, int others = 0, required String seed}) {
+    expect({for (final p in pages) if (p['template'] != null) p['template']}, templates.toSet(),
+        reason: 'the account holds other trackers than the scene\'s: seed it again ($seed)');
+    expect(pages.length, templates.length + others, reason: 'the account holds other trackers than the scene\'s: seed it again ($seed)');
+    expect(this.premium, premium, reason: 'the scene is filmed on a ${premium ? 'Premium' : 'free'} account: seed it again ($seed)');
+  }
+
+  /// Refuses a tracker whose days stop before [before]: a seed that an
+  /// earlier scene asked emptied (`--empty-from`) leaves a hole at the end
+  /// of the year. The seed itself forgets a day now and then (one in twenty
+  /// at most, none in its last three weeks): ten of the fourteen days
+  /// before [before] must be noted.
+  void expectFilled(String template, DateTime before, {required String seed}) {
+    var found = 0;
+    for (var back = 1; back <= 14; back++) {
+      final d = DateTime(before.year, before.month, before.day - back);
+      if (noted(template, d.year).contains((d.month, d.day))) found++;
+    }
+    expect(found, greaterThanOrEqualTo(10),
+        reason: '$template has $found of the 14 days before ${before.toIso8601String().substring(0, 10)}: seed the account again ($seed)');
+  }
 }
 
-/// The legend's chip of a label in the tracker's side panel (a day's own
-/// line writes its label in capitals: another text).
-Finder _chip(String label) => find.ancestor(of: find.text(label), matching: find.byType(PressScale)).first;
+const _three = ['mood', 'sleep', 'reading'];
+const _usual = '--free --only=mood,sleep,reading';
 
-/// The tracker's back arrow, in its top bar.
+/// A rehearsal (REHEARSAL=1 with the launcher) plays a scene on a day its
+/// video is not framed for, to test the scene itself. The launcher keeps
+/// what it records apart, never among the recordings the videos are made of.
+const _rehearsal = bool.fromEnvironment('SHOT_REHEARSAL');
+
+/// Refuses another day than a Sunday — the week's last line is then today's,
+/// and the week shown is whole — but in a rehearsal.
+void _expectSunday(String reason) {
+  if (!_rehearsal) expect(DateTime.now().weekday, DateTime.sunday, reason: reason);
+}
+
+/// The legend's chip of a label in the tracker's side panel. The label is
+/// written there alone on the year's and the week's screens (a week's line
+/// writes its own in capitals — in a language that has them); anywhere it
+/// is written twice, the scene stops rather than touch the wrong one.
+Finder _chip(String label) {
+  expect(find.text(label), findsOneWidget, reason: 'the legend\'s « $label » is not the only text of that name on the screen');
+  return find.ancestor(of: find.text(label), matching: find.byType(PressScale)).first;
+}
+
+/// The tracker's back arrow, in its top bar: the first « < » of the screen
+/// (the period's own comes after it; the tracker draws its arrow itself,
+/// not with BackChevron — a rehearsal found that, 2026-12-14).
 Finder _back() => find.ancestor(of: find.text('<'), matching: find.byType(PressScale)).first;
+
+/// A tracker's card in the list, by its title.
+Finder _card(String title) {
+  expect(find.text(title), findsOneWidget, reason: 'the list should write « $title » once');
+  return find.text(title);
+}
+
+/// A day of the grid in front: turning to another year leaves the page it
+/// came from in the tree, with the same days.
+Finder _day(int month, int day) => find.byKey(Key('grid.day.$month-$day')).hitTestable();
 
 /// A text of the app in the language it runs in (a button to find).
 String _word(WidgetTester tester, String key) =>
     Provider.of<LanguageProvider>(tester.element(find.byType(app.AppShell)), listen: false).t(key);
 
 /// Notes an instant of the scene that is no gesture (a hold begins).
-Future<void> note(String label) => _ask('/mark?label=$label&x=0&y=0');
+Future<void> instant(String label) => _ask('/mark?label=$label&x=0&y=0');
 
 Future<void> settleFor(WidgetTester tester, Duration total) async {
   final end = DateTime.now().add(total);
@@ -158,10 +242,12 @@ void main() {
         headers: {'Content-Type': 'application/json'}, body: jsonEncode({'email': _email, 'password': _password}));
     expect(login.statusCode, 200, reason: login.body);
     final session = jsonDecode(login.body) as Map<String, dynamic>;
-    final copy = jsonDecode((await http.get(Uri.parse('$base/api/sync?since=0'), headers: {'Authorization': 'Bearer ${session['accessToken']}'})).body)
-        as Map<String, dynamic>;
-    final account = _Account((copy['pages'] as List).cast<Map<String, dynamic>>(), (copy['legends'] as List).cast<Map<String, dynamic>>(),
-        (copy['cells'] as Map).cast<String, dynamic>());
+    final token = session['accessToken'] as String;
+    final account = await _Account.read(token);
+    final year = DateTime.now().year;
+    expect(year == _lotYear || (_clip == 'years' && year == _lotYear + 1), isTrue,
+        reason: 'the lot\'s words name $_lotYear and ${_lotYear + 1}: in $year this scene would film another year under them '
+            '(only `years` plays after $_lotYear, on $_lotYear). A new lot: its words in marketing/video, then _lotYear here.');
 
     // What's new of this version, every tip and the reminders' question, as
     // seen already; and the Premium pop-up, which opens by itself once today
@@ -193,13 +279,13 @@ void main() {
 
     switch (_clip) {
       case 'week-year-home':
-        await _weekYearHome(tester, 'week-year-home', mood, account.labels('mood'), _weekMoods);
+        await _weekYearHome(tester, account, 'week-year-home', 'mood', _weekMoods);
       case 'sleep-week':
-        await _weekYearHome(tester, 'sleep-week', account.title('sleep'), account.labels('sleep'), _weekNights);
+        await _weekYearHome(tester, account, 'sleep-week', 'sleep', _weekNights);
       case 'template':
         await _template(tester, account);
       case 'year-lapse':
-        await _yearLapse(tester, account);
+        await _yearLapse(tester, account, token);
       case 'stats':
         await _stats(tester, account);
       case 'stills':
@@ -225,12 +311,19 @@ void main() {
 /// then the whole year, then back to the list of the trackers. The week is
 /// the latest whose seven days are today or earlier (this one on a Sunday,
 /// the one before otherwise), which the seed left empty (`--empty-from`,
-/// its Monday). [picks]: Monday to Sunday, as positions in [labels].
-Future<void> _weekYearHome(WidgetTester tester, String name, String title, List<String> labels, List<int> picks) async {
-  await _open(tester, title);
+/// its Monday). [picks]: Monday to Sunday, as positions in the legend.
+/// Seed: `--free --only=mood,sleep,reading --empty-from=<that Monday>`.
+Future<void> _weekYearHome(WidgetTester tester, _Account account, String name, String template, List<int> picks) async {
+  final today = DateTime.now();
+  final monday = DateTime(today.year, today.month, today.day - (today.weekday == DateTime.sunday ? 6 : today.weekday + 6));
+  final seed = '$_usual --empty-from=${monday.toIso8601String().substring(0, 10)}';
+  account.expectState(templates: _three, premium: false, seed: seed);
+  account.expectFilled(template, monday, seed: seed);
+  final labels = account.labels(template);
+  await _open(tester, account.title(template));
   await tester.tap(find.byKey(const Key('zoom.level.week')));
   await settleFor(tester, const Duration(seconds: 3));
-  if (DateTime.now().weekday != DateTime.sunday) {
+  if (today.weekday != DateTime.sunday) {
     await tester.tap(find.descendant(of: find.byKey(const Key('zoom.period')), matching: find.text('<')));
     await settleFor(tester, const Duration(seconds: 2));
   }
@@ -265,13 +358,15 @@ Future<void> _weekYearHome(WidgetTester tester, String name, String title, List<
 /// One dot each (V4; its first tracker alone is V12): from the list, each
 /// tracker in turn — open it, choose a colour in its legend, today's dot in
 /// the year's grid, back to the list.
-/// Seed: `--only=mood,sleep,reading` (it fills up to yesterday: today is
-/// empty in each).
+/// Seed: `--free --only=mood,sleep,reading` (it fills up to yesterday:
+/// today is empty in each).
 Future<void> _threeDots(WidgetTester tester, _Account account) async {
   final today = DateTime.now();
   // The colour each tracker gets today, as a position in its legend.
   const picks = {'mood': 1, 'sleep': 1, 'reading': 0};
+  account.expectState(templates: _three, premium: false, seed: _usual);
   for (final template in picks.keys) {
+    account.expectFilled(template, today, seed: _usual);
     expect(account.noted(template, today.year).contains((today.month, today.day)), isFalse,
         reason: '$template already has today: seed the account again');
   }
@@ -279,7 +374,7 @@ Future<void> _threeDots(WidgetTester tester, _Account account) async {
   await settleFor(tester, const Duration(milliseconds: 1100));
   var i = 0;
   for (final pick in picks.entries) {
-    await touch(tester, tester.getCenter(find.text(account.title(pick.key)).first), 'open-$i', 'tracker_open');
+    await touch(tester, tester.getCenter(_card(account.title(pick.key))), 'open-$i', 'tracker_open');
     // The screens' morph, then the tracker's controls coming in: a tap
     // before that is dropped.
     await settleFor(tester, const Duration(milliseconds: 1250));
@@ -298,16 +393,18 @@ Future<void> _threeDots(WidgetTester tester, _Account account) async {
 
 /// Opens a tracker from the list, off the record, and waits for its screen.
 Future<void> _open(WidgetTester tester, String title) async {
-  await tester.tap(find.text(title).first);
+  await tester.tap(_card(title));
   await waitFor(tester, find.byKey(const Key('zoom.level.week')));
   await settleFor(tester, const Duration(seconds: 2));
 }
 
 /// From the year to today (V6): Sleep's year, its month, its week with the
 /// selector, today's dot placed in the week, and back to the year.
-/// Seed: `--only=mood,sleep,reading` (today empty).
+/// Seed: `--free --only=mood,sleep,reading` (today empty).
 Future<void> _zoom(WidgetTester tester, _Account account) async {
   final today = DateTime.now();
+  account.expectState(templates: _three, premium: false, seed: _usual);
+  account.expectFilled('sleep', today, seed: _usual);
   expect(account.noted('sleep', today.year).contains((today.month, today.day)), isFalse, reason: 'sleep already has today: seed the account again');
   await _open(tester, account.title('sleep'));
   await recStart('zoom');
@@ -327,10 +424,15 @@ Future<void> _zoom(WidgetTester tester, _Account account) async {
 
 /// A note on a dot (V5): Mood's week, today's line opens the day's editor,
 /// a colour, a note typed, OK; then the year, where the dot keeps its mark.
-/// Seed: `--only=mood,sleep,reading` (today empty).
+/// Seed: `--free --only=mood,sleep,reading` (today empty). On a Sunday.
 Future<void> _note(WidgetTester tester, _Account account) async {
   final today = DateTime.now();
+  account.expectState(templates: _three, premium: false, seed: _usual);
+  account.expectFilled('mood', today, seed: _usual);
   expect(account.noted('mood', today.year).contains((today.month, today.day)), isFalse, reason: 'mood already has today: seed the account again');
+  // V5's frame goes down to the week's last line to read the note, and its
+  // hook covers Tuesday's: both are today's line on other days.
+  _expectSunday('V5 is framed for a Sunday, today\'s line last in the week: capture `note` on a Sunday, or move the frame and the hook in specs.py (REHEARSAL=1 only tests the scene)');
   const texts = {'en': 'Long walk, good coffee', 'fr': 'Grande balade, bon café'};
   final text = texts[_prefix] ?? texts['en']!;
   await _open(tester, account.title('mood'));
@@ -348,12 +450,15 @@ Future<void> _note(WidgetTester tester, _Account account) async {
   final field = find.descendant(of: dialog, matching: find.byType(TextField));
   await touch(tester, tester.getCenter(field), 'field', '');
   await settleFor(tester, const Duration(milliseconds: 500));
-  await note('type');
+  // The touch has no sound, so the render does not look for it: here.
+  expect(tester.widget<EditableText>(find.descendant(of: field, matching: find.byType(EditableText))).focusNode.hasFocus, isTrue,
+      reason: 'the touch on the note\'s field did not take: the field would fill without its cursor');
+  await instant('type');
   for (var n = 1; n <= text.length; n++) {
     await tester.enterText(field, text.substring(0, n));
     await settleFor(tester, const Duration(milliseconds: 55));
   }
-  await note('typed');
+  await instant('typed');
   await settleFor(tester, const Duration(milliseconds: 900));
   await touch(tester, tester.getCenter(find.descendant(of: dialog, matching: find.text(_word(tester, 'common.ok')))), 'ok', 'dot_fill');
   await settleFor(tester, const Duration(milliseconds: 2200));
@@ -364,9 +469,11 @@ Future<void> _note(WidgetTester tester, _Account account) async {
 
 /// The new year (V2): Mood's year, the period's arrow to the next one — its
 /// grid is empty —, the first dot on 1 January, then January alone.
-/// Seed: any (the next year must be empty).
+/// Seed: `--free --only=mood,sleep,reading` (the next year is empty).
 Future<void> _newYear(WidgetTester tester, _Account account) async {
-  final next = DateTime.now().year + 1;
+  const next = _lotYear + 1;
+  account.expectState(templates: _three, premium: false, seed: _usual);
+  account.expectFilled('mood', DateTime.now(), seed: _usual);
   expect(account.noted('mood', next), isEmpty, reason: 'mood already has days in $next: seed the account again');
   await _open(tester, account.title('mood'));
   await recStart('new-year');
@@ -375,24 +482,35 @@ Future<void> _newYear(WidgetTester tester, _Account account) async {
   await settleFor(tester, const Duration(milliseconds: 3000));
   await touch(tester, tester.getCenter(_chip(account.labels('mood')[1])), 'legend', 'select');
   await settleFor(tester, const Duration(milliseconds: 350));
-  await touch(tester, tester.getCenter(find.byKey(const Key('grid.day.1-1')).last), 'day', 'dot_fill');
+  await touch(tester, tester.getCenter(_day(1, 1)), 'day', 'dot_fill');
   await settleFor(tester, const Duration(milliseconds: 1800));
-  await touch(tester, tester.getCenter(find.byKey(const Key('grid.month.1')).last), 'january', 'panel_open');
+  await touch(tester, tester.getCenter(find.byKey(const Key('grid.month.1')).hitTestable()), 'january', 'panel_open');
   await settleFor(tester, const Duration(milliseconds: 3600));
   await recStop();
 }
 
-/// Each tracker's year, held still (V8, V9, and stills): from the list,
-/// open, six seconds, back.
-/// Seed: `--only=mood,sleep,reading`.
+/// Each tracker's year, held still (V8, V9): from the list, open, six
+/// seconds, back. The year is the lot's: once it is over (V8 filmed again
+/// on a full year) the list is taken one year back first.
+/// Seed: `--free --only=mood,sleep,reading`.
 Future<void> _years(WidgetTester tester, _Account account) async {
+  final today = DateTime.now();
+  account.expectState(templates: _three, premium: false, seed: _usual);
+  for (final template in _three) {
+    account.expectFilled(template, today.year == _lotYear ? today : DateTime(_lotYear + 1, 1, 1), seed: _usual);
+  }
+  if (today.year != _lotYear) {
+    await tester.tap(find.text('<'));
+    await settleFor(tester, const Duration(seconds: 2));
+  }
+  expect(find.text('$_lotYear'), findsOneWidget, reason: 'the list is not on $_lotYear');
   await recStart('years');
   await settleFor(tester, const Duration(milliseconds: 1000));
   var i = 0;
   for (final template in const ['mood', 'sleep', 'reading']) {
-    await touch(tester, tester.getCenter(find.text(account.title(template)).first), 'open-$i', 'tracker_open');
+    await touch(tester, tester.getCenter(_card(account.title(template))), 'open-$i', 'tracker_open');
     await settleFor(tester, const Duration(milliseconds: 1500));
-    await note('still-$i');
+    await instant('still-$i');
     await settleFor(tester, const Duration(milliseconds: 6000));
     await touch(tester, tester.getCenter(_back()), 'back-$i', 'tracker_close');
     await settleFor(tester, const Duration(milliseconds: 1300));
@@ -404,9 +522,10 @@ Future<void> _years(WidgetTester tester, _Account account) async {
 /// A tracker from a template (V7): the list, its arrow to the next year,
 /// « + », the Reading template, Create — the new tracker opens by itself on
 /// its empty year —, its first dot on 1 January.
-/// Seed: `--only=mood,sleep` (a free account creates up to three trackers).
+/// Seed: `--free --only=mood,sleep` (a free account creates up to three
+/// trackers).
 Future<void> _template(WidgetTester tester, _Account account) async {
-  expect(account.pages.length, 2, reason: 'the account must hold two trackers, a free one creates a third: seed it with --only=mood,sleep');
+  account.expectState(templates: const ['mood', 'sleep'], premium: false, seed: '--free --only=mood,sleep');
   final language = Provider.of<LanguageProvider>(tester.element(find.byType(app.AppShell)), listen: false).lang;
   final reading = trackerTemplates.firstWhere((t) => t.id == 'reading');
   final dialog = find.byType(CreateTrackerDialog);
@@ -428,7 +547,7 @@ Future<void> _template(WidgetTester tester, _Account account) async {
   await settleFor(tester, const Duration(milliseconds: 1900));
   await touch(tester, tester.getCenter(_chip(reading.form(TemplateForm.fresh)[1].label(language))), 'legend', 'select');
   await settleFor(tester, const Duration(milliseconds: 350));
-  await touch(tester, tester.getCenter(find.byKey(const Key('grid.day.1-1')).last), 'day', 'dot_fill');
+  await touch(tester, tester.getCenter(_day(1, 1)), 'day', 'dot_fill');
   await settleFor(tester, const Duration(milliseconds: 3600));
   await recStop();
 }
@@ -437,9 +556,13 @@ Future<void> _template(WidgetTester tester, _Account account) async {
 /// empty, then every day from 1 January to today with the brush, in runs of
 /// a same mood as days go. The first day of each month is noted with its
 /// sound: the video keeps those.
-/// Seed: `--only=mood,sleep,reading --empty-from=<this year>-01-01`.
-Future<void> _yearLapse(WidgetTester tester, _Account account) async {
+/// Seed: `--free --only=mood,sleep,reading --empty-from=<this year>-01-01`.
+/// Only the months' first days are looked for by the render: once the
+/// recording is done, the server's copy is read again and every day must
+/// hold the colour it was given — one press lost and the year has a hole.
+Future<void> _yearLapse(WidgetTester tester, _Account account, String token) async {
   final today = DateTime.now();
+  account.expectState(templates: _three, premium: false, seed: '$_usual --empty-from=${today.year}-01-01');
   expect(account.noted('mood', today.year), isEmpty, reason: 'mood already has days this year: seed the account again (--empty-from=${today.year}-01-01)');
   final labels = account.labels('mood');
   await _open(tester, account.title('mood'));
@@ -449,7 +572,7 @@ Future<void> _yearLapse(WidgetTester tester, _Account account) async {
     for (final d in days)
       tester.getCenter(d.month == today.month && d.day == today.day
           ? find.byKey(const Key('grid.today'))
-          : find.byKey(Key('grid.day.${d.month}-${d.day}')).last),
+          : _day(d.month, d.day)),
   ];
   final chips = [for (final l in labels) tester.getCenter(_chip(l))];
   // Mostly good days, a few low ones; the same at every run.
@@ -467,12 +590,14 @@ Future<void> _yearLapse(WidgetTester tester, _Account account) async {
   await settleFor(tester, const Duration(milliseconds: 1500));
   int? brush;
   var mood = 1, left = 0;
+  final given = <(int, int), int>{};
   for (var i = 0; i < days.length; i++) {
     if (left == 0) {
       mood = draw();
       left = 1 + random.nextInt(4);
     }
     left--;
+    given[(days[i].month, days[i].day)] = mood;
     if (brush != mood) {
       await press(tester, chips[mood], hold: const Duration(milliseconds: 40));
       await settleFor(tester, const Duration(milliseconds: 50));
@@ -485,16 +610,28 @@ Future<void> _yearLapse(WidgetTester tester, _Account account) async {
     }
     await settleFor(tester, const Duration(milliseconds: 60));
   }
-  await note('filled');
+  await instant('filled');
   await settleFor(tester, const Duration(milliseconds: 4200));
   await recStop();
+  // The app sends what it noted on its own time: wait for the whole year.
+  var kept = <(int, int), int>{};
+  final end = DateTime.now().add(const Duration(seconds: 40));
+  while (kept.length < given.length && DateTime.now().isBefore(end)) {
+    await settleFor(tester, const Duration(seconds: 2));
+    kept = (await _Account.read(token)).colours('mood', today.year);
+  }
+  final wrong = [for (final day in given.keys) if (kept[day] != given[day]) '${day.$2}/${day.$1}'];
+  expect(wrong, isEmpty, reason: '${wrong.length} of ${given.length} days did not take their colour (a press lost): capture the scene again');
 }
 
 /// A year in numbers (V11): Mood's year, the stats icon, the page scrolled
 /// slowly to its end.
 /// Seed: `--only=mood,sleep,reading` without `--free`: Premium, which sees
-/// every card (the post says so).
+/// every card (the video and its post say so). A free account's page
+/// scrolls too, over its locked cards: the account itself is asked.
 Future<void> _stats(WidgetTester tester, _Account account) async {
+  account.expectState(templates: _three, premium: true, seed: '--only=mood,sleep,reading');
+  account.expectFilled('mood', DateTime.now(), seed: '--only=mood,sleep,reading');
   await _open(tester, account.title('mood'));
   await recStart('stats');
   await settleFor(tester, const Duration(milliseconds: 1800));
@@ -504,13 +641,13 @@ Future<void> _stats(WidgetTester tester, _Account account) async {
   // The page moves as under a slow finger, without its stops: one steady
   // scroll, slow enough to read a card on the way.
   final position = tester.state<ScrollableState>(find.descendant(of: find.byType(StatsScreen), matching: find.byType(Scrollable)).first).position;
-  expect(position.maxScrollExtent, greaterThan(200), reason: 'the stats page does not scroll: is the account Premium?');
+  expect(position.maxScrollExtent, greaterThan(200), reason: 'the stats page does not scroll');
   final seconds = (position.maxScrollExtent / 110).clamp(6, 14).toDouble();
-  await note('scroll');
+  await instant('scroll');
   final scrolled = position.animateTo(position.maxScrollExtent, duration: Duration(milliseconds: (seconds * 1000).round()), curve: Curves.easeInOut);
   await settleFor(tester, Duration(milliseconds: (seconds * 1000).round() + 200));
   await scrolled;
-  await note('end');
+  await instant('end');
   await settleFor(tester, const Duration(milliseconds: 2600));
   await recStop();
 }
@@ -519,10 +656,18 @@ Future<void> _stats(WidgetTester tester, _Account account) async {
 /// on its year; Mood's year to come, its month, its week, the day's editor
 /// with a note, the week once the note is kept.
 /// Seed: every template (no `--only`, no `--free`: a free account opens
-/// three trackers only).
+/// three trackers only). On a Sunday: the week shown is today's, and « a
+/// week is seven dots » (D2, D5) shows seven only then.
 Future<void> _stills(WidgetTester tester, _Account account) async {
   final today = DateTime.now();
+  const seed = 'no option: every template, Premium';
+  account.expectState(templates: [for (final t in trackerTemplates) t.id], others: 2, premium: true, seed: seed);
+  for (final t in trackerTemplates) {
+    if (t.id != 'cycle') account.expectFilled(t.id, today, seed: seed);       // a cycle notes a few days a month
+  }
   expect(account.noted('mood', today.year).contains((today.month, today.day)), isFalse, reason: 'mood already has today: seed the account again');
+  expect(account.noted('mood', today.year + 1), isEmpty, reason: 'mood already has days next year: seed the account again');
+  _expectSunday('the slides show today\'s week whole, seven dots: capture `stills` on a Sunday (REHEARSAL=1 only tests the scene)');
   const texts = {'en': 'Long walk, good coffee', 'fr': 'Grande balade, bon café'};
   final grid = find.descendant(of: find.byType(GridView), matching: find.byType(Scrollable)).first;
   await shot('list');
@@ -542,7 +687,6 @@ Future<void> _stills(WidgetTester tester, _Account account) async {
       final period = find.byKey(const Key('zoom.period'));
       await tester.tap(find.descendant(of: period, matching: find.text('>')));
       await settleFor(tester, const Duration(seconds: 2));
-      expect(account.noted('mood', today.year + 1), isEmpty, reason: 'mood already has days next year: seed the account again');
       await shot('mood-next-year');
       await tester.tap(find.descendant(of: period, matching: find.text('<')));
       await settleFor(tester, const Duration(seconds: 2));

@@ -216,3 +216,37 @@ each network, in English), `marketing/video/publish.py`, tests.
   master); findings fixed, Minor ones too.
 - [ ] Memory and the handoff updated; Charles is asked before the merge and
   the push.
+
+## As built (2026-12-14)
+
+Where the build left the tasks above, and why. The design's « Tel que
+construit » has what changed for the pieces themselves.
+
+- **V11** is filmed on the promo account seeded without `--free` (Premium
+  by the local test subscription), then put back to free — not on the store
+  account: the same three trackers as the other videos, and `ACCOUNTS` stays
+  the promo file for every scene.
+- **Scenes refuse another start** (review): each checks the account before
+  it records (its trackers, free or Premium, no hole at the end of the
+  year), the lot's year (`_lotYear`: after 2026 only `years` plays, on
+  2026), and a Sunday for `note` and `stills`. The time-lapse reads the
+  server's copy again once recorded: every day must hold the colour it was
+  given. `REHEARSAL=1` plays a scene on any day into `rehearsal/`.
+- **The launcher** exits with the test's code, refuses a port already taken,
+  and replaces a recording only when its scene ended well.
+- **Names**: no `slides.fit`. `slides.compose(piece, lang, kind)` lays each
+  format out by itself (`'tall'` 1080×1920, `'feed'` 1080×1350), and
+  `slides.publish(piece, lang, directory, photos=…)` writes a piece's files.
+  `publish.build(posts, out_dir, lang)` renders each piece itself, in a
+  folder of its own inside `out_dir`, and replaces the piece's former files
+  only once it is whole; the index is written first.
+- **Pinterest** takes a slideshow as its video (the `.mp4`, first slide as
+  cover): a carousel there holds five images at most.
+- **French** goes to the French Pinterest board alone: a video's `.mp4`, a
+  slideshow's `.mp4` and its cover. No Instagram slides in French.
+- **Calendar**: eighteen posts, 22 December to 8 January; V10 last.
+- **Text**: an accent over a capital and a comma's tail are part of a
+  caption (the first French slides showed them cut): the sticker makes room
+  for them.
+- **Tests**: every mark a video names is one its scene notes, read from the
+  scenes' source; the renderer end to end on a recording the test makes.

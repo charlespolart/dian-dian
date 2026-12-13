@@ -1,7 +1,7 @@
 """Is a file a valid master? What the four platforms take without
 re-wrapping: 1080x1920, H.264 High, yuv420p, BT.709, a constant 60 frames a
-second, AAC at 48 kHz, the index first, and nothing in its metadata that
-names a generator.
+second, AAC at 48 kHz, the index first, and nothing that names a generator: no
+such word in the tags ffprobe reads, no provenance box in the file.
 
     python3 -m marketing.video.check <file.mp4>    (exit 1 with the problems)
 """
@@ -14,6 +14,7 @@ WANTED = {'codec_name': 'h264', 'profile': 'High', 'width': 1080, 'height': 1920
           'color_space': 'bt709', 'color_primaries': 'bt709', 'color_transfer': 'bt709', 'color_range': 'tv'}
 # Provenance marks a platform would read as « made by AI ».
 GENERATOR = ('c2pa', 'jumbf', 'generated', 'synthetic', 'trainedalgorithmicmedia', 'firefly', 'sora', 'runway', 'veo')
+PROVENANCE = (b'c2pa', b'jumb')      # the boxes of a C2PA manifest
 
 
 def check(path):
@@ -41,10 +42,14 @@ def check(path):
         if any(word in text for word in GENERATOR):
             problems.append(f'metadata names a generator: {key}={value}')
     with open(path, 'rb') as f:
-        head = f.read(1 << 20)
-    moov, mdat = head.find(b'moov'), head.find(b'mdat')
+        data = f.read()
+    moov, mdat = data.find(b'moov', 0, 1 << 20), data.find(b'mdat', 0, 1 << 20)
     if moov < 0 or (0 <= mdat < moov):
         problems.append('the index (moov) is not at the start: not written for streaming')
+    # A provenance manifest is a box of the file, not a tag ffprobe lists.
+    for box in PROVENANCE:
+        if box in data:
+            problems.append(f'the file carries a provenance box ({box.decode()})')
     return problems
 
 

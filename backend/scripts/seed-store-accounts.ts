@@ -10,10 +10,12 @@
  *   cd backend && npx tsx scripts/seed-store-accounts.ts <out file> [prefix]
  *
  * [prefix] names another set of four (« promo »: the accounts of the promo
- * videos, promo-en@example.com…); « store » when absent.
+ * videos, promo-en@example.com…); « store » when absent. The file's name
+ * starts with its set's: store-accounts.txt, promo-accounts.txt.
  */
 import 'dotenv/config';
 import { randomBytes } from 'node:crypto';
+import { basename } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import * as argon2 from 'argon2';
 import { sql } from 'drizzle-orm';
@@ -28,6 +30,9 @@ async function main() {
   if (!out) throw new Error('usage: seed-store-accounts.ts <out file> [prefix]');
   const prefix = process.argv[3] ?? 'store';
   if (!/^[a-z]+$/.test(prefix)) throw new Error('prefix: lowercase letters only');
+  // The file is named after its set: a prefix forgotten would give the
+  // store accounts new passwords and write them into the other set's file.
+  if (!basename(out).startsWith(`${prefix}-`)) throw new Error(`the « ${prefix} » accounts go to a file named ${prefix}-…, not ${basename(out)}`);
   if (!isLoopbackDatabase(process.env.DATABASE_URL)) throw new Error('Local database only');
   const lines: string[] = [];
   for (const language of LANGUAGES) {

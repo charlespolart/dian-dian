@@ -266,7 +266,7 @@ week alone, 10.9 s).
 
 Commands, from the repository's root:
 
-    cd backend && npx tsx scripts/seed-stats-local.ts promo-en@example.com en --replace --free --only=mood,sleep,reading --empty-from=<Monday>
+    (cd backend && npx tsx scripts/seed-stats-local.ts promo-en@example.com en --replace --free --only=mood,sleep,reading --empty-from=<Monday>)
     zsh marketing/shots/run-clips.zsh <simulator> en "$PWD/marketing/out/social/raw" week-year-home
     python3 -m marketing.video.render v1 --lang en --out <dir>
     python3 -m marketing.video.check <dir>/v1-en.mp4

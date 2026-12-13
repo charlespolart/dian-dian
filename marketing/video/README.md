@@ -12,14 +12,29 @@ Design: `docs/superpowers/specs/2026-12-13-videos-promo-design.md`.
    on the account its seed prepared. Needs the local backend on :3001.
 
    ```sh
-   cd backend && npx tsx scripts/seed-stats-local.ts promo-en@example.com en --replace --free --only=mood,sleep,reading
+   # from the repository's root
+   (cd backend && npx tsx scripts/seed-stats-local.ts promo-en@example.com en --replace --free --only=mood,sleep,reading)
    zsh marketing/shots/run-clips.zsh <simulator id> en "$PWD/marketing/out/social/raw" three-dots
    ```
 
    It writes `<lang>-<scene>.mov` and `.json` (each gesture: its instant, its
    place, the sound the app plays), or `<lang>-still-<name>.png` for the
-   scene `stills`. Each scene's comment names its seed and refuses another
-   starting state.
+   scene `stills`. A scene that fails leaves the former recording as it
+   was (what it recorded goes to `failed/`), and the launcher exits with
+   the test's code.
+
+   A scene checks the account before it records and stops with the seed to
+   run: other trackers than its own, a free account where Premium is
+   filmed (or the reverse), a year whose last days are empty. It also
+   refuses a day its video is not written for:
+   - the year: the lot's words name 2026 and 2027 (`_lotYear` in the test).
+     After 2026 only `years` plays, on 2026 (V8 filmed again on a full year);
+   - a Sunday for `note` and `stills`: today's line is then the week's last,
+     where V5 is framed, and the week of the slides is whole.
+
+   `REHEARSAL=1 zsh marketing/shots/run-clips.zsh …` plays a scene on any
+   day to test it; its files go to `<out dir>/rehearsal/`, never among the
+   recordings the videos are made of.
 
 2. **Render** one piece to look at it (anywhere but `marketing/out/`):
 
@@ -57,7 +72,7 @@ Options of `seed-stats-local.ts <account> <lang> --replace`:
 
 | Scene | Seed | Pieces |
 |---|---|---|
-| `week-year-home`, `sleep-week` | `--free --only=mood,sleep,reading --empty-from=<Monday of the week>` | V1, V10 |
+| `week-year-home`, `sleep-week` | `--free --only=mood,sleep,reading --empty-from=<Monday of the last whole week: today's on a Sunday>` | V1, V10 |
 | `years`, `three-dots` | `--free --only=mood,sleep,reading` | V8, V9; V4, V12 |
 | `zoom`, `note`, `new-year` | the same, seeded again (today empty) | V6, V5, V2 |
 | `template` | `--free --only=mood,sleep` | V7 |
@@ -65,6 +80,7 @@ Options of `seed-stats-local.ts <account> <lang> --replace`:
 | `stats` | `--only=mood,sleep,reading` (Premium) | V11 |
 | `stills` | no option (every template, Premium) | D1 to D6 |
 
+The seed refuses an option it does not know (a value goes after « = »).
 Put the account back to `--free --only=mood,sleep,reading` afterwards.
 
 ## Rules
@@ -72,8 +88,11 @@ Put the account back to `--free --only=mood,sleep,reading` afterwards.
 - A scene shows what someone can do in the app that day: no clock moved, no
   day seeded ahead of its date.
 - No music: the app's sounds, and its small bubble where a caption appears.
-- A caption stays inside the safe box (`draw.SAFE`) and is sized to its
-  place; the tests run over every caption in every language.
+- A caption's letters stay inside the safe box (`draw.SAFE`) and it is
+  sized to its place; its sticker's padding may pass the box's side (by 40
+  px at most). The tests run over every caption in every language.
+- A mark a video names (`specs.py`) is one its scene notes: the tests read
+  the scenes' source, so a rename is found before a capture.
 - Look at every render before it goes out: a contact sheet, then the frames
   around each gesture.
 

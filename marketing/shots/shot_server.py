@@ -14,7 +14,9 @@ GET /mark?label=<l>&x=<px>&y=<px>&sound=<cue> -> notes a gesture: its instant
     (seconds since the recording started), where on the screen (video
     pixels) and the app's sound that goes with it. 409 without a recording.
 GET /rec/stop -> ends the recording as Ctrl-C does (the file gets its
-    index), writes the gestures to <out dir>/<name>.json, 200.
+    index), writes the gestures to <out dir>/<name>.json, 200; 500 and no
+    journal when simctl does not end (the file has no index).
+Anything else: 404.
 The video has no sound and no trace of the touches: the journal is what
 lets the renderer lay the sounds where the screen changes.
 """
@@ -35,6 +37,7 @@ os.makedirs(outdir, exist_ok=True)
 
 lock = threading.Lock()
 rec = None  # {'name', 'proc', 't0', 'marks'} while a recording runs
+STARTS_WITHIN, ENDS_WITHIN = 20, 30  # seconds simctl is given to start a recording, and to end one
 
 
 def clean(value, default):
@@ -47,28 +50,50 @@ def start(name):
     path = os.path.join(outdir, name + '.mov')
     proc = subprocess.Popen(['xcrun', 'simctl', 'io', device, 'recordVideo', *display, '--codec=h264', '--force', path],
                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-    said = []
-    for line in proc.stderr:
-        said.append(line)
-        if 'Recording started' in line:
-            rec = {'name': name, 'proc': proc, 't0': time.monotonic(), 'marks': []}
-            # simctl keeps talking on stderr: read it away so it never blocks.
-            threading.Thread(target=lambda: [None for _ in proc.stderr], daemon=True).start()
-            return None
+    said, started = [], threading.Event()
+
+    def listen():
+        # simctl keeps talking on stderr: all of it is read, so it never blocks.
+        for line in proc.stderr:
+            said.append(line)
+            if 'Recording started' in line:
+                started.t0 = time.monotonic()
+                started.set()
+
+    reader = threading.Thread(target=listen, daemon=True)
+    reader.start()
+    # simctl says so within a second or two, or ends with its error; it is
+    # not waited for without end (the lock is held meanwhile).
+    for _ in range(STARTS_WITHIN * 10):
+        if started.wait(0.1) or proc.poll() is not None:
+            break
+    if started.is_set():
+        rec = {'name': name, 'proc': proc, 't0': started.t0, 'marks': []}
+        return None
+    if proc.poll() is None:
+        proc.kill()
     proc.wait()
-    return ''.join(said) or 'simctl ended without recording'
+    reader.join(2)
+    return ''.join(said) or f'simctl did not start recording within {STARTS_WITHIN} s'
 
 
 def stop():
-    """Ends the running recording and writes its journal; the journal's path."""
+    """Ends the running recording and writes its journal: (the journal's
+    path, None), or (None, what went wrong) — a recording simctl did not end
+    has no index, and gets no journal to pass for a whole one."""
     global rec
     r, rec = rec, None
     r['proc'].send_signal(signal.SIGINT)
-    r['proc'].wait(timeout=30)
+    try:
+        r['proc'].wait(timeout=ENDS_WITHIN)
+    except subprocess.TimeoutExpired:
+        r['proc'].kill()
+        r['proc'].wait()
+        return None, f"simctl did not end {r['name']}.mov within {ENDS_WITHIN} s: the file is not whole"
     path = os.path.join(outdir, r['name'] + '.json')
     with open(path, 'w') as f:
         json.dump({'name': r['name'], 'marks': r['marks']}, f, indent=1)
-    return path
+    return path, None
 
 
 class Shot(BaseHTTPRequestHandler):
@@ -103,9 +128,11 @@ class Shot(BaseHTTPRequestHandler):
             with lock:
                 if not rec:
                     return self.answer(409, 'no recording')
-                path = stop()
-            print('rec stop', path, flush=True)
-            return self.answer(200)
+                path, error = stop()
+            print('rec stop', path or error, flush=True)
+            return self.answer(500 if error else 200, error or 'ok')
+        if url.path != '/shot':
+            return self.answer(404, 'no such request: ' + url.path)
         name = clean(q.get('name'), 'shot')
         r = subprocess.run(['xcrun', 'simctl', 'io', device, 'screenshot', *display, os.path.join(outdir, name + '.png')], capture_output=True)
         self.answer(200 if r.returncode == 0 else 500, b'ok' if r.returncode == 0 else r.stderr)

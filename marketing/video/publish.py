@@ -4,20 +4,26 @@ and the words to paste on each network, and the lot's index.
     python3 -m marketing.video.publish [--only v1,v4] [--lang en] [--out marketing/out/social] [--words]
 
 Each post of `lot.POSTS` gets `<out>/<date>-<piece>-<name>/`: its video (or
-its slides) rendered there from the raw recordings, its cover, and one text
-file per network. English goes to the four networks; another language goes
-to its Pinterest board only. `<out>/index.csv` lists the lot with a column
-per network to tick; what is ticked there is kept when the lot is rebuilt.
+its slides) rendered from the raw recordings, its cover, and one text file
+per network. English goes to the four networks; another language goes to
+its Pinterest board only. `<out>/index.csv` lists the lot with a column per
+network to tick; what is ticked there is kept when the lot is rebuilt, and
+a post moved to another day keeps its folder's files under its new name.
 `--words` rewrites the texts and the index without rendering anything.
+
+A piece is made aside and moved into its folder once it is whole and
+checked: a render that fails leaves the folder as it was. What a piece made
+before and no longer makes (a slide taken out) is removed from it.
 """
 import argparse
 import csv
+import glob
 import os
 import sys
+import tempfile
 
 LANDING = 'https://diandian.overridedev.com/'
 CAMPAIGN = 'videos'
-NETWORKS = ('tiktok', 'instagram', 'youtube', 'pinterest')
 TAGS = 5                    # hashtags at most, on every network (Instagram's own advice, 2025-12-18)
 LIMITS = {'tiktok': 2200, 'instagram': 2200, 'youtube title': 100, 'pinterest title': 100, 'pinterest description': 500}
 STORE = {'en': 'Dian Dian is free on iPhone and Android.', 'fr': 'Dian Dian est gratuite sur iPhone et Android.'}
@@ -76,12 +82,14 @@ README = """The lot's posts, one folder a day: <date>-<piece>-<name>.
 
 A video (v…): the .mp4 goes to TikTok, Instagram (Reel), YouTube (Short) and
 Pinterest (video pin); the .jpg beside it is its cover.
-A slideshow (d…): the numbered .jpg go to TikTok (photo mode) and to
-Pinterest; those under instagram/ to an Instagram carousel; the .mp4 to
-YouTube, which has no photo mode.
+A slideshow (d…): the numbered .jpg go to TikTok (photo mode); those under
+instagram/ to an Instagram carousel; the .mp4 to YouTube, which has no
+photo mode, and to Pinterest (a video pin: a carousel there holds five
+images at most), with the first slide as its cover.
 
 The words to paste are in tiktok.txt, instagram.txt, youtube.txt and
-pinterest.txt (pinterest-fr.txt: the French board, with the -fr files).
+pinterest.txt. The -fr files go to the French Pinterest board alone, with
+the words of pinterest-fr.txt: a .mp4 and its cover .jpg for each post.
 The link in the bio of TikTok and Instagram:
   {tiktok}
   {instagram}
@@ -91,48 +99,90 @@ out there. Rebuilding the lot keeps what is ticked.
 """
 
 
+def _listed(path):
+    """The index's lines by piece, as they are in the file — also one saved
+    back by a spreadsheet with semicolons. A file that is not the lot's
+    index is refused."""
+    if not os.path.exists(path):
+        return {}
+    with open(path, newline='', encoding='utf-8-sig') as f:
+        head = f.readline()
+        f.seek(0)
+        reader = csv.DictReader(f, delimiter=';' if head.count(';') > head.count(',') else ',')
+        rows = list(reader)
+    if not set(COLUMNS) <= set(reader.fieldnames or []):
+        raise ValueError(f"{path} is not the lot's index (its first line should name: {', '.join(COLUMNS)}): move it away or repair it")
+    return {row['piece']: row for row in rows}
+
+
 def index(posts, out_dir):
-    """Writes `<out>/index.csv`: one line per post, in the order of their
-    dates. The ticks already in the file are kept."""
+    """Writes `<out>/index.csv`, one line per post in the order of their
+    dates, and README.txt. The ticks already in the file are kept, by piece:
+    a post moved to another day or renamed keeps them, and its folder takes
+    its new name with what it holds."""
+    pieces = [post['piece'] for post in posts]
+    twice = sorted({piece for piece in pieces if pieces.count(piece) > 1})
+    if twice:
+        raise ValueError(f"{', '.join(twice)} is posted twice in the lot: the index and the folders go by piece")
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, 'index.csv')
+    listed = _listed(path)
+    for post in posts:
+        was = listed.get(post['piece'], {}).get('folder')
+        old, new = os.path.join(out_dir, was or ''), os.path.join(out_dir, folder(post))
+        if was and was != folder(post) and os.path.isdir(old):
+            if os.path.exists(new):
+                raise ValueError(f"{post['piece']} moved from {was} to {folder(post)}, and both folders exist: keep one")
+            os.rename(old, new)
     with open(os.path.join(out_dir, 'README.txt'), 'w', encoding='utf-8') as f:
         f.write(README.format(tiktok=link('tiktok'), instagram=link('instagram')))
-    path = os.path.join(out_dir, 'index.csv')
-    ticked = {}
-    if os.path.exists(path):
-        with open(path, newline='', encoding='utf-8') as f:
-            ticked = {row['folder']: row for row in csv.DictReader(f)}
     with open(path, 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS)
         w.writeheader()
         for post in sorted(posts, key=lambda p: (p['date'], p['piece'])):
             row = {'date': post['date'], 'piece': post['piece'], 'kind': post['kind'], 'folder': folder(post), 'note': post.get('note', '')}
-            row.update({t: ticked.get(folder(post), {}).get(t, '') for t in TICKS})
+            row.update({t: listed.get(post['piece'], {}).get(t, '') for t in TICKS})
             w.writerow(row)
     return path
 
 
+def _clear(directory, piece, lang):
+    """Removes what `piece` made for `lang` in its folder before."""
+    for sub in ('', 'instagram'):
+        for old in glob.glob(os.path.join(glob.escape(os.path.join(directory, sub)), f'{piece}-{lang}[.-]*')):
+            os.remove(old)
+
+
 def build(posts, out_dir, lang, make=None, lot=None):
     """Builds each post's folder for `lang`: `make(post, lang, directory)`
-    renders the files to upload there and returns their names (None: the
-    words alone); a post it makes nothing for is an error, not an empty
-    folder. Then the texts, then the index — of `lot` when `posts` is only a
-    part of it. Returns the folders."""
+    renders the files to upload into a directory of its own and returns
+    their names (None: the words alone); they replace the piece's former
+    files in the post's folder once all are there. A post it makes nothing
+    for, or that fails, is an error and leaves its folder as it was. The
+    index — of `lot` when `posts` is only a part of it — is written first,
+    then each folder's files and texts. Returns the folders."""
     for post in posts:                       # every text is checked before anything is rendered
         texts(post, lang)
+    index(lot or posts, out_dir)
     done = []
     for post in posts:
         directory = os.path.join(out_dir, folder(post))
-        os.makedirs(directory, exist_ok=True)
         if make is not None:
-            made = make(post, lang, directory)
-            missing = [name for name in made or [] if not os.path.exists(os.path.join(directory, name))]
-            if not made or missing:
-                raise ValueError(f"{folder(post)} ({lang}): nothing to upload was made" + (f" ({', '.join(missing)} missing)" if missing else ''))
+            with tempfile.TemporaryDirectory(prefix='.making-', dir=out_dir) as aside:
+                made = make(post, lang, aside)
+                missing = [name for name in made or [] if not os.path.exists(os.path.join(aside, name))]
+                if not made or missing:
+                    raise ValueError(f"{folder(post)} ({lang}): nothing to upload was made" + (f" ({', '.join(missing)} missing)" if missing else ''))
+                os.makedirs(directory, exist_ok=True)
+                _clear(directory, post['piece'], lang)
+                for name in made:
+                    os.makedirs(os.path.dirname(os.path.join(directory, name)), exist_ok=True)
+                    os.replace(os.path.join(aside, name), os.path.join(directory, name))
+        os.makedirs(directory, exist_ok=True)
         for name, text in texts(post, lang).items():
             with open(os.path.join(directory, name), 'w', encoding='utf-8') as f:
                 f.write(text)
         done.append(directory)
-    index(lot or posts, out_dir)
     return done
 
 
@@ -149,15 +199,16 @@ def make(post, lang, directory):
             raise ValueError(f"{path}: {'; '.join(problems)}")
         return [os.path.basename(path), os.path.splitext(os.path.basename(path))[0] + '.jpg']
     from . import slides
-    return slides.publish(post['piece'], lang, directory, feed=lang == 'en')      # Instagram is English alone
+    return slides.publish(post['piece'], lang, directory, photos=lang == 'en')     # photo posts and carousels are English alone
 
 
 def main():
     from .lot import POSTS
+    from .specs import LANGS
     root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--only', help='pieces, comma-separated (default: the whole lot)')
-    p.add_argument('--lang', default='en')
+    p.add_argument('--lang', default='en', choices=LANGS)
     p.add_argument('--out', default=os.path.join(root, 'marketing', 'out', 'social'))
     p.add_argument('--words', action='store_true', help='the texts and the index only, nothing rendered')
     a = p.parse_args()

@@ -145,7 +145,7 @@ POSTS = [
           board=HABIT),
     _post('2027-01-03', 'v3', 'a-year-time-lapse',
           ('A whole year, one dot a day.',
-           'A year filled in by hand, speeded up. In real life it takes a few seconds a day.',
+           'A year filled in by hand, sped up. In real life it takes a few seconds a day.',
            'A whole year filling up, one dot a day (time-lapse)',
            ['timelapse', 'yearinpixels', 'moodtracker', 'habittracker', 'satisfying']),
           ('Toute une année, un point par jour.',

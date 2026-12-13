@@ -30,7 +30,13 @@ import { cells, pages, subscriptions, users } from '../src/db/schema.js';
 import { applyMutation } from '../src/sync/apply.js';
 import { nextRev, touchPageContent } from '../src/lib/revs.js';
 
+const USAGE = 'seed-stats-local.ts <email> [en|fr|zh-CN|zh-TW] [--replace] [--store] [--free] [--only=<template>,…] [--empty-from=YYYY-MM-DD]';
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+// An option the script does not know would be dropped, and another seed
+// made without a word (« --fre », or « --empty-from 2026-12-07 » with a space).
+const strange = process.argv.slice(2).filter((a) => a.startsWith('--') && !['--replace', '--store', '--free'].includes(a) && !/^--(only|empty-from)=./.test(a));
+if (strange.length) throw new Error(`unknown option ${strange.join(', ')} — ${USAGE}`);
+if (args.length > 2) throw new Error(`too many arguments (${args.slice(2).join(' ')}): an option takes its value after « = » — ${USAGE}`);
 const replace = process.argv.includes('--replace');
 const store = process.argv.includes('--store');
 const free = process.argv.includes('--free');
@@ -41,7 +47,8 @@ if (emptyFrom && !/^\d{4}-\d{2}-\d{2}$/.test(emptyFrom)) throw new Error('--empt
 if (only && store) throw new Error('--only and --store do not go together');
 const email = args[0]?.toLowerCase();
 const lang = (args[1] ?? 'en') as 'en' | 'fr' | 'zh-CN' | 'zh-TW';
-if (!email) throw new Error('usage: seed-stats-local.ts <email> [en|fr|zh-CN|zh-TW] [--replace]');
+if (!email) throw new Error(`usage: ${USAGE}`);
+if (!['en', 'fr', 'zh-CN', 'zh-TW'].includes(lang)) throw new Error(`no such language: ${lang} — ${USAGE}`);
 const url = process.env.DATABASE_URL ?? '';
 if (!/@(localhost|127\.0\.0\.1)[:/]/.test(url)) throw new Error('a local database only');
 

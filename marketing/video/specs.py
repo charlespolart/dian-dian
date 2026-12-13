@@ -2,7 +2,15 @@
 over it and when. Times are anchors: ('start', s), ('end', s) of the app's
 part, or ('mark', <label>, s) around a gesture of the recording's journal.
 A caption is placed by its centre: 'y', and 'x' when not the frame's middle.
+
+Two clocks: `lead` and `tail` are seconds of the recording (how much of it
+is read before the first gesture and after the last); everything else —
+`hold`, `end_card`, the seconds of an anchor — is seconds of the video. They
+differ only where `speed` is set: V3 reads a lead of 1.5 s in a quarter of
+a second.
 """
+
+LANGS = ('en', 'fr')      # the languages a video has its words in (the pixel font writes no Chinese)
 
 VIDEOS = {
     # V1, the test video (Charles, 2026-12-13): from a day to everything. A
@@ -158,7 +166,7 @@ VIDEOS = {
             {'text': {'en': 'Every dot can\nkeep a note.', 'fr': 'Chaque point peut\ngarder une note.'},
              'from': ('start', 0), 'to': ('mark', 'ok', 0.05), 'x': 600, 'y': 425},
             {'text': {'en': 'A year you can\nread back.', 'fr': 'Une année\nà relire.'},
-             'from': ('mark', 'year', 1.0), 'to': ('end', 0), 'y': 1045, 'sound': 'press'},
+             'from': ('mark', 'year', 1.0), 'to': ('end', 0), 'y': 1036, 'sound': 'press'},     # the French one is taller: two lines with accents
         ],
         'end_card': 1.7,
     },
@@ -230,7 +238,7 @@ VIDEOS = {
         'end_card': 1.7,
     },
     # V3: a year filled by hand, six times faster, and said so: the small
-    # label stays as long as the picture is speeded up, in the side panel's
+    # label stays as long as the picture is sped up, in the side panel's
     # empty part (under EDIT, above the caption, clear of both). The first
     # day of each month keeps its sound.
     'v3': {
