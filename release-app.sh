@@ -9,8 +9,10 @@
 # "Release app-vX.Y.Z", creates the annotated tag app-vX.Y.Z and pushes the
 # commit and the tag together. The tag push starts the "Release (app)"
 # workflow, which checks the tag again, runs the analyzer and the tests and
-# publishes the GitHub Release. The store builds are then made from the tag
-# (make prod-ios, make prod-android): signing stays on this machine.
+# publishes the GitHub Release. The script then follows that workflow in the
+# terminal until it ends, and exits 0 only when it is green. The store builds
+# are then made from the tag (make prod-ios, make prod-android): signing
+# stays on this machine.
 #
 # Every check runs before anything is written: master checked out, clean and
 # identical to origin/master, a version not lower than the current one and
@@ -46,6 +48,27 @@ read_version() {
 # The lines of the changelog between "## [Unreleased]" and the next section.
 unreleased_notes() {
   awk '/^## \[/ { inside = ($0 == "## [Unreleased]"); next } inside' "$changelog"
+}
+
+# Follows a workflow run to its end, as `gh run watch` shows it. Returns 0
+# when the run succeeded, 1 when it ended any other way, 2 when it could not
+# be followed to its end. The verdict is read from the run itself, never from
+# the watch, which can stop for reasons of its own (the network, a rate limit).
+follow_run() {
+  local run_id="$1" state
+
+  echo "Following it to its end (Ctrl-C stops following, never the workflow)…"
+  trap 'echo; echo "Stopped following; the workflow keeps running. Follow it again with:  gh run watch $run_id --exit-status"; exit 130' INT
+  gh run watch "$run_id" --exit-status || true
+  trap - INT
+
+  state="$(gh run view "$run_id" --json status,conclusion -q '"\(.status) \(.conclusion)"' 2>/dev/null || true)"
+
+  case "$state" in
+    "completed success") return 0 ;;
+    completed\ *) return 1 ;;
+    *) return 2 ;;
+  esac
 }
 
 # True when version $1 is higher than version $2.
@@ -171,8 +194,8 @@ fi
 
 repo="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 
-# The tag push starts the Release (app) workflow; find its run so the user can
-# follow it (it can take a few seconds to appear).
+# The tag push starts the Release (app) workflow; find its run to follow it
+# (it can take a few seconds to appear).
 run_id=""
 for _ in $(seq 1 12); do
   run_id="$(gh run list --workflow=release-app.yml --branch "$tag" --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
@@ -181,11 +204,33 @@ for _ in $(seq 1 12); do
 done
 
 echo
-if [ -n "$run_id" ]; then
-  echo "Released $tag. The Release (app) workflow is running: https://github.com/$repo/actions/runs/$run_id"
-  echo "Follow it (exits 0 when green):  gh run watch $run_id --exit-status"
-else
+if [ -z "$run_id" ]; then
   echo "Released $tag. The Release (app) workflow should be running: https://github.com/$repo/actions"
-  echo "Follow it:  gh run list --workflow=release-app.yml --branch $tag"
+  echo "Its run did not show up in a minute, so it is not followed here:  gh run list --workflow=release-app.yml --branch $tag"
+  echo "Store builds, from this tag: make prod-ios, make prod-android"
+  exit 2
 fi
-echo "Store builds, from this tag: make prod-ios, make prod-android"
+
+run_url="https://github.com/$repo/actions/runs/$run_id"
+echo "Released $tag. The Release (app) workflow is running: $run_url"
+
+ended=0
+follow_run "$run_id" || ended=$?
+
+echo
+case "$ended" in
+  0)
+    echo "The Release (app) workflow of $tag is green: $run_url"
+    echo "Store builds, from this tag: make prod-ios, make prod-android"
+    ;;
+  1)
+    fail "the Release (app) workflow of $tag did not succeed: $run_url
+  The tag $tag is pushed all the same; look at the run before any store build."
+    ;;
+  *)
+    echo "release-app: could not follow the Release (app) workflow of $tag to its end: $run_url" >&2
+    echo "  Follow it again with:  gh run watch $run_id --exit-status" >&2
+    echo "  Store builds, from this tag: make prod-ios, make prod-android" >&2
+    exit 2
+    ;;
+esac
