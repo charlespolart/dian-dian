@@ -18,10 +18,10 @@ import 'tracker_setting_choices.dart';
 /// tracker's words, its sentences, its chart, or where it stands under its
 /// threshold. [example]: the same card on the example's fictive days, marked
 /// « Exemple », without any action. Null when the card has nothing to say
-/// (no colour yet, no day at all for « l'an dernier »). [compact]: for the
-/// paywall's strip, without the big charts — Mois par mois and Jour de la
-/// semaine say nothing there; a level's shares and the rhythm's last times
-/// are left out, Chaque couleur keeps its first two colours.
+/// (no colour yet). [compact]: for the paywall's strip, without the big
+/// charts — Mois par mois and Jour de la semaine say nothing there; a level's
+/// shares and the rhythm's last times are left out, Chaque couleur keeps its
+/// first two colours.
 ///
 /// [counted]: the starts whose set-aside gap the person counted back (« Le
 /// compter », [onCount]); [onSubject]: the rhythm's subject chosen
@@ -156,10 +156,6 @@ Widget? statsCard({
         }
       }
       current(m.current);
-    case CardId.lastYear:
-      final y = lastYear(t);
-      if (y == null) return null;
-      say(words.lastYear(t, y));
     case CardId.monthLevel:
       final l = monthLevel(t, year: year);
       if (l == null) return null;

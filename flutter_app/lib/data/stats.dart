@@ -339,37 +339,6 @@ MonthVsLast? monthVsLast(TrackerDays t, {required int year}) {
 }
 
 // ---------------------------------------------------------------------------
-// Ce jour-là, l'an dernier
-// ---------------------------------------------------------------------------
-
-class LastYear {
-  final DateTime date;
-
-  /// Its colour (never its comment); null: not noted, or a colour no legend has.
-  final LegendModel? legend;
-  final bool noted;
-
-  /// Not a year old yet: the days until it is; null: ready.
-  final int? daysLeft;
-  const LastYear(this.date, this.legend, this.noted, this.daysLeft);
-}
-
-LastYear? lastYear(TrackerDays t) {
-  final start = t.start;
-  // Without any day, no countdown (plan: « sans aucun jour, pas de compte à rebours »).
-  if (start == null || t.firstDay == null) return null;
-  final now = t.today;
-  // 29 February → 28 February.
-  final date = DateTime.utc(now.year - 1, now.month, math.min(now.day, _daysInMonth(now.year - 1, now.month)));
-  if (start.isAfter(date)) {
-    final ready = DateTime.utc(start.year + 1, start.month, math.min(start.day, _daysInMonth(start.year + 1, start.month)));
-    return LastYear(date, null, false, _between(now, ready));
-  }
-  // Only when: a « rien » day is an empty one (« Rien ce jour-là »).
-  return LastYear(date, t.legendOn(date), t.occasional ? t.legendOn(date) != null : t.noted(date), null);
-}
-
-// ---------------------------------------------------------------------------
 // The Premium cards
 // ---------------------------------------------------------------------------
 

@@ -12,6 +12,9 @@ count of the tagged commit (same on iOS and Android).
 
 ## [Unreleased]
 
+### Removed
+- Stats: the card « Ce jour-là, l'an dernier » (« This day, last year »), in the free view and at the end of the Premium view (Charles, 2026-12-14: one day set against the same day a year before is too precise to be of use; on a tracker under a year old, every tracker until the summer of 2027, it only showed a countdown, « Dans 80 jours », that he did not understand on his Cycle tracker). Gone with it: `CardId.lastYear`, `lastYear()` and `LastYear` in `stats.dart`, `StatsWords.lastYear`, the five texts in the four languages. The free view keeps En chiffres, Depuis la dernière fois, Ce mois-ci comparé au mois dernier, and a link's announcement when there is one. Nothing on the server, nothing stored: a version that still has the card keeps working. Tests: `stats_cards_test.dart`, `stats_screen_test.dart`, `stats_phrases_test.dart` (a date's « 1er mars » and « 1 jour », which the card's test also covered, now tested on their own), `stats_test.dart`.
+
 ### Changed
 - The 2.0.0 « what's new » box and store notes lead with the release's stats (averages, trends, links between trackers) and its ready-made trackers, after the widgets (2026-12-12); « a Stats page » undersold them. Tests: `whats_new_test.dart`.
 

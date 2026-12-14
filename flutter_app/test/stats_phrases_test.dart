@@ -78,18 +78,6 @@ void main() {
     expect(StatsWords(Language.fr).monthLevel(on, monthLevel(on, year: 2026)!), 'Mars\u00A0: L2 · sur 10 jours');
   });
 
-  test('Ce jour-là, l\'an dernier: its label, « pas noté » or « rien » that day, the wait', () {
-    final fr = StatsWords(Language.fr);
-    final t = of(tracker(), five, [(d(2025, 3, 9), '#A2')], d(2026, 3, 9));
-    expect(fr.lastYear(t, lastYear(t)!), '9 mars l\'an dernier\u00A0: L2');
-    final empty = of(tracker(), five, [(d(2025, 3, 1), '#A1')], d(2026, 3, 9));
-    expect(fr.lastYear(empty, lastYear(empty)!), '9 mars l\'an dernier\u00A0: pas noté ce jour-là');
-    final occ = of(tracker(cadence: Cadence.occasional), five, [(d(2025, 3, 1), '#A1')], d(2026, 3, 9));
-    expect(fr.lastYear(occ, lastYear(occ)!), '9 mars l\'an dernier\u00A0: rien ce jour-là');
-    final young = of(tracker(createdAt: '2026-03-01T00:00:00Z'), five, [(d(2026, 3, 2), '#A1')], d(2026, 3, 9));
-    expect(fr.lastYear(young, lastYear(young)!), 'Dans 357 jours');
-  });
-
   test('the rhythm: usually every N days, its range and gaps', () {
     final t = of(tracker(cadence: Cadence.occasional, createdAt: '2025-01-01T00:00:00Z'), five,
         [for (final day in [1, 3, 6, 8, 12, 14, 20, 23, 25]) (d(2026, 1, day), '#A1')], d(2026, 2, 20));
@@ -123,13 +111,10 @@ void main() {
     expect(StatsWords(Language.fr).dayOfMonth(2), '2');
   });
 
-  test('Ce jour-là on the 1st of a month: « 1er mars »; one day left: « Dans 1 jour »', () {
+  test('a date on the 1st of a month: « 1er mars »; one day: « 1 jour », « 1 day »', () {
     final fr = StatsWords(Language.fr);
-    final t = of(tracker(), five, [(d(2025, 3, 1), '#A1')], d(2026, 3, 1));
-    expect(fr.lastYear(t, lastYear(t)!), "1er mars l'an dernier\u00A0: L1");
-    final young = of(tracker(createdAt: '2025-03-10T00:00:00Z'), five, [(d(2025, 3, 10), '#A1')], d(2026, 3, 9));
-    expect(fr.lastYear(young, lastYear(young)!), 'Dans 1 jour');
-    expect(StatsWords(Language.en).lastYear(young, lastYear(young)!), 'In 1 day');
+    expect([fr.date(d(2025, 3, 1)), fr.date(d(2025, 3, 9))], ['1er mars', '9 mars']);
+    expect([fr.count(1, 'day'), fr.count(357, 'day'), StatsWords(Language.en).count(1, 'day')], ['1 jour', '357 jours', '1 day']);
   });
 
   test('Tendance: from one label to another, steady, both ends; Sommeil in hours gained or lost', () {

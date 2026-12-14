@@ -470,7 +470,7 @@ tracker.
 | Depuis la dernière fois | chaque couleur | 1 fois | gratuit | « Course : il y a 8 jours » |
 | **Ce mois-ci comparé au mois dernier** (la stat offerte) | tous | tous les jours : 7 jours notés dans chacun des deux mois (sinon le mois seul) ; seulement quand : aucun | gratuit | du plus au moins : « 8 h ou plus : 19 nuits sur 21 en novembre, contre 14 sur 27 en octobre » ; sortes : les comptes de chaque couleur, mois contre mois ; seulement quand : « Novembre (jusqu'au 23) : 16 soirs de lecture. Octobre : 14. » |
 | Annonce d'un lien | tous | celui du lien | gratuit (l'existence) | « Un lien apparaît entre Sommeil et Humeur » |
-| Ce jour-là, l'an dernier | tous | un an d'historique | gratuit | — |
+| ~~Ce jour-là, l'an dernier~~ | — | — | — | retirée le 2026-12-14 (Charles : comparer un seul jour à un an d'écart est trop précis pour être utile ; sous un an, la carte n'affichait qu'un compte à rebours, « Dans 80 jours », que personne ne comprenait) |
 | Niveau du mois, avec la répartition | tous les jours · du plus au moins | 7 jours notés dans le mois | Premium | perso : « Novembre : entre Haute et Bonne, plus près de Bonne · sur 21 jours » ; Sommeil : « 8 h 10 par nuit en moyenne » |
 | Tendance | tous les jours · du plus au moins | deux mois d'au moins 7 jours notés | Premium | « Depuis septembre, vos nuits ont pris 1 h 35 » |
 | Combien de fois, et à quel niveau | seulement quand ; tous les jours avec une couleur « rien » | 1 mois | Premium | « 16 soirs de lecture en novembre, sur 23 jours · le plus souvent 15 min (17 fois), puis 30 min (16 fois) » ; Sport : « 2,6 jours de sport par semaine » |
@@ -776,7 +776,8 @@ au-delà du troisième lien n'est jamais « Pas de lien net ».
   mention « ni méthode de contraception » n'est dite que sous l'estimation
   d'un Cycle ; « record » sous la série des tuiles quand il est plus long ;
   les phrases restent avant les liens et les graphiques sur Migraine aussi.
-- « Ce jour-là, l'an dernier » n'est pas dessiné ; la carte reste.
+- « Ce jour-là, l'an dernier » n'est pas dessiné ; la carte restait, elle est
+  retirée depuis le 2026-12-14 (voir le tableau des cartes).
 - La carte des trackers existants a un « Plus tard », le filet de sécurité
   non : il reste en haut tant qu'on n'a pas répondu (voir ses règles).
 - La roue est dessinée en haut à droite du tracker, sans les icônes stats et
