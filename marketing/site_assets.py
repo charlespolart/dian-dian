@@ -21,7 +21,9 @@ zh-TW. Per language, <out>/<site language>/ gets:
     home year month week stats links dark sakura .webp   whole screens
     hero.mp4, hero.webp   the recording and its first frame (en, fr)
 
-and <out>/og.jpg, the image of a shared link (1200x630, every language).
+and, for every language, <out>/og.jpg, the image of a shared link
+(1200x630), and <out>/icon.webp, the app's own icon (the cat's face) as the
+stores show it, taken from the iOS icon set.
 
 A file is written beside its place and moved there once whole: a run that
 fails leaves the folder as it was, never a cut recording that would be served.
@@ -42,6 +44,11 @@ sys.path.insert(0, HERE)
 from common import BG, DOT_BORDER, EMPTY, PALETTES, SUBTITLE, TITLE, dotted_background  # noqa: E402
 from header_page import title_block  # noqa: E402
 from store_screens import CARDS, CARD_RADIUS, DIALOG_RADIUS, WIDGETS, dialog_box, rounded, widget_cut  # noqa: E402
+
+# The app's icon as the stores show it, and its width on the site: three
+# times the 88 points of the page's last section.
+APP_ICON = os.path.join(ROOT, 'flutter_app/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png')
+ICON_W = 264
 
 # The site's language codes, and the raw shots' own.
 LANGS = {'en': 'en', 'fr': 'fr', 'zh-CN': 'zhCN', 'zh-TW': 'zhTW'}
@@ -139,6 +146,14 @@ def shared_link_image(path):
     img.convert('RGB').resize((1200, 630), Image.LANCZOS).save(path, 'JPEG', quality=90, optimize=True)
 
 
+def app_icon(path):
+    """The app's icon, square: the page rounds its corners itself."""
+    if not os.path.exists(APP_ICON):
+        sys.exit(f'site_assets: the app icon is missing ({APP_ICON})')
+    icon = Image.open(APP_ICON).convert('RGB')
+    return webp(icon.resize((ICON_W, ICON_W), Image.LANCZOS), path, quality=92)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--raw', default=os.path.join(ROOT, 'marketing/out/store/raw'))
@@ -155,6 +170,7 @@ def main():
         print(f'{site}: images {size // 1024} KB' + (f', recording {clip // 1024} KB' if clip else ', no recording'))
     shared_link_image(f'{a.out}/og.jpg')
     print('og.jpg', os.path.getsize(f'{a.out}/og.jpg') // 1024, 'KB')
+    print('icon.webp', app_icon(f'{a.out}/icon.webp') // 1024, 'KB')
 
 
 if __name__ == '__main__':

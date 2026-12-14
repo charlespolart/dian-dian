@@ -10,6 +10,9 @@ working against the new backend.
 
 ## [Unreleased]
 
+### Changed
+- Landing page: the app's icon (the cat's face) is on the page (Charles, 2026-12-14: « y a pas l'icône du chat sur le site, faut qu'il soit visible quelque part »): by the name at the top, above the last store buttons, and, on a phone, beside the store button that follows the page — one in sight wherever one is. One file for every language, `backend/public/shots/2/icon.webp` (264 px, from the iOS icon set; `marketing/site_assets.py` writes it). The following bar is resized (sides of 14 px, a 12 px button) so the icon and a one-line button fit a phone 360 points wide in French; under that the button takes two lines, as before. Tests: `landingPage.test.ts`.
+
 ## [1.4.0] - 2026-12-14
 
 ### Changed

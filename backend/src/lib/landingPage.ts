@@ -29,6 +29,8 @@ const RECORDED: Lang[] = ['en', 'fr'];
 // is 2 px taller in one language: the page reserves the common shape).
 const CARD = 'width="361" height="803"';
 const SCREEN = 'width="540" height="1174"';
+// The app's icon, one file for every language (marketing/site_assets.py).
+const ICON = `${SHOTS}/icon.webp`;
 const DIALOG = 'width="640" height="780"';
 const WIDGET_WIDE = 'width="695" height="325"';
 const WIDGET_SMALL = 'width="325" height="325"';
@@ -158,7 +160,7 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
   // The bar that follows the page on a phone: one button, so only where the
   // device's store is known.
   const stick = platform === 'unknown' ? '' : `
-  <div class="stick" id="stick">${buttons}</div>`;
+  <div class="stick" id="stick"><img class="app-icon" src="${ICON}" alt="" width="36" height="36">${buttons}</div>`;
 
   const page = `<!DOCTYPE html>
 <html lang="${lang}">
@@ -197,10 +199,10 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
       --go:#D8E8C8; --go-edge:#8AA378; --go-ink:#33402A;
       --frame:#23232C; --rim:#4A4A58; --empty:#ECE7D6;
       --m1:#FFEC99; --m2:#FFD43B; --m3:#8CE99A; --m4:#74C0FC; --m5:#E599F7;
-      --pad:24px;
+      --pad:24px;--bar:14px;
     }
     /* A phone held sideways: the words keep clear of its notch. */
-    @supports (padding:max(0px)){:root{--pad:max(24px,env(safe-area-inset-left),env(safe-area-inset-right))}}
+    @supports (padding:max(0px)){:root{--pad:max(24px,env(safe-area-inset-left),env(safe-area-inset-right));--bar:max(14px,env(safe-area-inset-left),env(safe-area-inset-right))}}
     html{-webkit-text-size-adjust:100%}
     body{
       font-family:'DotGothic16','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif;
@@ -218,8 +220,11 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
     .pix{font-family:'Silkscreen','DotGothic16',sans-serif}
 
     .topbar{display:flex;align-items:center;justify-content:space-between;padding-top:18px;padding-bottom:18px}
-    .brand{font-family:'Silkscreen','DotGothic16',sans-serif;font-size:22px;color:var(--accent);letter-spacing:1px;text-decoration:none;display:flex;gap:9px;align-items:baseline}
+    .brand{font-family:'Silkscreen','DotGothic16',sans-serif;font-size:22px;color:var(--accent);letter-spacing:1px;text-decoration:none;display:flex;gap:11px;align-items:center}
+    .brand span{display:flex;gap:9px;align-items:baseline}
     .brand small{font-size:9px;color:var(--soft);letter-spacing:3px}
+    /* The app's icon, its corners rounded as a phone rounds them. */
+    .app-icon{display:block;flex:none;border-radius:22.5%;box-shadow:0 0 0 1.5px var(--edge),0 8px 14px -8px rgba(64,48,96,.55)}
     .langpick{position:relative}
     .langpick-btn{display:inline-flex;align-items:center;gap:7px;background:var(--card);border:1.5px solid var(--edge);border-radius:10px;padding:7px 12px;font-family:'Silkscreen','DotGothic16',sans-serif;font-size:11px;color:var(--ink);cursor:pointer}
     .langpick-btn:hover{border-color:var(--accent)}
@@ -335,6 +340,7 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
     .final{text-align:center;padding-top:88px;padding-bottom:44px}
     .final .cta{justify-content:center}
     .final .note{margin-left:auto;margin-right:auto}
+    .final .app-icon{margin:0 auto 26px;box-shadow:0 0 0 1.5px var(--edge),0 16px 24px -14px rgba(64,48,96,.6)}
     .week{display:flex;justify-content:center;gap:10px;margin-bottom:28px}
     .week i{width:18px;height:18px;border-radius:50%}
     .week i:last-child{background:var(--card);outline:2px dashed var(--accent);outline-offset:-2px}
@@ -350,12 +356,13 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
 
     /* The store button that follows the page on a phone, between the two
        places where the page shows it itself. */
-    .stick{position:fixed;z-index:20;left:0;right:0;bottom:0;display:flex;justify-content:center;
-      padding:10px var(--pad) calc(10px + env(safe-area-inset-bottom));
+    .stick{position:fixed;z-index:20;left:0;right:0;bottom:0;display:flex;justify-content:center;align-items:center;gap:10px;
+      padding:10px var(--bar) calc(10px + env(safe-area-inset-bottom));
       background:rgba(244,239,208,.9);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-top:1.5px solid var(--edge);
       visibility:hidden;transform:translateY(110%);transition:transform .25s,visibility 0s .25s}
     .stick.on{visibility:visible;transform:none;transition:transform .25s}
-    .stick .btn-store{padding:11px 18px}
+    /* Sized so the icon and a one-line button fit a phone 360 points wide, in French too. */
+    .stick .btn-store{padding:11px 14px;font-size:12px}
 
     /* The month's rule comes by its id: today's dot has an outline of its own. */
     a:focus-visible,button:focus-visible,#month .d:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
@@ -379,6 +386,9 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
       .duo.flip .art{order:0}
       .facts{grid-template-columns:1.15fr .85fr;gap:64px;align-items:start}
       .stick{display:none}
+      .brand .app-icon{width:48px;height:48px}
+      .brand{gap:13px}
+      .final .app-icon{width:104px;height:104px}
       footer{padding-bottom:64px}
     }
     @media (prefers-reduced-motion:reduce){
@@ -389,7 +399,7 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
 </head>
 <body>
   <header class="wrap topbar">
-    <a class="brand" href="/">点点 <small>DIAN DIAN</small></a>
+    <a class="brand" href="/"><img class="app-icon" src="${ICON}" alt="" width="40" height="40"><span>点点 <small>DIAN DIAN</small></span></a>
     ${langPicker(lang, campaign)}
   </header>
 
@@ -486,6 +496,7 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
     </section>
 
     <section class="wrap final">
+      <img class="app-icon" src="${ICON}" alt="${attr(c.iconAlt)}" width="88" height="88" loading="lazy">
       <div class="week" aria-hidden="true"><i style="background:var(--m4)"></i><i style="background:var(--m3)"></i><i style="background:var(--m2)"></i><i style="background:var(--m2)"></i><i style="background:var(--m5)"></i><i style="background:var(--m3)"></i><i></i></div>
       <h2>${finalH}</h2>
       <div class="cta" id="cta-end">
