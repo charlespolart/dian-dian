@@ -276,8 +276,6 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
     .row>*{flex:none;scroll-snap-align:center}
     .row .piece{width:148px}
     .row .screen{width:200px}
-    .steps .screen:nth-child(2){margin-top:24px}
-    .steps .screen:nth-child(3){margin-top:48px}
 
     .screen{border-radius:28px;padding:5px;background:var(--frame);box-shadow:inset 0 0 0 1px var(--rim),0 22px 36px -20px rgba(64,48,96,.55)}
     .screen img{width:100%;border-radius:23px}
@@ -289,7 +287,6 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
     .widgets .wide{grid-column:1/-1}
     .pair{display:flex;align-items:flex-start;justify-content:center;gap:16px;width:100%}
     .pair .screen{width:min(46%,220px)}
-    .pair .screen:last-child{margin-top:36px}
     .tag{display:inline-block;font-family:'Silkscreen','DotGothic16',sans-serif;font-size:11px;line-height:1.5;letter-spacing:1px;color:#fff;background:var(--tag);border-radius:999px;padding:2px 11px;margin-right:8px;vertical-align:2px}
     .premium-line{margin-top:16px;color:var(--soft)}
 
@@ -348,8 +345,6 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
       .row{gap:28px}
       .row .screen{width:230px}
       .steps{justify-content:center}
-      .steps .screen:nth-child(2){margin-top:36px}
-      .steps .screen:nth-child(3){margin-top:72px}
     }
     @media (min-width:860px){
       .hero{grid-template-columns:minmax(0,1fr) 300px;align-items:center;gap:48px;padding-top:40px;padding-bottom:72px}
