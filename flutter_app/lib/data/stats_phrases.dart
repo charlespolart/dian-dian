@@ -578,13 +578,6 @@ class StatsWords {
     return _fill('statsPage.month.kindsAgainst', {'month': m, 'list': list(c.counts), 'prev': p, 'plist': list(c.previousCounts)});
   }
 
-  String lastYear(TrackerDays d, LastYear y) {
-    if (y.daysLeft != null) return _fill('statsPage.lastYear.wait', {'n': count(y.daysLeft!, 'day')});
-    final at = date(y.date);
-    if (!y.noted) return _fill(d.occasional ? 'statsPage.lastYear.nothing' : 'statsPage.lastYear.notNoted', {'date': at});
-    return _fill('statsPage.lastYear.day', {'date': at, 'label': y.legend?.label ?? '—'});
-  }
-
   String monthLevel(TrackerDays d, MonthLevel l) {
     final m = month(l.month);
     final over = count(l.inScale, unitOf(d));

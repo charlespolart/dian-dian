@@ -10,7 +10,6 @@ enum CardId {
   figures,
   sinceLast,
   monthVsLast,
-  lastYear,
   // Premium.
   monthLevel,
   trend,
@@ -55,7 +54,7 @@ bool inSentences(TrackerDays t, CardId id) => switch (id) {
       _ => false,
     };
 
-const freeCards = [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear];
+const freeCards = [CardId.figures, CardId.sinceLast, CardId.monthVsLast];
 
 /// What the page computes once for lot 3 (plan, « Après la relecture des
 /// choix », Technique), handed to the cards: the estimate and the band of a
@@ -179,7 +178,7 @@ bool _hasLevels(TrackerDays t) => t.levels.any((l) => !l.nothing);
 List<CardId> pageCards(TrackerDays t, {required int year, required bool premium, StatsExtras extras = StatsExtras.none}) {
   if (!premium) {
     // A link's announcement (lot 3) after « Ce mois-ci comparé au mois dernier ».
-    return [CardId.figures, CardId.sinceLast, CardId.monthVsLast, if (extras.links.links.isNotEmpty) CardId.linkNews, CardId.lastYear];
+    return [CardId.figures, CardId.sinceLast, CardId.monthVsLast, if (extras.links.links.isNotEmpty) CardId.linkNews];
   }
   return [
     // Only when, in times: its hero says what the tiles would (the mockups).
@@ -271,10 +270,6 @@ Set<DateTime>? daysOf(TrackerDays t, CardId id, {required int year, String? lege
     CardId.monthVsLast => switch (monthVsLast(t, year: year)) {
         final c? => where((d) => (inMonth(d, c.month) || (c.previous != null && inMonth(d, c.previous!))) && said(d)),
         null => null,
-      },
-    CardId.lastYear => switch (lastYear(t)) {
-        final l? when l.noted => {l.date},
-        _ => null,
       },
     CardId.monthLevel => switch (monthLevel(t, year: year)) {
         final l? => where((d) => inMonth(d, l.month) && inScale(d)),

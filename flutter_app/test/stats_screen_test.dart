@@ -144,7 +144,7 @@ void main() {
     expect(events, ['stats.opened.premium']);
     expect(find.text('Stats · Énergie'), findsOneWidget);
     expect(find.text('Tracker perso · phrases avec ses libellés'), findsOneWidget);
-    final order = ['figures', 'monthLevel', 'sentences', 'monthByMonth', 'weekday', 'sinceLast', 'monthVsLast', 'lastYear'];
+    final order = ['figures', 'monthLevel', 'sentences', 'monthByMonth', 'weekday', 'sinceLast', 'monthVsLast'];
     for (var i = 1; i < order.length; i++) {
       expect(top(tester, order[i]), greaterThan(top(tester, order[i - 1])), reason: '${order[i]} after ${order[i - 1]}');
     }
@@ -152,6 +152,8 @@ void main() {
     expect(find.text('Énergie, depuis janvier\u00A0: plutôt L4, puis plutôt L2.'), findsOneWidget);
     expect(find.text('Janvier\u00A0: 10 jours notés. Mars\u00A0: 10.'), findsOneWidget);
     expect(find.byKey(const Key('stats.premiumList')), findsNothing);
+    expect(find.byKey(const Key('stats.card.lastYear')), findsNothing, reason: 'gone (Charles, 2026-12-14)');
+    expect(find.textContaining('an dernier'), findsNothing);
   });
 
   testWidgets('a Premium card under its threshold says where it stands', (tester) async {
@@ -164,10 +166,10 @@ void main() {
   testWidgets('free: the free cards, what Premium adds named with its progress, never a Premium value; the button opens the stats wall', (tester) async {
     await open(tester, StatsHarness(days: [...run(DateTime(2026, 3, 1), 10, '#A2')]));
     expect(events, ['stats.opened.free']);
-    for (final c in ['figures', 'sinceLast', 'monthVsLast', 'lastYear']) {
+    for (final c in ['figures', 'sinceLast', 'monthVsLast']) {
       expect(find.byKey(Key('stats.card.$c')), findsOneWidget, reason: c);
     }
-    for (final c in ['monthLevel', 'trend', 'monthByMonth', 'weekday']) {
+    for (final c in ['monthLevel', 'trend', 'monthByMonth', 'weekday', 'lastYear']) {
       expect(find.byKey(Key('stats.card.$c')), findsNothing, reason: c);
     }
     expect(find.text('Mars\u00A0: L2 · sur 10 jours'), findsNothing);
@@ -435,8 +437,8 @@ void main() {
       expect(find.descendant(of: find.byKey(Key('stats.card.$id')), matching: find.byKey(Key('stats.seeDays.$id'))), findsOneWidget, reason: id);
     }
     expect(find.descendant(of: find.byKey(const Key('stats.card.sentences')), matching: find.byKey(const Key('stats.seeDays.sentences.trend'))), findsOneWidget, reason: 'the trend, an entry');
-    for (final id in ['monthByMonth', 'weekday', 'lastYear']) {
-      expect(find.byKey(Key('stats.seeDays.$id')), findsNothing, reason: '$id: a chart, or no day');
+    for (final id in ['monthByMonth', 'weekday']) {
+      expect(find.byKey(Key('stats.seeDays.$id')), findsNothing, reason: '$id: a chart');
     }
     expect(find.descendant(of: find.byKey(const Key('stats.seeDays.figures')), matching: find.text('Voir ces jours dans la grille ›')), findsOneWidget);
     // A finger's target (Apple: 44 pt), not the height of its words (review).
@@ -1203,7 +1205,6 @@ void main() {
       expect(find.textContaining('Génial'), findsNothing);
       expect(find.byKey(const Key('stats.seeDays.linkNews')), findsNothing);
       expect(top(tester, 'linkNews'), greaterThan(top(tester, 'monthVsLast')));
-      expect(top(tester, 'linkNews'), lessThan(top(tester, 'lastYear')));
       expect(find.byKey(const Key('stats.card.links')), findsNothing);
       expect(find.text('Le lien avec Humeur, en détail'), findsOneWidget);
       expect(find.text('avec ses comptes'), findsOneWidget);

@@ -174,19 +174,6 @@ void main() {
       expect([c.progress!.have, c.progress!.need], [4, 7]);
     });
 
-    test('Ce jour-là, l\'an dernier: the colour of that day, never its comment; 29 February → 28; an empty day; ready after a year', () {
-      final t = of(tracker(), five, [(d(2025, 3, 9), '#A2'), (d(2025, 2, 28), '#A1')], d(2026, 3, 9));
-      final y = lastYear(t)!;
-      expect([y.date, y.legend?.id, y.noted, y.daysLeft], [DateTime.utc(2025, 3, 9), 'l1', true, null]);
-      final leap = of(tracker(createdAt: '2023-01-01T00:00:00Z'), five, [(d(2023, 2, 28), '#A1')], d(2024, 2, 29));
-      expect(lastYear(leap)!.date, DateTime.utc(2023, 2, 28));
-      final empty = of(tracker(), five, [(d(2025, 3, 1), '#A1')], d(2026, 3, 9));
-      expect([lastYear(empty)!.noted, lastYear(empty)!.legend], [false, null]);
-      final young = of(tracker(createdAt: '2026-03-01T00:00:00Z'), five, [(d(2026, 3, 2), '#A1')], d(2026, 3, 9));
-      expect(lastYear(young)!.daysLeft, 357);
-      expect(lastYear(of(tracker(createdAt: ''), five, const [], d(2026, 3, 9))), isNull, reason: 'no day at all: no countdown');
-    });
-
     test('dates are calendar days: a streak across the change of time (29–30 March) has no hole', () {
       final t = of(tracker(), five, [...run(d(2026, 3, 27), 6, '#A1')], d(2026, 4, 1));
       expect(figures(t, year: 2026).streak, 6);
@@ -427,11 +414,6 @@ void main() {
       expect([h.month, h.days], [DateTime.utc(2026, 12), 31]);
     });
 
-    test('M1: « Ce jour-là, l\'an dernier » never counts down for a tracker without any day', () {
-      expect(lastYear(of(tracker(createdAt: '2026-01-10T09:00:00.000Z'), five, const [], d(2026, 3, 1))), isNull);
-      expect(lastYear(of(tracker(createdAt: '2026-01-10T09:00:00.000Z'), five, [(d(2026, 2, 1), '#A1')], d(2026, 3, 1)))!.daysLeft, isNotNull);
-    });
-
     test('M2: the top of the scale is the upper half of the levels in the scale, « rien » counted (Lecture: 2 of 4)', () {
       final lecture = [...five.take(3), colour('#N', 3, nothing: true, label: 'Rien')];
       expect(of(tracker(), lecture, const [], d(2026, 3, 1)).top.map((l) => l.id), ['l0', 'l1']);
@@ -463,8 +445,6 @@ void main() {
       expect(colourCounts(t, year: 2026).map((e) => e.$1.id), ['l0', 'l1']);
       expect(monthByMonth(t, year: 2026).last.counts.containsKey('l2'), isFalse);
       expect(weekday(t, year: 2026).values.expand((m) => m.keys), isNot(contains('l2')));
-      final y = lastYear(t)!;
-      expect([y.noted, y.legend], [false, null], reason: '« Rien ce jour-là », not « l\'an dernier : Rien »');
     });
 
     test('M6: a colour no legend has counts only in Chiffres: not in the month\'s days nor the thresholds, never taken for a black legend', () {
