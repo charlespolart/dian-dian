@@ -1,6 +1,6 @@
 """The website's images (backend/public/shots/2), cut out of the real app.
 
-The landing page (backend/src/routes/landing.ts) shows the app as the store
+The landing page (backend/src/lib/landingPage.ts) shows the app as the store
 screenshots do: pieces of real screens taped on the dotted paper, and whole
 screens in a drawn phone. Everything here comes from the same raw shots as
 the store screenshots (marketing/store_screens.py), in the four languages,
@@ -12,7 +12,8 @@ plus one screen recording for the phone at the top of the page.
 <raw> holds iphone-<lang>/<lang>-<shot>.png (see store_screens.py); <clips>
 holds <lang>-week-year-home.mov, the recording of a week being colored and
 the year it belongs to (English and French only: the Chinese pages show a
-still of the year instead). Per language, <out>/<site language>/ gets:
+still of the year instead). --only takes a site language: en, fr, zh-CN or
+zh-TW. Per language, <out>/<site language>/ gets:
 
     card-1..6.webp   the six tracker cards of the home screen
     dialog.webp      the color dialog with its note
@@ -22,12 +23,16 @@ still of the year instead). Per language, <out>/<site language>/ gets:
 
 and <out>/og.jpg, the image of a shared link (1200x630, every language).
 
+A file is written beside its place and moved there once whole: a run that
+fails leaves the folder as it was, never a cut recording that would be served.
+
 Needs Pillow with WebP, and ffmpeg with libx264 for the recordings.
 """
 import argparse
 import os
 import subprocess
 import sys
+import tempfile
 
 from PIL import Image, ImageDraw
 
@@ -40,6 +45,9 @@ from store_screens import CARDS, CARD_RADIUS, DIALOG_RADIUS, WIDGETS, dialog_box
 
 # The site's language codes, and the raw shots' own.
 LANGS = {'en': 'en', 'fr': 'fr', 'zh-CN': 'zhCN', 'zh-TW': 'zhTW'}
+# The site languages whose page plays a recording: the same list as RECORDED
+# in backend/src/lib/landingPage.ts, which names hero.mp4 and hero.webp there.
+RECORDED = ('en', 'fr')
 
 # Whole screens: the site's name, the raw shot.
 SCREENS = [('home', '01-home'), ('year', 'x-mood-year'), ('month', 'x-month'), ('week', '06-week'),
@@ -54,7 +62,9 @@ YEAR_FROM, YEAR_TO, WEEK_FROM, FADE = 10.3, 12.4, 0.9, 0.35
 
 
 def webp(im, path, quality=84):
-    im.save(path, 'WEBP', quality=quality, method=6, alpha_quality=100)
+    whole = path + '.part'
+    im.save(whole, 'WEBP', quality=quality, method=6, alpha_quality=100)
+    os.replace(whole, path)
     return os.path.getsize(path)
 
 
@@ -81,23 +91,28 @@ def pieces(raw, out, site, lang):
 
 
 def recording(clips, out, site, lang):
-    """The phone's loop, and its first frame. False when the language has no recording."""
+    """The phone's loop and its first frame, for a language of RECORDED."""
     source = os.path.join(clips, f'{lang}-week-year-home.mov')
     if not os.path.exists(source):
-        return False
+        sys.exit(f'{site}: no recording at {source}, and the page of this language plays one')
     target = f'{out}/{site}/hero.mp4'
     year, week = YEAR_TO - YEAR_FROM, YEAR_FROM - WEEK_FROM
     graph = (f'[0:v]trim=start={YEAR_FROM}:end={YEAR_TO},setpts=PTS-STARTPTS,fps=30,scale={SCREEN_W}:-2[year];'
              f'[0:v]trim=start={WEEK_FROM}:end={YEAR_FROM},setpts=PTS-STARTPTS,fps=30,scale={SCREEN_W}:-2[week];'
              f'[year][week]xfade=transition=fade:duration={FADE}:offset={year - FADE:.2f},format=yuv420p[v]')
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', source, '-filter_complex', graph, '-map', '[v]', '-an',
-                    '-c:v', 'libx264', '-profile:v', 'main', '-crf', '30', '-preset', 'veryslow',
-                    '-t', f'{year + week - FADE:.2f}', '-movflags', '+faststart', target], check=True)
-    frame = f'{out}/{site}/hero.png'
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', target, '-frames:v', '1', frame], check=True)
-    webp(Image.open(frame).convert('RGB'), f'{out}/{site}/hero.webp')
-    os.remove(frame)
-    return True
+    with tempfile.TemporaryDirectory() as work:
+        clip, frame = os.path.join(work, 'hero.mp4'), os.path.join(work, 'hero.png')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', source, '-filter_complex', graph, '-map', '[v]', '-an',
+                        '-c:v', 'libx264', '-profile:v', 'main', '-crf', '30', '-preset', 'veryslow',
+                        '-t', f'{year + week - FADE:.2f}', '-movflags', '+faststart', clip], check=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', clip, '-frames:v', '1', frame], check=True)
+        still = Image.open(frame).convert('RGB')
+        # Both are ready: they go to their place together.
+        with open(clip, 'rb') as whole, open(target + '.part', 'wb') as part:
+            part.write(whole.read())
+        os.replace(target + '.part', target)
+        webp(still, f'{out}/{site}/hero.webp')
+    return os.path.getsize(target)
 
 
 def shared_link_image(path):
@@ -129,16 +144,15 @@ def main():
     ap.add_argument('--raw', default=os.path.join(ROOT, 'marketing/out/store/raw'))
     ap.add_argument('--clips', default=os.path.join(ROOT, 'marketing/out/social/raw'))
     ap.add_argument('--out', default=os.path.join(ROOT, 'backend/public/shots/2'))
-    ap.add_argument('--only', help='one site language: en, fr, zh-CN or zh-TW')
+    ap.add_argument('--only', choices=list(LANGS), help='one site language')
     a = ap.parse_args()
     for site, lang in LANGS.items():
         if a.only and a.only != site:
             continue
         os.makedirs(f'{a.out}/{site}', exist_ok=True)
         size = pieces(a.raw, a.out, site, lang)
-        moving = recording(a.clips, a.out, site, lang)
-        clip = os.path.getsize(f'{a.out}/{site}/hero.mp4') if moving else 0
-        print(f'{site}: images {size // 1024} KB' + (f', recording {clip // 1024} KB' if moving else ', no recording'))
+        clip = recording(a.clips, a.out, site, lang) if site in RECORDED else 0
+        print(f'{site}: images {size // 1024} KB' + (f', recording {clip // 1024} KB' if clip else ', no recording'))
     shared_link_image(f'{a.out}/og.jpg')
     print('og.jpg', os.path.getsize(f'{a.out}/og.jpg') // 1024, 'KB')
 

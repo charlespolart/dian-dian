@@ -1,5 +1,6 @@
 import express, { Router, Request } from 'express';
 import { OPT_OUT_COOKIE, objection } from '../audience/index.js';
+import { frenchSpaces } from '../lib/frenchSpaces.js';
 
 const router = Router();
 
@@ -72,19 +73,6 @@ export function notFoundPage(lang: Lang): string {
   return layout(notFound.title[lang], `<h1>${notFound.title[lang]}</h1>
     <p>${notFound.text[lang]}</p>
     <p><a href="/">${notFound.home[lang]}</a></p>`, lang);
-}
-
-/**
- * French typography on a French page: a non-breaking space before « : ; ? ! %
- * » and after «, in the words only (never inside a tag, a script or a
- * style), so that no mark falls alone at the start of a line. The texts keep
- * plain spaces in this file; the app's copy follows the same rule.
- */
-function frenchSpaces(html: string): string {
-  return html
-    .split(/(<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]*>)/)
-    .map((part, i) => (i % 2 === 1 ? part : part.replace(/(^|[^\s]) ([:;?!%»])/g, '$1\u00A0$2').replace(/« /g, '«\u00A0')))
-    .join('');
 }
 
 export function layout(title: string, content: string, lang: Lang): string {

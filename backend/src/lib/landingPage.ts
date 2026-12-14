@@ -13,6 +13,7 @@
  * no storage, no request.
  */
 import { readFileSync } from 'node:fs';
+import { frenchSpaces } from './frenchSpaces.js';
 import { type Copy, type Lang, copy } from './landingCopy.js';
 import type { StorePlatform } from './storePlatform.js';
 
@@ -20,7 +21,8 @@ const ORIGIN = 'https://diandian.overridedev.com';
 const SHOTS = '/shots/2';
 
 // The languages the phone at the top has a recording in; the others show a
-// still of the year (marketing/site_assets.py).
+// still of the year. The same list as RECORDED in marketing/site_assets.py,
+// which refuses to run without those recordings.
 const RECORDED: Lang[] = ['en', 'fr'];
 
 // The pixel sizes of the images, as site_assets.py writes them (the dialog
@@ -66,6 +68,9 @@ export function newYearOf(now: Date): number | null {
   return null;
 }
 
+/** The visitor's campaign, written after a `?lang=…` in one of the page's links. */
+const carried = (campaign: string) => campaign.replace(/^\?/, '&').replace(/&/g, '&amp;');
+
 // The store buttons for the visitor's platform: the App Store on an iPhone,
 // Google Play on Android, both when it can't be told (see storePlatform).
 // `campaign` is what `campaignQuery` returns: '' or a query of cleaned
@@ -76,7 +81,7 @@ export function newYearOf(now: Date): number | null {
 // that only redirects to a store stays behind, empty, and the built-in
 // browsers of apps (Pinterest, Instagram) handle new tabs badly.
 function storeButtons(c: Copy, lang: Lang, campaign: string, platform: StorePlatform): string {
-  const query = `?lang=${lang}${campaign.replace(/^\?/, '&').replace(/&/g, '&amp;')}`;
+  const query = `?lang=${lang}${carried(campaign)}`;
   const link = (store: 'apple' | 'play') => `class="btn-store" href="/go/${store}${query}" rel="nofollow noopener" referrerpolicy="${REFERRER_POLICY}"`;
   const apple = `<a ${link('apple')}>${APPLE_GLYPH}<span>${c.cta}</span></a>`;
   const play = `<a ${link('play')}>${PLAY_GLYPH}<span>${c.ctaPlay}</span></a>`;
@@ -92,11 +97,14 @@ const GLOBE_SVG =
   '<svg class="globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10A15.3 15.3 0 0 1 12 2z"/></svg>';
 const CHEVRON_SVG = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 
-function langPicker(lang: Lang): string {
+// The other languages keep the visitor's campaign: someone who came from a
+// tagged link and changes language is still counted to that link at the
+// store button.
+function langPicker(lang: Lang, campaign: string): string {
   const menu = (Object.keys(LANG_NAMES) as Lang[])
     .map(
       (code) =>
-        `<a href="?lang=${code}" hreflang="${code}" role="menuitem" class="${code === lang ? 'on' : ''}"><span class="code">${LANG_LABELS[code]}</span> ${LANG_NAMES[code]}</a>`
+        `<a href="?lang=${code}${carried(campaign)}" hreflang="${code}" role="menuitem" class="${code === lang ? 'on' : ''}"><span class="code">${LANG_LABELS[code]}</span> ${LANG_NAMES[code]}</a>`
     )
     .join('');
   return `<div class="langpick" id="langpick">
@@ -124,8 +132,11 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
   // The phone at the top. No `autoplay`: the script starts the recording,
   // unless the visitor asked their system for less motion.
   const first = shot(RECORDED.includes(lang) ? 'hero.webp' : 'year.webp');
+  // The recording loops: its button stops it (and starts it for whoever got
+  // it stopped). Shown by the script, which is what makes it work.
   const hero = RECORDED.includes(lang)
-    ? `<video muted playsinline loop preload="metadata" disablepictureinpicture poster="${shot('hero.webp')}" ${SCREEN} aria-label="${attr(c.heroAlt)}"><source src="${shot('hero.mp4')}" type="video/mp4"></video>`
+    ? `<video muted playsinline loop preload="metadata" disablepictureinpicture poster="${shot('hero.webp')}" ${SCREEN} aria-label="${attr(c.heroAlt)}"><source src="${shot('hero.mp4')}" type="video/mp4"></video>
+          <button type="button" class="clip-toggle paused" id="clip-toggle" hidden aria-label="${attr(c.heroPlay)}" data-pause="${attr(c.heroPause)}" data-play="${attr(c.heroPlay)}"><svg class="i-pause" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1.5" width="3" height="9" rx=".8"/><rect x="7" y="1.5" width="3" height="9" rx=".8"/></svg><svg class="i-play" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.2 1.6v8.8L10.6 6z"/></svg></button>`
     : `<img src="${shot('year.webp')}" alt="${attr(c.heroAlt)}" ${SCREEN} fetchpriority="high">`;
 
   const moods = MOODS.map(
@@ -149,7 +160,7 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
   const stick = platform === 'unknown' ? '' : `
   <div class="stick" id="stick">${buttons}</div>`;
 
-  return `<!DOCTYPE html>
+  const page = `<!DOCTYPE html>
 <html lang="${lang}">
 <head>
   <meta charset="UTF-8" />
@@ -188,6 +199,8 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
       --m1:#FFEC99; --m2:#FFD43B; --m3:#8CE99A; --m4:#74C0FC; --m5:#E599F7;
       --pad:24px;
     }
+    /* A phone held sideways: the words keep clear of its notch. */
+    @supports (padding:max(0px)){:root{--pad:max(24px,env(safe-area-inset-left),env(safe-area-inset-right))}}
     html{-webkit-text-size-adjust:100%}
     body{
       font-family:'DotGothic16','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif;
@@ -225,9 +238,15 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
     .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
     .note{margin-top:14px;color:var(--soft)}
     .hero-phone{display:flex;justify-content:center}
-    .phone{width:min(64vw,264px);border-radius:40px;padding:7px;background:var(--frame);
+    .phone{position:relative;width:min(64vw,264px);border-radius:40px;padding:7px;background:var(--frame);
       box-shadow:inset 0 0 0 1.5px var(--rim),0 28px 46px -22px rgba(64,48,96,.6),0 8px 14px -8px rgba(64,48,96,.3)}
     .phone img,.phone video{width:100%;border-radius:33px;background:var(--paper)}
+    .clip-toggle{position:absolute;right:-16px;bottom:8px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;cursor:pointer;
+      background:var(--card);border:1.5px solid var(--edge);box-shadow:0 8px 14px -8px rgba(64,48,96,.6)}
+    .clip-toggle[hidden]{display:none}
+    .clip-toggle svg{width:13px;height:13px;fill:var(--ink)}
+    .clip-toggle .i-play,.clip-toggle.paused .i-pause{display:none}
+    .clip-toggle.paused .i-play{display:block}
 
     .btn-store{display:inline-flex;align-items:center;gap:11px;background:var(--go);border:2px solid var(--go-edge);border-radius:13px;padding:13px 20px;font-family:'Silkscreen','DotGothic16',sans-serif;font-size:13px;line-height:1.3;color:var(--go-ink);text-decoration:none;box-shadow:0 4px 0 rgba(112,128,96,.4);transition:transform .12s,box-shadow .12s}
     .btn-store:hover{transform:translateY(-2px);box-shadow:0 6px 0 rgba(112,128,96,.4)}
@@ -263,6 +282,7 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
     .month .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
     .wd{font-size:12px;line-height:18px;text-align:center;color:var(--soft)}
     .d{display:block;width:100%;aspect-ratio:1;border-radius:50%;border:0;padding:0;background:var(--empty)}
+    @supports not (aspect-ratio:1){.d{height:0;padding-bottom:100%}}
     button.d{cursor:pointer}
     .d.now{outline:2px dashed var(--accent);outline-offset:-2px;background:var(--card)}
     .d.now.on{outline:2px solid rgba(74,63,107,.5)}
@@ -274,6 +294,9 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
     .row{display:flex;align-items:flex-start;gap:20px;overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:38px var(--pad) 34px}
     .row::-webkit-scrollbar{display:none}
     .row>*{flex:none;scroll-snap-align:center}
+    /* Centred when it fits; when it does not, an automatic margin is zero and the row starts at its first piece. */
+    .row>:first-child{margin-left:auto}
+    .row>:last-child{margin-right:auto}
     .row .piece{width:148px}
     .row .screen{width:200px}
 
@@ -344,7 +367,6 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
       .today-grid{grid-template-columns:1fr 320px;align-items:center;gap:48px}
       .row{gap:28px}
       .row .screen{width:230px}
-      .steps{justify-content:center}
     }
     @media (min-width:860px){
       .hero{grid-template-columns:minmax(0,1fr) 300px;align-items:center;gap:48px;padding-top:40px;padding-bottom:72px}
@@ -359,9 +381,6 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
       .stick{display:none}
       footer{padding-bottom:64px}
     }
-    @media (min-width:1100px){
-      .cards{justify-content:center}
-    }
     @media (prefers-reduced-motion:reduce){
       .d.pop{animation:none}
       .stick,.stick.on,.btn-store{transition:none}
@@ -371,7 +390,7 @@ export function landingPage(lang: Lang, { campaign = '', platform = 'unknown', n
 <body>
   <header class="wrap topbar">
     <a class="brand" href="/">点点 <small>DIAN DIAN</small></a>
-    ${langPicker(lang)}
+    ${langPicker(lang, campaign)}
   </header>
 
   <main>
@@ -509,19 +528,38 @@ ${stick}
 
       // The phone's recording: played only while it is in sight, and not at
       // all for a visitor who asked for less motion (the first frame stays).
-      var clip = doc.querySelector('.phone video');
-      if (clip && !calm) {
-        var play = function () { var p = clip.play(); if (p && p.catch) p.catch(function () {}); };
+      // Its button says what a press does, from what the recording is really
+      // doing: a browser may refuse to start it (low power mode), and the
+      // button then starts it.
+      var clip = doc.querySelector('.phone video'), toggle = doc.getElementById('clip-toggle');
+      if (clip && toggle) {
+        var wanted = !calm, inSight = !watch;
+        var sync = function () {
+          if (wanted && inSight) { var p = clip.play(); if (p && p.catch) p.catch(function () {}); }
+          else clip.pause();
+        };
+        var show = function () {
+          toggle.classList.toggle('paused', clip.paused);
+          toggle.setAttribute('aria-label', toggle.getAttribute(clip.paused ? 'data-play' : 'data-pause'));
+        };
+        clip.addEventListener('play', show);
+        clip.addEventListener('pause', show);
+        toggle.hidden = false;
+        // A press is an answer in itself: it counts even with the phone half out of sight.
+        toggle.addEventListener('click', function () { wanted = clip.paused; if (wanted) inSight = true; sync(); });
         if (watch) {
           new IntersectionObserver(function (entries) {
-            entries.forEach(function (e) { if (e.isIntersecting) play(); else clip.pause(); });
+            entries.forEach(function (e) { inSight = e.isIntersecting; });
+            sync();
           }, { threshold: 0.15 }).observe(clip);
-        } else play();
+        } else sync();
       }
 
       // « How was today? »: this month as dots, Monday first. A day up to
       // today takes the chosen color at a tap, and gives it back at the next.
       var month = doc.getElementById('month');
+      // What the grid is written with goes through here: words stay words.
+      var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
       if (month) {
         var now = new Date(), year = now.getFullYear(), m = now.getMonth(), today = now.getDate();
         var days = new Date(year, m + 1, 0).getDate(), lead = (new Date(year, m, 1).getDay() + 6) % 7;
@@ -531,12 +569,12 @@ ${stick}
           var long = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long' });
           dayName = function (d) { return long.format(new Date(year, m, d)); };
         } catch (e) {}
-        var html = '<p class="month-name">' + name + '</p><div class="grid">';
-        month.getAttribute('data-weekdays').split(',').forEach(function (w) { html += '<span class="wd" aria-hidden="true">' + w + '</span>'; });
+        var html = '<p class="month-name">' + esc(name) + '</p><div class="grid">';
+        month.getAttribute('data-weekdays').split(',').forEach(function (w) { html += '<span class="wd" aria-hidden="true">' + esc(w) + '</span>'; });
         for (var i = 0; i < lead; i++) html += '<span></span>';
         for (var d = 1; d <= days; d++) {
           if (d > today) html += '<span class="d later"></span>';
-          else html += '<button type="button" class="d' + (d === today ? ' now' : '') + '" aria-pressed="false" aria-label="' + (d === today ? month.getAttribute('data-now') + ', ' : '') + dayName(d) + '"></button>';
+          else html += '<button type="button" class="d' + (d === today ? ' now' : '') + '" aria-pressed="false" aria-label="' + esc((d === today ? month.getAttribute('data-now') + ', ' : '') + dayName(d)) + '"></button>';
         }
         month.innerHTML = html + '</div>';
 
@@ -590,4 +628,6 @@ ${stick}
   </script>
 </body>
 </html>`;
+  // A non-breaking space before « : ; ? ! », in the words only (lib/frenchSpaces.ts).
+  return lang === 'fr' ? frenchSpaces(page) : page;
 }

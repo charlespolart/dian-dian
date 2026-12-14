@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { Script } from 'node:vm';
 import { LANGS, copy } from './landingCopy.js';
 import { landingPage, newYearOf } from './landingPage.js';
 
 const PUBLIC = fileURLToPath(new URL('../../public', import.meta.url));
 const JUNE = new Date('2026-06-10T12:00:00Z');
+const LISTINGS = fileURLToPath(new URL('../../../flutter_app/docs/store-listing', import.meta.url));
+const LISTING: Record<string, string> = { en: 'en-US', fr: 'fr-FR', 'zh-CN': 'zh-Hans', 'zh-TW': 'zh-Hant' };
+/** The page's words: no tags, no script, no style (as routes/legalTypography.test.ts reads a page). */
+const words = (html: string) => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]*>/g, ' ');
+const scripts = (html: string) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 const files = (html: string) => [...html.matchAll(/(?:src|poster|href|content)="(?:https:\/\/diandian\.overridedev\.com)?(\/(?:shots|fonts)\/[^"?]+|\/[a-z-]+\.png)"/g)].map((m) => m[1]);
 
 test('every language has its page, in its language', () => {
@@ -40,10 +46,12 @@ test('the phone plays a recording where there is one, and shows a still elsewher
     const html = landingPage(lang, { now: JUNE });
     assert.match(html, new RegExp(`<video[^>]* muted playsinline loop[^>]* poster="/shots/2/${lang}/hero\\.webp"`));
     assert.doesNotMatch(html, /<video[^>]* autoplay/, 'the script starts it, unless the visitor asked for less motion');
+    // It loops: a button stops it. Hidden until the script, which is what makes it work, shows it.
+    assert.ok(html.includes(`id="clip-toggle" hidden aria-label="${copy[lang].heroPlay}" data-pause="${copy[lang].heroPause}" data-play="${copy[lang].heroPlay}"`), lang);
   }
   for (const lang of ['zh-CN', 'zh-TW'] as const) {
     const html = landingPage(lang, { now: JUNE });
-    assert.doesNotMatch(html, /<video/);
+    assert.doesNotMatch(html, /<video|clip-toggle" hidden/);
     assert.ok(html.includes(`<img src="/shots/2/${lang}/year.webp" alt="${copy[lang].heroAlt}"`), lang);
   }
   // Asked for at once, before the browser reaches the phone.
@@ -66,6 +74,14 @@ test('a store button carries the page\'s language and the visitor\'s campaign', 
   const html = landingPage('fr', { campaign: '?utm_source=tiktok&utm_campaign=videos-en', platform: 'ios', now: JUNE });
   assert.ok(html.includes('href="/go/apple?lang=fr&amp;utm_source=tiktok&amp;utm_campaign=videos-en"'));
   assert.ok(landingPage('fr', { platform: 'ios', now: JUNE }).includes('href="/go/apple?lang=fr"'));
+});
+
+test('changing language keeps the visitor\'s campaign', () => {
+  const html = landingPage('fr', { campaign: '?utm_source=tiktok&utm_campaign=videos-en', now: JUNE });
+  for (const lang of LANGS) assert.ok(html.includes(`<a href="?lang=${lang}&amp;utm_source=tiktok&amp;utm_campaign=videos-en" hreflang="${lang}"`), lang);
+  assert.ok(landingPage('fr', { now: JUNE }).includes('<a href="?lang=en" hreflang="en"'));
+  // The addresses given to search engines stay plain.
+  assert.ok(html.includes('<link rel="alternate" hreflang="en" href="https://diandian.overridedev.com/?lang=en" />'));
 });
 
 test('the mood colors of the « today » game are the app\'s, with the app\'s names', () => {
@@ -96,7 +112,8 @@ test('around the New Year the last heading names the year that starts', () => {
 
 test('the page says what the listings say about ads, accounts and Premium', () => {
   for (const lang of LANGS) {
-    const html = landingPage(lang, { now: JUNE });
+    // The French page's non-breaking spaces read as spaces here.
+    const html = landingPage(lang, { now: JUNE }).replace(/\u00A0/g, ' ');
     for (const line of [...copy[lang].way.items, ...copy[lang].premium.items, copy[lang].stats.premium]) assert.ok(html.includes(line), `${lang}: ${line}`);
   }
   // The App Store's listing names Apple among the ways to sign in, Google
@@ -104,14 +121,69 @@ test('the page says what the listings say about ads, accounts and Premium', () =
   for (const lang of LANGS) assert.doesNotMatch(copy[lang].way.items.join(' '), /Apple|Google/);
 });
 
+test('those lines are the store listings\' own, word for word', () => {
+  // Apostrophes apart (the listings are typed straight), and the ways to sign in, left out above.
+  const plain = (text: string) => text.replace(/’/g, "'").replace(/ ?[(（][^)）]*(Apple|Google)[^)）]*[)）]/g, '');
+  for (const lang of LANGS) {
+    const listing = plain(readFileSync(`${LISTINGS}/${LISTING[lang]}.md`, 'utf8'));
+    const lines = [...copy[lang].way.items, ...copy[lang].premium.items, copy[lang].premium.h, copy[lang].way.h];
+    assert.equal(lines.length, 13);
+    for (const line of lines) assert.ok(listing.includes(plain(line)), `${lang}: « ${line} » is not in ${LISTING[lang]}.md`);
+  }
+});
+
+test('the French page keeps French typography', () => {
+  // As the site's other French pages (routes/legalTypography.test.ts): no plain space before : ; ? ! % » nor after «.
+  const wrong = (text: string) => text.match(/.{0,30}(?:[^\s] [:;?!%»]|« [^\s]).{0,10}/g) ?? [];
+  const html = landingPage('fr', { now: JUNE });
+  assert.deepEqual(wrong(words(html)), []);
+  assert.ok(html.includes('Comment était votre journée\u00A0?</h2>'));
+  assert.ok(html.includes('Trackers illimités (gratuit\u00A0: 3)'));
+  // The words the script writes into the page come from attributes, which the rule leaves alone.
+  assert.deepEqual(wrong([copy.fr.today.done, copy.fr.today.now, ...copy.fr.today.weekdays].join('\n')), []);
+  // Only French: an English question keeps its plain space-less mark, and code is code.
+  assert.ok(html.includes("var same = dot.getAttribute('data-color') === color;"));
+  assert.doesNotMatch(landingPage('en', { now: JUNE }), /\u00A0/);
+});
+
+test('the page\'s script is sound, keeps nothing and asks nothing', () => {
+  for (const lang of LANGS) {
+    for (const platform of ['ios', 'unknown'] as const) {
+      const html = landingPage(lang, { platform, campaign: '?utm_source=x', now: JUNE });
+      const code = scripts(html);
+      assert.equal(code.length, 2, `${lang}: the class set in the head, and the page's script`);
+      // Compiled, not run: a slip of the template (a stray quote, a `${`) fails here.
+      for (const body of code) assert.doesNotThrow(() => new Script(body), lang);
+      assert.doesNotMatch(code.join('\n'), /\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|indexedDB|\.cookie\b|new Image|\.src\s*=/, `${lang}: no storage, no request`);
+    }
+  }
+});
+
+test('nothing on the page comes from another site', () => {
+  for (const lang of LANGS) {
+    const html = landingPage(lang, { now: JUNE });
+    const loaded = [...html.matchAll(/<(?:img|video|source|script|link|iframe|audio|object|embed)\b[^>]*?\b(?:src|href|poster)="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(loaded.length > 20, lang);
+    for (const url of loaded) assert.ok(url.startsWith('/') || url.startsWith('https://diandian.overridedev.com/'), `${lang}: ${url}`);
+    assert.doesNotMatch(html, /url\(|@import/, `${lang}: the style loads nothing`);
+    // The one link that leaves the site, besides the stores (reached through /go/*): the credit its licence asks for.
+    const links = [...html.matchAll(/<a [^>]*href="(https?:[^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(links, ['https://db-ip.com'], lang);
+  }
+});
+
 test('every image says what it shows, and gives its size', () => {
   for (const lang of LANGS) {
     const html = landingPage(lang, { now: JUNE });
     const images = [...html.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
     assert.ok(images.length >= 18, `${lang}: ${images.length} images`);
-    for (const image of images) {
-      assert.match(image, / alt="[^"]*"/, image);
-      assert.match(image, / width="\d+" height="\d+"/, image);
-    }
+    for (const image of images) assert.match(image, / width="\d+" height="\d+"/, image);
+    // The six cards and the four widgets are described once, as a group; every other image by itself.
+    const silent = images.filter((image) => image.includes(' alt=""'));
+    assert.equal(silent.length, 10, lang);
+    assert.ok(silent.every((image) => /\/(card|widget)-\d\.webp"/.test(image)), lang);
+    for (const image of images.filter((image) => !silent.includes(image))) assert.match(image, / alt="[^"]{4,}"/, image);
+    assert.ok(html.includes(`<div class="row cards" role="img" aria-label="${copy[lang].trackers.alt}">`), lang);
+    assert.ok(html.includes(`<div class="widgets" role="img" aria-label="${copy[lang].widgets.alt}">`), lang);
   }
 });
