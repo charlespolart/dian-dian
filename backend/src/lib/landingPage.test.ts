@@ -25,6 +25,22 @@ test('every language has its page, in its language', () => {
   }
 });
 
+test('the app\'s icon stands by its name at the top, and above the last store buttons', () => {
+  // Charles, 2026-12-14: the cat of the icon was nowhere on the page; it is what one looks for in the store.
+  for (const lang of LANGS) {
+    const html = landingPage(lang, { now: JUNE });
+    assert.ok(html.includes('<a class="brand" href="/"><img class="app-icon" src="/shots/2/icon.webp" alt="" width="40" height="40">'), `${lang}: top`);
+    const last = html.slice(html.indexOf('<section class="wrap final">'), html.indexOf('id="cta-end"'));
+    assert.ok(last.includes(`<img class="app-icon" src="/shots/2/icon.webp" alt="${copy[lang].iconAlt}" width="88" height="88" loading="lazy">`), `${lang}: last section`);
+    assert.equal(html.split('/shots/2/icon.webp').length - 1, 2, lang);
+    // On a phone it also stands by the store button that follows the page: one cat in sight wherever one is.
+    const phone = landingPage(lang, { platform: 'ios', now: JUNE });
+    assert.ok(phone.includes('<div class="stick" id="stick"><img class="app-icon" src="/shots/2/icon.webp" alt="" width="36" height="36">'), `${lang}: the following bar`);
+    assert.equal(phone.split('/shots/2/icon.webp').length - 1, 3, lang);
+  }
+  assert.equal(new Set(LANGS.map((lang) => copy[lang].iconAlt)).size, LANGS.length, 'one description per language');
+});
+
 test('every image, recording and font a page names is served', () => {
   for (const lang of LANGS) {
     const named = files(landingPage(lang, { now: JUNE }));
@@ -36,7 +52,8 @@ test('every image, recording and font a page names is served', () => {
 
 test('a page shows its own language\'s screens', () => {
   for (const lang of LANGS) {
-    const shots = files(landingPage(lang, { now: JUNE })).filter((file) => file.startsWith('/shots/2/') && file !== '/shots/2/og.jpg');
+    const shared = ['/shots/2/og.jpg', '/shots/2/icon.webp'];
+    const shots = files(landingPage(lang, { now: JUNE })).filter((file) => file.startsWith('/shots/2/') && !shared.includes(file));
     assert.ok(shots.every((file) => file.startsWith(`/shots/2/${lang}/`)), `${lang}: ${shots.find((file) => !file.startsWith(`/shots/2/${lang}/`))}`);
   }
 });
@@ -178,10 +195,12 @@ test('every image says what it shows, and gives its size', () => {
     const images = [...html.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
     assert.ok(images.length >= 18, `${lang}: ${images.length} images`);
     for (const image of images) assert.match(image, / width="\d+" height="\d+"/, image);
-    // The six cards and the four widgets are described once, as a group; every other image by itself.
+    // The six cards and the four widgets are described once, as a group, and the icon
+    // at the top stands by the app's name; every other image is described by itself.
     const silent = images.filter((image) => image.includes(' alt=""'));
-    assert.equal(silent.length, 10, lang);
-    assert.ok(silent.every((image) => /\/(card|widget)-\d\.webp"/.test(image)), lang);
+    assert.equal(silent.length, 11, lang);
+    assert.equal(silent.filter((image) => /\/(card|widget)-\d\.webp"/.test(image)).length, 10, lang);
+    assert.equal(silent.filter((image) => image.includes('class="app-icon"')).length, 1, lang);
     for (const image of images.filter((image) => !silent.includes(image))) assert.match(image, / alt="[^"]{4,}"/, image);
     assert.ok(html.includes(`<div class="row cards" role="img" aria-label="${copy[lang].trackers.alt}">`), lang);
     assert.ok(html.includes(`<div class="widgets" role="img" aria-label="${copy[lang].widgets.alt}">`), lang);

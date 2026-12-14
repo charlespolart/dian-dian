@@ -20,6 +20,8 @@ export type Copy = {
   ctaPlay: string;
   note: string;
   heroAlt: string;
+  /** The app's icon above the last store buttons (the one at the top stands by the name, silent). */
+  iconAlt: string;
   /** The button of the phone's recording, by what a press does. */
   heroPause: string;
   heroPlay: string;
@@ -62,6 +64,7 @@ export const copy: Record<Lang, Copy> = {
     ctaPlay: 'Get it on Google Play',
     note: 'Free. No ads. No account needed.',
     heroAlt: 'The app on a phone: a week of mood colored day by day, then the whole year as a grid of dots',
+    iconAlt: 'The app’s icon: a cat’s face among colored dots',
     heroPause: 'Pause the recording',
     heroPlay: 'Play the recording',
     today: {
@@ -147,6 +150,7 @@ export const copy: Record<Lang, Copy> = {
     ctaPlay: 'Disponible sur Google Play',
     note: 'Gratuit. Sans publicité. Sans compte.',
     heroAlt: 'L’app sur un téléphone : une semaine d’humeur coloriée jour après jour, puis l’année entière en grille de points',
+    iconAlt: 'L’icône de l’app : une tête de chat entourée de points de couleur',
     heroPause: 'Mettre l’enregistrement en pause',
     heroPlay: 'Lire l’enregistrement',
     today: {
@@ -232,6 +236,7 @@ export const copy: Record<Lang, Copy> = {
     ctaPlay: '在 Google Play 下载',
     note: '免费。没有广告。无需账户。',
     heroAlt: '手机上的应用：一整年的心情，排成一格格彩色的点',
+    iconAlt: '应用的图标：彩色圆点围绕着的猫咪脸',
     heroPause: '暂停录屏',
     heroPlay: '播放录屏',
     today: {
@@ -311,6 +316,7 @@ export const copy: Record<Lang, Copy> = {
     ctaPlay: '在 Google Play 下載',
     note: '免費。沒有廣告。無需帳戶。',
     heroAlt: '手機上的應用程式：一整年的心情，排成一格格彩色的點',
+    iconAlt: '應用程式的圖示：彩色圓點圍繞著的貓咪臉',
     heroPause: '暫停錄影',
     heroPlay: '播放錄影',
     today: {
