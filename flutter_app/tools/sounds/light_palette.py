@@ -96,26 +96,30 @@ def _voices():
         # the dot: the bubble itself, and its way back
         "dot_fill": lambda: bubble(0),
         "dot_erase": lambda: bubble(-3, way=down),
-        # small ones, for what is touched all the time: high, short, hardly moving
-        "press": lambda: bubble(5, size=0.6, bend=0.4),
+        # small ones, for what is touched all the time: short, hardly moving. The
+        # button is the most heard of all and sits just over the dot: higher, it
+        # was the sharpest cue of every voice.
+        "press": lambda: bubble(2, size=0.6, bend=0.4),
         "drag_hover": lambda: bubble(7, size=0.5, bend=0.3),
         "select": lambda: bubble(3, size=0.8, bend=0.7),
         "step_next": lambda: bubble(2, size=0.7, bend=0.7),
         "step_prev": lambda: bubble(2, size=0.7, bend=0.7, way=down),
-        # what opens and closes: lower as the thing is bigger
+        # what opens and closes: lower as the thing is bigger, a semitone a step —
+        # further down, the low voice starts under 450 Hz, where a phone's
+        # loudspeaker gives little back
         "panel_open": lambda: bubble(-1),
         "panel_close": lambda: bubble(-1, way=down),
-        "dialog_open": lambda: bubble(-3, size=1.15),
-        "dialog_close": lambda: bubble(-3, size=1.15, way=down),
-        "tracker_open": lambda: bubble(-5, size=1.3, bend=1.2),
-        "tracker_close": lambda: bubble(-5, size=1.3, bend=1.2, way=down),
+        "dialog_open": lambda: bubble(-2, size=1.15),
+        "dialog_close": lambda: bubble(-2, size=1.15, way=down),
+        "tracker_open": lambda: bubble(-3, size=1.3, bend=1.2),
+        "tracker_close": lambda: bubble(-3, size=1.3, bend=1.2, way=down),
         # a card or a legend carried
         "drag_pick": lambda: bubble(4, size=0.8, bend=0.6),
         "drag_drop": lambda: bubble(-2, size=0.9, way=down),
         # made: a pair, the second a fifth up and softer; gone: one matte bubble that falls
         "legend_add": lambda: pair(bubble(0, size=0.8), bubble(7, size=0.8, gain=0.6), 0.065),
-        "tracker_create": lambda: pair(bubble(-5, size=1.1), bubble(2, gain=0.7), 0.1),
-        "tracker_delete": lambda: bubble(-5, size=0.7, bend=0.6, way=down),
+        "tracker_create": lambda: pair(bubble(-3, size=1.1), bubble(4, gain=0.7), 0.1),
+        "tracker_delete": lambda: bubble(-4, size=0.7, bend=0.6, way=down),
     }
 
 
