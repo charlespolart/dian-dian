@@ -1,11 +1,11 @@
-"""The soft set: the 18 cues rebuilt on the rules of the research on interface
-sounds (docs/research/reports/Bruitages satisfaisants pour une app mobile.md),
-after Charles's « un peu brutal, pas assez rond », « souvent un peu
-strident », « surtout ouvrir/fermer tracker », and testers' « très fort »
-(2026-12-15). A candidate: the app's files are bubble_palette's until he
-chooses.
+"""The round set, the app's since 2026-12-15: the 18 cues rebuilt on the rules
+of the research on interface sounds (docs/research/reports/Bruitages
+satisfaisants pour une app mobile.md), after Charles's « un peu brutal, pas
+assez rond », « souvent un peu strident », « surtout ouvrir/fermer tracker »,
+and testers' « très fort ». He validated it on a before/after page (« Je
+valide les sons »).
 
-What changes from bubble_palette, and the rule behind each:
+What changed from bubble_palette, and the rule behind each:
 - a start that swells: a raised cosine of 7 to 20 ms (60 for a screen that
   opens) where the bubbles took 1.5 ms — a level that rises faster than
   10 dB a millisecond is heard as a click;
@@ -13,17 +13,20 @@ What changes from bubble_palette, and the rule behind each:
   tenth of a semitone a millisecond at its fastest) where the bubbles jumped
   an octave in 8 ms, which is a zap, not a bubble;
 - one key (C major pentatonic) and a lower register: notes settle between G4
-  and G5 (E4 for a deletion), a reward reaches C6, where the set sat between 800 and 2000 Hz;
+  and G5 (E4 for a deletion), a reward reaches C6, where the set sat between
+  800 and 2000 Hz;
 - low cues carry a second and a third harmonic, so that a phone's
-  loudspeaker, which gives little under 500 Hz, still plays them;
-- a ring counted in cycles of the note, the upper harmonics dying first;
+  loudspeaker, which gives little under 500 Hz, still plays them (through
+  one, the bubbles' falls came out 20 dB and more under their rises);
+- a ring counted in cycles of the note, the upper harmonics dying first, and
+  every note brought back to zero at its end;
 - opening and closing a tracker is one gesture that swells and fades, not
-  three notes (PROFILES keeps the other forms tried: a breath, two notes);
+  three notes (PROFILES keeps the two other forms tried: a breath, two notes);
 - levels are set by a measure of the ear (LOUD_DB), the most frequent cues
   the quietest, about 10 dB under bubble_palette.
 
-    python3 tools/sounds/build.py soft_palette --out /tmp/soft
-    python3 tools/sounds/build.py soft_palette --profile breath --out /tmp/breath
+    python3 tools/sounds/build.py                                   # the app's files
+    python3 tools/sounds/build.py --profile breath --out /tmp/breath  # another form of open and close, elsewhere
 """
 import numpy as np
 

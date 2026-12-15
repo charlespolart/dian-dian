@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Builds assets/sounds/<cue>.wav from a palette module.
 
-  python3 tools/sounds/build.py                 # bubble_palette, the app's set
-  python3 tools/sounds/build.py cute_palette    # the previous set (kept in tools/sounds/aside/cute)
-  python3 tools/sounds/build.py --profile round --out /tmp/round   # a shape of bubble_palette, elsewhere
-  python3 tools/sounds/build.py soft_palette --out /tmp/soft       # the soft candidate, elsewhere
+  python3 tools/sounds/build.py                                           # round_palette, the app's set
+  python3 tools/sounds/build.py --profile breath --out /tmp/breath        # another form of its open and close, elsewhere
+  python3 tools/sounds/build.py bubble_palette --out tools/sounds/aside/bubble   # the previous set, where it is kept
+  python3 tools/sounds/build.py cute_palette --out tools/sounds/aside/cute       # the one before
+
+Without --out the files go to the app's assets, whatever the palette.
 
 Each cue is trimmed of its leading silence, cut to its length with a
 fade-out, brought to its level and written as 16-bit mono 44.1 kHz wav. The
@@ -29,8 +31,8 @@ sys.path.insert(0, str(HERE))
 import importlib  # noqa: E402
 
 ARGS = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-ARGS.add_argument("palette", nargs="?", default="bubble_palette")
-ARGS.add_argument("--profile", help="a shape of the palette (bubble_palette.PROFILES); default: the palette's own")
+ARGS.add_argument("palette", nargs="?", default="round_palette")
+ARGS.add_argument("--profile", help="a form of the palette (its PROFILES); default: the palette's own")
 ARGS.add_argument("--out", type=Path, default=OUT, help="where the wavs go (default: the app's assets)")
 A = ARGS.parse_args()
 PALETTE = importlib.import_module(A.palette)

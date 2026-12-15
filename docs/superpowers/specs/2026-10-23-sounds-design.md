@@ -376,3 +376,33 @@ objet.
   plus aiguë ; sélection : plus ronde que le bouton ; flèches : montante vers
   l'avant, descendante vers l'arrière) et la voix `knock` est supprimée du
   script, elle ne peut plus revenir.
+
+**Nouveau jeu (2026-12-15).** Charles, le 14 puis le 15 décembre : « les
+sons ils sont un peu brutal, pas assez rond, et un peu trop fort », puis
+« je suis pas satisfait des sons actuels, surtout ouvrir/fermer tracker.
+Les autres sont juste OK, mais pas incroyable non plus, souvent un peu
+strident. Quand quelqu'un teste sur son téléphone, le son est très fort
+aussi ». Deux variantes adoucies des bulles n'ont pas suffi. Une recherche
+(`docs/research/reports/Bruitages satisfaisants pour une app mobile.md`) a
+donné les règles, et les mesures ont montré où les bulles les enfreignaient
+: un départ en 1,5 ms (un claquement), une octave franchie en 8 ms (un
+« zap »), des sons principaux 16 dB au-dessus du clic de clavier d'iOS, des
+sons descendants sans harmonique que le haut-parleur d'un téléphone ne rend
+presque pas, et un arpège de trois notes pour une navigation fréquente.
+
+`tools/sounds/round_palette.py` remplace `bubble_palette.py` : un départ qui
+gonfle, un glissé lent de quelques demi-tons, une seule tonalité (do majeur
+pentatonique) plus grave, des harmoniques sur les sons graves, un seul
+geste pour ouvrir et fermer un tracker, des niveaux réglés sur ce que
+l'oreille reçoit, environ 10 dB sous les bulles (`flutter_app/docs/SOUNDS.md`).
+Validé par Charles sur une page de comparaison avant / après le 2026-12-15
+(« Je valide les sons »), avec la première des trois formes proposées pour
+ouvrir et fermer (une note qui gonfle ; les deux autres, un souffle et deux
+notes liées, restent en profils) et le niveau du milieu. Les fichiers
+changent, pas le code : mêmes dix-huit moments, mêmes règles de `AudioService`.
+
+Restent ouverts, à décider par Charles : sur Android l'usage
+`assistanceSonification` fait suivre aux sons le volume de la sonnerie, que
+les touches de volume ne règlent pas dans l'app (il coupe en revanche les
+sons en mode silencieux et vibreur) ; un réglage de niveau dans l'app ; de
+légères variations d'un son à l'autre quand il se répète.
