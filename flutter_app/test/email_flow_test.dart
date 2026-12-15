@@ -11,6 +11,7 @@ import 'package:dian_dian/providers/auth_provider.dart';
 import 'package:dian_dian/providers/language_provider.dart';
 import 'package:dian_dian/screens/email_flow_screen.dart';
 import 'package:dian_dian/services/api_service.dart';
+import 'package:dian_dian/services/audio_service.dart';
 import 'package:dian_dian/widgets/top_bar.dart';
 
 import 'auth_fakes.dart';
@@ -54,7 +55,7 @@ void main() {
   late FakeStorage storage;
   late int backs;
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {AudioService? audio}) async {
     phone(tester);
     ignoreOverflowUnderTestFont(tester);
     backs = 0;
@@ -64,7 +65,11 @@ void main() {
     final lang = LanguageProvider();
     await lang.setLang(Language.fr);
     await tester.pumpWidget(MultiProvider(
-      providers: [ChangeNotifierProvider.value(value: lang), ChangeNotifierProvider.value(value: auth)],
+      providers: [
+        ChangeNotifierProvider.value(value: lang),
+        ChangeNotifierProvider.value(value: auth),
+        if (audio != null) ChangeNotifierProvider<AudioService>.value(value: audio),
+      ],
       child: MaterialApp(home: EmailFlowScreen(onBack: () => backs++)),
     ));
     await tester.pumpAndSettle();
@@ -236,6 +241,15 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(backs, 1);
+  });
+
+  testWidgets('the system back sounds as the back chevron does (Charles, 2026-12-15)', (tester) async {
+    final rec = await recordingAudio();
+    await pump(tester, audio: rec.service);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(backs, 1);
+    expect(rec.players.played, [SoundCue.press]);
   });
 
   testWidgets('« Ce n\'est pas moi qui l\'ai créé » that fails keeps the person on the notice, with why, until it goes through (review, I3)', (tester) async {

@@ -8,6 +8,7 @@ import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/back_sound.dart';
 import '../widgets/edge_scroll.dart';
 import '../widgets/language_dropdown.dart';
 import '../widgets/message_dialog.dart';
@@ -214,11 +215,8 @@ class _EmailFlowScreenState extends State<EmailFlowScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageProvider>();
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _back();
-      },
+    return SystemBack(
+      onBack: _back,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
