@@ -81,6 +81,28 @@ Restent sans `PressScale` : la carte de la liste (le morphing la mesure),
 les points de la grille, les flèches de `SwipeNav` (elles jouent déjà le
 pas), la pastille de palette (appui long) et la bannière publicitaire.
 
+**Le retour sonne pareil par le geste (2026-12-15).** Charles : « quand je
+vais sur une page puis je retourne à la page précédente avec le geste swipe
+il n'y a pas de son, alors que si je clique le bouton retour il y a un
+son », puis « faire sonner geste comme btn ». Le tic du retour venait du
+bouton (`PressScale`), pas du retour : un geste n'appuie sur rien. Un
+retour demandé par un geste joue donc `press` lui aussi, à trois endroits :
+- `BackSwipe`, le glissement depuis le bord sur les écrans que l'app échange
+  elle-même (réglages, tracker) ;
+- `SystemBack`, le retour d'Android sur ces mêmes écrans et dans le parcours
+  e-mail (`lib/widgets/back_sound.dart`) ;
+- `BackSounds`, au-dessus du `MaterialApp`, pour les pages poussées par
+  `Navigator.push` (stats, « Mes stats », carnet d'astuces, écrans du
+  compte) : le glissement d'iOS (la page part pendant que le geste est en
+  cours) et le retour d'Android (vu avant que le navigateur y réponde).
+Un retour qui a son propre son le garde seul, `press` s'efface : un tracker
+qui se ferme (`trackerClose`), un pop-up (`dialogClose`). Une page qui se
+ferme toute seule (après un achat, une fusion de comptes) reste muette, un
+pop-up sans son à lui aussi (le sélecteur d'heure de Material). Sur Android
+avec la barre à trois boutons, le bouton retour du système peut jouer en
+plus le clic du système si « sons des touches » est activé : pas vérifié
+sur appareil.
+
 ## 2. Palettes et fichiers
 
 ### Disposition
