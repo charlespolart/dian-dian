@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+import wave
 from unittest import mock
 
 import numpy as np
@@ -275,11 +276,21 @@ class Sound(unittest.TestCase):
         loud = np.where(np.abs(track) > 0.01)[0]
         self.assertEqual(len(track), render.RATE + 1)
         self.assertAlmostEqual(loud[0] / render.RATE, 0.5, places=2)
-        self.assertLess(loud[-1] / render.RATE, 0.5 + 0.14)
+        self.assertLess(loud[-1] / render.RATE, 0.5 + 0.24)
 
-    def test_the_track_peaks_at_its_level_even_when_cues_overlap(self):
-        self.assertAlmostEqual(np.abs(render.mix([(0.1, 'tracker_create')] * 6, 1.0)).max(), render.LEVEL)
-        self.assertAlmostEqual(np.abs(render.mix([(0.1, 'dot_fill')], 1.0)).max(), render.LEVEL)
+    def test_every_track_raises_the_apps_files_by_one_gain(self):
+        # The same for the whole lot: a video of soft cues stays softer than one of strong cues.
+        def peak(cue):
+            with wave.open(os.path.join(render.SOUNDS, cue + '.wav')) as f:
+                return np.abs(np.frombuffer(f.readframes(f.getnframes()), dtype='<i2')).max() / 32768
+        dot = np.abs(render.mix([(0.1, 'dot_fill')], 1.0)).max()
+        press = np.abs(render.mix([(0.1, 'press')], 1.0)).max()
+        self.assertAlmostEqual(dot, peak('dot_fill') * render.GAIN)
+        self.assertAlmostEqual(press, peak('press') * render.GAIN)
+        self.assertLess(press, 0.7 * dot)
+
+    def test_a_track_never_passes_its_ceiling(self):
+        self.assertAlmostEqual(np.abs(render.mix([(0.1, 'tracker_create')] * 12, 1.0)).max(), render.CEILING)
 
     def test_the_cues_keep_their_balance(self):
         track = np.abs(render.mix([(0.1, 'select'), (0.5, 'dot_fill')], 1.0))

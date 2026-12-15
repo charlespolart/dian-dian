@@ -227,7 +227,8 @@ def watched(journal, spec):
     return [dict(m, x=watch[m['label']][0], y=watch[m['label']][1]) if m['label'] in watch else m for m in journal if m['sound']]
 
 
-LEVEL = 0.84                # the track's peak, -1.5 dBFS
+GAIN = 10 ** (6.5 / 20)     # every track: the app's files, 6.5 dB up
+CEILING = 0.84              # ... and never above -1.5 dBFS
 CAPTION_SOUND_AT = 0.06     # a caption's sound, this long after it starts to appear
 
 
@@ -248,9 +249,11 @@ def known(cues):
 def mix(events, length, rate=RATE):
     """The sound track: each (seconds, cue) is the app's own wav laid at its
     instant. The cues keep the balance the app gives them (a choice in the
-    legend is softer than a dot); the whole is raised by one gain to peak at
-    LEVEL — the app's files peak 5 dB under full scale, low next to what
-    plays around a video. Float samples, `length` seconds."""
+    legend is softer than a dot), within a video and from one video to the
+    next: every track is the app's files raised by GAIN, the level Charles
+    validated with the round set (2026-12-15: quiet next to what plays
+    around a video, by choice). A track whose cues pile up past CEILING is
+    brought back under it. Float samples, `length` seconds."""
     out = np.zeros(int(round(length * rate)) + 1, dtype=np.float64)
     cache = {}
     for at, cue in events:
@@ -264,8 +267,8 @@ def mix(events, length, rate=RATE):
         i = int(round(at * rate))
         clip = cache[cue][:max(0, len(out) - i)]
         out[i:i + len(clip)] += clip
-    peak = np.abs(out).max()
-    return out / peak * LEVEL if peak > 0 else out
+    peak = np.abs(out).max() * GAIN
+    return out * GAIN * min(1.0, CEILING / peak) if peak > 0 else out
 
 
 def encode(frames, sound, path, fps=FPS, rate=RATE):

@@ -173,9 +173,19 @@ depuis un modèle ; l'écran de stats.
   et c'est un choix (Charles, 2026-12-13 : « que des vidéos sans musique,
   juste avec les bruitages de l'app, voire d'autres bruitages simples
   ajoutés, pour rester chill et super sobre »). Un texte qui apparaît peut
-  venir avec un petit son du jeu de l'app (la plus petite bulle, `press`) :
+  venir avec un petit son du jeu de l'app (le plus petit, `press`) :
   c'est la ponctuation de la vidéo. Entendu sur V1 et gardé par Charles
   (« son ajouté ok pas mal », 2026-12-13).
+- Niveau : les sons de l'app sont ceux du nouveau jeu, plus rond et moins
+  fort, que Charles a validé le 2026-12-15 après « les sons ils sont un peu
+  brutal, pas assez rond, et un peu trop fort »
+  (`flutter_app/docs/SOUNDS.md`). Chaque bande-son est ces fichiers montés
+  du même gain, 6,5 dB, pour toutes les vidéos : l'équilibre entre les sons
+  est celui de l'app, d'une vidéo à l'autre aussi (avant, chaque bande était
+  remontée jusqu'à −1,5 dBFS, si bien qu'un diaporama, qui n'a que le petit
+  son des textes, sonnait aussi fort qu'une vidéo). V1 est à −21,5 LUFS,
+  contre −15,4 avec les anciens sons : doux à côté de ce qui passe autour,
+  et c'est voulu.
 - Plein cadre, sans cadre d'iPhone ni badge App Store : c'est ce qui laisse
   zoomer librement. Un accéléré porte la mention « time-lapse ».
 - Fichier maître unique : 1080×1920, H.264 High, 60 images/s constantes,

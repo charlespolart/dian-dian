@@ -87,7 +87,9 @@ Put the account back to `--free --only=mood,sleep,reading` afterwards.
 
 - A scene shows what someone can do in the app that day: no clock moved, no
   day seeded ahead of its date.
-- No music: the app's sounds, and its small bubble where a caption appears.
+- No music: the app's sounds, and its smallest one where a caption appears.
+  Every track is the app's files raised by one gain (`render.GAIN`), the
+  same for the whole lot: quiet next to what plays around a video, by choice.
 - A caption's letters stay inside the safe box (`draw.SAFE`) and it is
   sized to its place; its sticker's padding may pass the box's side (by 40
   px at most). The tests run over every caption in every language.
