@@ -9,7 +9,9 @@
 # and pushes the commit and the tag together. The tag push starts the
 # "Release (backend)" workflow, which checks the tag again, typechecks, runs
 # the smoke suite against a throwaway Postgres, builds the image
-# backend-vX.Y.Z and publishes the GitHub Release.
+# backend-vX.Y.Z and publishes the GitHub Release. The script then follows
+# that workflow in the terminal until it ends, and exits 0 only when it is
+# green: nothing left to watch by hand before ./deploy-prod.sh.
 #
 # NOTHING IS DEPLOYED BY THIS SCRIPT OR BY THE WORKFLOW: production changes
 # only through ./deploy-prod.sh, by hand.
@@ -46,6 +48,27 @@ read_version() {
 # The lines of the changelog between "## [Unreleased]" and the next section.
 unreleased_notes() {
   awk '/^## \[/ { inside = ($0 == "## [Unreleased]"); next } inside' "$changelog"
+}
+
+# Follows a workflow run to its end, as `gh run watch` shows it. Returns 0
+# when the run succeeded, 1 when it ended any other way, 2 when it could not
+# be followed to its end. The verdict is read from the run itself, never from
+# the watch, which can stop for reasons of its own (the network, a rate limit).
+follow_run() {
+  local run_id="$1" state
+
+  echo "Following it to its end (Ctrl-C stops following, never the workflow)…"
+  trap 'echo; echo "Stopped following; the workflow keeps running. Follow it again with:  gh run watch $run_id --exit-status"; exit 130' INT
+  gh run watch "$run_id" --exit-status || true
+  trap - INT
+
+  state="$(gh run view "$run_id" --json status,conclusion -q '"\(.status) \(.conclusion)"' 2>/dev/null || true)"
+
+  case "$state" in
+    "completed success") return 0 ;;
+    completed\ *) return 1 ;;
+    *) return 2 ;;
+  esac
 }
 
 # True when version $1 is higher than version $2.
@@ -151,8 +174,8 @@ fi
 
 repo="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 
-# The tag push starts the Release (backend) workflow; find its run so the user can
-# follow it (it can take a few seconds to appear).
+# The tag push starts the Release (backend) workflow; find its run to follow
+# it (it can take a few seconds to appear).
 run_id=""
 for _ in $(seq 1 12); do
   run_id="$(gh run list --workflow=release.yml --branch "$tag" --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
@@ -161,11 +184,33 @@ for _ in $(seq 1 12); do
 done
 
 echo
-if [ -n "$run_id" ]; then
-  echo "Released $tag. The Release (backend) workflow is running: https://github.com/$repo/actions/runs/$run_id"
-  echo "Follow it (exits 0 when green):  gh run watch $run_id --exit-status"
-else
+if [ -z "$run_id" ]; then
   echo "Released $tag. The Release (backend) workflow should be running: https://github.com/$repo/actions"
-  echo "Follow it:  gh run list --workflow=release.yml --branch $tag"
+  echo "Its run did not show up in a minute, so it is not followed here:  gh run list --workflow=release.yml --branch $tag"
+  echo "When it is green, deploy with:      ./deploy-prod.sh   (it refuses to run until then)"
+  exit 2
 fi
-echo "When it is green, deploy with:      ./deploy-prod.sh   (it refuses to run until then)"
+
+run_url="https://github.com/$repo/actions/runs/$run_id"
+echo "Released $tag. The Release (backend) workflow is running: $run_url"
+
+ended=0
+follow_run "$run_id" || ended=$?
+
+echo
+case "$ended" in
+  0)
+    echo "The Release (backend) workflow of $tag is green: $run_url"
+    echo "Deploy with:  ./deploy-prod.sh"
+    ;;
+  1)
+    fail "the Release (backend) workflow of $tag did not succeed: $run_url
+  Nothing is deployed, and ./deploy-prod.sh refuses this tag."
+    ;;
+  *)
+    echo "release: could not follow the Release (backend) workflow of $tag to its end: $run_url" >&2
+    echo "  Follow it again with:  gh run watch $run_id --exit-status" >&2
+    echo "  When it is green, deploy with:  ./deploy-prod.sh   (it refuses to run until then)" >&2
+    exit 2
+    ;;
+esac

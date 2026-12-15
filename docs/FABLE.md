@@ -589,7 +589,8 @@ La liste à faire à la fin :
   et en chinois, en thème clair et en Noir :
   - « détails » sous les stats d'un tracker ouvre la page ; compte gratuit :
     En chiffres, Depuis la dernière fois, Ce mois-ci comparé au mois
-    dernier, Ce jour-là l'an dernier, la liste nommée (« — depuis le … »,
+    dernier (« Ce jour-là, l'an dernier » est retirée depuis le
+    2026-12-14), la liste nommée (« — depuis le … »,
     ou la progression sous le seuil), « Voir toutes mes stats » : le
     paywall montre quatre exemples qu'on fait défiler, au-dessus des
     formules, le prix visible (un iPhone SE fait défiler) ; acheter depuis

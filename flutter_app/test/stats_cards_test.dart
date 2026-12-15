@@ -64,8 +64,10 @@ void main() {
   test('the page: Premium — figures, the Premium cards, then the free ones left; free — figures and the free cards', () {
     final t = of(tracker(), five, const [], today);
     expect(pageCards(t, year: 2026, premium: true),
-        [CardId.figures, CardId.monthLevel, CardId.sentences, CardId.trend, CardId.monthByMonth, CardId.weekday, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear]);
-    expect(pageCards(t, year: 2026, premium: false), [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear]);
+        [CardId.figures, CardId.monthLevel, CardId.sentences, CardId.trend, CardId.monthByMonth, CardId.weekday, CardId.sinceLast, CardId.monthVsLast]);
+    expect(pageCards(t, year: 2026, premium: false), [CardId.figures, CardId.sinceLast, CardId.monthVsLast]);
+    // « Ce jour-là, l'an dernier » is gone (Charles, 2026-12-14): no card of that name, in either view.
+    expect(CardId.values.map((c) => c.name), isNot(contains('lastYear')));
     final occ = of(tracker(cadence: Cadence.occasional), five, const [], today);
     expect(pageCards(occ, year: 2026, premium: true), isNot(contains(CardId.sinceLast)), reason: 'the rhythm\'s header says it');
     expect(pageCards(occ, year: 2026, premium: false), contains(CardId.sinceLast));
@@ -111,13 +113,11 @@ void main() {
   group('the days a ready card speaks of, put forward in the grid (task 7)', () {
     Set<DateTime> utc(int y, int m, int day, int n) => {for (var i = 0; i < n; i++) DateTime.utc(y, m, day + i)};
 
-    test('Chiffres: the year shown\'s days; Depuis la dernière fois: each colour\'s last day; Ce jour-là: its day, when noted', () {
+    test('Chiffres: the year shown\'s days; Depuis la dernière fois: each colour\'s last day', () {
       final t = of(tracker(), five, [...run(d(2025, 12, 1), 10, '#A1'), ...run(d(2026, 3, 1), 8, '#A2')], today);
       expect(daysOf(t, CardId.figures, year: 2026), utc(2026, 3, 1, 8));
       expect(daysOf(t, CardId.figures, year: 2025), utc(2025, 12, 1, 10));
       expect(daysOf(t, CardId.sinceLast, year: 2026), {DateTime.utc(2025, 12, 10), DateTime.utc(2026, 3, 8)});
-      expect(daysOf(of(tracker(), five, [(d(2025, 3, 20), '#A3')], today), CardId.lastYear, year: 2026), {DateTime.utc(2025, 3, 20)});
-      expect(daysOf(of(tracker(), five, [(d(2025, 3, 19), '#A3')], today), CardId.lastYear, year: 2026), isNull, reason: 'not noted that day');
     });
 
     test('Ce mois-ci comparé au mois dernier: the top days of both months, across the New Year', () {
@@ -241,8 +241,8 @@ void main() {
 
     test('free: the announcement after « Ce mois-ci comparé au mois dernier », never among the free cards of the Premium view', () {
       final s = pair.links.single.condition.t;
-      expect(pageCards(s, year: 2026, premium: false, extras: linked), [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.linkNews, CardId.lastYear]);
-      expect(pageCards(s, year: 2026, premium: false), [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.lastYear]);
+      expect(pageCards(s, year: 2026, premium: false, extras: linked), [CardId.figures, CardId.sinceLast, CardId.monthVsLast, CardId.linkNews]);
+      expect(pageCards(s, year: 2026, premium: false), [CardId.figures, CardId.sinceLast, CardId.monthVsLast]);
       expect(pageCards(s, year: 2026, premium: true, extras: linked), isNot(contains(CardId.linkNews)));
       expect(pageCards(s, year: 2026, premium: true, extras: linked), contains(CardId.links));
     });

@@ -255,8 +255,10 @@ backend version it needs in the changelog.
    migrations on a throwaway Postgres, the smoke suite against the built
    server, then the image `ghcr.io/charlespolart/dian-dian-backend:backend-vX.Y.Z`
    and a GitHub Release with the changelog section. It never touches the VPS.
-   The release script prints the run and `gh run watch <id> --exit-status`
-   to follow it from the terminal until it is green.
+   The release script follows that run in the terminal by itself
+   (`gh run watch`) and ends by saying whether it is green: exit 0 when it
+   is, 1 when the workflow failed, 2 when it could not be followed to its
+   end. Ctrl-C stops following, never the workflow.
 3. `./deploy-prod.sh` takes the newest tag, refuses it
    unless its workflow is green and the GitHub Release exists, shows
    "production: vA → vB", asks for `y` then for the version typed back. Over
@@ -325,7 +327,8 @@ make prod-android        # .aab for the Play Console (needs flutter_app/android/
 
 `./release-app.sh` checks the store notes of the version (see "Changelogs")
 and runs `flutter analyze` and `flutter test` before writing anything; the tag push runs the **Release (app)** workflow (same checks in CI
-+ GitHub Release). Store builds refuse to run unless the working tree is
++ GitHub Release), which the script follows in the terminal to its end, as
+`./release-backend.sh` does. Store builds refuse to run unless the working tree is
 clean, HEAD is the `app-vX.Y.Z` tag of the pubspec version, and the
 production API answers. The build number is never typed: it is the commit
 count of HEAD, identical for iOS and Android, so a binary always identifies
