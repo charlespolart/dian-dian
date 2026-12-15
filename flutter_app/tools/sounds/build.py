@@ -4,10 +4,12 @@
   python3 tools/sounds/build.py                 # bubble_palette, the app's set
   python3 tools/sounds/build.py cute_palette    # the previous set (kept in tools/sounds/aside/cute)
   python3 tools/sounds/build.py --profile round --out /tmp/round   # a shape of bubble_palette, elsewhere
+  python3 tools/sounds/build.py soft_palette --out /tmp/soft       # the soft candidate, elsewhere
 
 Each cue is trimmed of its leading silence, cut to its length with a
-fade-out, peak-normalised and written as 16-bit mono 44.1 kHz wav. Needs
-numpy only."""
+fade-out, brought to its level and written as 16-bit mono 44.1 kHz wav. The
+level is a peak (PEAK_DB), or, for a palette that gives LOUD_DB, what the
+ear gets (loudness below). Needs numpy only."""
 import argparse
 import sys
 import wave
@@ -43,6 +45,24 @@ elif A.profile:
     sys.exit(f"build: {A.palette} has no profiles")
 
 
+LOUD_DB = getattr(PALETTE, "LOUD_DB", None)  # the palette sets its cues by loudness, not by peak
+MAX_MS = getattr(PALETTE, "MAX_MS", MAX_MS)
+
+
+def loudness(x: np.ndarray) -> float:
+    """What the ear gets of a short cue, in dB under full scale: A-weighted,
+    the loudest 50 ms. (A peak says little: at equal peaks a sine near 1 kHz
+    is heard far louder than a click or than a low note; and the broadcast
+    measure, LUFS, needs 400 ms, longer than most cues.)"""
+    n = len(x) + SR // 20
+    f = np.maximum(np.fft.rfftfreq(n, 1 / SR), 1e-9)
+    f2 = f * f
+    a = (12194.0 ** 2 * f2 * f2) / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194.0 ** 2)) * 10 ** (2.0 / 20)
+    heard = np.fft.irfft(np.fft.rfft(x, n) * a, n)
+    window = np.ones(SR // 20) / (SR // 20)
+    return float(10 * np.log10(np.max(np.convolve(heard ** 2, window, "valid")) + 1e-12))
+
+
 def shape(x: np.ndarray, cue: str) -> np.ndarray:
     # Leading silence off (−50 dBFS), 2 ms of grace before the first sound.
     peak = float(np.max(np.abs(x))) or 1.0
@@ -53,7 +73,15 @@ def shape(x: np.ndarray, cue: str) -> np.ndarray:
     x = x[:n].copy()
     fade = min(n, int(SR * 0.02))
     x[n - fade:] *= np.linspace(1, 0, fade, dtype=np.float32)
-    x *= 10 ** ((PEAK_DB.get(cue, -3.0) + LEVEL_DB) / 20) / (float(np.max(np.abs(x))) or 1.0)
+    if LOUD_DB is None:
+        x *= 10 ** ((PEAK_DB.get(cue, -3.0) + LEVEL_DB) / 20) / (float(np.max(np.abs(x))) or 1.0)
+        return x
+    # A slow swell is still above -50 dB where it was trimmed: 2 ms bring it in from zero.
+    rise = min(n, int(SR * 0.002))
+    x[:rise] *= (0.5 - 0.5 * np.cos(np.pi * np.arange(rise) / rise)).astype(np.float32)
+    x *= 10 ** ((LOUD_DB[cue] + LEVEL_DB - loudness(x)) / 20)
+    if float(np.max(np.abs(x))) > 10 ** (-3 / 20):
+        sys.exit(f"build: {cue} peaks above -3 dBFS at its level; lower LOUD_DB or change the cue")
     return x
 
 
