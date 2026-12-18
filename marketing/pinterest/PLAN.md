@@ -75,6 +75,22 @@ Thèmes à ajouter ensuite : water, meditation, study, period, "12 things to
 track in 2027" (épingle liste), palettes de couleurs (épingle "5 palettes
 pour un mood tracker"), avant/après (grille vide → grille pleine).
 
+### Libellés des cartes et modèles de l'app (2026-12-13)
+
+Les cartes des épingles sont dessinées, avec leurs propres légendes. Celle de
+l'humeur reprend maintenant les libellés du modèle Humeur de l'app (l'anglais
+disait « Amazing, Great, Good, Okay, Meh », le chinois « 不錯, 普通 » ; l'app
+dit « Great, Good, Okay, Meh, Low » et « 還行, 一般 »). Les épingles déjà
+publiées restent telles quelles.
+
+Les quatre autres thèmes (sommeil, sport, lecture, habitudes) ont des
+légendes qui ne sont pas celles des modèles de l'app : « 8h+ … <5h » contre
+« 9 h or more … 5 h or less », des sports contre « Workout, A little, Rest,
+Sick », des pages contre des durées, cinq niveaux d'habitude contre quatre.
+Ce n'est pas faux (l'app laisse créer ses propres légendes), mais quelqu'un
+qui installe l'app ne retrouve pas la carte de l'épingle. À trancher avant le
+prochain lot : garder ces légendes d'idée, ou reprendre celles des modèles.
+
 ## Rythme
 
 - Semaine 1 : créer le compte et les tableaux, publier 6 épingles anglaises

@@ -13,7 +13,9 @@ are no ads for anyone since 2.0.0).
 
 - Lines starting with `>` are notes, never pasted.
 - The promotional text changes at any time, without review; every other App
-  Store field goes with a version and its review.
+  Store field goes with a version and its review. One written ahead of its
+  date waits under `### Promotional text, next` (the test checks its limit
+  too) and moves up on the day it is pasted.
 - The App Store keywords are not public: they are copied from App Store
   Connect. The other fields can be checked on the public store pages.
 - « Contient : Publicité » on the App Store page and « Contient des annonces »

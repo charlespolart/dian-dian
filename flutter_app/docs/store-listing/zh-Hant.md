@@ -13,6 +13,13 @@
 
 2.0 新功能：會說話的統計、主畫面小工具、離線使用、無需帳戶，而且不再有廣告。用色彩記錄你的一年，每天一個點。
 
+### Promotional text, next
+> Not live. For the New Year window of the ad plan (26 December 2026 to mid-January): paste it on 26 December, and move it up into « Promotional text » here in the same go. Limit 170.
+
+```text
+2027，從一個點開始。記錄心情、睡眠、習慣或任何你想記錄的事，看著一年慢慢填滿色彩。沒有廣告，無需帳戶。
+```
+
 ### Keywords (100)
 習慣,打卡,心情,情緒,日記,像素,手帳,自律,生理期,經期,睡眠,小工具,目標,健康,行事曆,統計,計畫,學習,閱讀,運動,冥想,月經,週期,記錄,復盤,喝水,年曆
 

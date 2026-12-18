@@ -217,7 +217,7 @@ class AudioService extends ChangeNotifier {
       return;
     }
     // A tracker opening right after its creation is the same gesture: the
-    // creation sounded (its three notes are the stronger cue), the
+    // creation sounded (its pair of bubbles is the stronger cue), the
     // morph that follows stays silent.
     if (cue == SoundCue.trackerOpen &&
         _lastStrong == SoundCue.trackerCreate &&

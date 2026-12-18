@@ -12,6 +12,11 @@
  * --store adds four trackers of one's own (water, steps, gratitude, screen
  * time): fifteen in all, a full grid on the iPad of the store screenshots.
  * They come last, so the eleven others keep the same days.
+ * For the promo videos (a free account, as someone who installs the app
+ * sees it): --only=mood,sleep,reading keeps those templates alone, none of
+ * one's own; --free leaves the account without Premium (a local test
+ * subscription it had is made inactive); --empty-from=YYYY-MM-DD fills no
+ * day from that date on (the week a video fills on screen).
  * Refuses a non-local database, and an account that already has trackers —
  * unless --replace: they are deleted first, as a phone deletes them
  * (page.delete), so the account's phones drop them at their next sync.
@@ -25,12 +30,25 @@ import { cells, pages, subscriptions, users } from '../src/db/schema.js';
 import { applyMutation } from '../src/sync/apply.js';
 import { nextRev, touchPageContent } from '../src/lib/revs.js';
 
-const args = process.argv.slice(2).filter((a) => a !== '--replace' && a !== '--store');
+const USAGE = 'seed-stats-local.ts <email> [en|fr|zh-CN|zh-TW] [--replace] [--store] [--free] [--only=<template>,…] [--empty-from=YYYY-MM-DD]';
+const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+// An option the script does not know would be dropped, and another seed
+// made without a word (« --fre », or « --empty-from 2026-12-07 » with a space).
+const strange = process.argv.slice(2).filter((a) => a.startsWith('--') && !['--replace', '--store', '--free'].includes(a) && !/^--(only|empty-from)=./.test(a));
+if (strange.length) throw new Error(`unknown option ${strange.join(', ')} — ${USAGE}`);
+if (args.length > 2) throw new Error(`too many arguments (${args.slice(2).join(' ')}): an option takes its value after « = » — ${USAGE}`);
 const replace = process.argv.includes('--replace');
 const store = process.argv.includes('--store');
+const free = process.argv.includes('--free');
+const option = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const only = option('only')?.split(',');
+const emptyFrom = option('empty-from');
+if (emptyFrom && !/^\d{4}-\d{2}-\d{2}$/.test(emptyFrom)) throw new Error('--empty-from=YYYY-MM-DD');
+if (only && store) throw new Error('--only and --store do not go together');
 const email = args[0]?.toLowerCase();
 const lang = (args[1] ?? 'en') as 'en' | 'fr' | 'zh-CN' | 'zh-TW';
-if (!email) throw new Error('usage: seed-stats-local.ts <email> [en|fr|zh-CN|zh-TW] [--replace]');
+if (!email) throw new Error(`usage: ${USAGE}`);
+if (!['en', 'fr', 'zh-CN', 'zh-TW'].includes(lang)) throw new Error(`no such language: ${lang} — ${USAGE}`);
 const url = process.env.DATABASE_URL ?? '';
 if (!/@(localhost|127\.0\.0\.1)[:/]/.test(url)) throw new Error('a local database only');
 
@@ -51,7 +69,8 @@ const chance = (p: number) => rand() < p;
 
 const first = Date.UTC(2025, 0, 1);
 const now = new Date();
-const last = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - 86_400_000; // yesterday
+const yesterday = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - 86_400_000;
+const last = emptyFrom ? Math.min(yesterday, Date.parse(`${emptyFrom}T00:00:00Z`) - 86_400_000) : yesterday;
 const days: Date[] = [];
 for (let t = first; t <= last; t += 86_400_000) days.push(new Date(t));
 const dow = (d: Date) => (d.getUTCDay() + 6) % 7; // Monday 0 … Sunday 6
@@ -196,13 +215,18 @@ const own: Record<string, { migraine: string; levels: string[]; outings: string;
   'zh-TW': { migraine: '偏頭痛', levels: ['嚴重', '中等', '輕微'], outings: '外出', kinds: ['電影', '餐廳', '朋友', '音樂會'] },
 };
 const o = own[lang];
+if (only) {
+  const unknown = only.filter((id) => !plans.some((p) => p.template?.id === id));
+  if (unknown.length) throw new Error(`--only: no such template: ${unknown.join(', ')}`);
+  plans.splice(0, plans.length, ...plans.filter((p) => only.includes(p.template!.id)));
+}
 // Of one's own, « only when »: a scale (Migraine) and kinds (Outings).
-plans.push({
+if (!only) plans.push({
   title: o.migraine, cadence: 'occasional', scale: true, reminder: 'none', estimate: true,
   legends: [['#C92A2A', o.levels[0]], ['#F76707', o.levels[1]], ['#FFC078', o.levels[2]]].map(([color, label]) => ({ color, label, inScale: true, nothing: false })),
   fill: (d, c) => (of(d).migraine ? { color: c[of(d).migraine - 1] } : null),
 });
-plans.push({
+if (!only) plans.push({
   title: o.outings, cadence: 'occasional', scale: false, reminder: 'none', estimate: false,
   legends: [['#7950F2', o.kinds[0]], ['#F59F00', o.kinds[1]], ['#12B886', o.kinds[2]], ['#E64980', o.kinds[3]]].map(([color, label]) => ({ color, label, inScale: true, nothing: false })),
   fill: (d, c) => {
@@ -290,11 +314,16 @@ await db.transaction(async (tx) => {
     if (result.status !== 'applied') throw new Error(`delete ${id}: ${JSON.stringify(result)}`);
   }
 
-  // Premium stats: its local test subscription, active.
-  const renewed = await tx.update(subscriptions).set({ active: true, expiresAt: new Date(Date.UTC(2027, 11, 31)), updatedAt: new Date() })
-    .where(and(eq(subscriptions.userId, user.id), eq(subscriptions.productId, 'local_test'))).returning({ id: subscriptions.id });
-  if (renewed.length === 0) {
-    await tx.insert(subscriptions).values({ userId: user.id, store: 'apple', productId: 'local_test', originalTransactionId: `local_test_${randomUUID()}`, expiresAt: new Date(Date.UTC(2027, 11, 31)), active: true });
+  // Premium stats: its local test subscription, active — or, --free, none.
+  if (free) {
+    await tx.update(subscriptions).set({ active: false, updatedAt: new Date() })
+      .where(and(eq(subscriptions.userId, user.id), eq(subscriptions.productId, 'local_test')));
+  } else {
+    const renewed = await tx.update(subscriptions).set({ active: true, expiresAt: new Date(Date.UTC(2027, 11, 31)), updatedAt: new Date() })
+      .where(and(eq(subscriptions.userId, user.id), eq(subscriptions.productId, 'local_test'))).returning({ id: subscriptions.id });
+    if (renewed.length === 0) {
+      await tx.insert(subscriptions).values({ userId: user.id, store: 'apple', productId: 'local_test', originalTransactionId: `local_test_${randomUUID()}`, expiresAt: new Date(Date.UTC(2027, 11, 31)), active: true });
+    }
   }
 
   for (const plan of plans) {

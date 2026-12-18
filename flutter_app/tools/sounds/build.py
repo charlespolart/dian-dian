@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Builds assets/sounds/<cue>.wav from a palette module.
 
-  python3 tools/sounds/build.py                                           # round_palette, the app's set
-  python3 tools/sounds/build.py --profile breath --out /tmp/breath        # another form of its open and close, elsewhere
-  python3 tools/sounds/build.py bubble_palette --out tools/sounds/aside/bubble   # the previous set, where it is kept
-  python3 tools/sounds/build.py cute_palette --out tools/sounds/aside/cute       # the one before
+  python3 tools/sounds/build.py                                           # light_palette, the app's set
+  python3 tools/sounds/build.py --profile bulle --out /tmp/bulle          # its other voice, elsewhere
+  python3 tools/sounds/build.py round_palette --out tools/sounds/aside/round     # the previous set, where it is kept
+  python3 tools/sounds/build.py bubble_palette --out tools/sounds/aside/bubble   # app 2.0.0's
+  python3 tools/sounds/build.py cute_palette --out tools/sounds/aside/cute       # the first
 
 Without --out the files go to the app's assets, whatever the palette.
 
@@ -31,7 +32,7 @@ sys.path.insert(0, str(HERE))
 import importlib  # noqa: E402
 
 ARGS = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-ARGS.add_argument("palette", nargs="?", default="round_palette")
+ARGS.add_argument("palette", nargs="?", default="light_palette")
 ARGS.add_argument("--profile", help="a form of the palette (its PROFILES); default: the palette's own")
 ARGS.add_argument("--out", type=Path, default=OUT, help="where the wavs go (default: the app's assets)")
 A = ARGS.parse_args()

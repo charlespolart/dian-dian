@@ -77,6 +77,26 @@ void main() {
     }
   });
 
+  /// A promotional text waiting for its date (`### Promotional text, next`):
+  /// not live, so not one of the fields above, but pasted as it is on its day.
+  String? nextPromotionalText(String locale) {
+    final lines = File('docs/store-listing/$locale.md').readAsLinesSync();
+    final from = lines.indexOf('### Promotional text, next');
+    if (from < 0) return null;
+    final body = lines.skip(from + 1).takeWhile((l) => !l.startsWith('#')).where((l) => !l.startsWith('>') && !l.startsWith('```'));
+    return body.join('\n').trim();
+  }
+
+  test('a promotional text waiting for its date is in the four languages and fits', () {
+    final waiting = [for (final locale in locales) nextPromotionalText(locale)];
+    if (waiting.every((text) => text == null)) return;
+    for (var i = 0; i < locales.length; i++) {
+      expect(waiting[i], isNotNull, reason: locales[i]);
+      expect(waiting[i], isNotEmpty, reason: locales[i]);
+      expect(waiting[i]!.runes.length, lessThanOrEqualTo(170), reason: locales[i]);
+    }
+  });
+
   test('no listing sells « no ads » as a Premium benefit', () {
     final premiumNoAds = RegExp(r'^[-•]\s*(No ads|Sans publicité|无广告|無廣告)\s*$', multiLine: true);
     for (final locale in locales) {

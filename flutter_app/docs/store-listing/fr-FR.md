@@ -13,6 +13,13 @@ Votre année en couleurs
 
 Nouveau dans la 2.0 : des stats qui parlent, des widgets, le hors-ligne, sans compte et sans publicité. Suivez votre année en couleurs, un point par jour.
 
+### Promotional text, next
+> Not live. For the New Year window of the ad plan (26 December 2026 to mid-January): paste it on 26 December, and move it up into « Promotional text » here in the same go. Limit 170.
+
+```text
+2027 commence par un point. Suivez votre humeur, votre sommeil, vos habitudes ou ce que vous voulez, et regardez l'année se colorer. Sans publicité, sans compte.
+```
+
 ### Keywords (100)
 habitude,humeur,journal,tracker,pixel,quotidien,série,bien-être,règles,sommeil,widget,stats,cycle
 

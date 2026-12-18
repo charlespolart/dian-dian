@@ -26,7 +26,7 @@ LANGS = ['en', 'fr', 'zh-Hant']
 # One card per theme: the title printed on the card and the pin copy per language.
 THEMES = [
     {
-        'key': 'mood', 'labels': {"en": ["Amazing", "Great", "Good", "Okay", "Meh"], "fr": ["Génial", "Super", "Bien", "Bof", "Mou"], "zh-Hant": ["超棒", "很好", "不錯", "普通", "低落"]}, 'mode': 'runs', 'palette': c.PALETTES['MOOD'], 'card': 'MOOD', 'seed': 11,
+        'key': 'mood', 'labels': {"en": ["Great", "Good", "Okay", "Meh", "Low"], "fr": ["Génial", "Super", "Bien", "Bof", "Mou"], "zh-Hant": ["超棒", "很好", "還行", "一般", "低落"]}, 'mode': 'runs', 'palette': c.PALETTES['MOOD'], 'card': 'MOOD', 'seed': 11,
         'title': {'en': 'MOOD TRACKER', 'fr': "SUIVI D'HUMEUR", 'zh-Hant': '心情追蹤'},
         'pin_title': {
             'en': 'Mood tracker: a year in pixels, one dot a day',
