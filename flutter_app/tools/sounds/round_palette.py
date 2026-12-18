@@ -1,4 +1,5 @@
-"""The round set, the app's since 2026-12-15: the 18 cues rebuilt on the rules
+"""The round set, the app's from 2026-12-15 to 2026-12-18 and never released
+(light_palette replaced it; its files are kept in aside/round): the 18 cues rebuilt on the rules
 of the research on interface sounds (docs/research/reports/Bruitages
 satisfaisants pour une app mobile.md), after Charles's « un peu brutal, pas
 assez rond », « souvent un peu strident », « surtout ouvrir/fermer tracker »,

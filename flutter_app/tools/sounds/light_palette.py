@@ -16,7 +16,10 @@ the register and the level, not in a slow start.
 
 A profile is a voice: where the dot's bubble sits, how many cycles it rings,
 how far and how fast its pitch moves, how it starts. The cues are the same
-in every voice, so two voices compare like for like.
+in every voice, so two voices compare like for like. Seven were heard on a
+page (the five set aside are in git: 00ec7a2); Charles kept two, then chose
+the bigger one (2026-12-18: « mets l'option A »). It is the app's set; the
+other stays as a profile.
 """
 import numpy as np
 
@@ -27,15 +30,10 @@ SR = 44100
 # pitch travels (semitones) · glide: in how many decays it gets there ·
 # attack: the swell at the start (s).
 PROFILES = {
-    "bulle": dict(level_db=0.0, base=987.8, cycles=10.0, rise=8.5, glide=1.3, attack=0.002),  # the measured model
-    "grosse": dict(level_db=0.0, base=740.0, cycles=10.0, rise=8.5, glide=1.3, attack=0.0025),  # the same, bigger
-    "petite": dict(level_db=0.0, base=1174.7, cycles=10.0, rise=7.0, glide=1.3, attack=0.0015),  # the same, smaller
-    "douce": dict(level_db=0.0, base=880.0, cycles=15.0, rise=5.0, glide=1.3, attack=0.006),  # a start that swells, less travel
-    "goutte": dict(level_db=0.0, base=1046.5, cycles=20.0, rise=3.0, glide=1.5, attack=0.002),  # hardly moves, rings clear
-    "bloup": dict(level_db=0.0, base=740.0, cycles=16.0, rise=13.0, glide=1.5, attack=0.008),  # the cartoon one: far and slow
-    "pop": dict(level_db=0.0, base=880.0, cycles=6.5, rise=10.0, glide=0.9, attack=0.0015),  # dry and matte
+    "grosse": dict(level_db=0.0, base=740.0, cycles=10.0, rise=8.5, glide=1.3, attack=0.0025),  # the app's: the measured model, bigger
+    "bulle": dict(level_db=0.0, base=987.8, cycles=10.0, rise=8.5, glide=1.3, attack=0.002),  # the measured model itself
 }
-DEFAULT = "bulle"
+DEFAULT = "grosse"
 VOICE = PROFILES[DEFAULT]
 
 # A bubble that falls rings shorter and takes longer over its pitch than the
@@ -44,13 +42,18 @@ FALL_RING = 0.75
 FALL_GLIDE = 2.0
 
 # What the ear gets of each cue (build.py: A-weighted, the loudest 50 ms, in
-# dB under full scale): the round set's table, about 10 dB under the 2.0.0
-# bubbles. The more often a cue is heard, the lower it sits.
+# dB under full scale). Set for the app's voice so that each cue is heard as
+# loud as the round set's same cue (Zwicker's time-varying loudness, its
+# peak, measured with MoSQITo): about half as loud as the 2.0.0 bubbles, the
+# cues heard most often the lowest. They are the levels Charles heard on the
+# page. A bubble that falls needs 2 to 3 dB more than its rising twin to be
+# heard as loud, hence the pairs. The other voice is built to the same
+# table, not matched cue by cue.
 LOUD_DB = {
-    "press": -31.0, "drag_hover": -32.0, "select": -27.0, "step_next": -27.0, "step_prev": -27.0,
-    "dot_fill": -23.0, "dot_erase": -24.0, "dialog_open": -26.0, "dialog_close": -27.0, "panel_open": -26.0, "panel_close": -27.0,
-    "tracker_open": -24.0, "tracker_close": -25.0, "drag_pick": -26.0, "drag_drop": -25.0,
-    "legend_add": -24.0, "tracker_create": -22.0, "tracker_delete": -24.0,
+    "press": -32.0, "drag_hover": -33.0, "select": -27.5, "step_next": -28.5, "step_prev": -27.0,
+    "dot_fill": -23.4, "dot_erase": -21.7, "dialog_open": -26.6, "dialog_close": -24.7, "panel_open": -24.2, "panel_close": -23.8,
+    "tracker_open": -21.7, "tracker_close": -21.4, "drag_pick": -25.8, "drag_drop": -22.9,
+    "legend_add": -25.0, "tracker_create": -19.3, "tracker_delete": -21.6,
 }
 
 
