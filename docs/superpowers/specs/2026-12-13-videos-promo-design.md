@@ -186,6 +186,14 @@ depuis un modèle ; l'écran de stats.
   son des textes, sonnait aussi fort qu'une vidéo). V1 est à −21,5 LUFS,
   contre −15,4 avec les anciens sons : doux à côté de ce qui passe autour,
   et c'est voulu.
+- Depuis le 2026-12-18, les sons sont ceux du jeu léger, une bulle par son,
+  que Charles a choisi ce jour-là (« mets l'option A ») ; le lot est rendu
+  de nouveau avec eux, même gain. Ces bulles sont aussi fortes à l'oreille
+  que les sons ronds, son pour son, mais plus brèves et plus pointues en
+  crête : la bulle de création, qui clôt chaque vidéo sur la signature,
+  dépasse seule le plafond de 1,3 dB, si bien que chaque vidéo est 1,3 dB
+  plus bas, toutes pareil. Les vidéos sont entre −18 et −24 LUFS (V1 :
+  −23,9), les diaporamas à −31 ; l'image n'a pas changé.
 - Plein cadre, sans cadre d'iPhone ni badge App Store : c'est ce qui laisse
   zoomer librement. Un accéléré porte la mention « time-lapse ».
 - Fichier maître unique : 1080×1920, H.264 High, 60 images/s constantes,

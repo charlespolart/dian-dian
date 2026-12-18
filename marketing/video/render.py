@@ -252,8 +252,12 @@ def mix(events, length, rate=RATE):
     legend is softer than a dot), within a video and from one video to the
     next: every track is the app's files raised by GAIN, the level Charles
     validated with the round set (2026-12-15: quiet next to what plays
-    around a video, by choice). A track whose cues pile up past CEILING is
-    brought back under it. Float samples, `length` seconds."""
+    around a video, by choice) and kept for the light set, as loud cue for
+    cue (2026-12-18). A track that would pass CEILING is brought back under
+    it. The light set's creation bubble, which ends every video on its end
+    card, alone peaks 1.3 dB over it at that gain: every video sits 1.3 dB
+    lower, all alike; a slideshow, which does not play it, is not lowered.
+    Float samples, `length` seconds."""
     out = np.zeros(int(round(length * rate)) + 1, dtype=np.float64)
     cache = {}
     for at, cue in events:

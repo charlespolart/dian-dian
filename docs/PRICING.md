@@ -23,6 +23,19 @@ la hausse, et non 2,99 $ comme le disait la colonne « Aujourd'hui » ; le
 paywall du bac à sable (boutique en dollars) montrait aussi le lifetime à
 24,99 $, et non 22,99 $.
 
+**Lifetime sur l'App Store** (relevé par Charles dans App Store Connect le
+2026-12-16, tranché le 2026-12-18). Le pays de référence du lifetime est la
+France, à **29,99 €**, et Apple en déduit les 174 autres pays hors TVA
+française, pour un bénéfice identique partout (21,24 € ou 21,24 $ après les
+15 % d'Apple) : **24,99 $** là où le prix s'affiche hors taxe, 29,99 $ là
+où la TVA est incluse (Albanie), 29,99 € en Allemagne, 168 ¥ en Chine. La
+ligne des États-Unis n'a pas été relevée ; les autres pays en dollars sans
+taxe incluse sont tous à 24,99 $. La grille ci-dessous disait 29,99 $ :
+Charles laisse 24,99 $ (« on va laisser comme ça »). Hors taxes, un
+Américain paie donc le même prix qu'un Français. Première vente depuis :
+Chine, 168 ¥, le 2026-12-16 (25,07 $ dans RevenueCat, qui convertit). Le
+prix du lifetime sur Google Play n'a pas été confirmé.
+
 ## En bref
 
 Garder la formule hybride, abonnement plus achat à vie, et monter les prix :
@@ -34,7 +47,7 @@ le pic du Nouvel An, relecture début mars.
 |---|---|---|---|
 | Mensuel (essai 7 j) | 1,99 $ · 1,99 € (2,99 $ écrit ici jusqu'au 2026-12-10, à tort) | **2,99 $ · 2,99 €** | décidé |
 | Annuel (essai 7 j) | 8,99 $ · 9,99 € | **14,99 $ · 14,99 €** | décidé |
-| Lifetime | 22,99 $ · 24,99 € | **29,99 $ · 29,99 €** | décidé le 2026-11-23 (le rapport disait 34,99 $) |
+| Lifetime | 22,99 $ · 24,99 € | **29,99 $ · 29,99 €** | décidé le 2026-11-23 (le rapport disait 34,99 $) ; en place à 29,99 € et **24,99 $** aux États-Unis, laissé ainsi le 2026-12-18 |
 
 **Euros.** Prix français relevés par Charles le 2026-11-23, TVA comprise :
 1,99 € / 9,99 € / 24,99 €. Le mensuel en euros est sous le dollar (1,99 €
