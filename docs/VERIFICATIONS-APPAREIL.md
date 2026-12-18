@@ -386,6 +386,12 @@ consentement publicitaire du chantier 11 est retiré avant d'avoir été publié
 - [ ] `backend/scripts/prod-sync.sql`, après les essais puis une semaine après la sortie → `cycle_sans_consentement` reste à zéro (points ouverts, Cycle)
 - [ ] Les comptes créés pour les essais → supprimés par « Supprimer mes données » (chantier 9, lot 1)
 
+## Session 11 — La version qui suit la 2.0.0 (iPhone puis Android, le son activé, hors mode silencieux)
+
+- [ ] Le nouveau jeu de sons (2026-12-18, une bulle par son), dans l'app et plus sur la page d'écoute : colorier, effacer, ouvrir et fermer un tracker, un pop-up, créer un tracker → une bulle légère à chaque fois, qui monte pour ce qui s'ouvre et descend pour ce qui se ferme, deux bulles pour une création, nettement moins fort qu'en 2.0.0 ; sur Android, noter avec quel volume ils montent et descendent (sonnerie ou média) et s'ils se taisent en mode vibreur
+- [ ] Le retour par geste sonne comme le bouton retour (2026-12-15) → iPhone : glisser depuis le bord gauche sur Réglages (le tic), sur Stats, « Mes stats » et le carnet d'astuces (le tic au moment où la page part ; rien si on relâche trop tôt), sur un tracker (le son de fermeture seul, pas de tic en plus)
+- [ ] Le même sur Android, avec le retour du système (geste, puis barre à trois boutons) → le tic sur Réglages, Stats, « Mes stats », le carnet d'astuces et à chaque étape du parcours e-mail ; un pop-up fermé par le retour joue son son de fermeture seul ; sur la liste des trackers l'app se ferme sans son ; avec « sons des touches » activé dans Android, dire si le bouton retour de la barre fait deux sons
+
 ## Si un point échoue
 
 Tout échec se note et se dit à Fable ; ceux-ci ont déjà une suite prévue :

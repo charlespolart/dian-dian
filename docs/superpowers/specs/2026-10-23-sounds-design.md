@@ -81,6 +81,28 @@ Restent sans `PressScale` : la carte de la liste (le morphing la mesure),
 les points de la grille, les flèches de `SwipeNav` (elles jouent déjà le
 pas), la pastille de palette (appui long) et la bannière publicitaire.
 
+**Le retour sonne pareil par le geste (2026-12-15).** Charles : « quand je
+vais sur une page puis je retourne à la page précédente avec le geste swipe
+il n'y a pas de son, alors que si je clique le bouton retour il y a un
+son », puis « faire sonner geste comme btn ». Le tic du retour venait du
+bouton (`PressScale`), pas du retour : un geste n'appuie sur rien. Un
+retour demandé par un geste joue donc `press` lui aussi, à trois endroits :
+- `BackSwipe`, le glissement depuis le bord sur les écrans que l'app échange
+  elle-même (réglages, tracker) ;
+- `SystemBack`, le retour d'Android sur ces mêmes écrans et dans le parcours
+  e-mail (`lib/widgets/back_sound.dart`) ;
+- `BackSounds`, au-dessus du `MaterialApp`, pour les pages poussées par
+  `Navigator.push` (stats, « Mes stats », carnet d'astuces, écrans du
+  compte) : le glissement d'iOS (la page part pendant que le geste est en
+  cours) et le retour d'Android (vu avant que le navigateur y réponde).
+Un retour qui a son propre son le garde seul, `press` s'efface : un tracker
+qui se ferme (`trackerClose`), un pop-up (`dialogClose`). Une page qui se
+ferme toute seule (après un achat, une fusion de comptes) reste muette, un
+pop-up sans son à lui aussi (le sélecteur d'heure de Material). Sur Android
+avec la barre à trois boutons, le bouton retour du système peut jouer en
+plus le clic du système si « sons des touches » est activé : pas vérifié
+sur appareil.
+
 ## 2. Palettes et fichiers
 
 ### Disposition
@@ -400,6 +422,31 @@ Validé par Charles sur une page de comparaison avant / après le 2026-12-15
 ouvrir et fermer (une note qui gonfle ; les deux autres, un souffle et deux
 notes liées, restent en profils) et le niveau du milieu. Les fichiers
 changent, pas le code : mêmes dix-huit moments, mêmes règles de `AudioService`.
+
+**Jeu léger (2026-12-18).** Entendu dans l'app, le jeu rond n'a plu que
+« moyen » à Charles, alors qu'il l'avait validé sur la page : « on va
+retravailler sur les sons, car j'aime moyen. Repars de zéro et recrée 100 %
+des nouveaux sons. Faut que ça soit simple, léger, style bubble »
+(2026-12-15). Une seconde recherche
+(`docs/research/reports/Outils pour générer des bruitages.md`) a mesuré des
+bulles de référence : un sinus pur, environ 8 demi-tons parcourus pendant
+que le son s'éteint, un départ en 2 ms, une dizaine de périodes par
+décroissance. Elle corrige la première sur un point : pour ce style, la
+douceur vient de la note pure, du registre et du niveau, pas d'un départ
+lent. Elle conclut aussi qu'il n'y a rien à installer : ni générateur par
+IA ni bibliothèque de sons, la synthèse en numpy déjà en place suffit.
+
+`tools/sounds/light_palette.py` remplace `round_palette.py` : chaque son est
+une seule bulle (deux pour ce qui est créé), qui monte ou descend selon le
+sens du geste, sans harmonique, écho ni accord. Charles a écouté sept voix
+de cette bulle sur une page, à niveau égal entre elles et avec les sons de
+la 2.0.0, en a gardé deux le 15, et a choisi la plus grave le 18 (« mets
+l'option A »). Les niveaux sont ceux du jeu rond, son pour son, en sonie.
+Les fichiers changent, pas le code. Le jeu rond n'est jamais sorti ; il est
+gardé dans `tools/sounds/aside/round/`.
+
+Une page ne prédit pas l'app, le jeu rond l'a montré : le verdict se rend
+dans l'app, sur un téléphone, avant toute fusion.
 
 Restent ouverts, à décider par Charles : sur Android l'usage
 `assistanceSonification` fait suivre aux sons le volume de la sonnerie, que

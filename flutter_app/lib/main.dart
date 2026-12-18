@@ -51,6 +51,7 @@ import 'widgets/account_section.dart';
 import 'widgets/message_dialog.dart';
 import 'widgets/connection_needed_dialog.dart';
 import 'widgets/custom_cursor.dart';
+import 'widgets/back_sound.dart';
 import 'widgets/back_swipe.dart';
 import 'widgets/dotted_background.dart';
 import 'widgets/morph_anchors.dart';
@@ -200,31 +201,35 @@ class DianDianApp extends StatelessWidget {
 
 /// The app's MaterialApp: the theme and its transitions, the status bar of
 /// the theme (light icons on Midnight and Noir), and Material's own words —
-/// the time picker, the text menu — in the app's language.
-MaterialApp dianMaterialApp({required AppThemeType theme, required Language language, required Widget home, Widget Function(Widget child)? wrap}) {
-  return MaterialApp(
-    title: 'Dian Dian',
-    debugShowCheckedModeBanner: false,
-    locale: LanguageProvider.localeOf(language),
-    supportedLocales: [for (final l in Language.values) LanguageProvider.localeOf(l)],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: AppTheme.themeDataFor(theme).copyWith(
-      scaffoldBackgroundColor: AppColors.colorsFor(theme).bg,
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
-          TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
-          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
-        },
+/// the time picker, the text menu — in the app's language. A page left by a
+/// gesture sounds as its back button does ([BackSounds]).
+Widget dianMaterialApp({required AppThemeType theme, required Language language, required Widget home, Widget Function(Widget child)? wrap}) {
+  return BackSounds(
+    builder: (pages) => MaterialApp(
+      title: 'Dian Dian',
+      debugShowCheckedModeBanner: false,
+      locale: LanguageProvider.localeOf(language),
+      supportedLocales: [for (final l in Language.values) LanguageProvider.localeOf(l)],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: AppTheme.themeDataFor(theme).copyWith(
+        scaffoldBackgroundColor: AppColors.colorsFor(theme).bg,
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+            TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+            TargetPlatform.macOS: FadeUpwardsPageTransitionsBuilder(),
+            TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+          },
+        ),
       ),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: AppColors.colorsFor(theme).overlayStyle,
+        child: wrap == null ? child! : wrap(child!),
+      ),
+      navigatorObservers: [pages],
+      home: home,
     ),
-    builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-      value: AppColors.colorsFor(theme).overlayStyle,
-      child: wrap == null ? child! : wrap(child!),
-    ),
-    home: home,
   );
 }
 
@@ -1372,16 +1377,14 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     // The screens are swapped by hand (no route per screen), so the system
     // back must be routed here or it would close the app from any screen.
-    return PopScope(
-      canPop: systemBackTarget(_screen) == null,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        final target = systemBackTarget(_screen);
-        if (target != null) {
-          _tips.note(Usage.backEdge); // Android's back, from the edge as often as not
-          _navigate(target);
-        }
-      },
+    final backTarget = systemBackTarget(_screen);
+    return SystemBack(
+      onBack: backTarget == null
+          ? null
+          : () {
+              _tips.note(Usage.backEdge); // Android's back, from the edge as often as not
+              _navigate(backTarget);
+            },
       // A touch anywhere starts the Premium pop-up's settle time again (chantier 6).
       child: Listener(
         behavior: HitTestBehavior.translucent,
