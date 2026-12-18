@@ -449,6 +449,25 @@ formulaire certifié. Charles : le chantier entre dans la release unique.
   est retiré avant d'avoir été publié ; la politique (backend 1.3.1) dit
   que l'app n'affiche plus de pub.
 
+### 16. Version Apple Watch — idée notée le 2026-12-18, à étudier
+Charles : « On pourrait peut-être penser à faire une version Apple Watch,
+ça pourrait être cool. » Rien n'est décidé, pas même la forme ; à discuter
+avant toute conception.
+- **La question à trancher d'abord** (la sienne) : une app complète
+  repensée pour le petit écran, ou seulement quelques gestes, comme un
+  widget (une complication sur le cadran, une tuile dans la pile
+  intelligente) ?
+- Piste la plus petite, à confronter aux autres : colorier le point du jour
+  depuis le poignet, comme le widget de l'écran d'accueil le fait déjà, et
+  voir le mois ou l'année en cours.
+- À vérifier pendant l'étude, pas avant : Flutter ne produit pas d'app
+  watchOS à ma connaissance, donc une cible native en Swift à côté de
+  l'app, comme les widgets iOS ; comment la montre lit et écrit les données
+  (par l'iPhone, ou seule par le serveur) ; ce que ça donne sans compte et
+  hors ligne ; l'équivalent Wear OS sur Android, ou rien.
+- Pas de date. Ne passe devant rien de ce qui est en cours (la publicité,
+  la prochaine version de l'app).
+
 ## Fait récemment
 - 2026-11-26 : registre RGPD complet (`docs/REGISTRE.md`, onze fiches, les
   écarts connus), politique de confidentialité réécrite en quatre langues,
