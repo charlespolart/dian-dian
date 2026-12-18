@@ -32,9 +32,13 @@ HEAD_SIZES = (96, 88, 80, 72, 64, 56, 48)
 # top: one line or two, the screen under it stays where it is). `screen`:
 # the line of the image where the screen's cut line sits, and its scale —
 # the tracker's card is whole in both formats. `cover`: the scale of the
-# capture under a title, which runs off the bottom of the slide.
+# capture under a title or a list, which runs off the bottom of the slide.
+# It is cut in the middle of what it shows, as a close-up: in the tall
+# format at 0.6 the cut fell five lines before the end of a year's grid and
+# read as a mistake (Charles, 2026-12-18: « comme si c'était coupé »), so
+# the screen is larger there; in the feed format 0.6 already cuts mid-grid.
 FORMATS = {
-    'tall': {'size': (draw.W, draw.H), 'safe': draw.SAFE, 'text': 280, 'screen': 480, 'scale': 0.6, 'cover': 0.6},
+    'tall': {'size': (draw.W, draw.H), 'safe': draw.SAFE, 'text': 280, 'screen': 480, 'scale': 0.6, 'cover': 0.8},
     'feed': {'size': (1080, 1350), 'safe': (60, 50, 1020, 1300), 'text': 60, 'screen': 250, 'scale': 0.46, 'cover': 0.6},
 }
 LIST_SIZES = (64, 56, 48)
