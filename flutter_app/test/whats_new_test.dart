@@ -62,6 +62,31 @@ void main() {
       }
     });
 
+    test('2.0.1 has the same four bullets in every language, the new sounds first', () {
+      for (final lang in Language.values) {
+        final bullets = whatsNewFor('2.0.1', lang);
+        expect(bullets, isNotNull, reason: '$lang');
+        expect(bullets!.length, 4, reason: '$lang');
+        for (final b in bullets) {
+          expect(b.trim(), isNotEmpty);
+        }
+      }
+      final fr = whatsNewFor('2.0.1', Language.fr)!;
+      expect(fr.first, startsWith('De nouveaux sons'));
+      for (final b in fr) {
+        expect(RegExp(r' [:;?!»]|« ').hasMatch(b), isFalse, reason: 'a non-breaking space before « : » ; ? ! and inside « » — $b');
+        expect(RegExp(r"\b(tu|ton|ta|tes|toi)\b").hasMatch(b), isFalse, reason: b);
+      }
+      expect(whatsNewFor('2.0.1', Language.en)!.first, startsWith('New sounds'));
+      // The removed card is named as the app named it, in each language.
+      expect(fr[2], contains("Ce jour-là, l'an dernier"));
+      expect(whatsNewFor('2.0.1', Language.en)![2], contains('This day, last year'));
+      for (final lang in [Language.zhCN, Language.zhTW]) {
+        expect(whatsNewFor('2.0.1', lang)![2], contains('去年的今天'), reason: '$lang');
+        expect(whatsNewFor('2.0.1', lang)!.join(), isNot(contains('您')), reason: '$lang says 你');
+      }
+    });
+
     test('an unknown version has no notes', () {
       expect(whatsNewFor('0.0.1', Language.en), isNull);
     });
