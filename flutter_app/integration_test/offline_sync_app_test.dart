@@ -86,5 +86,10 @@ void main() {
     expect(find.text('Mood'), findsWidgets, reason: 'the tracker opens');
 
     await http.delete(Uri.parse('$base/api/auth/account'), headers: {'Authorization': 'Bearer $token'});
+    // The app says the deletion in a window, with its sound, which runs to
+    // its end before the test does (as in welcome_app_test): a player still
+    // ticking when the tree goes is reported as a failure of the test — it
+    // was as soon as the server took 200 ms to answer the deletion.
+    await settleFor(tester, const Duration(seconds: 2));
   });
 }
