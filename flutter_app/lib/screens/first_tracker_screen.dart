@@ -95,6 +95,14 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   final String _clientId = _uuidV4();
   String? _todayColor;
   bool _busy = false;
+
+  /// The step has lasted long enough to be a wait: the dot shows its
+  /// spinner. A point is written on the phone in a few milliseconds, and a
+  /// spinner drawn for that long was a few stray pixels over the dot at
+  /// each change of answer (Charles, 2026-12-21).
+  bool _slow = false;
+  Timer? _slowTimer;
+  static const _spinnerAfter = Duration(milliseconds: 400);
   bool _error = false;
   Future<bool> Function()? _retry;
 
@@ -109,6 +117,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
 
   @override
   void dispose() {
+    _slowTimer?.cancel();
     _titleController.dispose();
     _renameController.dispose();
     _nameController.dispose();
@@ -247,10 +256,19 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
       _error = false;
       _retry = step;
     });
-    final ok = await step();
+    _slowTimer = Timer(_spinnerAfter, () {
+      if (mounted && _busy) setState(() => _slow = true);
+    });
+    final bool ok;
+    try {
+      ok = await step();
+    } finally {
+      _slowTimer?.cancel();
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;
+      _slow = false;
       _error = !ok;
       if (ok) _retry = null;
     });
@@ -653,7 +671,7 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
         ),
         const SizedBox(height: 16),
         Center(
-          child: _BigDot(color: _todayColor, busy: _busy),
+          child: _BigDot(color: _todayColor, busy: _slow),
         ),
         const SizedBox(height: 20),
         for (final l in legends)

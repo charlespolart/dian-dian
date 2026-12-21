@@ -12,6 +12,9 @@ count of the tagged commit (same on iOS and Android).
 
 ## [Unreleased]
 
+### Fixed
+- « And today? » (first tracker): changing the answer no longer leaves a few stray pixels over the big dot. They were the dot's spinner, drawn for the few milliseconds the phone takes to write the point; it now shows only when the step has lasted 400 ms (Charles, on his phone, 2026-12-21).
+
 ## [2.0.1] - 2026-12-21
 
 Requires backend ≥ 1.3.0, as 2.0.0 does: nothing new is asked of the server.
