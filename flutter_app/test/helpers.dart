@@ -183,11 +183,13 @@ class FakeSoundPlayers {
   /// When set, every load waits on it: a palette stays "loading" until the
   /// test completes the gate.
   final Completer<void>? gate;
-  FakeSoundPlayers({this.failing = false, this.unconstructible = false, this.gate});
+  /// The first player the gate holds (0: all of them).
+  final int gateFrom;
+  FakeSoundPlayers({this.failing = false, this.unconstructible = false, this.gate, this.gateFrom = 0});
 
   SoundPlayer call() {
     if (unconstructible) throw StateError('no audio plugin');
-    final p = FakeSoundPlayer(failing: failing, log: log, gate: gate);
+    final p = FakeSoundPlayer(failing: failing, log: log, gate: created.length >= gateFrom ? gate : null);
     created.add(p);
     return p;
   }

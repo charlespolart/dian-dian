@@ -63,21 +63,29 @@ abstract class HapticSink {
   Future<void> feel(Haptic haptic);
 }
 
-/// One preloaded sound, replayable from its start. The real one wraps an
-/// `AudioPlayer`; tests inject a fake that records.
+/// One preloaded sound, replayable from its start: one voice of a cue. The
+/// real one wraps an `AudioPlayer`; tests inject a fake that records.
 abstract class SoundPlayer {
   Future<void> load(String assetPath);
   Future<void> play();
   Future<void> dispose();
 }
 
-/// The app's sounds and vibrations: one player per cue, preloaded, a
+/// The app's sounds and vibrations: [voices] players per cue, preloaded, a
 /// haptic per cue; the "Sons" and "Vibrations" switches persisted on the
 /// device, independent of each other. [play] never throws and never waits
 /// — a sound that fails is a debug line, never an error out of a tap.
 class AudioService extends ChangeNotifier {
   static const prefEnabled = 'sounds_enabled';
   static const prefHaptics = 'haptics_enabled';
+
+  /// Players per cue, taken in turn. A player stops itself to replay, and a
+  /// sound starts a moment after it is asked for (about 100 ms on the
+  /// simulator): with one player, the same cue asked again soon after cut
+  /// the first sound as it began — 16 to 20 ms of it were heard — and the
+  /// second came late (Charles, 2026-12-21, two answers tapped fast: « un
+  /// son incomplet »). With two, a play never touches the voice that sounds.
+  static const voices = 2;
 
   static AudioService? _instance;
 
@@ -99,7 +107,8 @@ class AudioService extends ChangeNotifier {
   final SoundPlayer Function()? _makePlayer;
   final HapticSink? _haptics;
   Future<void> _loading = Future.value();
-  Map<SoundCue, SoundPlayer> _players = const {};
+  Map<SoundCue, List<SoundPlayer>> _players = const {};
+  final _turn = <SoundCue, int>{};
   int _generation = 0;
   bool _enabled = true;
   bool _hapticsEnabled = true;
@@ -132,35 +141,43 @@ class AudioService extends ChangeNotifier {
     await _load();
   }
 
-  /// Loads one player per cue. A newer generation started meanwhile (a
-  /// dispose) wins: this one is thrown away.
+  /// Loads [voices] players per cue, one voice of every cue first: the app
+  /// sounds as soon as each cue has one, while the others load. A newer
+  /// generation started meanwhile (a dispose) wins: what this one was
+  /// loading is thrown away — what it had handed over went with the dispose.
   Future<void> _load() async {
     final make = _makePlayer;
     if (make == null) return;
     final generation = ++_generation;
-    _disposeAll(_players);
+    _disposeAll(_players.values.expand((v) => v));
     _players = const {};
-    final loaded = <SoundCue, SoundPlayer>{};
-    for (final cue in SoundCue.values) {
-      SoundPlayer? player;
-      try {
-        player = make();
-        await player.load(cue.asset);
-        loaded[cue] = player;
-      } catch (e) {
-        debugPrint('AudioService: ${cue.name} failed to load: $e');
-        if (player != null) _disposeAll({cue: player});
+    final loaded = <SoundCue, List<SoundPlayer>>{};
+    for (var voice = 0; voice < voices; voice++) {
+      final fresh = <SoundCue, SoundPlayer>{};
+      for (final cue in SoundCue.values) {
+        SoundPlayer? player;
+        try {
+          player = make();
+          await player.load(cue.asset);
+          fresh[cue] = player;
+        } catch (e) {
+          debugPrint('AudioService: ${cue.name} failed to load: $e');
+          if (player != null) _disposeAll([player]);
+        }
       }
+      if (generation != _generation) {
+        _disposeAll(fresh.values);
+        return;
+      }
+      for (final MapEntry(key: cue, value: player) in fresh.entries) {
+        (loaded[cue] ??= []).add(player);
+      }
+      _players = loaded;
     }
-    if (generation != _generation) {
-      _disposeAll(loaded);
-      return;
-    }
-    _players = loaded;
   }
 
-  void _disposeAll(Map<SoundCue, SoundPlayer> players) {
-    for (final p in players.values) {
+  void _disposeAll(Iterable<SoundPlayer> players) {
+    for (final p in players) {
       unawaited(p.dispose().catchError((Object e) => debugPrint('AudioService: dispose failed: $e')));
     }
   }
@@ -244,8 +261,11 @@ class AudioService extends ChangeNotifier {
   void _playNow(SoundCue cue) {
     feel(cue.haptic);
     if (!_enabled) return;
-    final player = _players[cue];
-    if (player == null) return;
+    final all = _players[cue];
+    if (all == null || all.isEmpty) return;
+    final turn = _turn[cue] ?? 0;
+    _turn[cue] = turn + 1;
+    final player = all[turn % all.length];
     try {
       unawaited(player.play().catchError((Object e) => debugPrint('AudioService: ${cue.name} failed: $e')));
     } catch (e) {
@@ -256,7 +276,7 @@ class AudioService extends ChangeNotifier {
   @override
   void dispose() {
     _generation++;
-    _disposeAll(_players);
+    _disposeAll(_players.values.expand((v) => v));
     _players = const {};
     super.dispose();
   }

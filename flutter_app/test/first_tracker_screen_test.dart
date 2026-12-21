@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -13,9 +15,27 @@ import 'package:dian_dian/services/audio_service.dart';
 
 import 'helpers.dart';
 
+/// A copy whose writes wait for [gate]: a phone that takes a moment to write.
+class SlowSink extends RecordingSink {
+  Completer<void>? gate;
+
+  @override
+  Future<void> record(String kind, Map<String, dynamic> data, {bool judged = false}) async {
+    await gate?.future;
+    return super.record(kind, data, judged: judged);
+  }
+}
+
+/// The colour of today's big dot on « And today? ».
+Color? bigDotColor(WidgetTester tester) {
+  final dot = tester.widget<Container>(
+      find.byWidgetPredicate((w) => w is Container && w.constraints == const BoxConstraints.tightFor(width: 56, height: 56)));
+  return (dot.decoration! as BoxDecoration).color;
+}
+
 /// Providers writing to a [RecordingSink] around a [FirstTrackerScreen].
 class Harness {
-  final sink = RecordingSink();
+  final RecordingSink sink;
   late final PagesProvider pages;
   late final LegendsProvider legends;
   late final CellsProvider cells;
@@ -28,14 +48,18 @@ class Harness {
     List<Map<String, dynamic>> pageRows = const [],
     Map<String, dynamic> legendRows = const {},
     int maxTrackers = 3,
-  }) {
-    pages = PagesProvider(audio: AudioService.silent(), sink: sink)..applyBootstrap(pageRows);
-    legends = LegendsProvider(audio: AudioService.silent(), sink: sink)..applyBootstrap(legendRows);
-    cells = CellsProvider(audio: AudioService.silent(), sink: sink)
+    RecordingSink? sink,
+    AudioService? audio,
+  }) : sink = sink ?? RecordingSink() {
+    pages = PagesProvider(audio: audio ?? AudioService.silent(), sink: this.sink)..applyBootstrap(pageRows);
+    legends = LegendsProvider(audio: audio ?? AudioService.silent(), sink: this.sink)..applyBootstrap(legendRows);
+    cells = CellsProvider(audio: audio ?? AudioService.silent(), sink: this.sink)
       ..applyBootstrap(now().year, {for (final p in pageRows) p['id'] as String: <dynamic>[]});
     widget = MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        // As in the app: the buttons find the service and play their tic.
+        if (audio != null) ChangeNotifierProvider<AudioService>.value(value: audio),
         ChangeNotifierProvider.value(value: pages),
         ChangeNotifierProvider.value(value: legends),
         ChangeNotifierProvider.value(value: cells),
@@ -125,6 +149,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(places(), before);
     expect(tester.getCenter(find.text('Open my tracker')).dy, closeTo(notToday.center.dy, 0.01), reason: 'the button takes the place « Not today » kept for it');
+  });
+
+  // Charles, 2026-12-21, on his phone: changing the answer, « quelques pixels
+  // qui changent en retard » in the dot — the spinner, drawn over it for the
+  // few milliseconds the phone takes to write the point.
+  testWidgets('« And today? »: a point written in a moment shows no spinner over the dot; a write that drags does', (tester) async {
+    phone(tester);
+    final sink = SlowSink();
+    final h = Harness(now: () => oct15, sink: sink);
+    await tester.pumpWidget(h.widget);
+    await tester.pump();
+    await tester.tap(find.text('Mood'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Great'));
+    await tester.pumpAndSettle();
+    expect(bigDotColor(tester), const Color(0xFFFFEC99));
+
+    sink.gate = Completer<void>();
+    await tester.tap(find.text('Good'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing, reason: 'the write has only begun');
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(CircularProgressIndicator), findsNothing, reason: 'a write of a few frames is not a wait');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget, reason: 'a write that drags says so');
+
+    sink.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(bigDotColor(tester), isNot(const Color(0xFFFFEC99)), reason: 'the dot took the new answer');
+    expect(bigDotColor(tester), isNotNull);
+    expect(h.days.length, 2);
+  });
+
+  // Charles, 2026-12-21: an answer tapped after a pause sounded as the
+  // button's tic and the fill together, one tapped at once as the fill alone
+  // (the tic yields within 250 ms of a sound) — the fill came one await after
+  // the tap, too late for the tic to yield to it.
+  testWidgets('« And today? »: changing the answer sounds as the fill alone, after a pause as at once', (tester) async {
+    phone(tester);
+    final audio = (await tester.runAsync(recordingAudio))!;
+    final h = Harness(now: () => oct15, audio: audio.service);
+    await tester.pumpWidget(h.widget);
+    await tester.pump();
+    await tester.tap(find.text('Mood'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Great'));
+    await tester.pumpAndSettle();
+    final before = audio.players.played.length;
+
+    await tester.runAsync(() => Future<void>.delayed(AudioService.yieldWindow + const Duration(milliseconds: 50)));
+    await tester.tap(find.text('Good'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Okay'));
+    await tester.pumpAndSettle();
+    expect(audio.players.played.sublist(before), [SoundCue.dotFill, SoundCue.dotFill]);
   });
 
   testWidgets('the tiles, in reading order: Mood, Study, Sleep, Reading, Exercise, Other… — no Habits, no Cycle (Charles, 2026-12-10)', (tester) async {

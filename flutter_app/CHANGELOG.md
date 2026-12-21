@@ -12,6 +12,11 @@ count of the tagged commit (same on iOS and Android).
 
 ## [Unreleased]
 
+### Fixed
+- « And today? » (first tracker): changing the answer no longer leaves a few stray pixels over the big dot. They were the dot's spinner, drawn for the few milliseconds the phone takes to write the point; it now shows only when the step has lasted 400 ms (Charles, on his phone, 2026-12-21).
+- Sounds: the same sound asked again soon after no longer cuts the one before. Each sound had one player, which stopped itself to replay, and a sound starts a moment after it is asked for (about 100 ms on the simulator): two taps 120 ms apart gave 16 to 20 ms of the first sound, then the second late. Every sound now has two voices taken in turn (`AudioService.voices`), the first voices loaded first so the app sounds as early as before; measured on the simulator, the second voices add about 0.1 s of loading in the background (Charles, 2026-12-21, two answers tapped fast on « And today? »: « un son incomplet »).
+- « And today? »: changing the answer always sounds as the fill alone. After a pause it sounded as the button's tic and the fill together, at once as the fill alone: the fill came one await after the tap, too late for the tic to yield to it.
+
 ## [2.0.1] - 2026-12-21
 
 Requires backend ≥ 1.3.0, as 2.0.0 does: nothing new is asked of the server.
