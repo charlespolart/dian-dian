@@ -49,14 +49,17 @@ class Harness {
     Map<String, dynamic> legendRows = const {},
     int maxTrackers = 3,
     RecordingSink? sink,
+    AudioService? audio,
   }) : sink = sink ?? RecordingSink() {
-    pages = PagesProvider(audio: AudioService.silent(), sink: this.sink)..applyBootstrap(pageRows);
-    legends = LegendsProvider(audio: AudioService.silent(), sink: this.sink)..applyBootstrap(legendRows);
-    cells = CellsProvider(audio: AudioService.silent(), sink: this.sink)
+    pages = PagesProvider(audio: audio ?? AudioService.silent(), sink: this.sink)..applyBootstrap(pageRows);
+    legends = LegendsProvider(audio: audio ?? AudioService.silent(), sink: this.sink)..applyBootstrap(legendRows);
+    cells = CellsProvider(audio: audio ?? AudioService.silent(), sink: this.sink)
       ..applyBootstrap(now().year, {for (final p in pageRows) p['id'] as String: <dynamic>[]});
     widget = MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        // As in the app: the buttons find the service and play their tic.
+        if (audio != null) ChangeNotifierProvider<AudioService>.value(value: audio),
         ChangeNotifierProvider.value(value: pages),
         ChangeNotifierProvider.value(value: legends),
         ChangeNotifierProvider.value(value: cells),
@@ -178,6 +181,30 @@ void main() {
     expect(bigDotColor(tester), isNot(const Color(0xFFFFEC99)), reason: 'the dot took the new answer');
     expect(bigDotColor(tester), isNotNull);
     expect(h.days.length, 2);
+  });
+
+  // Charles, 2026-12-21: an answer tapped after a pause sounded as the
+  // button's tic and the fill together, one tapped at once as the fill alone
+  // (the tic yields within 250 ms of a sound) — the fill came one await after
+  // the tap, too late for the tic to yield to it.
+  testWidgets('« And today? »: changing the answer sounds as the fill alone, after a pause as at once', (tester) async {
+    phone(tester);
+    final audio = (await tester.runAsync(recordingAudio))!;
+    final h = Harness(now: () => oct15, audio: audio.service);
+    await tester.pumpWidget(h.widget);
+    await tester.pump();
+    await tester.tap(find.text('Mood'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Great'));
+    await tester.pumpAndSettle();
+    final before = audio.players.played.length;
+
+    await tester.runAsync(() => Future<void>.delayed(AudioService.yieldWindow + const Duration(milliseconds: 50)));
+    await tester.tap(find.text('Good'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Okay'));
+    await tester.pumpAndSettle();
+    expect(audio.players.played.sublist(before), [SoundCue.dotFill, SoundCue.dotFill]);
   });
 
   testWidgets('the tiles, in reading order: Mood, Study, Sleep, Reading, Exercise, Other… — no Habits, no Cycle (Charles, 2026-12-10)', (tester) async {

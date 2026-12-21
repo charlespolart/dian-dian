@@ -13,12 +13,13 @@ Future<void> settle() => Future<void>.delayed(Duration.zero);
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('one player per cue, loaded from assets/sounds', () async {
+  test('two voices per cue, loaded from assets/sounds', () async {
     final (:service, :players) = await recordingAudio();
     expect(service.enabled, isTrue);
     expect(SoundCue.dotFill.file, 'dot_fill');
     expect(SoundCue.trackerCreate.asset, 'sounds/tracker_create.wav');
-    expect(players.live.map((p) => p.asset), unorderedEquals([for (final c in SoundCue.values) c.asset]));
+    expect(AudioService.voices, 2);
+    expect(players.live.map((p) => p.asset), unorderedEquals([for (final c in SoundCue.values) ...[c.asset, c.asset]]));
   });
 
   test('play plays that cue; nothing once disabled', () async {
@@ -87,7 +88,7 @@ void main() {
     expect((await SharedPreferences.getInstance()).getBool(AudioService.prefEnabled), isFalse);
     final again = await recordingAudio();
     expect(again.service.enabled, isFalse);
-    expect(players.live, hasLength(SoundCue.values.length));
+    expect(players.live, hasLength(SoundCue.values.length * AudioService.voices));
   });
 
   test('disposing the service during a load disposes everything that load produces', () async {
@@ -112,13 +113,46 @@ void main() {
     expect(players.played, isEmpty);
   });
 
-  test('the same cue twice in a row plays twice, from its one player', () async {
+  // Charles, 2026-12-21, switching fast between two answers: « un son
+  // incomplet ». A cue had one player, which stopped itself to replay, and a
+  // sound starts a moment after it is asked for: the second tap cut the first
+  // sound as it began (on the simulator, 16 to 20 ms of it were heard).
+  test('the same cue again never cuts the one before: its voices are taken in turn', () async {
     final (:service, :players) = await recordingAudio();
     service.play(SoundCue.dotFill);
     service.play(SoundCue.dotFill);
     await settle();
     expect(players.played, [SoundCue.dotFill, SoundCue.dotFill]);
-    expect(players.live.where((p) => p.plays == 2), hasLength(1));
+    final fills = players.live.where((p) => p.asset == SoundCue.dotFill.asset).toList();
+    expect(fills.map((p) => p.plays), [1, 1], reason: 'the second play left the first voice alone');
+    service.play(SoundCue.dotFill);
+    await settle();
+    expect(fills.map((p) => p.plays), [2, 1], reason: 'the third comes back to the first voice, long done');
+  });
+
+  test('the app sounds as soon as every cue has one voice, while the second voices load', () async {
+    final players = FakeSoundPlayers(gate: Completer<void>(), gateFrom: SoundCue.values.length);
+    final service = AudioService.custom(players: players.call);
+    await settle();
+    service.play(SoundCue.dotFill);
+    service.play(SoundCue.dotFill);
+    await settle();
+    expect(players.played, [SoundCue.dotFill, SoundCue.dotFill], reason: 'on the one voice there is');
+    players.gate!.complete();
+    await service.ready;
+    expect(players.live, hasLength(SoundCue.values.length * AudioService.voices));
+  });
+
+  test('disposing the service while the second voices load disposes them too', () async {
+    final players = FakeSoundPlayers(gate: Completer<void>(), gateFrom: SoundCue.values.length);
+    final service = AudioService.custom(players: players.call);
+    await settle();
+    service.dispose();
+    players.gate!.complete();
+    await service.ready;
+    await settle();
+    expect(players.created, hasLength(SoundCue.values.length * AudioService.voices));
+    expect(players.live, isEmpty);
   });
 
   test('players that cannot be constructed leave a service that is simply mute', () async {

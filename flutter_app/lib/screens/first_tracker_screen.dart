@@ -334,7 +334,10 @@ class _FirstTrackerScreenState extends State<FirstTrackerScreen> {
   }
 
   Future<void> _pickColor(String color) => _run(() async {
-    final created = await _ensureCreated();
+    // No await once the tracker exists: the fill then sounds in the tap's own
+    // turn, and the button's tic yields to it — one await later it had
+    // already played, tic and fill together.
+    final created = _created ?? await _ensureCreated();
     if (created == null || !mounted) return false;
     final today = widget.now();
     final cells = context.read<CellsProvider>();
