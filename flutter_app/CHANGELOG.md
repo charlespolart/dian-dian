@@ -12,6 +12,8 @@ count of the tagged commit (same on iOS and Android).
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-21
+
 Requires backend ≥ 1.3.0, as 2.0.0 does: nothing new is asked of the server.
 
 ### Added
