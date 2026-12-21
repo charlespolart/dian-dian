@@ -12,6 +12,11 @@ count of the tagged commit (same on iOS and Android).
 
 ## [Unreleased]
 
+Requires backend ≥ 1.3.0, as 2.0.0 does: nothing new is asked of the server.
+
+### Added
+- « Quoi de neuf » for 2.0.1 (`lib/data/whats_new.dart`, four bullets in the four languages: the new sounds, the sound of going back by a gesture, the removed « Ce jour-là, l'an dernier » card, the list on the folded iPhone Duo) and the store notes `docs/changelogs/2.0.1.md`, the same four bullets. A patch: nothing new to do in the app, what was there sounds and reads better (Charles, 2026-12-21: « go déployer une MAJ avec les modifs actuelles qui sont pas encore en prod »). Tests: `whats_new_test.dart`.
+
 ### Removed
 - Stats: the card « Ce jour-là, l'an dernier » (« This day, last year »), in the free view and at the end of the Premium view (Charles, 2026-12-14: one day set against the same day a year before is too precise to be of use; on a tracker under a year old, every tracker until the summer of 2027, it only showed a countdown, « Dans 80 jours », that he did not understand on his Cycle tracker). Gone with it: `CardId.lastYear`, `lastYear()` and `LastYear` in `stats.dart`, `StatsWords.lastYear`, the five texts in the four languages. The free view keeps En chiffres, Depuis la dernière fois, Ce mois-ci comparé au mois dernier, and a link's announcement when there is one. Nothing on the server, nothing stored: a version that still has the card keeps working. Tests: `stats_cards_test.dart`, `stats_screen_test.dart`, `stats_phrases_test.dart` (a date's « 1er mars » and « 1 jour », which the card's test also covered, now tested on their own), `stats_test.dart`.
 
@@ -21,6 +26,7 @@ count of the tagged commit (same on iOS and Android).
 - The 2.0.0 « what's new » box and store notes lead with the release's stats (averages, trends, links between trackers) and its ready-made trackers, after the widgets (2026-12-12); « a Stats page » undersold them. Tests: `whats_new_test.dart`.
 
 ### Fixed
+- Integration tests: `offline_sync_app_test` and `widget_gesture_app_test` end two seconds after the deletion of their account, as `welcome_app_test`, `invitation_app_test` and `lot5_app_test` already did. The app says a deletion made elsewhere in a window, with its sound, and a test that ends while a player still ticks is reported as failed (« An animation is still running even after the widget tree was disposed », `FramePositionUpdater`). Both failed on 2026-12-21 against a local server that calls RevenueCat when an account is deleted, which answers after 221 ms: inside the sound; with the stub the answer came first. Nothing of the app: each of the new sounds was played on the simulator in four timings and its player stopped ticking every time.
 - The list stays clear of the sides the system keeps (2026-12-11, found while taking the store screenshots on the iPhone Duo simulator): folded, the Duo's outer screen keeps a column of 84 points on the right for its camera and the time, and the list's third column of cards, its settings button and its + button sat under them. The header, the grid, the + button, the undo bar and the sync toast now add the view's side padding (0 on a phone held upright; `BottomRow.end`, `BesidePlus.rightOf`). The other screens were already inside a `SafeArea`. Tests: `page_list_screen_test.dart` (« nothing of the list sits in it »), `bottom_row_test.dart`.
 
 ## [2.0.0] - 2026-12-11

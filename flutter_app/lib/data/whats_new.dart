@@ -6,6 +6,32 @@ import '../providers/language_provider.dart';
 /// (`docs/changelogs/<version>.md`). `release-app.sh` refuses to tag a
 /// version without an entry here. A version with no entry shows nothing.
 const whatsNew = <String, Map<Language, List<String>>>{
+  '2.0.1': {
+    Language.fr: [
+      'De nouveaux sons\u00A0: plus légers et plus discrets, une petite bulle par geste.',
+      "Revenir en arrière d'un geste fait le même son que le bouton retour.",
+      "Stats\u00A0: le bloc «\u00A0Ce jour-là, l'an dernier\u00A0» est retiré.",
+      'iPhone Duo plié\u00A0: la liste des trackers ne passe plus sous la caméra.',
+    ],
+    Language.en: [
+      'New sounds: lighter and quieter, one small bubble per gesture.',
+      'Going back with a gesture now sounds like the back button.',
+      'Stats: the "This day, last year" card is removed.',
+      'iPhone Duo, folded: the tracker list no longer slips under the camera.',
+    ],
+    Language.zhCN: [
+      '全新音效：更轻、更安静，每个手势一个小泡泡。',
+      '用手势返回时，会发出和返回按钮一样的声音。',
+      '统计：移除了“去年的今天”卡片。',
+      '折叠的 iPhone Duo：追踪器列表不再被摄像头遮住。',
+    ],
+    Language.zhTW: [
+      '全新音效：更輕、更安靜，每個手勢一個小泡泡。',
+      '用手勢返回時，會發出和返回按鈕一樣的聲音。',
+      '統計：移除了「去年的今天」卡片。',
+      '摺疊的 iPhone Duo：追蹤器列表不再被相機遮住。',
+    ],
+  },
   '2.0.0': {
     Language.fr: [
       "Des widgets sur l'écran d'accueil\u00A0: vos trackers d'un coup d'œil, et le point du jour colorié sans ouvrir l'app.",

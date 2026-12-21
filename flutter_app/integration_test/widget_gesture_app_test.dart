@@ -92,5 +92,10 @@ void main() {
     expect(await HomeWidget.getWidgetData<String>(key), isNull, reason: 'the entry is removed once a summary that shows the gesture is saved (final review, I1)');
 
     await http.delete(Uri.parse('$base/api/auth/account'), headers: auth);
+    // The app says the deletion in a window, with its sound, which runs to
+    // its end before the test does (as in welcome_app_test): a player still
+    // ticking when the tree goes is reported as a failure of the test — it
+    // was as soon as the server took 200 ms to answer the deletion.
+    await settleFor(tester, const Duration(seconds: 2));
   });
 }
