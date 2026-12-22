@@ -984,10 +984,19 @@ encore des bannières ; les deux fiches décrivent la version publiée).
 - Google Play, « Contenu de l'application » → « Annonces » : l'appli ne
   contient pas d'annonces ; « Identifiant publicitaire » : non utilisé (le
   manifeste retire `AD_ID`).
+  *État au 2026-12-22 :* « Identifiant publicitaire » sur Non depuis le
+  14 décembre. « Annonces » était restée sur Oui (dernière modification le
+  24 juillet) et la fiche publique affichait encore « Contient des
+  annonces » sous la 2.0.1 ; passée sur Non et envoyée en examen ce jour, à
+  la demande de Charles (versions actives ce jour : 1026 en production, 944
+  en tests internes, toutes deux sans publicité).
 - Google Play, « Sécurité des données » : retirer « Position
   approximative », « Journaux de plantage, Diagnostics » et « Identifiants de
   l'appareil ou autres » (AdMob seul) ; « Interactions avec l'appli » :
   collectées, non partagées, finalité analyse seulement (fiche 7).
+  *État au 2026-12-22 :* pas fait. La fiche publique annonce encore des
+  données partagées avec des tiers (« Location, App activity and 2 others »)
+  et la position parmi les données collectées.
 - App Store, « Confidentialité de l'app » : retirer « Données
   publicitaires, Emplacement approximatif, Données de performance, Autres
   données de diagnostic », « Données sur les pannes » et « Identifiant de

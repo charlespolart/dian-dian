@@ -21,8 +21,10 @@ are no ads for anyone since 2.0.0).
 - « Contient : Publicité » on the App Store page and « Contient des annonces »
   on Play come from the declarations, not from these texts: the age rating
   (advertising: No) and Play's « Annonces » (no ads), changed at the 2.0.0
-  submission (`docs/REGISTRE.md`, « Déclarations aux stores »). Check both
-  pages once 2.0.0 is out.
+  submission (`docs/REGISTRE.md`, « Déclarations aux stores »). Checked
+  2026-12-22: both pages still showed the label. Play's « Annonces » was
+  changed to no ads and sent for review that day; the App Store age rating
+  still says advertising, to change in App Store Connect.
 
 **Status, 10 December 2026.** The texts of 2.0.0, pasted at its submission;
 its promotional text goes in on the release day. The texts live before are in

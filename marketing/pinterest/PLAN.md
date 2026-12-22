@@ -18,8 +18,12 @@ Compte Business "Dian Dian" (profil : icône du chat, bio "One dot a day —
 year in pixels, mood & habit tracker. Free on iOS & Android.", site
 `diandian.overridedev.com`, déjà vérifié). Depuis le 2026-12-22 la page
 d'accueil a sa propre adresse, `diandiantracker.com` : les épingles du lot 1
-y sont renvoyées, et ce nouveau site reste à revendiquer dans Pinterest
-(Paramètres > Comptes revendiqués > Sites web).
+y sont renvoyées. Ce site est revendiqué dans Pinterest depuis ce jour-là
+(Paramètres > Lien vers Pinterest > Sites Web ; la balise de vérification de la
+page a suffi, le code est le même pour tout le compte) et c'est lui que le
+profil affiche. L'ancien reste revendiqué : les épingles du lot 1 pointent
+encore vers lui. Le champ « site » du profil ne prend qu'un site revendiqué,
+sans paramètre de suivi.
 
 Tableaux (un par intention de recherche, titres = mots-clés) :
 
