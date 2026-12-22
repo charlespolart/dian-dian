@@ -10,6 +10,15 @@ working against the new backend.
 
 ## [Unreleased]
 
+### Changed
+- The landing page has an address of its own, `diandiantracker.com` (Charles, 2026-12-22: « un site qui sert juste de landing pour télécharger l'app », a `.com` that reads well as a link and in an e-mail address, « tracker définit mieux l'app »). `src/lib/siteHosts.ts` names the two addresses: the app's (`diandian.overridedev.com`: the API, the legal pages the apps and the store listings link to, the links sent by e-mail, the name restore keys are made under — nothing of it changes) and the landing page's. The page gives its own address in its canonical link, its language alternates and its sharing tags, and the legal pages are signed with it.
+- Asked at the app's address, the landing page answers 301 to its own, with the query the visitor came with, so the pins and links already published keep their campaign (`movedLanding`, `src/routes/landing.ts`). The answer is never cached, and it carries the store buttons' referrer policy instead of the site's `no-referrer`, which a browser would have applied to the request it sends on: the visit keeps the site it comes from. A visitor who asked at the app's address not to be counted keeps the page there: that choice is a cookie of the address it was made at, and cannot follow them to another.
+- The opt-out page (`/privacy/audience`) is served where visits are counted: asked at the app's address — where the privacy policy the app and the stores link to is read — it answers 302 to the landing page's (`movedChoice`), and a form left open there records nothing. A choice made at the app's address would have said « not counted » to someone whose visits still were (review of 2026-12-22). Known limit, in `docs/REGISTRE.md`: a choice made at the old address before this release is not known at the new one. `/go/*`, the other legal pages and the API answer at both addresses, unchanged.
+- Audience counter: visits are counted under the landing page's address, and neither of the site's two addresses is ever an origin (`otherHosts` in `src/audience/index.ts`, `ownHosts` in `originOf`). A request that is sent on to the other address is not a visit.
+- `ops/Caddyfile`: the server answers at both names, and `www.diandiantracker.com` is sent to the bare name. The three names must point at the machine before the file is deployed (Caddy gets a certificate for each).
+- `deploy-prod.sh` ends by checking the landing page's address too (`/api/health` there, two minutes for a first certificate), and says what to look at when it does not answer: the old address sends its visitors there from the first second.
+- `scripts/smoke.ts` asks the landing page where it lives (against production: at its own address) and checks the move.
+
 ## [1.4.1] - 2026-12-14
 
 ### Changed

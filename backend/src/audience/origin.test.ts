@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { KNOWN_ORIGINS, KNOWN_SITES, originOf } from './origin.js';
 
 const of = (referer: string | undefined, utmSource?: unknown, tagFallback = true) =>
-  originOf({ referer, utmSource, ownHost: 'diandian.overridedev.com', knownSites: KNOWN_SITES, tagFallback });
+  originOf({ referer, utmSource, ownHosts: ['diandian.overridedev.com', 'diandiantracker.com'], knownSites: KNOWN_SITES, tagFallback });
 
 test('the site of origin is the domain of the Referer, and nothing more of it', () => {
   assert.deepEqual(of('https://www.pinterest.com/pin/123/?x=1'), { site: 'pinterest.com', from: 'referer', tagged: false });
@@ -104,4 +104,13 @@ test('a host that only looks like a known site stays itself', () => {
 test('every site a tag or a family can name is listed, so the counter can keep them out of its limits', () => {
   for (const site of ['pinterest.com', 'chatgpt.com', 'google.com', 'instagram.com', 'x.com', 'gemini.google.com']) assert.ok(KNOWN_ORIGINS.has(site), site);
   for (const site of Object.values(KNOWN_SITES)) assert.ok(KNOWN_ORIGINS.has(site), site);
+});
+
+// The landing page has its own address since 2026-12-22, beside the app's:
+// its language links reload it, and the app's pages link to it.
+test('neither of the site\'s two addresses is an origin', () => {
+  assert.deepEqual(of('https://diandiantracker.com/?lang=fr'), { site: '', from: '', tagged: false });
+  assert.deepEqual(of('https://www.diandiantracker.com/'), { site: '', from: '', tagged: false });
+  assert.deepEqual(of('https://diandian.overridedev.com/privacy'), { site: '', from: '', tagged: false });
+  assert.deepEqual(of('https://diandiantracker.com/', 'pinterest'), { site: 'pinterest.com', from: 'tag', tagged: true });
 });

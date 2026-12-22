@@ -125,3 +125,13 @@ test('the policy says the app shows no ads since 2.0.0, and what the versions up
   assert.doesNotMatch(source, /Ad privacy choices|Choix publicitaires|广告隐私选择|廣告隱私選擇/);
   assert.doesNotMatch(source, /Google's form|formulaire de Google|Google 的表单|Google 的表單/);
 });
+
+// The landing page has an address of its own since 2026-12-22
+// (lib/siteHosts.ts): the pages are signed with it, whichever address they
+// are read at.
+test('the pages are signed with the site\'s public address, in the four languages', () => {
+  const footer = source.split('\n').find((line) => line.trimStart().startsWith('footer:'));
+  assert.ok(footer);
+  assert.equal(footer.split('${LANDING_HOST}').length - 1, 4);
+  assert.doesNotMatch(footer, /overridedev/);
+});

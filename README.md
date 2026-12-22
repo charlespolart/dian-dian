@@ -2,7 +2,7 @@
 
 A visual year tracker where you color-code each day of the year on a 12-month × 31-day grid. Built with a pixel art aesthetic and a cozy book-style design.
 
-**Live:** [App Store](https://apps.apple.com/app/id6761432329) · [diandian.overridedev.com](https://diandian.overridedev.com) (landing + legal pages)
+**Live:** [App Store](https://apps.apple.com/app/id6761432329) · [diandiantracker.com](https://diandiantracker.com) (landing page) · [diandian.overridedev.com](https://diandian.overridedev.com/privacy) (API + legal pages, the address the apps call)
 
 ## Features
 
@@ -267,7 +267,8 @@ backend version it needs in the changelog.
    `IMAGE_TAG` in `/srv/dian-dian/.env` (the previous one goes to
    `PREVIOUS_IMAGE_TAG`), pulls, brings postgres up, runs the migrations with
    3 attempts, brings the stack up, validates and reloads Caddy, appends to
-   `deploy.log`, then waits for `/api/health` to report the new version.
+   `deploy.log`, then waits for `/api/health` to report the new version, at
+   the app's address and then at the landing page's own.
 4. `./rollback-prod.sh` goes back to
    `PREVIOUS_IMAGE_TAG` — one step, never two in a row — with the same
    confirmations and health check. Migrations are forward-only: a version must

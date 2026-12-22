@@ -105,14 +105,16 @@ mois.
 | | |
 |---|---|
 | Créée le | 2026-11-25 |
-| Mise à jour | 2026-11-26 |
+| Mise à jour | 2026-12-22 (la page d'accueil a sa propre adresse) |
 | Mise en service | avec la release unique (date à porter ici par Charles) |
 | Code | `backend/src/audience/`, branché dans `backend/src/routes/landing.ts` |
 
 ### Finalité
 
-Mesurer la fréquentation du site `diandian.overridedev.com` pour le seul
-compte de Dian Dian : nombre de visites et de visiteurs du jour, clics vers
+Mesurer la fréquentation de la page d'accueil du site, à son adresse
+`diandiantracker.com` (jusqu'au 2026-12-22 : `diandian.overridedev.com`, qui
+y renvoie désormais et reste l'adresse de l'app et des pages légales), pour
+le seul compte de Dian Dian : nombre de visites et de visiteurs du jour, clics vers
 l'App Store et Google Play, site d'où viennent les visiteurs, type
 d'appareil, pays, et passages des robots. Les chiffres ne sont jamais reliés
 à un compte de l'app, à une installation, ni transmis à un tiers.
@@ -169,7 +171,14 @@ l'hébergeur du serveur (voir « Hébergement, transferts et sauvegardes »).
 - Section « Mesure d'audience du site » de la politique de confidentialité
   (`/privacy`), en quatre langues, et ligne en pied de page du site.
 - Opposition : page `/privacy/audience`, qui dépose le cookie
-  `dd_noaudience` ; le visiteur n'est alors plus compté du tout. Les
+  `dd_noaudience` ; le visiteur n'est alors plus compté du tout. Depuis le
+  2026-12-22 cette page n'est servie qu'à l'adresse où les visites sont
+  comptées (`diandiantracker.com`) : demandée à l'adresse de l'app, elle y
+  renvoie, car le cookie n'appartient qu'à une adresse. Limite connue : un
+  refus exprimé à l'ancienne adresse avant cette date reste respecté pour
+  les visites qui passent par elle (la page y est alors servie sans être
+  comptée), mais il est inconnu à la nouvelle, où le visiteur doit le
+  refaire ; ces cookies s'éteignent au plus tard en janvier 2028. Les
   navigateurs qui envoient « Global Privacy Control » ou « Do Not Track » ne
   sont pas comptés non plus, sans rien avoir à faire. L'opposition est
   vérifiée avant que l'adresse IP ou le `User-Agent` ne soient lus par le

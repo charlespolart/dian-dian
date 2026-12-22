@@ -1,6 +1,7 @@
 import express, { Router, Request } from 'express';
 import { OPT_OUT_COOKIE, objection } from '../audience/index.js';
 import { frenchSpaces } from '../lib/frenchSpaces.js';
+import { LANDING_HOST, movedChoice } from '../lib/siteHosts.js';
 
 const router = Router();
 
@@ -36,7 +37,7 @@ export function detectLang(req: Request): Lang {
 }
 
 const ui = {
-  footer: { en: 'Dian Dian (点点) — diandian.overridedev.com', fr: 'Dian Dian (点点) — diandian.overridedev.com', 'zh-CN': '点点 — diandian.overridedev.com', 'zh-TW': '點點 — diandian.overridedev.com' },
+  footer: { en: `Dian Dian (点点) — ${LANDING_HOST}`, fr: `Dian Dian (点点) — ${LANDING_HOST}`, 'zh-CN': `点点 — ${LANDING_HOST}`, 'zh-TW': `點點 — ${LANDING_HOST}` },
   sendMessage: { en: 'Send message', fr: 'Envoyer', 'zh-CN': '发送消息', 'zh-TW': '發送訊息' },
   sending: { en: 'Sending...', fr: 'Envoi...', 'zh-CN': '发送中...', 'zh-TW': '發送中...' },
   sent: { en: 'Message sent! We will get back to you soon.', fr: 'Message envoyé\u00A0! Nous reviendrons vers vous rapidement.', 'zh-CN': '消息已发送！我们会尽快回复。', 'zh-TW': '訊息已發送！我們會盡快回覆。' },
@@ -609,6 +610,13 @@ export function fromThisSite(req: Request): boolean {
 
 router.get('/privacy/audience', (req, res) => {
   const lang = detectLang(req);
+  // The choice is made where visits are counted (lib/siteHosts.ts).
+  const moved = movedChoice(req.hostname ?? '', lang);
+  if (moved !== null) {
+    res.set('Cache-Control', 'no-store');
+    res.redirect(302, moved);
+    return;
+  }
   const why = objection(req);
   const button = (choice: 'out' | 'in', label: string) => `
     <form method="post" action="/privacy/audience?lang=${lang}" style="margin-top:20px;text-align:center;">
@@ -631,6 +639,14 @@ router.get('/privacy/audience', (req, res) => {
 });
 
 router.post('/privacy/audience', express.urlencoded({ extended: false, limit: '1kb' }), (req, res) => {
+  // A form of this page loaded at the app's address before the page moved:
+  // nothing is recorded here, the choice is offered where it has an effect.
+  const moved = movedChoice(req.hostname ?? '', detectLang(req));
+  if (moved !== null) {
+    res.set('Cache-Control', 'no-store');
+    res.redirect(303, moved);
+    return;
+  }
   // Only this site's own page may make the choice: a form on another site
   // must not be able to opt a visitor back in, or out. Browsers say where a
   // request comes from in Sec-Fetch-Site, which a page cannot forge: when it

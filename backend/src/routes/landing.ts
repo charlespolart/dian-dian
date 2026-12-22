@@ -1,7 +1,9 @@
 import { Router, Request } from 'express';
+import { objection } from '../audience/index.js';
 import { LANGS, type Lang } from '../lib/landingCopy.js';
 import { REFERRER_POLICY, landingPage } from '../lib/landingPage.js';
 import { siteAudience } from '../lib/siteAudience.js';
+import { movedLanding } from '../lib/siteHosts.js';
 import { campaignQuery, storeLinks } from '../lib/storeLinks.js';
 import { storePlatform } from '../lib/storePlatform.js';
 
@@ -31,6 +33,20 @@ const APPLE_CAMPAIGN_PT = process.env.APPLE_CAMPAIGN_PT || '';
 
 // The page itself: lib/landingPage.ts (its words: lib/landingCopy.ts).
 router.get('/', (req, res) => {
+  // The page has an address of its own (lib/siteHosts.ts): asked at the
+  // app's, it has moved — unless the visitor's choice not to be counted
+  // lives here.
+  const moved = movedLanding(req.hostname ?? '', req.originalUrl, objection(req) === 'cookie');
+  if (moved !== null) {
+    // Asked again each time: the answer depends on a choice the visitor can make later.
+    res.set('Cache-Control', 'no-store');
+    // A browser applies this answer's policy to the request it sends on: under
+    // the site's `no-referrer` the visit would arrive with no origin at all.
+    // The site the visitor comes from is passed on, as a bare origin.
+    res.set('Referrer-Policy', REFERRER_POLICY);
+    res.redirect(301, moved);
+    return; // not a visit: it is counted where the page is served
+  }
   const lang = detectLang(req);
   // The buttons depend on the User-Agent: no cache may serve one device's
   // page to another.

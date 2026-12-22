@@ -27,6 +27,8 @@ import { loggableError } from '../lib/pgError.js';
 export type AudienceConfig = {
   /** The site's own host: part of the visitor fingerprint, and never an origin. */
   domain: string;
+  /** The site's other addresses, if it has any: never an origin either. */
+  otherHosts?: readonly string[];
   /** Cleaned `utm_source` → the site it names (see origin.ts). */
   knownSites: Record<string, string>;
   /** Read a known `utm_source` as the site of origin when there is no Referer. */
@@ -88,6 +90,7 @@ export function createAudience(config: AudienceConfig, deps: {
   countries: { countryOf(ip: string | undefined): string };
 }): Audience {
   const objects = (req: AudienceRequest): boolean => objection(req) !== null;
+  const ownHosts = [config.domain, ...(config.otherHosts ?? [])];
 
   function record(req: AudienceRequest, kind: Hit['kind'], store: Hit['store'], lang: string): void {
     try {
@@ -106,7 +109,7 @@ export function createAudience(config: AudienceConfig, deps: {
         // A store button is reached from the site's own page: its Referer says nothing. The tag is relayed to it.
         referer: kind === 'visit' ? first(req.headers.referer) : undefined,
         utmSource: req.query.utm_source,
-        ownHost: config.domain,
+        ownHosts,
         knownSites: config.knownSites,
         tagFallback: config.tagFallback,
       });

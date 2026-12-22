@@ -1,4 +1,9 @@
-diandian.overridedev.com {
+# Two addresses, one server (backend/src/lib/siteHosts.ts): the app's, which
+# the published apps call, and the landing page's own (2026-12-22), whose
+# www form is sent to the bare name at the foot of this file. Caddy gets a
+# certificate for each of the three names: all must point at this machine
+# before this file is deployed.
+diandian.overridedev.com, diandiantracker.com {
 	encode gzip
 
 	# Hashed/versioned assets — safe to cache long.
@@ -18,4 +23,8 @@ diandian.overridedev.com {
 	# the Express backend on the docker network. WebSocket upgrades are
 	# handled automatically by Caddy.
 	reverse_proxy backend:3001
+}
+
+www.diandiantracker.com {
+	redir https://diandiantracker.com{uri} permanent
 }

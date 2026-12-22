@@ -20,7 +20,9 @@ from PIL import Image, ImageDraw  # noqa: E402
 import common as c  # noqa: E402
 
 W, H = 1000, 1500
-LANDING = 'https://diandian.overridedev.com/'
+# The landing page's own address since 2026-12-22 (backend/src/lib/siteHosts.ts);
+# the pins of lot 1 carry the app's address, which is sent on to it.
+LANDING = 'https://diandiantracker.com/'
 LANGS = ['en', 'fr', 'zh-Hant']
 
 # One card per theme: the title printed on the card and the pin copy per language.

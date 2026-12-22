@@ -22,7 +22,9 @@ import os
 import sys
 import tempfile
 
-LANDING = 'https://diandian.overridedev.com/'
+# The landing page's own address (backend/src/lib/siteHosts.ts). A link to the
+# app's address, as the posts published before 2026-12-22 carry, is sent on to it.
+LANDING = 'https://diandiantracker.com/'
 CAMPAIGN = 'videos'
 TAGS = 5                    # hashtags at most, on every network (Instagram's own advice, 2025-12-18)
 LIMITS = {'tiktok': 2200, 'instagram': 2200, 'youtube title': 100, 'pinterest title': 100, 'pinterest description': 500}
@@ -55,7 +57,9 @@ def texts(post, lang):
         raise ValueError(f"{who}: {len(w['tags'])} hashtags, {TAGS} at most")
     tags = ' '.join('#' + t for t in w['tags'])
     out = {
-        'tiktok': f"{w['line']}\n\n{tags}\n",
+        # The app's name, not an address: a caption's address is not a link
+        # there, and the name is what one types in a store.
+        'tiktok': f"{w['line']}\n\n{STORE[lang]}\n\n{tags}\n",
         'instagram': f"{w['line']}\n\n{w['more']}\n\n{STORE[lang]} {BIO[lang]}\n\n{tags}\n",
         'youtube title': w['title'],
         'youtube description': f"{w['line']}\n{w['more']}\n\n{STORE[lang]}\n{link('youtube', lang)}\n",

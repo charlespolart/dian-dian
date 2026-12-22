@@ -422,6 +422,19 @@ class Publication(unittest.TestCase):
         self.assertEqual(list(fr), ['pinterest-fr.txt'])
         self.assertIn('utm_source=pinterest&utm_medium=social&utm_campaign=videos-fr', fr['pinterest-fr.txt'])
 
+    def test_a_link_goes_to_the_landing_page_at_its_own_address(self):
+        # The landing page's address since 2026-12-22 (backend/src/lib/siteHosts.ts).
+        self.assertEqual(publish.link('pinterest', 'fr'),
+                         'https://diandiantracker.com/?utm_source=pinterest&utm_medium=social&utm_campaign=videos-fr')
+
+    def test_the_tiktok_caption_names_the_app_and_carries_no_address(self):
+        # Charles, 2026-12-22, posting V1: « on peut pas mettre le lien store
+        # dans la description ? » An address in a TikTok caption is not a link:
+        # the caption says the app's name, which is what one types in a store.
+        tiktok = publish.texts(a_post(), 'en')['tiktok.txt']
+        self.assertEqual(tiktok, 'One dot a day.\n\nDian Dian is free on iPhone and Android.\n\n#yearinpixels #moodtracker\n')
+        self.assertNotIn('http', tiktok)
+
     def test_a_text_over_its_limit_or_too_many_hashtags_names_the_post(self):
         long = a_post()
         long['words']['en']['title'] = 'x' * 101

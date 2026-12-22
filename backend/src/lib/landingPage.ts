@@ -15,9 +15,11 @@
 import { readFileSync } from 'node:fs';
 import { frenchSpaces } from './frenchSpaces.js';
 import { type Copy, type Lang, copy } from './landingCopy.js';
+import { LANDING_ORIGIN } from './siteHosts.js';
 import type { StorePlatform } from './storePlatform.js';
 
-const ORIGIN = 'https://diandian.overridedev.com';
+// The page's own address, wherever it is asked (lib/siteHosts.ts).
+const ORIGIN = LANDING_ORIGIN;
 const SHOTS = '/shots/2';
 
 // The languages the phone at the top has a recording in; the others show a
