@@ -190,13 +190,35 @@ done
 $COMPOSE up -d --wait --build
 
 # Reload Caddy in place — the Caddyfile may have changed.
-$COMPOSE exec -T caddy caddy validate --config /etc/caddy/Caddyfile
-$COMPOSE exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+# </dev/null, as for the migration above: this script reaches bash through its
+# input, and `compose exec` reads its own even with -T. Without it the first
+# exec took every line below as its input and bash ended there, with no
+# error: from 2026-10-14 to 2026-12-22 Caddy was never reloaded, no image
+# pruned and deploy.log never written (found the day the Caddyfile changed).
+$COMPOSE exec -T caddy caddy validate --config /etc/caddy/Caddyfile </dev/null
+$COMPOSE exec -T caddy caddy reload --config /etc/caddy/Caddyfile </dev/null
 
 docker image prune -f >/dev/null
 
 echo "$(date -u +%FT%TZ) deploy $tag_key=$tag (was ${current:-none})" >> deploy.log
 REMOTE
+
+# The server-side part ends by writing its line in deploy.log. A part cut
+# short ends without an error (see the reload above): check the line is there.
+last_line="$(ssh "$host" "tail -n 1 $stack/deploy.log 2>/dev/null" || true)"
+
+if [[ "$last_line" != *" deploy $tag_key=$tag "* ]]; then
+  cat >&2 <<EOF
+
+The server-side part of the deploy did not reach its end: $stack/deploy.log
+has no line for $tag. The backend may run the new image while Caddy still
+holds its old configuration. Look at what ran:
+  ssh $host 'cd $stack && docker compose ps && tail -n 3 deploy.log'
+Caddy alone is reloaded with:
+  ssh $host 'docker exec dian-dian-caddy-1 caddy reload --config /etc/caddy/Caddyfile'
+EOF
+  exit 1
+fi
 
 version="${tag#"$prefix"}"
 

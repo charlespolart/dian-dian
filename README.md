@@ -267,8 +267,10 @@ backend version it needs in the changelog.
    `IMAGE_TAG` in `/srv/dian-dian/.env` (the previous one goes to
    `PREVIOUS_IMAGE_TAG`), pulls, brings postgres up, runs the migrations with
    3 attempts, brings the stack up, validates and reloads Caddy, appends to
-   `deploy.log`, then waits for `/api/health` to report the new version, at
-   the app's address and then at the landing page's own.
+   `deploy.log` — and checks from here that this line was written, since a
+   server-side part cut short ends without an error — then waits for
+   `/api/health` to report the new version, at the app's address and then at
+   the landing page's own.
 4. `./rollback-prod.sh` goes back to
    `PREVIOUS_IMAGE_TAG` — one step, never two in a row — with the same
    confirmations and health check. Migrations are forward-only: a version must

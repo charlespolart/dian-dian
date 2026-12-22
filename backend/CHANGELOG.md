@@ -10,6 +10,10 @@ working against the new backend.
 
 ## [Unreleased]
 
+### Fixed
+
+- `deploy-prod.sh` reloads Caddy again. Its server-side part reaches bash through its input, and `docker compose exec` reads its own even with `-T`: the `caddy validate` line took the rest of the script as its input and bash ended there with no error. From 2026-10-14 every deploy stopped at that line — Caddy never reloaded, no image pruned, `deploy.log` never written — unnoticed until 1.5.0 changed the Caddyfile (2026-12-22: the backend sent the landing page's visitors to an address Caddy had no certificate for, until Caddy was reloaded by hand). Both `exec` lines now take `/dev/null`, and the script checks that `deploy.log` ends with the line of this deploy before it waits for the version: a server-side part cut short is an error with the command to reload Caddy alone. Reproduced off the server by feeding that part to `bash -s` with a stand-in `docker` that reads its input.
+
 ## [1.5.0] - 2026-12-22
 
 ### Changed
