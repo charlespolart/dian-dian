@@ -29,8 +29,12 @@ Tableaux (un par intention de recherche, titres = mots-clés) :
 | Mood Tracker Ideas | épingles "mood", palettes d'humeur, légendes types |
 | Habit Tracker | épingles "habits", "exercise", "reading" |
 | Sleep Tracker | épingles "sleep" |
-| Suivi d'humeur & habitudes (FR) | toutes les épingles françaises |
-| 心情與習慣追蹤 (繁體) | toutes les épingles en chinois traditionnel |
+| Suivi d'humeur & habitudes | toutes les épingles françaises |
+| 心情與習慣追蹤 | toutes les épingles en chinois traditionnel |
+
+Les deux derniers étaient prévus avec « (FR) » et « (繁體) » à la fin : sur le
+profil ils s'appellent sans (lu sur le profil le 2026-12-22). Les textes des
+publications nomment les tableaux tels qu'ils existent.
 
 Descriptions des tableaux : une phrase avec le mot-clé du tableau, "one dot
 a day" et "Dian Dian, free on iOS & Android".

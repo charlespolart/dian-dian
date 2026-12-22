@@ -31,7 +31,8 @@ LIMITS = {'tiktok': 2200, 'instagram': 2200, 'youtube title': 100, 'pinterest ti
 # « iOS », not « iPhone »: the app runs on the iPad too (Charles, 2026-12-22).
 STORE = {'en': 'Dian Dian is free on iOS and Android.', 'fr': 'Dian Dian est gratuite sur iOS et Android.'}
 BIO = {'en': 'Link in bio.', 'fr': 'Lien dans la bio.'}
-BOARD = {'en': 'Year in Pixels', 'fr': "Suivi d'humeur & habitudes (FR)"}
+# The boards' names as the Pinterest profile shows them (read there 2026-12-22).
+BOARD = {'en': 'Year in Pixels', 'fr': "Suivi d'humeur & habitudes"}
 TICKS = ('tiktok', 'instagram', 'youtube', 'pinterest', 'pinterest_fr')
 COLUMNS = ('date', 'piece', 'kind', 'folder', 'note') + TICKS
 

@@ -614,7 +614,10 @@ class Lot(unittest.TestCase):
     def test_an_english_post_names_its_board_french_goes_to_the_french_one(self):
         post = next(p for p in lot.POSTS if p['piece'] == 'v6')
         self.assertIn('BOARD\nSleep Tracker', publish.texts(post, 'en')['pinterest.txt'])
-        self.assertIn("BOARD\nSuivi d'humeur & habitudes (FR)", publish.texts(post, 'fr')['pinterest-fr.txt'])
+        # The French board's name as the profile shows it (read there 2026-12-22:
+        # no « (FR) » after it; a text that names a board that does not exist
+        # sends Charles looking for it).
+        self.assertIn("BOARD\nSuivi d'humeur & habitudes\n", publish.texts(post, 'fr')['pinterest-fr.txt'])
         self.assertIn('BOARD\nYear in Pixels', publish.texts(lot.POSTS[0], 'en')['pinterest.txt'])
 
 
