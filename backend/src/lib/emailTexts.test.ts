@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { accountDeletedEmail, codeEmail, emailChangedEmail, emailMergedEmail, policyChangedEmail, providerTakenText, registerClosedText, resolveLang, undoPage } from './emailTexts.js';
+import { CONTACT_EMAIL, MAIL_SENDER } from './siteHosts.js';
 
 test('the code e-mail exists in the four languages, with the code in its subject and its body', () => {
   for (const lang of ['en', 'fr', 'zh-CN', 'zh-TW'] as const) {
@@ -44,7 +45,8 @@ test('an address change that joined two accounts: the old address is told, with 
   for (const lang of ['en', 'fr', 'zh-CN', 'zh-TW'] as const) {
     const mail = emailMergedEmail(lang, 'n•••@exemple.fr');
     assert.ok(mail.html.includes('n•••@exemple.fr'), lang);
-    assert.ok(mail.html.includes('contact@diandian.overridedev.com'), `${lang}: says where to write`);
+    assert.ok(mail.html.includes(MAIL_SENDER), `${lang}: says where to write, the address the e-mail comes from`);
+    assert.ok(!mail.html.includes('diandiantracker.com'), `${lang}: no address of a domain too new for the spam filters`);
     assert.ok(!mail.html.includes('<a '), `${lang}: no link that would then refuse`);
   }
   assert.equal(emailMergedEmail('fr', 'x').html.includes('réuni'), true);
@@ -75,4 +77,12 @@ test('the French e-mails and the undo page: no plain space before : ; ? ! % » n
   for (const entry of Object.values(undoPage)) texts.push((entry as Record<string, string>).fr);
   const wrong = texts.filter((t) => /[^\s] [:;?!%»]|« [^\s]/.test(t));
   assert.deepEqual(wrong, []);
+});
+
+// A page of the site, not an e-mail: it names the contact address.
+test('the undo page, when the old address was taken meanwhile, says to write to the contact address', () => {
+  for (const lang of ['en', 'fr', 'zh-CN', 'zh-TW'] as const) {
+    assert.ok(undoPage.taken[lang].includes(CONTACT_EMAIL), lang);
+    assert.ok(!undoPage.taken[lang].includes('overridedev'), lang);
+  }
 });

@@ -321,6 +321,7 @@ app.get('/api/ready', async (_req, res) => {
 import { sendEmail } from './lib/email.js';
 import { recognizeExisting } from './lib/recognize.js';
 import { loggableError } from './lib/pgError.js';
+import { CONTACT_EMAIL } from './lib/siteHosts.js';
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -336,7 +337,7 @@ app.post('/api/contact', contactLimiter, async (req, res) => {
   const safeMessage = escapeHtml(message.trim()).replace(/\n/g, '<br/>');
   try {
     await sendEmail({
-      to: 'contact@diandian.overridedev.com',
+      to: CONTACT_EMAIL,
       fromName: 'Dian Dian Contact',
       replyTo: email.trim(),
       subject: `[Dian Dian] Message from ${safeName}`,

@@ -7,8 +7,9 @@ lot. Un test (`backend/src/lib/registre.test.ts`) échoue quand une table de
 la base n'est nommée dans aucune fiche.
 
 **Responsable du traitement** : OVERRIDE, SASU, SIREN 953 122 868.
-Contact : contact@diandian.overridedev.com. Pas de délégué à la protection
-des données désigné.
+Contact : contact@diandiantracker.com (depuis le 2026-12-22 ; l'ancienne
+adresse contact@diandian.overridedev.com reste relevée). Pas de délégué à
+la protection des données désigné.
 
 À ne jamais écrire, ici ni ailleurs : que ces traitements sont « validés par
 la CNIL » ou « conformes au RGPD ». La CNIL ne valide rien ; ce registre dit

@@ -173,7 +173,7 @@ function pageHtml(title: string, content: string, lang: Lang): string {
 
 // The day the policy's text last changed, written out in each language. One
 // date for the four: change it with the text, nowhere else.
-export const PRIVACY_UPDATED = '2026-12-10';
+export const PRIVACY_UPDATED = '2026-12-22';
 const updatedOn = (locale: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${PRIVACY_UPDATED}T00:00:00Z`));
 
 // What it says is what docs/REGISTRE.md records: a change to one is a change
@@ -183,7 +183,7 @@ const privacy: Record<Lang, string> = {
     <h1>Privacy Policy</h1>
     <p class="subtitle">Last updated: ${updatedOn('en-US')}</p>
     <h2>1. Introduction</h2>
-    <p>Dian Dian is published by OVERRIDE, SASU with a capital of 1 euro, registered under SIREN 953 122 868, which is the controller of your data. This Privacy Policy explains which data we process, why, who it is entrusted to and how long we keep it. Any question: <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>.</p>
+    <p>Dian Dian is published by OVERRIDE, SASU with a capital of 1 euro, registered under SIREN 953 122 868, which is the controller of your data. This Privacy Policy explains which data we process, why, who it is entrusted to and how long we keep it. Any question: <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>.</p>
     <h2>2. Data We Process</h2>
     <ul>
       <li><strong>Account:</strong> your email address and, if you chose a password, its hash (the password itself is never kept). If you sign in with Apple or Google, we keep only your email address and an identifier that service gives us for you: nothing else from your profile.</li>
@@ -247,7 +247,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Why:</strong> to adjust the limits of the free version and the Premium screen, and fix what gets in the way.</li>
       <li><strong>How long:</strong> 13 months at most, then they are deleted. They are deleted with your account if you delete it.</li>
       <li><strong>For whom:</strong> Dian Dian only. They are never shared.</li>
-      <li><strong>Objecting:</strong> write to us at <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>. We then stop recording them for your account and delete those already received.</li>
+      <li><strong>Objecting:</strong> write to us at <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>. We then stop recording them for your account and delete those already received.</li>
     </ul>
     <p>We also compute statistics over all accounts together (number of accounts, of trackers, of days filled in, most common tracker titles, how many trackers are made from each template, counted without the account) to decide how the app evolves. They describe no one in particular, and a Cycle tracker is never counted in them.</p>
     <h2>8. Advertising</h2>
@@ -269,16 +269,16 @@ const privacy: Record<Lang, string> = {
       <li><strong>Purchases:</strong> as long as your account exists. A store subscription keeps renewing until you cancel it with Apple or Google, even after your account is deleted: the purchase events that then reach us are kept 13 months at most, linked to no account. Apple and Google keep their own record of your purchases, under their own rules; when your account is deleted or erased, we ask RevenueCat to delete its customer.</li>
     </ul>
     <h2>11. Your Rights</h2>
-    <p>You can access your data, have it corrected or deleted, receive a copy of it, have its processing restricted, and object to the processing based on our legitimate interest (sections 6 and 7). Write to us at <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>: we answer within one month. If our answer does not satisfy you, you can lodge a complaint with the French data protection authority, the <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a>, or with the authority of your country.</p>
+    <p>You can access your data, have it corrected or deleted, receive a copy of it, have its processing restricted, and object to the processing based on our legitimate interest (sections 6 and 7). Write to us at <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>: we answer within one month. If our answer does not satisfy you, you can lodge a complaint with the French data protection authority, the <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a>, or with the authority of your country.</p>
     <h2>12. Changes</h2>
     <p>We may update this policy. Material changes will be communicated via email.</p>
     <h2>13. Contact</h2>
-    <p>Questions? <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></p>`,
+    <p>Questions? <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></p>`,
   fr: `
     <h1>Politique de confidentialité</h1>
     <p class="subtitle">Dernière mise à jour : ${updatedOn('fr-FR')}</p>
     <h2>1. Introduction</h2>
-    <p>Dian Dian est édité par OVERRIDE, SASU au capital de 1 euro, immatriculée sous le SIREN 953 122 868, qui est responsable du traitement de vos données. Cette politique explique quelles données nous traitons, pourquoi, à qui elles sont confiées et combien de temps nous les gardons. Pour toute question : <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>.</p>
+    <p>Dian Dian est édité par OVERRIDE, SASU au capital de 1 euro, immatriculée sous le SIREN 953 122 868, qui est responsable du traitement de vos données. Cette politique explique quelles données nous traitons, pourquoi, à qui elles sont confiées et combien de temps nous les gardons. Pour toute question : <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>.</p>
     <h2>2. Données que nous traitons</h2>
     <ul>
       <li><strong>Compte :</strong> votre adresse e-mail et, si vous avez choisi un mot de passe, son empreinte (le mot de passe lui-même n'est jamais gardé). Si vous vous connectez avec Apple ou Google, nous ne gardons que votre adresse e-mail et un identifiant que ce service nous donne pour vous : rien d'autre de votre profil.</li>
@@ -342,7 +342,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>Pourquoi :</strong> régler les limites de la version gratuite et l'écran Premium, et corriger ce qui gêne.</li>
       <li><strong>Combien de temps :</strong> 13 mois au plus, puis ils sont effacés. Ils sont effacés avec votre compte si vous le supprimez.</li>
       <li><strong>Pour qui :</strong> Dian Dian seulement. Ils ne sont jamais partagés.</li>
-      <li><strong>Vous y opposer :</strong> écrivez-nous à <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>. Nous arrêtons alors de les enregistrer pour votre compte et effaçons ceux déjà reçus.</li>
+      <li><strong>Vous y opposer :</strong> écrivez-nous à <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>. Nous arrêtons alors de les enregistrer pour votre compte et effaçons ceux déjà reçus.</li>
     </ul>
     <p>Nous calculons aussi des statistiques sur l'ensemble des comptes (nombre de comptes, de trackers, de jours remplis, titres de trackers les plus fréquents, nombre de trackers créés depuis chaque modèle, comptés sans le compte) pour décider de l'évolution de l'app. Elles ne décrivent personne en particulier, et un tracker Cycle n'y est jamais compté.</p>
     <h2>8. Publicité</h2>
@@ -364,16 +364,16 @@ const privacy: Record<Lang, string> = {
       <li><strong>Achats :</strong> tant que votre compte existe. Un abonnement continue de se renouveler tant que vous ne l'annulez pas chez Apple ou Google, même après la suppression de votre compte : les événements d'achat qui nous parviennent alors sont gardés 13 mois au plus, sans lien avec un compte. Apple et Google gardent leur propre historique de vos achats, selon leurs règles ; quand votre compte est supprimé ou effacé, nous demandons à RevenueCat d'effacer le client correspondant.</li>
     </ul>
     <h2>11. Vos droits</h2>
-    <p>Vous pouvez accéder à vos données, les faire corriger ou effacer, en recevoir une copie, en faire limiter le traitement, et vous opposer aux traitements fondés sur notre intérêt légitime (sections 6 et 7). Écrivez-nous à <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a> : nous répondons sous un mois. Si notre réponse ne vous convient pas, vous pouvez saisir la <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a> ou l'autorité de protection des données de votre pays.</p>
+    <p>Vous pouvez accéder à vos données, les faire corriger ou effacer, en recevoir une copie, en faire limiter le traitement, et vous opposer aux traitements fondés sur notre intérêt légitime (sections 6 et 7). Écrivez-nous à <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a> : nous répondons sous un mois. Si notre réponse ne vous convient pas, vous pouvez saisir la <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a> ou l'autorité de protection des données de votre pays.</p>
     <h2>12. Modifications</h2>
     <p>Nous pouvons mettre à jour cette politique. Les changements importants seront communiqués par e-mail.</p>
     <h2>13. Contact</h2>
-    <p>Questions ? <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></p>`,
+    <p>Questions ? <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></p>`,
   'zh-CN': `
     <h1>隐私政策</h1>
     <p class="subtitle">最后更新：${updatedOn('zh-CN')}</p>
     <h2>1. 简介</h2>
-    <p>点点由 OVERRIDE 公司（SASU，注册资本1欧元，SIREN 953 122 868）发布，该公司是您数据的控制者。本隐私政策说明我们处理哪些数据、为什么处理、交给谁保管以及保留多久。如有疑问，请联系 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>。</p>
+    <p>点点由 OVERRIDE 公司（SASU，注册资本1欧元，SIREN 953 122 868）发布，该公司是您数据的控制者。本隐私政策说明我们处理哪些数据、为什么处理、交给谁保管以及保留多久。如有疑问，请联系 <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>。</p>
     <h2>2. 我们处理的数据</h2>
     <ul>
       <li><strong>账户：</strong>您的电子邮箱；如果您设置了密码，我们只保存其哈希值（密码本身从不保存）。如果您使用 Apple 或 Google 登录，我们只保存您的电子邮箱以及该服务为您提供的一个标识符，不保存您个人资料中的其他内容。</li>
@@ -437,7 +437,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>目的：</strong>调整免费版的限制和高级版页面，并修复造成阻碍的问题。</li>
       <li><strong>保留期限：</strong>最多 13 个月，之后删除。如果您删除账户，它们会随账户一并删除。</li>
       <li><strong>接收方：</strong>仅限点点，绝不与他人分享。</li>
-      <li><strong>提出反对：</strong>请写信至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>。我们将停止为您的账户记录这些事件，并删除已收到的事件。</li>
+      <li><strong>提出反对：</strong>请写信至 <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>。我们将停止为您的账户记录这些事件，并删除已收到的事件。</li>
     </ul>
     <p>我们还会对全体账户进行统计（账户数、追踪器数、已填写的天数、最常见的追踪器标题、由每个模板创建的追踪器数量，统计时不关联账户），以决定应用的发展方向。这些统计不描述任何特定个人，也绝不计入“生理期”追踪器。</p>
     <h2>8. 广告</h2>
@@ -459,16 +459,16 @@ const privacy: Record<Lang, string> = {
       <li><strong>购买：</strong>账户存在期间一直保留。即使您删除了账户，应用商店的订阅仍会续订，直到您在 Apple 或 Google 处取消：届时我们收到的购买事件最多保留 13 个月，不与任何账户关联。Apple 和 Google 会按各自的规则保留它们自己的购买记录；当您的账户被删除或清除时，我们会要求 RevenueCat 删除对应的客户记录。</li>
     </ul>
     <h2>11. 您的权利</h2>
-    <p>您可以查阅、更正或删除您的数据，获取其副本，要求限制处理，并反对基于我们正当利益的处理（第 6 节和第 7 节）。请写信至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>：我们会在一个月内答复。如果您对我们的答复不满意，可以向法国数据保护机构 <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a> 或您所在国家/地区的数据保护机构投诉。</p>
+    <p>您可以查阅、更正或删除您的数据，获取其副本，要求限制处理，并反对基于我们正当利益的处理（第 6 节和第 7 节）。请写信至 <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>：我们会在一个月内答复。如果您对我们的答复不满意，可以向法国数据保护机构 <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a> 或您所在国家/地区的数据保护机构投诉。</p>
     <h2>12. 变更</h2>
     <p>我们可能会更新本政策。重大变更将通过电子邮件通知。</p>
     <h2>13. 联系</h2>
-    <p>有问题？<a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></p>`,
+    <p>有问题？<a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></p>`,
   'zh-TW': `
     <h1>隱私權政策</h1>
     <p class="subtitle">最後更新：${updatedOn('zh-TW')}</p>
     <h2>1. 簡介</h2>
-    <p>點點由 OVERRIDE 公司（SASU，註冊資本1歐元，SIREN 953 122 868）發布，該公司是您資料的控管者。本隱私權政策說明我們處理哪些資料、為什麼處理、交給誰保管以及保留多久。如有疑問，請聯繫 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>。</p>
+    <p>點點由 OVERRIDE 公司（SASU，註冊資本1歐元，SIREN 953 122 868）發布，該公司是您資料的控管者。本隱私權政策說明我們處理哪些資料、為什麼處理、交給誰保管以及保留多久。如有疑問，請聯繫 <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>。</p>
     <h2>2. 我們處理的資料</h2>
     <ul>
       <li><strong>帳戶：</strong>您的電子郵件；如果您設定了密碼，我們只儲存其雜湊值（密碼本身從不儲存）。如果您使用 Apple 或 Google 登入，我們只儲存您的電子郵件以及該服務為您提供的一個識別碼，不儲存您個人檔案中的其他內容。</li>
@@ -532,7 +532,7 @@ const privacy: Record<Lang, string> = {
       <li><strong>目的：</strong>調整免費版的限制和進階版頁面，並修正造成阻礙的問題。</li>
       <li><strong>保留期限：</strong>最多 13 個月，之後刪除。如果您刪除帳戶，它們會隨帳戶一併刪除。</li>
       <li><strong>接收方：</strong>僅限點點，絕不與他人分享。</li>
-      <li><strong>提出反對：</strong>請寫信至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>。我們將停止為您的帳戶記錄這些事件，並刪除已收到的事件。</li>
+      <li><strong>提出反對：</strong>請寫信至 <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>。我們將停止為您的帳戶記錄這些事件，並刪除已收到的事件。</li>
     </ul>
     <p>我們還會對全體帳戶進行統計（帳戶數、追蹤器數、已填寫的天數、最常見的追蹤器標題、由每個模板建立的追蹤器數量，統計時不關聯帳戶），以決定應用程式的發展方向。這些統計不描述任何特定個人，也絕不計入「生理期」追蹤器。</p>
     <h2>8. 廣告</h2>
@@ -554,11 +554,11 @@ const privacy: Record<Lang, string> = {
       <li><strong>購買：</strong>帳戶存在期間一直保留。即使您刪除了帳戶，應用程式商店的訂閱仍會續訂，直到您在 Apple 或 Google 處取消：屆時我們收到的購買事件最多保留 13 個月，不與任何帳戶關聯。Apple 和 Google 會按各自的規則保留它們自己的購買紀錄；當您的帳戶被刪除或清除時，我們會要求 RevenueCat 刪除對應的客戶紀錄。</li>
     </ul>
     <h2>11. 您的權利</h2>
-    <p>您可以查閱、更正或刪除您的資料，取得其副本，要求限制處理，並反對基於我們正當利益的處理（第 6 節和第 7 節）。請寫信至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>：我們會在一個月內答覆。如果您對我們的答覆不滿意，可以向法國資料保護機關 <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a> 或您所在國家/地區的資料保護機關申訴。</p>
+    <p>您可以查閱、更正或刪除您的資料，取得其副本，要求限制處理，並反對基於我們正當利益的處理（第 6 節和第 7 節）。請寫信至 <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>：我們會在一個月內答覆。如果您對我們的答覆不滿意，可以向法國資料保護機關 <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a> 或您所在國家/地區的資料保護機關申訴。</p>
     <h2>12. 變更</h2>
     <p>我們可能會更新本政策。重大變更將透過電子郵件通知。</p>
     <h2>13. 聯繫</h2>
-    <p>有問題？<a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></p>`,
+    <p>有問題？<a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></p>`,
 };
 
 // --- Audience measurement: the right to object -----------------------------
@@ -676,7 +676,7 @@ router.get('/privacy', (req, res) => {
 const terms: Record<Lang, string> = {
   en: `
     <h1>Terms of Use</h1>
-    <p class="subtitle">Last updated: March 26, 2026</p>
+    <p class="subtitle">Last updated: December 22, 2026</p>
     <h2>1. Acceptance</h2>
     <p>By using Dian Dian ("the Service"), you agree to these Terms. If you do not agree, please do not use the Service.</p>
     <h2>2. Your Account</h2>
@@ -698,10 +698,10 @@ const terms: Record<Lang, string> = {
     <h2>8. Changes</h2>
     <p>We may update these Terms. Material changes will be communicated via email.</p>
     <h2>9. Contact</h2>
-    <p>Questions? <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></p>`,
+    <p>Questions? <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></p>`,
   fr: `
     <h1>Conditions d'utilisation</h1>
-    <p class="subtitle">Dernière mise à jour : 26 mars 2026</p>
+    <p class="subtitle">Dernière mise à jour : 22 décembre 2026</p>
     <h2>1. Acceptation</h2>
     <p>En utilisant Dian Dian (« le Service »), vous acceptez ces Conditions. Si vous n'êtes pas d'accord, veuillez ne pas utiliser le Service.</p>
     <h2>2. Votre compte</h2>
@@ -723,10 +723,10 @@ const terms: Record<Lang, string> = {
     <h2>8. Modifications</h2>
     <p>Nous pouvons mettre à jour ces Conditions. Les changements importants seront communiqués par email.</p>
     <h2>9. Contact</h2>
-    <p>Questions ? <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></p>`,
+    <p>Questions ? <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></p>`,
   'zh-CN': `
     <h1>使用条款</h1>
-    <p class="subtitle">最后更新：2026年3月26日</p>
+    <p class="subtitle">最后更新：2026年12月22日</p>
     <h2>1. 接受条款</h2>
     <p>使用点点（"本服务"）即表示您同意这些条款。如不同意，请勿使用本服务。</p>
     <h2>2. 您的账户</h2>
@@ -748,10 +748,10 @@ const terms: Record<Lang, string> = {
     <h2>8. 变更</h2>
     <p>我们可能会更新这些条款。重大变更将通过电子邮件通知。</p>
     <h2>9. 联系</h2>
-    <p>有问题？<a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></p>`,
+    <p>有问题？<a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></p>`,
   'zh-TW': `
     <h1>使用條款</h1>
-    <p class="subtitle">最後更新：2026年3月26日</p>
+    <p class="subtitle">最後更新：2026年12月22日</p>
     <h2>1. 接受條款</h2>
     <p>使用點點（「本服務」）即表示您同意這些條款。如不同意，請勿使用本服務。</p>
     <h2>2. 您的帳戶</h2>
@@ -773,7 +773,7 @@ const terms: Record<Lang, string> = {
     <h2>8. 變更</h2>
     <p>我們可能會更新這些條款。重大變更將透過電子郵件通知。</p>
     <h2>9. 聯繫</h2>
-    <p>有問題？<a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></p>`,
+    <p>有問題？<a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></p>`,
 };
 
 router.get('/terms', (req, res) => {
@@ -886,7 +886,7 @@ function contactContent(lang: Lang): string {
     </form>
 
     <p style="text-align:center;margin-top:16px;font-size:14px;">
-      <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>
+      <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>
     </p>
     <p style="font-size:13px;color:#a0855b;margin-top:12px;text-align:center;">${t.delay}</p>
 
@@ -908,7 +908,7 @@ function contactContent(lang: Lang): string {
             status.textContent = form.dataset.sent;
             form.reset();
           }).catch(function () {
-            status.textContent = form.dataset.error + ' contact@diandian.overridedev.com';
+            status.textContent = form.dataset.error + ' contact@diandiantracker.com';
           }).then(function () { button.disabled = false; });
         });
       })();
@@ -933,7 +933,7 @@ const legal: Record<Lang, string> = {
       <li><strong>SIREN:</strong> 953 122 868</li>
       <li><strong>Registered office:</strong> 12 Rue de Porspol, 29660 Carantec, France</li>
       <li><strong>Publication director:</strong> Charles Polart</li>
-      <li><strong>Contact:</strong> <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></li>
+      <li><strong>Contact:</strong> <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></li>
     </ul>
     <h2>Hosting</h2>
     <ul>
@@ -951,7 +951,7 @@ const legal: Record<Lang, string> = {
       <li><strong>SIREN :</strong> 953 122 868</li>
       <li><strong>Siège social :</strong> 12 Rue de Porspol, 29660 Carantec, France</li>
       <li><strong>Directeur de la publication :</strong> Charles Polart</li>
-      <li><strong>Contact :</strong> <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></li>
+      <li><strong>Contact :</strong> <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></li>
     </ul>
     <h2>Hébergement</h2>
     <ul>
@@ -969,7 +969,7 @@ const legal: Record<Lang, string> = {
       <li><strong>SIREN：</strong>953 122 868</li>
       <li><strong>注册地址：</strong>12 Rue de Porspol, 29660 Carantec, France</li>
       <li><strong>出版总监：</strong>Charles Polart</li>
-      <li><strong>联系方式：</strong><a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></li>
+      <li><strong>联系方式：</strong><a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></li>
     </ul>
     <h2>托管服务</h2>
     <ul>
@@ -987,7 +987,7 @@ const legal: Record<Lang, string> = {
       <li><strong>SIREN：</strong>953 122 868</li>
       <li><strong>註冊地址：</strong>12 Rue de Porspol, 29660 Carantec, France</li>
       <li><strong>出版總監：</strong>Charles Polart</li>
-      <li><strong>聯繫方式：</strong><a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a></li>
+      <li><strong>聯繫方式：</strong><a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a></li>
     </ul>
     <h2>託管服務</h2>
     <ul>
@@ -1021,7 +1021,7 @@ const deleteAccount: Record<Lang, string> = {
     <p>You do not have to delete your whole account to remove data:</p>
     <ul>
       <li>Delete any single tracker, day cell or legend at any time from within the app.</li>
-      <li>Or email us at <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a> and we will handle your request.</li>
+      <li>Or email us at <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a> and we will handle your request.</li>
     </ul>
     <h2>3. What is deleted</h2>
     <p>Deleting your account <strong>immediately and permanently</strong> removes:</p>
@@ -1040,7 +1040,7 @@ const deleteAccount: Record<Lang, string> = {
       <li><strong>Emails:</strong> the emails we sent you (reset codes, the deletion confirmation) stay 30 days with Resend, our email service.</li>
     </ul>
     <h2>5. Need help?</h2>
-    <p>If you cannot access the app, contact <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a> and we will delete your account for you.</p>
+    <p>If you cannot access the app, contact <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a> and we will delete your account for you.</p>
     <p>An account without an email address or an Apple or Google sign-in names no one we could find: delete it from the app, on a device that holds it. Unused, it is erased on its own after 12 months (after 30 days if not a single day was coloured).</p>`,
   fr: `
     <h1>Supprimer votre compte et vos données</h1>
@@ -1058,7 +1058,7 @@ const deleteAccount: Record<Lang, string> = {
     <p>Vous n'êtes pas obligé de supprimer tout votre compte pour effacer des données :</p>
     <ul>
       <li>Supprimez à tout moment un tracker, une journée ou une légende depuis l'application.</li>
-      <li>Ou écrivez-nous à <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a> et nous traiterons votre demande.</li>
+      <li>Ou écrivez-nous à <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a> et nous traiterons votre demande.</li>
     </ul>
     <h2>3. Ce qui est supprimé</h2>
     <p>La suppression de votre compte efface <strong>immédiatement et définitivement</strong> :</p>
@@ -1077,7 +1077,7 @@ const deleteAccount: Record<Lang, string> = {
       <li><strong>E-mails :</strong> les e-mails que nous vous avons envoyés (codes de réinitialisation, confirmation de suppression) restent 30 jours chez Resend, notre service d'envoi.</li>
     </ul>
     <h2>5. Besoin d'aide ?</h2>
-    <p>Si vous ne pouvez pas accéder à l'application, contactez <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a> et nous supprimerons votre compte pour vous.</p>
+    <p>Si vous ne pouvez pas accéder à l'application, contactez <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a> et nous supprimerons votre compte pour vous.</p>
     <p>Un compte sans adresse e-mail ni connexion Apple ou Google ne nomme personne que nous pourrions retrouver : supprimez-le depuis l'application, sur un appareil qui l'a. Inutilisé, il est effacé de lui-même au bout de 12 mois (au bout de 30 jours si aucun jour n'a été colorié).</p>`,
   'zh-CN': `
     <h1>删除您的账户和数据</h1>
@@ -1095,7 +1095,7 @@ const deleteAccount: Record<Lang, string> = {
     <p>您无需删除整个账户即可移除数据：</p>
     <ul>
       <li>随时在应用中删除任意单个追踪器、某一天或图例。</li>
-      <li>或发送邮件至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>，我们将处理您的请求。</li>
+      <li>或发送邮件至 <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>，我们将处理您的请求。</li>
     </ul>
     <h2>3. 删除的内容</h2>
     <p>删除账户会<strong>即时且永久</strong>移除：</p>
@@ -1114,7 +1114,7 @@ const deleteAccount: Record<Lang, string> = {
       <li><strong>电子邮件：</strong>我们发给您的电子邮件（重置验证码、删除确认）会在我们的邮件服务 Resend 处保留 30 天。</li>
     </ul>
     <h2>5. 需要帮助？</h2>
-    <p>如果您无法访问应用，请联系 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>，我们将为您删除账户。</p>
+    <p>如果您无法访问应用，请联系 <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>，我们将为您删除账户。</p>
     <p>没有电子邮箱、也没有 Apple 或 Google 登录方式的账户不指向任何我们能找到的人：请在持有该账户的设备上通过应用删除它。如果未被使用，它会在 12 个月后自动清除（如果一个着色的日子都没有，则在 30 天后清除）。</p>`,
   'zh-TW': `
     <h1>刪除您的帳戶和資料</h1>
@@ -1132,7 +1132,7 @@ const deleteAccount: Record<Lang, string> = {
     <p>您無需刪除整個帳戶即可移除資料：</p>
     <ul>
       <li>隨時在應用程式中刪除任意單個追蹤器、某一天或圖例。</li>
-      <li>或發送郵件至 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>，我們將處理您的請求。</li>
+      <li>或發送郵件至 <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>，我們將處理您的請求。</li>
     </ul>
     <h2>3. 刪除的內容</h2>
     <p>刪除帳戶會<strong>即時且永久</strong>移除：</p>
@@ -1151,7 +1151,7 @@ const deleteAccount: Record<Lang, string> = {
       <li><strong>電子郵件：</strong>我們寄給您的電子郵件（重設驗證碼、刪除確認）會在我們的郵件服務 Resend 處保留 30 天。</li>
     </ul>
     <h2>5. 需要協助？</h2>
-    <p>如果您無法存取應用程式，請聯繫 <a href="mailto:contact@diandian.overridedev.com">contact@diandian.overridedev.com</a>，我們將為您刪除帳戶。</p>
+    <p>如果您無法存取應用程式，請聯繫 <a href="mailto:contact@diandiantracker.com">contact@diandiantracker.com</a>，我們將為您刪除帳戶。</p>
     <p>沒有電子郵件、也沒有 Apple 或 Google 登入方式的帳戶不指向任何我們能找到的人：請在持有該帳戶的裝置上透過應用程式刪除它。如果未被使用，它會在 12 個月後自動清除（如果一個著色的日子都沒有，則在 30 天後清除）。</p>`,
 };
 

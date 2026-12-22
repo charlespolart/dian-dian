@@ -101,7 +101,7 @@ test('the policy says what it does not do with the data, and that the Premium of
 // still installed, and no longer speaks of a consent form or a settings row
 // that never shipped.
 test('the policy says the app shows no ads since 2.0.0, and what the versions up to 1.4.0 still do', () => {
-  assert.match(source, /export const PRIVACY_UPDATED = '2026-12-10';/);
+  assert.match(source, /export const PRIVACY_UPDATED = '2026-12-22';/);
   assert.match(source, /The app has shown no ads since version 2\.0\.0, and makes no ad request to Google\. Versions up to 1\.4\.0/);
   assert.match(source, /L'application n'affiche plus de publicité depuis la version 2\.0\.0, et ne fait plus aucune demande publicitaire à Google\. Les versions jusqu'à la 1\.4\.0/);
   assert.match(source, /自 2\.0\.0 版起，应用不再显示任何广告，也不再向 Google 发出任何广告请求。尚未更新的手机上仍在使用的 1\.4\.0 及更早版本/);
@@ -134,4 +134,22 @@ test('the pages are signed with the site\'s public address, in the four language
   assert.ok(footer);
   assert.equal(footer.split('${LANDING_HOST}').length - 1, 4);
   assert.doesNotMatch(footer, /overridedev/);
+});
+
+// Charles, 2026-12-22: the contact address is contact@diandiantracker.com.
+// The privacy policy, the terms, the legal notice, the deletion page and the
+// contact page all say so; the old address keeps being delivered.
+test('every page names the contact address of the landing page\'s domain, and none the old one', () => {
+  assert.equal(source.match(/contact@diandian\.overridedev\.com/g), null);
+  assert.equal(source.match(/href="mailto:contact@diandiantracker\.com">contact@diandiantracker\.com<\/a>/g)?.length, 33);
+  assert.match(source, /form\.dataset\.error \+ ' contact@diandiantracker\.com'/);
+});
+
+// The dates move with the texts: the policy's and the terms' name the address.
+test('the policy and the terms are dated the day their contact address changed', () => {
+  assert.match(source, /export const PRIVACY_UPDATED = '2026-12-22';/);
+  assert.match(source, /Last updated: December 22, 2026/);
+  assert.match(source, /Dernière mise à jour : 22 décembre 2026/);
+  assert.equal(source.match(/2026年12月22日/g)?.length, 2);
+  assert.equal(source.match(/March 26, 2026|26 mars 2026|2026年3月26日/g), null);
 });

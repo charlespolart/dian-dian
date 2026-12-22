@@ -28,7 +28,7 @@ import postgres from 'postgres';
 import WebSocket from 'ws';
 import { envFlag } from '../src/lib/envFlag.js';
 import { isLoopbackDatabase, isLoopbackUrl } from '../src/lib/loopback.js';
-import { APP_HOST, LANDING_ORIGIN } from '../src/lib/siteHosts.js';
+import { APP_HOST, CONTACT_EMAIL, LANDING_ORIGIN } from '../src/lib/siteHosts.js';
 import { softwareRestoreKey, type SoftwareRestoreKey } from '../src/lib/softwareRestoreKey.js';
 
 const BASE = process.env.SMOKE_BASE ?? 'http://localhost:3001';
@@ -1039,7 +1039,7 @@ async function main() {
     const taken = await undoToken(again.userId);
     const [squatter] = await sql`insert into users (email) values (${third}) returning id`;
     const support = await undo(taken);
-    assert.ok(support.text.includes('contact@diandian.overridedev.com'), 'write to support');
+    assert.ok(support.text.includes(CONTACT_EMAIL), 'write to support');
     assert.equal((await sql`select email from users where id = ${again.userId}`)[0].email, fourth, 'nothing restored');
     await sql`delete from users where id = ${squatter.id}`;
 
@@ -1914,8 +1914,8 @@ async function main() {
 
     // The privacy policy says what the site counts and where to object, in its four languages.
     for (const [lang, title, tag, updated] of [
-      ['en', 'Website Audience Measurement', 'campaign tag', 'December 10, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '10 décembre 2026'],
-      ['zh-CN', '网站访问统计', '推广标记', '2026年12月10日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月10日'],
+      ['en', 'Website Audience Measurement', 'campaign tag', 'December 22, 2026'], ['fr', "Mesure d'audience du site", 'marquage de campagne', '22 décembre 2026'],
+      ['zh-CN', '网站访问统计', '推广标记', '2026年12月22日'], ['zh-TW', '網站流量統計', '推廣標記', '2026年12月22日'],
     ]) {
       const policy = await (await site(`/privacy?lang=${lang}`)).text();
       assert.ok(policy.includes(title), `the ${lang} policy has its audience section`);
@@ -2190,6 +2190,14 @@ async function main() {
     ]) {
       const page = await (await site(`${path}?lang=zh-TW`)).text();
       assert.equal(page.match(/<title>([^<]*?) — Dian Dian<\/title>/)?.[1], title, `${path} in zh-TW has a Traditional title`);
+    }
+    // The contact address is the landing page's (Charles, 2026-12-22), in every language of every page that names one.
+    for (const path of ['/privacy', '/terms', '/contact', '/legal', '/delete-account']) {
+      for (const lang of ['en', 'fr', 'zh-CN', 'zh-TW']) {
+        const page = await (await site(`${path}?lang=${lang}`)).text();
+        assert.ok(page.includes(CONTACT_EMAIL), `${path} in ${lang} names the contact address`);
+        assert.ok(!/@diandian\.overridedev\.com/.test(page), `${path} in ${lang} no longer names the old one`);
+      }
     }
     // The browser holds the site to what the policy says: nothing from a third party, images included.
     const imgSrc = /img-src ([^;]*)/.exec((await site('/')).headers.get('content-security-policy') ?? '')?.[1] ?? '';

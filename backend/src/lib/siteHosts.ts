@@ -18,6 +18,26 @@ export const LANDING_HOST = 'diandiantracker.com';
 export const LANDING_ORIGIN = `https://${LANDING_HOST}`;
 
 /**
+ * Where people are told to write (Charles, 2026-12-22): what the site's pages
+ * show and where the contact form delivers. Received by Cloudflare Email
+ * Routing on the landing page's domain; the address of the app's domain keeps
+ * being delivered, for what was written before.
+ */
+export const CONTACT_EMAIL = `contact@${LANDING_HOST}`;
+
+/**
+ * What e-mails are sent from, and the address they name. Still the app's
+ * domain: the landing page's was registered on 2026-12-22, and spam filters
+ * score a sender domain younger than four weeks, and any message that names
+ * one younger than fifteen days (SpamAssassin's FROM_FMBLA_NEWDOM*, Rspamd's
+ * SEM_URIBL_FRESH15) — the sign-in codes travel by these e-mails. To move it
+ * (not before 2027-01-19): the domain verified at Resend, and the domain, its
+ * `send.` subdomain and the address registered with Apple for the relay
+ * addresses of Sign in with Apple, or nothing arrives there.
+ */
+export const MAIL_SENDER = `contact@${APP_HOST}`;
+
+/**
  * What the site's counter is started with (lib/siteAudience.ts): visits are
  * counted under the landing page's address, and a link from the app's pages
  * is not an origin.
