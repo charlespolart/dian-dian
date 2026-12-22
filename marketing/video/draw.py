@@ -66,6 +66,7 @@ def fit_text(text, max_width=TEXT_WIDTH, sizes=(64, 56, 48, 40), fill=CARD, font
     for px in sizes:
         img = text_image(text, px, fill, font)
         if img.width <= max_width:
+            img.info['px'] = px
             return img
     raise ValueError(f'too wide for {max_width} px at {sizes[-1]} px: {text!r}')
 
@@ -74,7 +75,8 @@ def sticker(text, max_width=TEXT_WIDTH, size=None):
     """A caption: the text, cream on the app's ink colour, in a rounded box.
     The text takes the largest size that fits `max_width`, or `size` when one
     is asked (a small label: « time-lapse »), refused if it does not fit.
-    The box's side padding is kept in `info['pad']`."""
+    The box's side padding is kept in `info['pad']`, the text's size in
+    `info['px']`."""
     if size is None:
         ink = fit_text(text, max_width)
     else:
@@ -90,6 +92,7 @@ def sticker(text, max_width=TEXT_WIDTH, size=None):
     ImageDraw.Draw(img).rounded_rectangle([0, 0, img.width - 1, img.height - 1], radius=radius, fill=TEXT)
     img.alpha_composite(ink, (pad_x, top - rise))
     img.info['pad'] = pad_x
+    img.info['px'] = size if size is not None else ink.info['px']
     return img
 
 

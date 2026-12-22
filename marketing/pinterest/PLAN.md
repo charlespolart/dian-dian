@@ -18,8 +18,12 @@ Compte Business "Dian Dian" (profil : icône du chat, bio "One dot a day —
 year in pixels, mood & habit tracker. Free on iOS & Android.", site
 `diandian.overridedev.com`, déjà vérifié). Depuis le 2026-12-22 la page
 d'accueil a sa propre adresse, `diandiantracker.com` : les épingles du lot 1
-y sont renvoyées, et ce nouveau site reste à revendiquer dans Pinterest
-(Paramètres > Comptes revendiqués > Sites web).
+y sont renvoyées. Ce site est revendiqué dans Pinterest depuis ce jour-là
+(Paramètres > Lien vers Pinterest > Sites Web ; la balise de vérification de la
+page a suffi, le code est le même pour tout le compte) et c'est lui que le
+profil affiche. L'ancien reste revendiqué : les épingles du lot 1 pointent
+encore vers lui. Le champ « site » du profil ne prend qu'un site revendiqué,
+sans paramètre de suivi.
 
 Tableaux (un par intention de recherche, titres = mots-clés) :
 
@@ -29,8 +33,12 @@ Tableaux (un par intention de recherche, titres = mots-clés) :
 | Mood Tracker Ideas | épingles "mood", palettes d'humeur, légendes types |
 | Habit Tracker | épingles "habits", "exercise", "reading" |
 | Sleep Tracker | épingles "sleep" |
-| Suivi d'humeur & habitudes (FR) | toutes les épingles françaises |
-| 心情與習慣追蹤 (繁體) | toutes les épingles en chinois traditionnel |
+| Suivi d'humeur & habitudes | toutes les épingles françaises |
+| 心情與習慣追蹤 | toutes les épingles en chinois traditionnel |
+
+Les deux derniers étaient prévus avec « (FR) » et « (繁體) » à la fin : sur le
+profil ils s'appellent sans (lu sur le profil le 2026-12-22). Les textes des
+publications nomment les tableaux tels qu'ils existent.
 
 Descriptions des tableaux : une phrase avec le mot-clé du tableau, "one dot
 a day" et "Dian Dian, free on iOS & Android".
@@ -56,8 +64,12 @@ voir "Mesure").
 Thèmes étiquetés (le champ « Thèmes étiquetés » du créateur d'épingle) :
 ce sont des nœuds de la taxonomie d'intérêts Pinterest, invisibles pour les
 lecteurs mais utilisés pour la distribution dans le feed. Le sélecteur ne
-prend que des noms existants ; taper le nom anglais fait apparaître
-l'intitulé traduit (« Bullet Journal » → « Journal à Bulles »). La liste
+prend que des noms existants, et sur ce compte il les liste en français :
+un nom anglais ne trouve rien (vu le 2026-12-22 : « Bullet Journal » ne donne
+aucun résultat, « Journal à Bulles » est l'entrée). Ils se choisissent à la
+création de l'épingle : le panneau « Modifier » d'une épingle publiée n'a pas
+ce champ (les deux premières épingles vidéo, parties sans thèmes, ont été
+supprimées et republiées ce jour-là). La liste
 publiée par Pinterest pour les annonceurs (sous-ensemble du même arbre,
 3 400 entrées) est la Google Sheet liée depuis l'aide du bulk editor
 (`help.pinterest.com/en/business/article/use-the-bulk-editor`, lien
@@ -72,6 +84,25 @@ publiée par Pinterest pour les annonceurs (sous-ensemble du même arbre,
 | reading | Reading, Books To Read, Book, Bullet Journal |
 | habits | Daily Routine, Lifestyle, Bullet Journal, Study Planner |
 | year | Bullet Journal, Daily Routine, Lifestyle, DIY Stationery |
+
+Le tableau ci-dessus vient de la liste des annonceurs, en anglais. Les
+entrées que le sélecteur propose réellement (relevées le 2026-12-22), par
+tableau, sont celles que `marketing/video/publish.py` écrit dans chaque
+`pinterest.txt` (TOPICS) :
+
+| Tableau | Thèmes étiquetés (intitulés du sélecteur) |
+|---|---|
+| Year in Pixels | Journal à Bulles, Idées de Journal, Planificateur Personnel, Papeterie |
+| Mood Tracker Ideas | Journal à Bulles, Idées de Journal, Développement Personnel, Développement Émotionnel |
+| Habit Tracker | Journal à Bulles, Planificateur Personnel, Gestion du Temps, Développement Personnel |
+| Sleep Tracker | Rituel de Sommeil, Dormir, Routine de Nuit, Journal à Bulles |
+
+Les épingles françaises prennent les thèmes du tableau anglais de leur
+publication. Cherchés sans résultat utile : routine quotidienne, habitudes,
+humeur, santé mentale (seulement « Citations sur la Santé Mentale »), style de
+vie seul (« Un Style de Vie Équilibré », « Style de Vie Heureux » existent).
+Existent aussi : Agenda, Organisation Personnelle, Objectifs, Routine du
+Matin, Bien-être Naturel, Pixel Art.
 
 Thèmes v1 : mood, sleep, exercise, reading, habits, year (18 épingles).
 Thèmes à ajouter ensuite : water, meditation, study, period, "12 things to

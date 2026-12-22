@@ -6,7 +6,8 @@ The recording is read at 60 frames a second; each frame is framed on the
 app's own paper (continued around the screen when the frame is wider or
 taller than it), the captions are laid over it, the end card follows. The
 app's sounds are laid where the journal's gestures show on screen. Writes
-<dir>/<id>-<lang>.mp4 (the master file) and <id>-<lang>.jpg (its cover).
+<dir>/<id>-<lang>.mp4 (the master file) and <id>-<lang>.jpg (its cover: the
+first frame, a caption's last comma dropped — see `standalone`).
 """
 import argparse
 import json
@@ -191,6 +192,29 @@ def caption(c, lang):
     return image, x, y
 
 
+def standalone(text):
+    """A caption's words on the cover. In the video a hook may stop on a comma
+    that the next caption goes on from (« Your 2027 tracker, » then « ready
+    in 10 seconds. »); the cover is a still on a profile's grid, where that
+    comma reads as a sentence cut short: it loses it there, and only there."""
+    return text[:-1] if text.endswith(',') else text
+
+
+def stickers(spec, lang, cover=False):
+    """Each caption of `spec` as (sticker, x, y). `cover`: as the cover shows
+    them — a last comma dropped (`standalone`), at the size the caption has in
+    the video: the cover is the first frame less a comma, not a caption laid
+    out again (a shorter text would fit a larger size, and a larger sticker)."""
+    out = []
+    for c in spec['captions']:
+        image, x, y = caption(c, lang)
+        text = standalone(c['text'][lang])
+        if cover and text != c['text'][lang]:
+            image, x, y = caption(dict(c, text={lang: text}, size=image.info['px']), lang)
+        out.append((image, x, y))
+    return out
+
+
 def anchor(a, marks, length):
     """An anchor of specs.py as seconds into the app's part of the video."""
     if a[0] == 'start':
@@ -335,14 +359,27 @@ def render(spec, lang, out_path, raw_dir=RAW):
     noted = instants(journal, start, speed)
     cam = camera(spec['frame'], noted, length, source.probe(raw + '.mov'))
     box = reach(cam, n_app)
-    captions = [(image, anchor(c['from'], noted, length), anchor(c['to'], noted, length), x, y)
-                for c in spec['captions'] for image, x, y in [caption(c, lang)]]
+    times = [(anchor(c['from'], noted, length), anchor(c['to'], noted, length)) for c in spec['captions']]
+    captions = [(image, a, b, x, y) for (image, x, y), (a, b) in zip(stickers(spec, lang), times)]
+    # The cover is the first frame with its captions as a still shows them.
+    covers = [(image, a, b, x, y) for (image, x, y), (a, b) in zip(stickers(spec, lang, cover=True), times)]
     # Only a mark with a sound is looked for on the screen: the others are
     # instants for the captions and the frame (a hold, the start of a typing).
     sounded = watched(journal, spec)
     known([m['sound'] for m in sounded] + [c['sound'] for c in spec['captions'] if c.get('sound')] + ['tracker_create'])
     tracks = {m['label']: [] for m in sounded}
     state = {}
+
+    def under(picture, stickers, t):
+        """`picture` with the captions that show at `t` laid over it."""
+        out = picture
+        for image, a, b, x, y in stickers:
+            o = opacity(t, a, b, length)
+            if o > 0:
+                out = out.convert('RGBA') if out.mode != 'RGBA' else out.copy()
+                layer = image if o >= 1 else Image.merge('RGBA', (*image.split()[:3], image.getchannel('A').point(lambda v: int(v * o))))
+                out.alpha_composite(layer, (x - image.width // 2, y - image.height // 2))
+        return out.convert('RGB')
 
     def pictures():
         same = tile = canvas = picture = drawn = None
@@ -352,16 +389,9 @@ def render(spec, lang, out_path, raw_dir=RAW):
             win = cam(k / FPS)
             if drawn != win:
                 picture, drawn = view(canvas, box, win), win
-            out, t = picture, k / FPS
-            for image, a, b, x, y in captions:
-                o = opacity(t, a, b, length)
-                if o > 0:
-                    out = out.convert('RGBA') if out.mode != 'RGBA' else out.copy()
-                    layer = image if o >= 1 else Image.merge('RGBA', (*image.split()[:3], image.getchannel('A').point(lambda v: int(v * o))))
-                    out.alpha_composite(layer, (x - image.width // 2, y - image.height // 2))
-            out = out.convert('RGB')
+            out = under(picture, captions, k / FPS)
             if k == 0:
-                state['cover'] = out
+                state['cover'] = under(picture, covers, 0.0)
             state['last'] = out
             return out
 

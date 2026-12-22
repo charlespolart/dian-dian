@@ -984,10 +984,28 @@ encore des bannières ; les deux fiches décrivent la version publiée).
 - Google Play, « Contenu de l'application » → « Annonces » : l'appli ne
   contient pas d'annonces ; « Identifiant publicitaire » : non utilisé (le
   manifeste retire `AD_ID`).
+  *État au 2026-12-22 :* « Identifiant publicitaire » sur Non depuis le
+  14 décembre. « Annonces » était restée sur Oui (dernière modification le
+  24 juillet) et la fiche publique affichait encore « Contient des
+  annonces » sous la 2.0.1 ; passée sur Non et envoyée en examen ce jour, à
+  la demande de Charles (versions actives ce jour : 1026 en production, 944
+  en tests internes, toutes deux sans publicité).
 - Google Play, « Sécurité des données » : retirer « Position
   approximative », « Journaux de plantage, Diagnostics » et « Identifiants de
   l'appareil ou autres » (AdMob seul) ; « Interactions avec l'appli » :
   collectées, non partagées, finalité analyse seulement (fiche 7).
+  *État au 2026-12-22 :* fait ce jour dans la Play Console, à la demande de
+  Charles, et envoyé en examen avec « Annonces » (l'examen en cours a été
+  relancé pour contenir les deux). Les quatre types d'AdMob sont retirés ;
+  « Interactions avec l'appli » : collectées, non partagées, analyse seule
+  (« Publicité ou marketing » et « Prévention des fraudes » décochées) ;
+  l'aperçu de la console annonce « Aucune donnée partagée avec des tiers ».
+  Méthodes de création de compte : « Nom d'utilisateur, mot de passe et
+  autres méthodes d'authentification » et OAuth. Adresse de suppression du
+  compte et des données : `https://diandiantracker.com/delete-account` (avant :
+  le même chemin à `diandian.overridedev.com`, qui répond toujours). Jusqu'à
+  la fin de l'examen, la fiche publique garde l'ancienne déclaration
+  (« Location, App activity and 2 others » partagées avec des tiers).
 - App Store, « Confidentialité de l'app » : retirer « Données
   publicitaires, Emplacement approximatif, Données de performance, Autres
   données de diagnostic », « Données sur les pannes » et « Identifiant de
@@ -995,6 +1013,12 @@ encore des bannières ; les deux fiches décrivent la version publiée).
   « Interaction avec le produit » : analyses seulement, plus « publicités
   tierces ».
 - App Store, « Classification d'âge » : publicité Non.
+  *État au 2026-12-22 :* pas fait, et pas faisable ce jour. Dans App Store
+  Connect (Informations sur l'app → Classifications par âge), le
+  questionnaire ne s'ouvre qu'en lecture (« Afficher », réponses grisées)
+  tant que la seule version est « Prête pour la distribution » ; « Publicité »
+  y est sur Oui, et la fiche publique dit « Contient : Publicité ». À passer
+  sur Non à la prochaine version de l'appli, avant de la soumettre.
 
 Côté Google Play, constaté le 2026-12-12 : Play refuse « Identifiant
 publicitaire : non » tant qu'une version encore active l'utilise (la 1.4.0
