@@ -109,16 +109,17 @@ function refererSite(referer: string | undefined): string | null {
 export function originOf(input: {
   referer: string | undefined;
   utmSource: unknown;
-  ownHost: string;
+  /** Every address of the site itself. */
+  ownHosts: readonly string[];
   knownSites: Record<string, string>;
   tagFallback: boolean;
 }): Origin {
   const tag = cleanTag(input.utmSource);
   const tagged = tag !== '';
   const site = refererSite(input.referer);
-  // The site is never its own origin: its language links reload the page,
-  // and the store redirections are reached from it.
-  if (site !== null && site !== bare(input.ownHost)) return { site, from: 'referer', tagged };
+  // The site is never its own origin, at any of its addresses: its language
+  // links reload the page, and the store redirections are reached from it.
+  if (site !== null && !input.ownHosts.some((host) => bare(host) === site)) return { site, from: 'referer', tagged };
   const known = input.tagFallback && Object.hasOwn(input.knownSites, tag) ? input.knownSites[tag] : undefined;
   return known === undefined ? { site: '', from: '', tagged } : { site: known, from: 'tag', tagged };
 }

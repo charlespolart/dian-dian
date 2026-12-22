@@ -1,6 +1,7 @@
 import express, { Router, Request } from 'express';
 import { OPT_OUT_COOKIE, objection } from '../audience/index.js';
 import { frenchSpaces } from '../lib/frenchSpaces.js';
+import { LANDING_HOST } from '../lib/siteHosts.js';
 
 const router = Router();
 
@@ -36,7 +37,7 @@ export function detectLang(req: Request): Lang {
 }
 
 const ui = {
-  footer: { en: 'Dian Dian (点点) — diandian.overridedev.com', fr: 'Dian Dian (点点) — diandian.overridedev.com', 'zh-CN': '点点 — diandian.overridedev.com', 'zh-TW': '點點 — diandian.overridedev.com' },
+  footer: { en: `Dian Dian (点点) — ${LANDING_HOST}`, fr: `Dian Dian (点点) — ${LANDING_HOST}`, 'zh-CN': `点点 — ${LANDING_HOST}`, 'zh-TW': `點點 — ${LANDING_HOST}` },
   sendMessage: { en: 'Send message', fr: 'Envoyer', 'zh-CN': '发送消息', 'zh-TW': '發送訊息' },
   sending: { en: 'Sending...', fr: 'Envoi...', 'zh-CN': '发送中...', 'zh-TW': '發送中...' },
   sent: { en: 'Message sent! We will get back to you soon.', fr: 'Message envoyé\u00A0! Nous reviendrons vers vous rapidement.', 'zh-CN': '消息已发送！我们会尽快回复。', 'zh-TW': '訊息已發送！我們會盡快回覆。' },

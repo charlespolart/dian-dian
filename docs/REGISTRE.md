@@ -105,14 +105,16 @@ mois.
 | | |
 |---|---|
 | Créée le | 2026-11-25 |
-| Mise à jour | 2026-11-26 |
+| Mise à jour | 2026-12-22 (la page d'accueil a sa propre adresse) |
 | Mise en service | avec la release unique (date à porter ici par Charles) |
 | Code | `backend/src/audience/`, branché dans `backend/src/routes/landing.ts` |
 
 ### Finalité
 
-Mesurer la fréquentation du site `diandian.overridedev.com` pour le seul
-compte de Dian Dian : nombre de visites et de visiteurs du jour, clics vers
+Mesurer la fréquentation de la page d'accueil du site, à son adresse
+`diandiantracker.com` (jusqu'au 2026-12-22 : `diandian.overridedev.com`, qui
+y renvoie désormais et reste l'adresse de l'app et des pages légales), pour
+le seul compte de Dian Dian : nombre de visites et de visiteurs du jour, clics vers
 l'App Store et Google Play, site d'où viennent les visiteurs, type
 d'appareil, pays, et passages des robots. Les chiffres ne sont jamais reliés
 à un compte de l'app, à une installation, ni transmis à un tiers.

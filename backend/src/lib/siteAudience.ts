@@ -7,11 +7,12 @@ import { startAudience } from '../audience/index.js';
 import { KNOWN_SITES } from '../audience/origin.js';
 import { db } from '../db/index.js';
 import { env } from './env.js';
-
-export const SITE_HOST = 'diandian.overridedev.com';
+import { APP_HOST, LANDING_HOST } from './siteHosts.js';
 
 export const siteAudience = startAudience({
-  domain: SITE_HOST,
+  // Counted where the page is served; a link from the app's pages is not an origin.
+  domain: LANDING_HOST,
+  otherHosts: [APP_HOST],
   knownSites: KNOWN_SITES,
   tagFallback: env.AUDIENCE_TAG_FALLBACK,
   downloads: env.AUDIENCE_DOWNLOADS,

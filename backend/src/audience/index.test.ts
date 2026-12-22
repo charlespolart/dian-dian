@@ -11,7 +11,7 @@ function setup(broken: Partial<Record<'counter' | 'visitors' | 'ipRanges' | 'cou
   const hits: Array<{ hit: Hit; newVisitor: boolean }> = [];
   const asked = { visitors: [] as string[][], ranges: [] as Array<[string | null, string | undefined]>, countries: [] as Array<string | undefined> };
   const boom = () => { throw new Error('broken'); };
-  const audience = createAudience({ domain: 'diandian.overridedev.com', knownSites: KNOWN_SITES, tagFallback: true }, {
+  const audience = createAudience({ domain: 'diandian.overridedev.com', otherHosts: ['diandiantracker.com'], knownSites: KNOWN_SITES, tagFallback: true }, {
     counter: { add: (hit, newVisitor) => { if (broken.counter) boom(); hits.push({ hit, newVisitor }); } },
     visitors: { isNew: (domain, ip, userAgent) => { if (broken.visitors) boom(); asked.visitors.push([domain, ip, userAgent]); return asked.visitors.length === 1; } },
     ipRanges: { check: (ranges, ip) => { if (broken.ipRanges) boom(); asked.ranges.push([ranges, ip]); return 'verified'; } },
@@ -160,4 +160,13 @@ test('why a visitor is not counted: their browser says so, or they asked', () =>
   assert.equal(objection(request({ headers: { dnt: '1' } })), 'signal');
   assert.equal(objection(request({ headers: { dnt: '1' }, cookies: { [OPT_OUT_COOKIE]: '1' } })), 'signal', 'the browser\'s own signal comes first: there is nothing to undo');
   assert.equal(objection({} as AudienceRequest), null);
+});
+
+// The site answers at two addresses since 2026-12-22 (lib/siteHosts.ts): a
+// link from one to the other says nothing of where the visitor came from.
+test('a visit that comes from the site\'s other address has no origin', () => {
+  const { audience, hits } = setup();
+  audience.visit(request({ headers: { referer: 'https://diandiantracker.com/privacy?lang=fr' } }), 'fr');
+  audience.visit(request({ headers: { referer: 'https://diandian.overridedev.com/privacy' }, query: { utm_source: 'pinterest' } }), 'fr');
+  assert.deepEqual(hits.map(({ hit }) => [hit.origin, hit.originFrom, hit.tagged]), [['', '', false], ['pinterest.com', 'tag', true]]);
 });

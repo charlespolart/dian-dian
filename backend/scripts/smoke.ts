@@ -28,6 +28,7 @@ import postgres from 'postgres';
 import WebSocket from 'ws';
 import { envFlag } from '../src/lib/envFlag.js';
 import { isLoopbackDatabase, isLoopbackUrl } from '../src/lib/loopback.js';
+import { APP_HOST, LANDING_ORIGIN } from '../src/lib/siteHosts.js';
 import { softwareRestoreKey, type SoftwareRestoreKey } from '../src/lib/softwareRestoreKey.js';
 
 const BASE = process.env.SMOKE_BASE ?? 'http://localhost:3001';
@@ -1786,8 +1787,12 @@ async function main() {
     // audience counter, on the production site too.
     // A page as its words read: a French page puts a non-breaking space before « : ; ? ! % » and after «
     // (src/routes/legalTypography.test.ts checks it); the phrases below are written with plain spaces.
+    // The landing page has an address of its own (src/lib/siteHosts.ts):
+    // against production, where the server is known by the app's, the page
+    // is asked there. The other pages stay where the app looks for them.
+    const landingBase = new URL(BASE).hostname === APP_HOST ? LANDING_ORIGIN : BASE;
     const site = async (path: string, headers: Record<string, string> = {}) => {
-      const res = await fetch(`${BASE}${path}`, { redirect: 'manual', headers: { dnt: '1', ...headers } });
+      const res = await fetch(`${/^\/(\?|$)/.test(path) ? landingBase : BASE}${path}`, { redirect: 'manual', headers: { dnt: '1', ...headers } });
       const text = (await res.text()).replace(/\u00A0/g, ' ');
       return new Response([204, 304].includes(res.status) ? null : text, { status: res.status, statusText: res.statusText, headers: res.headers });
     };
@@ -1805,6 +1810,26 @@ async function main() {
     assert.ok(buttons.length >= 2 && buttons.every((a) => a.includes('referrerpolicy="strict-origin-when-cross-origin"')), 'only the store buttons tell the store where the visitor comes from');
     assert.ok(buttons.every((a) => !a.includes('target=')), 'a store button opens in place: a new tab that only redirects would stay behind, empty');
     assert.ok((await (await site('/?lang=fr')).text()).includes('href="/go/apple?lang=fr"'), 'the button carries the language of the page');
+    assert.ok(html.includes(`<link rel="canonical" href="${LANDING_ORIGIN}/" />`), 'the page gives its own address, wherever it is asked');
+
+    // Asked at the app's address, the landing page has moved to its own,
+    // with the campaign the visitor came with. The server is told it is
+    // asked there as a proxy would tell it (local), or simply is (production).
+    const asApp: Record<string, string> | null = isLoopbackUrl(BASE) ? { 'x-forwarded-host': APP_HOST } : new URL(BASE).hostname === APP_HOST ? {} : null;
+    if (asApp !== null) {
+      const atApp = (path: string, headers: Record<string, string>) => fetch(`${BASE}${path}`, { redirect: 'manual', headers: { ...asApp, ...headers } });
+      const moved = await atApp('/?utm_source=pinterest&utm_campaign=mood-en', { dnt: '1' });
+      assert.equal(moved.status, 301, 'asked at the app\'s address, the landing page has moved');
+      assert.equal(moved.headers.get('location'), `${LANDING_ORIGIN}/?utm_source=pinterest&utm_campaign=mood-en`, 'with the campaign the visitor came with');
+      assert.equal(moved.headers.get('cache-control'), 'no-store', 'asked again each time: the answer depends on a choice the visitor can make later');
+      // The choice not to be counted is a cookie of the address it was made at: it cannot follow the visitor.
+      assert.equal((await atApp('/', { cookie: 'dd_noaudience=1' })).status, 200, 'a visitor who asked here not to be counted keeps the page here');
+      for (const path of ['/privacy', '/terms', '/privacy/audience', '/go/play', '/favicon.png']) {
+        assert.notEqual((await atApp(path, { dnt: '1' })).status, 301, `${path} stays at the app's address`);
+      }
+    } else {
+      console.log('smoke: the landing page\'s move is not checked (the server is neither local nor at the app\'s address)');
+    }
     // A parameter written with brackets is not a string: it is ignored, not a 500.
     assert.equal((await site('/?lang[toString]=x&utm_source[toString]=y')).status, 200, 'a parameter of the wrong shape does not break the page');
     assert.equal((await site('/go/apple?lang[toString]=x&utm_source[toString]=y&utm_campaign[toString]=z')).status, 302, 'nor a store button');
@@ -2233,6 +2258,8 @@ async function main() {
       await visit({ ...person, 'sec-gpc': '1' });
       await visit({ ...person, cookie: 'dd_noaudience=1' });
       await fetch(`${BASE}/`, { method: 'HEAD', headers: person });
+      // Asked at the app's address, the page has moved: the visit is counted where it is served, not here.
+      await fetch(`${BASE}/`, { redirect: 'manual', headers: { ...person, 'x-forwarded-host': APP_HOST } });
       await written(1);
       const [row] = await sql`
         select kind, origin_from, tagged, device, browser, in_app, lang, bot_family, count

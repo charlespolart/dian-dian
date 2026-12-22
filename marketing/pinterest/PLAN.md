@@ -16,7 +16,10 @@ disponible en Chine continentale.
 
 Compte Business "Dian Dian" (profil : icône du chat, bio "One dot a day —
 year in pixels, mood & habit tracker. Free on iOS & Android.", site
-`diandian.overridedev.com`, déjà vérifié).
+`diandian.overridedev.com`, déjà vérifié). Depuis le 2026-12-22 la page
+d'accueil a sa propre adresse, `diandiantracker.com` : les épingles du lot 1
+y sont renvoyées, et ce nouveau site reste à revendiquer dans Pinterest
+(Paramètres > Comptes revendiqués > Sites web).
 
 Tableaux (un par intention de recherche, titres = mots-clés) :
 

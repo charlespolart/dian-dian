@@ -13,7 +13,7 @@ const LISTING: Record<string, string> = { en: 'en-US', fr: 'fr-FR', 'zh-CN': 'zh
 /** The page's words: no tags, no script, no style (as routes/legalTypography.test.ts reads a page). */
 const words = (html: string) => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]*>/g, ' ');
 const scripts = (html: string) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-const files = (html: string) => [...html.matchAll(/(?:src|poster|href|content)="(?:https:\/\/diandian\.overridedev\.com)?(\/(?:shots|fonts)\/[^"?]+|\/[a-z-]+\.png)"/g)].map((m) => m[1]);
+const files = (html: string) => [...html.matchAll(/(?:src|poster|href|content)="(?:https:\/\/diandiantracker\.com)?(\/(?:shots|fonts)\/[^"?]+|\/[a-z-]+\.png)"/g)].map((m) => m[1]);
 
 test('every language has its page, in its language', () => {
   for (const lang of LANGS) {
@@ -93,12 +93,25 @@ test('a store button carries the page\'s language and the visitor\'s campaign', 
   assert.ok(landingPage('fr', { platform: 'ios', now: JUNE }).includes('href="/go/apple?lang=fr"'));
 });
 
+// The page has an address of its own (lib/siteHosts.ts), and gives it
+// wherever it is asked: the app's address serves the same page to a visitor
+// whose choice not to be counted lives there.
+test('the page gives its own address to search engines and to whoever shares it', () => {
+  for (const lang of LANGS) {
+    const html = landingPage(lang, { now: JUNE });
+    assert.ok(html.includes('<link rel="canonical" href="https://diandiantracker.com/" />'), lang);
+    assert.ok(html.includes('<meta property="og:url" content="https://diandiantracker.com/" />'), lang);
+    assert.match(html, /<meta property="og:image" content="https:\/\/diandiantracker\.com\/shots\/[^"]+" \/>/, lang);
+    assert.doesNotMatch(html, /overridedev\.com\/(?:"|\?|shots)/, `${lang}: nothing of the page is addressed at the app's host`);
+  }
+});
+
 test('changing language keeps the visitor\'s campaign', () => {
   const html = landingPage('fr', { campaign: '?utm_source=tiktok&utm_campaign=videos-en', now: JUNE });
   for (const lang of LANGS) assert.ok(html.includes(`<a href="?lang=${lang}&amp;utm_source=tiktok&amp;utm_campaign=videos-en" hreflang="${lang}"`), lang);
   assert.ok(landingPage('fr', { now: JUNE }).includes('<a href="?lang=en" hreflang="en"'));
   // The addresses given to search engines stay plain.
-  assert.ok(html.includes('<link rel="alternate" hreflang="en" href="https://diandian.overridedev.com/?lang=en" />'));
+  assert.ok(html.includes('<link rel="alternate" hreflang="en" href="https://diandiantracker.com/?lang=en" />'));
 });
 
 test('the mood colors of the « today » game are the app\'s, with the app\'s names', () => {
@@ -181,7 +194,7 @@ test('nothing on the page comes from another site', () => {
     const html = landingPage(lang, { now: JUNE });
     const loaded = [...html.matchAll(/<(?:img|video|source|script|link|iframe|audio|object|embed)\b[^>]*?\b(?:src|href|poster)="([^"]+)"/g)].map((m) => m[1]);
     assert.ok(loaded.length > 20, lang);
-    for (const url of loaded) assert.ok(url.startsWith('/') || url.startsWith('https://diandian.overridedev.com/'), `${lang}: ${url}`);
+    for (const url of loaded) assert.ok(url.startsWith('/') || url.startsWith('https://diandiantracker.com/'), `${lang}: ${url}`);
     assert.doesNotMatch(html, /url\(|@import/, `${lang}: the style loads nothing`);
     // The one link that leaves the site, besides the stores (reached through /go/*): the credit its licence asks for.
     const links = [...html.matchAll(/<a [^>]*href="(https?:[^"]+)"/g)].map((m) => m[1]);

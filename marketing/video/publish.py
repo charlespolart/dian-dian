@@ -22,7 +22,9 @@ import os
 import sys
 import tempfile
 
-LANDING = 'https://diandian.overridedev.com/'
+# The landing page's own address (backend/src/lib/siteHosts.ts). A link to the
+# app's address, as the posts published before 2026-12-22 carry, is sent on to it.
+LANDING = 'https://diandiantracker.com/'
 CAMPAIGN = 'videos'
 TAGS = 5                    # hashtags at most, on every network (Instagram's own advice, 2025-12-18)
 LIMITS = {'tiktok': 2200, 'instagram': 2200, 'youtube title': 100, 'pinterest title': 100, 'pinterest description': 500}
