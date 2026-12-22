@@ -24,7 +24,8 @@ are no ads for anyone since 2.0.0).
   submission (`docs/REGISTRE.md`, « Déclarations aux stores »). Checked
   2026-12-22: both pages still showed the label. Play's « Annonces » was
   changed to no ads and sent for review that day; the App Store age rating
-  still says advertising, to change in App Store Connect.
+  still says advertising, and App Store Connect only lets it change with a
+  new version (list below).
 
 **Status, 10 December 2026.** The texts of 2.0.0, pasted at its submission;
 its promotional text goes in on the release day. The texts live before are in
@@ -48,6 +49,7 @@ time.
 | Play, website | `https://diandiantracker.com` (published 2026-12-22; before: `https://diandian.overridedev.com`) |
 | Play, contact e-mail | `contact@diandiantracker.com` (published 2026-12-22; before: `diandian@overridedev.com`) |
 | Play, privacy policy | `https://diandiantracker.com/privacy` (sent for review 2026-12-22; until approved: the same path at `diandian.overridedev.com`) |
+| Play, data safety, account and data deletion | `https://diandiantracker.com/delete-account` (sent for review 2026-12-22 with the data safety form; until approved: the same path at `diandian.overridedev.com`) |
 
 - The addresses at `diandian.overridedev.com` keep working whatever the next
   listing says: versions already installed and pages already indexed link to
@@ -85,7 +87,9 @@ mettre à jour ces url et mail »):**
   at `diandiantracker.com` (the password has not changed).
 - The two descriptions' links (`/terms`, and `/privacy` on Play), if the new
   domain is to be shown there too: a text change in the four language files.
-- Play, the account deletion address of the data safety form: not looked at
-  on 2026-12-22; it answers at `diandian.overridedev.com/delete-account`.
+- App Store, age rating (App Information → Age Ratings): « Advertising » to
+  No. Read-only while the only version is « Ready for Distribution » (seen
+  2026-12-22: the questionnaire opens as « View », every answer greyed); it
+  opens for editing with a new version.
 - Then update the table above.
 
