@@ -620,6 +620,46 @@ class Lot(unittest.TestCase):
         self.assertIn("BOARD\nSuivi d'humeur & habitudes\n", publish.texts(post, 'fr')['pinterest-fr.txt'])
         self.assertIn('BOARD\nYear in Pixels', publish.texts(lot.POSTS[0], 'en')['pinterest.txt'])
 
+    def test_a_pinterest_text_gives_the_topics_to_tag_and_the_alt_text(self):
+        # Charles, 2026-12-22, in front of the first two pins, published without
+        # them: « pas d'etiquette ?? », « texte alternatif est vide aussi ».
+        en = publish.texts(lot.POSTS[0], 'en')['pinterest.txt']
+        self.assertIn('\n\nTOPICS\nJournal à Bulles, Idées de Journal, Planificateur Personnel, Papeterie\n', en)
+        self.assertIn('\n\nALT\nScreen recording of the Dian Dian app. One dot a day: a year in pixels on your phone. '
+                      'One colored dot per day on a year-in-pixels grid, pixel-art style.\n', en)
+        fr = publish.texts(lot.POSTS[0], 'fr')['pinterest-fr.txt']
+        self.assertIn("\n\nALT\nCapture vidéo de l'app Dian Dian. Un point par jour : votre année en pixels. "
+                      'Un point coloré par jour sur une grille year in pixels, style pixel-art.\n', fr)
+
+    def test_the_topics_follow_the_english_board_in_every_language_spelled_as_the_selector_lists_them(self):
+        # The account's selector lists its topics in French and finds nothing for
+        # an English name (seen 2026-12-22: « Bullet Journal » gives no result,
+        # « Journal à Bulles » is the entry), whatever the pin's language.
+        post = next(p for p in lot.POSTS if p['piece'] == 'v6')
+        for lang, name in (('en', 'pinterest.txt'), ('fr', 'pinterest-fr.txt')):
+            self.assertIn('TOPICS\nRituel de Sommeil, Dormir, Routine de Nuit, Journal à Bulles\n', publish.texts(post, lang)[name])
+
+    def test_every_post_of_the_lot_has_its_topics_and_an_alt_text_that_fits(self):
+        for post in lot.POSTS:
+            self.assertIn(post.get('board', publish.BOARD['en']), publish.TOPICS, post['name'])
+            for lang, name in (('en', 'pinterest.txt'), ('fr', 'pinterest-fr.txt')):
+                alt = publish.texts(post, lang)[name].split('\nALT\n')[1].strip()
+                self.assertLessEqual(len(alt), 500, post['name'])
+                self.assertNotIn('..', alt, post['name'])
+                self.assertNotIn('—', alt, post['name'])
+
+    def test_a_slideshows_alt_text_says_what_it_is(self):
+        post = next(p for p in lot.POSTS if p['kind'] == 'slides')
+        self.assertIn('ALT\nSlideshow about the Dian Dian app. ', publish.texts(post, 'en')['pinterest.txt'])
+        self.assertIn("ALT\nDiaporama sur l'app Dian Dian. ", publish.texts(post, 'fr')['pinterest-fr.txt'])
+
+    def test_the_folders_instructions_say_the_topics_are_chosen_when_the_pin_is_created(self):
+        said = ' '.join(publish.README.split())    # the instructions are wrapped: a line break is not a change of words
+        self.assertIn('TOPICS', said)
+        self.assertIn('cannot be added to a published pin', said)
+        self.assertIn('in French', said)
+        self.assertIn('an English name finds nothing', said)
+
 
 def heard(path, rate=48000):
     """The sound of a file, as mono samples."""

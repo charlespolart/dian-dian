@@ -27,12 +27,37 @@ import tempfile
 LANDING = 'https://diandiantracker.com/'
 CAMPAIGN = 'videos'
 TAGS = 5                    # hashtags at most, on every network (Instagram's own advice, 2025-12-18)
-LIMITS = {'tiktok': 2200, 'instagram': 2200, 'youtube title': 100, 'pinterest title': 100, 'pinterest description': 500}
+LIMITS = {'tiktok': 2200, 'instagram': 2200, 'youtube title': 100, 'pinterest title': 100, 'pinterest description': 500,
+          'pinterest alt': 500}
 # « iOS », not « iPhone »: the app runs on the iPad too (Charles, 2026-12-22).
 STORE = {'en': 'Dian Dian is free on iOS and Android.', 'fr': 'Dian Dian est gratuite sur iOS et Android.'}
 BIO = {'en': 'Link in bio.', 'fr': 'Lien dans la bio.'}
 # The boards' names as the Pinterest profile shows them (read there 2026-12-22).
 BOARD = {'en': 'Year in Pixels', 'fr': "Suivi d'humeur & habitudes"}
+# Pinterest's « Thèmes étiquetés » for a pin, by the English board of its post.
+# The names are the entries the pin builder's selector lists on this account,
+# read there 2026-12-22: it lists them in French and finds nothing for an
+# English name (« Bullet Journal » gives no result, « Journal à Bulles » is the
+# entry), so the English names of marketing/pinterest/PLAN.md's first table
+# could not be tagged. Readers never see them; they are chosen when a pin is
+# created and cannot be added to a published pin, whose edit panel has no field
+# for them (the first two pins went out without and were published again:
+# Charles, « pas d'etiquette ?? »).
+TOPICS = {
+    'Year in Pixels': ('Journal à Bulles', 'Idées de Journal', 'Planificateur Personnel', 'Papeterie'),
+    'Mood Tracker Ideas': ('Journal à Bulles', 'Idées de Journal', 'Développement Personnel', 'Développement Émotionnel'),
+    'Habit Tracker': ('Journal à Bulles', 'Planificateur Personnel', 'Gestion du Temps', 'Développement Personnel'),
+    'Sleep Tracker': ('Rituel de Sommeil', 'Dormir', 'Routine de Nuit', 'Journal à Bulles'),
+}
+# A pin's alternative text: what the pin is, its title, what one sees in it
+# (the plan asks for a descriptive one; the same day: « texte alternatif est
+# vide aussi »).
+ALT = {
+    'en': {'video': 'Screen recording of the Dian Dian app.', 'slides': 'Slideshow about the Dian Dian app.',
+           'seen': 'One colored dot per day on a year-in-pixels grid, pixel-art style.'},
+    'fr': {'video': "Capture vidéo de l'app Dian Dian.", 'slides': "Diaporama sur l'app Dian Dian.",
+           'seen': 'Un point coloré par jour sur une grille year in pixels, style pixel-art.'},
+}
 TICKS = ('tiktok', 'instagram', 'youtube', 'pinterest', 'pinterest_fr')
 COLUMNS = ('date', 'piece', 'kind', 'folder', 'note') + TICKS
 
@@ -67,13 +92,18 @@ def texts(post, lang):
         'youtube description': f"{w['line']}\n{w['more']}\n\n{STORE[lang]}\n{link('youtube', lang)}\n",
         'pinterest title': w['title'],
         'pinterest description': f"{w['line']} {w['more']} {STORE[lang]}",
+        'pinterest alt': f"{ALT[lang][post['kind']]} {w['title'] if w['title'][-1] in '.!?' else w['title'] + '.'} {ALT[lang]['seen']}",
     }
     for name, limit in LIMITS.items():
         if len(out[name]) > limit:
             raise ValueError(f'{who}: {name} is {len(out[name])} characters, {limit} at most')
-    board = post.get('board', BOARD['en']) if lang == 'en' else BOARD[lang]
+    english_board = post.get('board', BOARD['en'])
+    if english_board not in TOPICS:
+        raise ValueError(f'{who}: no topics for the board « {english_board} »')
+    board = english_board if lang == 'en' else BOARD[lang]
     pinterest = (f"TITLE\n{out['pinterest title']}\n\nDESCRIPTION\n{out['pinterest description']}\n\n"
-                 f"LINK\n{link('pinterest', lang)}\n\nBOARD\n{board}\n")
+                 f"LINK\n{link('pinterest', lang)}\n\nBOARD\n{board}\n\n"
+                 f"TOPICS\n{', '.join(TOPICS[english_board])}\n\nALT\n{out['pinterest alt']}\n")
     if lang != 'en':
         return {f'pinterest-{lang}.txt': pinterest}
     return {
@@ -99,6 +129,12 @@ images at most), with the first slide as its cover.
 The words to paste are in tiktok.txt, instagram.txt, youtube.txt and
 pinterest.txt. The -fr files go to the French Pinterest board alone, with
 the words of pinterest-fr.txt: a .mp4 and its cover .jpg for each post.
+A Pinterest text also gives the TOPICS to tag (the pin builder's « Thèmes
+étiquetés ») and the ALT text (« Plus d'options » → « Texte alternatif »).
+The topics are spelled as the selector lists them on this account, in French,
+for the English pins too: type a name, wait for the list, pick the entry; an
+English name finds nothing. Tag them before publishing: topics cannot be
+added to a published pin.
 The link in the bio of TikTok and Instagram:
   {tiktok}
   {instagram}

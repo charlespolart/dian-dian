@@ -64,8 +64,12 @@ voir "Mesure").
 Thèmes étiquetés (le champ « Thèmes étiquetés » du créateur d'épingle) :
 ce sont des nœuds de la taxonomie d'intérêts Pinterest, invisibles pour les
 lecteurs mais utilisés pour la distribution dans le feed. Le sélecteur ne
-prend que des noms existants ; taper le nom anglais fait apparaître
-l'intitulé traduit (« Bullet Journal » → « Journal à Bulles »). La liste
+prend que des noms existants, et sur ce compte il les liste en français :
+un nom anglais ne trouve rien (vu le 2026-12-22 : « Bullet Journal » ne donne
+aucun résultat, « Journal à Bulles » est l'entrée). Ils se choisissent à la
+création de l'épingle : le panneau « Modifier » d'une épingle publiée n'a pas
+ce champ (les deux premières épingles vidéo, parties sans thèmes, ont été
+supprimées et republiées ce jour-là). La liste
 publiée par Pinterest pour les annonceurs (sous-ensemble du même arbre,
 3 400 entrées) est la Google Sheet liée depuis l'aide du bulk editor
 (`help.pinterest.com/en/business/article/use-the-bulk-editor`, lien
@@ -80,6 +84,25 @@ publiée par Pinterest pour les annonceurs (sous-ensemble du même arbre,
 | reading | Reading, Books To Read, Book, Bullet Journal |
 | habits | Daily Routine, Lifestyle, Bullet Journal, Study Planner |
 | year | Bullet Journal, Daily Routine, Lifestyle, DIY Stationery |
+
+Le tableau ci-dessus vient de la liste des annonceurs, en anglais. Les
+entrées que le sélecteur propose réellement (relevées le 2026-12-22), par
+tableau, sont celles que `marketing/video/publish.py` écrit dans chaque
+`pinterest.txt` (TOPICS) :
+
+| Tableau | Thèmes étiquetés (intitulés du sélecteur) |
+|---|---|
+| Year in Pixels | Journal à Bulles, Idées de Journal, Planificateur Personnel, Papeterie |
+| Mood Tracker Ideas | Journal à Bulles, Idées de Journal, Développement Personnel, Développement Émotionnel |
+| Habit Tracker | Journal à Bulles, Planificateur Personnel, Gestion du Temps, Développement Personnel |
+| Sleep Tracker | Rituel de Sommeil, Dormir, Routine de Nuit, Journal à Bulles |
+
+Les épingles françaises prennent les thèmes du tableau anglais de leur
+publication. Cherchés sans résultat utile : routine quotidienne, habitudes,
+humeur, santé mentale (seulement « Citations sur la Santé Mentale »), style de
+vie seul (« Un Style de Vie Équilibré », « Style de Vie Heureux » existent).
+Existent aussi : Agenda, Organisation Personnelle, Objectifs, Routine du
+Matin, Bien-être Naturel, Pixel Art.
 
 Thèmes v1 : mood, sleep, exercise, reading, habits, year (18 épingles).
 Thèmes à ajouter ensuite : water, meditation, study, period, "12 things to
