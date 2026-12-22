@@ -59,6 +59,12 @@ time.
   five weeks later, and from then on the App Store's privacy link would open
   whatever its next holder puts there. **The privacy policy URL is to be
   replaced at the next version, in the four languages.**
+- The accounts given to the stores' reviewers (`premium@`, `free@`,
+  `review-android@`) had their addresses at that first domain; since
+  2026-12-22 they are at `diandiantracker.com`, same names, same passwords.
+  The sign-in details the consoles give the reviewers follow: Play's
+  (Contenu de l'application → Accès aux applications) at once, the App
+  Store's with the next version.
 
 **At the next app version (Charles, 2026-12-22: « pense à me rappeler de
 mettre à jour ces url et mail »):**
@@ -71,6 +77,8 @@ mettre à jour ces url et mail »):**
   is to be shown everywhere; today's keeps working either way.
 - Contact e-mail wherever App Store Connect shows or asks one (App Review
   contact): `contact@diandiantracker.com`.
+- App Store, App Review information, sign-in: the review account's address
+  at `diandiantracker.com` (the password has not changed).
 - The two descriptions' links (`/terms`, and `/privacy` on Play), if the new
   domain is to be shown there too: a text change in the four language files.
 - Play, the account deletion address of the data safety form: not looked at

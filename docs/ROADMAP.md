@@ -20,7 +20,7 @@ dédiée ») ne valent plus que comme ordre de construction.
 ## Audit de conversion (prod, 2026-11-22)
 
 Détail : `docs/research/audit-2026-11-22.md`. 195 vrais comptes (hors test,
-VIP et comptes internes `@mydiandian.app`, exclus des scripts
+VIP et comptes internes, aujourd'hui en `@diandiantracker.com`, exclus des scripts
 `backend/scripts/prod-*.sql` depuis le 2026-11-23), 50 actifs par semaine,
 84 par mois. Rétention : 19 inscrits sur 100 saisissent encore après J7 —
 **le goulot, avant le prix**. 9 achats, tous sur l'App Store : 3 lifetime

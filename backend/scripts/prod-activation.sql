@@ -4,7 +4,7 @@
 --
 -- Same exclusions as prod-stats.sql: smoke/e2e accounts (@example.com),
 -- seed-test accounts (@overridedev.com), the demo account, internal
--- accounts (@mydiandian.app), VIP accounts.
+-- accounts (@diandiantracker.com), VIP accounts.
 --
 -- Columns: comptes = signups that week; j1_pct / j7_pct = share with a first
 -- cell within 24 h / 7 days of signup; jamais_pct = share with no cell to date.
@@ -23,7 +23,7 @@ SET default_transaction_read_only = on;
 WITH real AS (
   SELECT id, created_at
   FROM users
-  WHERE NOT (vip OR coalesce(email, '') ILIKE '%@example.com' OR coalesce(email, '') ILIKE '%@overridedev.com' OR coalesce(email, '') = 'demo@diandian.app' OR coalesce(email, '') ILIKE '%@mydiandian.app')
+  WHERE NOT (vip OR coalesce(email, '') ILIKE '%@example.com' OR coalesce(email, '') ILIKE '%@overridedev.com' OR coalesce(email, '') = 'demo@diandian.app' OR coalesce(email, '') ILIKE '%@diandiantracker.com')
     AND created_at >= date_trunc('week', now()) - interval '15 weeks'),
 first_cell AS (
   SELECT p.user_id, min(c.created_at) AS at

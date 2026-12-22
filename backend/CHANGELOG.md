@@ -10,6 +10,10 @@ working against the new backend.
 
 ## [Unreleased]
 
+### Changed
+
+- The stores' review accounts (three, in production) moved to addresses at `diandiantracker.com` on 2026-12-22, the app's first domain having been given up that day; the filter that leaves the test accounts out follows them: the e-mail of a policy change (`policyNoticeAddress`) and the statistics scripts (`scripts/prod-*.sql`) leave out `@diandiantracker.com`, where no one else can have an address. The account totals of `prod-stats.sql` are the same before and after.
+
 ## [1.5.1] - 2026-12-22
 
 ### Changed
