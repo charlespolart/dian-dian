@@ -136,3 +136,16 @@ for (const name of scripts) {
     assert.deepEqual(without, []);
   });
 }
+
+// The review accounts given to the stores (premium@, free@, review-android@)
+// live at the landing page's domain since 2026-12-22: the app's first domain,
+// where they were, was given up that day (Charles: no trace of it must
+// remain). No one else can have an address at a domain that is ours.
+for (const name of scripts) {
+  test(`${name} leaves out the review accounts where they are now, and names no domain given up`, () => {
+    const script = readFileSync(new URL(name, dir), 'utf8');
+    const filters = script.split('\n').filter((line) => !/^\s*--/.test(line) && line.includes("ILIKE '%@example.com'"));
+    assert.deepEqual(filters.filter((line) => !line.includes("ILIKE '%@diandiantracker.com'")), []);
+    assert.doesNotMatch(script, /mydiandian/i);
+  });
+}

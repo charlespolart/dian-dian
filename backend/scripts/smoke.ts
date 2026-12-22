@@ -1813,6 +1813,12 @@ async function main() {
     assert.ok((await (await site('/?lang=fr')).text()).includes('href="/go/apple?lang=fr"'), 'the button carries the language of the page');
     assert.ok(html.includes(`<link rel="canonical" href="${LANDING_ORIGIN}/" />`), 'the page gives its own address, wherever it is asked');
 
+    // The same pages answer at the landing page's address: Play's listing gives the privacy policy there
+    // since 2026-12-22, and the next App Store listing may give all three (store-listing/README.md).
+    for (const path of ['/privacy', '/terms', '/contact']) {
+      assert.equal((await fetch(`${landingBase}${path}`, { redirect: 'manual', headers: { dnt: '1' } })).status, 200, `${path} answers at the landing page's address`);
+    }
+
     // Asked at the app's address, the landing page has moved to its own,
     // with the campaign the visitor came with. The server is told it is
     // asked there as a proxy would tell it (local), or simply is (production).
@@ -1827,7 +1833,9 @@ async function main() {
       assert.equal((await fetch(`${BASE}/`, { method: 'HEAD', redirect: 'manual', headers: { dnt: '1', ...asApp } })).status, 301, 'a HEAD request is told the same');
       // The choice not to be counted is a cookie of the address it was made at: it cannot follow the visitor.
       assert.equal((await atApp('/', { cookie: 'dd_noaudience=1' })).status, 200, 'a visitor who asked here not to be counted keeps the page here');
-      for (const path of ['/privacy', '/terms', '/favicon.png']) {
+      // The stores send people to these here (flutter_app/docs/store-listing/README.md): the App Store's
+      // support link is /contact, Play's privacy policy is /privacy, both descriptions give /terms.
+      for (const path of ['/privacy', '/terms', '/contact', '/favicon.png']) {
         assert.equal((await atApp(path, { dnt: '1' })).status, 200, `${path} stays at the app's address`);
       }
       assert.equal((await atApp('/go/play', { dnt: '1' })).status, 302, 'a store button still answers at the app\'s address');

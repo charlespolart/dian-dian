@@ -4,7 +4,7 @@
 --   ssh root@45.76.44.34 "docker exec -i dian-dian-postgres-1 sh -c 'PGPASSWORD=\$POSTGRES_PASSWORD psql -U postgres -d dian_dian -h localhost'" < backend/scripts/prod-trackers.sql
 --
 -- Excluded everywhere: test accounts (@example.com, @overridedev.com,
--- demo@diandian.app), internal accounts (@mydiandian.app) and VIP accounts.
+-- demo@diandian.app), internal accounts (@diandiantracker.com) and VIP accounts.
 -- "Paying" = active, unexpired subscription. "Used" tracker = at least one
 -- cell filled in the window. Never a Cycle tracker (template 'cycle'): its
 -- days are health data, kept on the person's consent for that person alone,
@@ -23,7 +23,7 @@
 CREATE TEMP TABLE u AS
 WITH real AS (
   SELECT id FROM users
-  WHERE NOT (vip OR coalesce(email, '') ILIKE '%@example.com' OR coalesce(email, '') ILIKE '%@overridedev.com' OR coalesce(email, '') = 'demo@diandian.app' OR coalesce(email, '') ILIKE '%@mydiandian.app')),
+  WHERE NOT (vip OR coalesce(email, '') ILIKE '%@example.com' OR coalesce(email, '') ILIKE '%@overridedev.com' OR coalesce(email, '') = 'demo@diandian.app' OR coalesce(email, '') ILIKE '%@diandiantracker.com')),
 paying AS (
   SELECT DISTINCT user_id FROM subscriptions
   WHERE active AND (expires_at IS NULL OR expires_at > now())),
@@ -100,7 +100,7 @@ FROM u GROUP BY paying ORDER BY paying;
 \echo === Titres les plus fréquents (ce que les gens suivent) ===
 WITH real AS (
   SELECT id FROM users
-  WHERE NOT (vip OR coalesce(email, '') ILIKE '%@example.com' OR coalesce(email, '') ILIKE '%@overridedev.com' OR coalesce(email, '') = 'demo@diandian.app' OR coalesce(email, '') ILIKE '%@mydiandian.app'))
+  WHERE NOT (vip OR coalesce(email, '') ILIKE '%@example.com' OR coalesce(email, '') ILIKE '%@overridedev.com' OR coalesce(email, '') = 'demo@diandian.app' OR coalesce(email, '') ILIKE '%@diandiantracker.com'))
 SELECT lower(trim(p.title)) AS title, count(*) AS n
 FROM pages p JOIN real r ON r.id = p.user_id
 WHERE p.template IS DISTINCT FROM 'cycle'

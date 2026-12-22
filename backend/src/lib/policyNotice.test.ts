@@ -19,7 +19,7 @@ test('every address of an account gets it, but Apple\'s relays and the test acco
   assert.equal(policyNoticeAddress('smoke-1@example.com'), false);
   assert.equal(policyNoticeAddress('qa@overridedev.com'), false);
   assert.equal(policyNoticeAddress('demo@diandian.app'), false);
-  assert.equal(policyNoticeAddress('fable@mydiandian.app'), false);
+  assert.equal(policyNoticeAddress('review-android@diandiantracker.com'), false, 'the stores\' review accounts, at our own domain');
   assert.equal(policyNoticeAddress('someone@overridedev.com.fr'), true, 'the test domains themselves, not a lookalike');
 });
 
