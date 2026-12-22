@@ -1789,10 +1789,11 @@ async function main() {
     // (src/routes/legalTypography.test.ts checks it); the phrases below are written with plain spaces.
     // The landing page has an address of its own (src/lib/siteHosts.ts):
     // against production, where the server is known by the app's, the page
-    // is asked there. The other pages stay where the app looks for them.
+    // is asked there, and so is the opt-out page, which lives where visits
+    // are counted. The other pages stay where the app looks for them.
     const landingBase = new URL(BASE).hostname === APP_HOST ? LANDING_ORIGIN : BASE;
     const site = async (path: string, headers: Record<string, string> = {}) => {
-      const res = await fetch(`${/^\/(\?|$)/.test(path) ? landingBase : BASE}${path}`, { redirect: 'manual', headers: { dnt: '1', ...headers } });
+      const res = await fetch(`${/^\/(\?|$|privacy\/audience)/.test(path) ? landingBase : BASE}${path}`, { redirect: 'manual', headers: { dnt: '1', ...headers } });
       const text = (await res.text()).replace(/\u00A0/g, ' ');
       return new Response([204, 304].includes(res.status) ? null : text, { status: res.status, statusText: res.statusText, headers: res.headers });
     };
@@ -1822,11 +1823,25 @@ async function main() {
       assert.equal(moved.status, 301, 'asked at the app\'s address, the landing page has moved');
       assert.equal(moved.headers.get('location'), `${LANDING_ORIGIN}/?utm_source=pinterest&utm_campaign=mood-en`, 'with the campaign the visitor came with');
       assert.equal(moved.headers.get('cache-control'), 'no-store', 'asked again each time: the answer depends on a choice the visitor can make later');
+      assert.equal(moved.headers.get('referrer-policy'), 'strict-origin-when-cross-origin', 'the request sent on still says which site the visitor comes from');
+      assert.equal((await fetch(`${BASE}/`, { method: 'HEAD', redirect: 'manual', headers: { dnt: '1', ...asApp } })).status, 301, 'a HEAD request is told the same');
       // The choice not to be counted is a cookie of the address it was made at: it cannot follow the visitor.
       assert.equal((await atApp('/', { cookie: 'dd_noaudience=1' })).status, 200, 'a visitor who asked here not to be counted keeps the page here');
-      for (const path of ['/privacy', '/terms', '/privacy/audience', '/go/play', '/favicon.png']) {
-        assert.notEqual((await atApp(path, { dnt: '1' })).status, 301, `${path} stays at the app's address`);
+      for (const path of ['/privacy', '/terms', '/favicon.png']) {
+        assert.equal((await atApp(path, { dnt: '1' })).status, 200, `${path} stays at the app's address`);
       }
+      assert.equal((await atApp('/go/play', { dnt: '1' })).status, 302, 'a store button still answers at the app\'s address');
+      // The opt-out page lives where visits are counted: a choice made at the app's address would have no effect.
+      const choicePage = await atApp('/privacy/audience?lang=fr', {});
+      assert.equal(choicePage.status, 302, 'the opt-out page asked at the app\'s address has moved');
+      assert.equal(choicePage.headers.get('location'), `${LANDING_ORIGIN}/privacy/audience?lang=fr`);
+      const stalePost = await fetch(`${BASE}/privacy/audience?lang=fr`, {
+        method: 'POST', redirect: 'manual', body: 'choice=out',
+        headers: { ...asApp, 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin' },
+      });
+      assert.equal(stalePost.status, 303, 'a form left open at the app\'s address is sent to the page that has an effect');
+      assert.equal(stalePost.headers.get('location'), `${LANDING_ORIGIN}/privacy/audience?lang=fr`);
+      assert.equal(stalePost.headers.get('set-cookie'), null, 'and records nothing there');
     } else {
       console.log('smoke: the landing page\'s move is not checked (the server is neither local nor at the app\'s address)');
     }
@@ -2181,10 +2196,10 @@ async function main() {
     assert.ok(imgSrc !== '' && !imgSrc.includes('https:'), `images come from the site only (img-src ${imgSrc})`);
 
     // The opt-out page: a button sets a cookie, and the counter leaves its bearer out.
-    const optOutPage = (headers: Record<string, string> = {}) => fetch(`${BASE}/privacy/audience?lang=fr`, { headers });
-    const choose = (choice: string, headers: Record<string, string> = {}) => fetch(`${BASE}/privacy/audience?lang=fr`, {
+    const optOutPage = (headers: Record<string, string> = {}) => fetch(`${landingBase}/privacy/audience?lang=fr`, { headers });
+    const choose = (choice: string, headers: Record<string, string> = {}) => fetch(`${landingBase}/privacy/audience?lang=fr`, {
       method: 'POST', redirect: 'manual',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: new URL(BASE).origin, ...headers },
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: new URL(landingBase).origin, ...headers },
       body: `choice=${choice}`,
     });
     let optOut = await optOutPage();

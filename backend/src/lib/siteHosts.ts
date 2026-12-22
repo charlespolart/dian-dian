@@ -18,6 +18,13 @@ export const LANDING_HOST = 'diandiantracker.com';
 export const LANDING_ORIGIN = `https://${LANDING_HOST}`;
 
 /**
+ * What the site's counter is started with (lib/siteAudience.ts): visits are
+ * counted under the landing page's address, and a link from the app's pages
+ * is not an origin.
+ */
+export const AUDIENCE_HOSTS = { domain: LANDING_HOST, otherHosts: [APP_HOST] };
+
+/**
  * Where the landing page has moved to when it is asked at the app's address,
  * with the campaign the visitor came with; null when it is served where it
  * was asked (its own address, a developer's machine).
@@ -31,4 +38,16 @@ export function movedLanding(host: string, originalUrl: string, choiceKeptHere: 
   // Only the query is carried: the page has one path, and nothing of the request can name another site.
   const query = originalUrl.indexOf('?');
   return `${LANDING_ORIGIN}/${query === -1 ? '' : originalUrl.slice(query)}`;
+}
+
+/**
+ * Where the opt-out page has moved to when it is asked at the app's address;
+ * null when it is served where it was asked. The choice is a cookie of one
+ * address, and visits are counted at the landing page's: made at the app's
+ * (where the privacy policy the app and the stores link to is read), it would
+ * say « not counted » to someone whose visits still are.
+ * `lang` is one of the site's languages, never a visitor's own text.
+ */
+export function movedChoice(host: string, lang: string): string | null {
+  return host.toLowerCase() === APP_HOST ? `${LANDING_ORIGIN}/privacy/audience?lang=${lang}` : null;
 }

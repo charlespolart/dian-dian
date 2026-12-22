@@ -19,7 +19,8 @@
 #   3. pulls the image, brings postgres up, runs the migrations (3 attempts),
 #      brings the whole stack up, validates + reloads Caddy,
 # and ends by checking that https://diandian.overridedev.com/api/health
-# reports the new version.
+# reports the new version, then that the landing page's own address
+# (https://diandiantracker.com) answers with it too.
 #
 # Needs the GitHub CLI logged in and SSH access as root to the VPS
 # (DIAN_DIAN_PROD_HOST, default root@45.76.44.34).
@@ -30,6 +31,9 @@ cd "$(dirname "$0")"
 host="${DIAN_DIAN_PROD_HOST:-root@45.76.44.34}"
 stack="/srv/dian-dian"
 health_url="https://diandian.overridedev.com/api/health"
+# The landing page's own address (backend/src/lib/siteHosts.ts): the same
+# server, under a certificate Caddy gets for that name when it reloads.
+landing_health_url="https://diandiantracker.com/api/health"
 tag_key="IMAGE_TAG"
 previous_key="PREVIOUS_IMAGE_TAG"
 action_key="LAST_ACTION"
@@ -198,10 +202,43 @@ version="${tag#"$prefix"}"
 
 echo "Waiting for production to report ${version}…"
 
+# The landing page asked at the app's address is sent on to its own: if that
+# name does not answer (a certificate Caddy could not get, a DNS record gone),
+# every link to the old address fails. Two minutes, the time a first
+# certificate can take.
+landing_answers() {
+  for _ in $(seq 1 24); do
+    if curl -fsS --max-time 5 "$landing_health_url" 2>/dev/null | grep -q "\"version\":\"$version\""; then
+      return 0
+    fi
+
+    sleep 5
+  done
+
+  return 1
+}
+
 for _ in $(seq 1 36); do
   if curl -fsS --max-time 5 "$health_url" 2>/dev/null | grep -q "\"version\":\"$version\""; then
     echo "Production runs $tag."
-    exit 0
+
+    if landing_answers; then
+      echo "The landing page's address answers too."
+      exit 0
+    fi
+
+    cat >&2 <<EOF
+
+Production runs $tag, but the landing page's address does not answer
+($landing_health_url).
+The landing page asked at the app's address is sent there: until it answers,
+those links fail. Look at the proxy, which gets the certificate of that name
+(and of its www form):
+  ssh $host 'cd $stack && docker compose logs --tail 80 caddy'
+Both names must point at the VPS. ./rollback-prod.sh goes back to
+${current:-the previous image}, which serves the page at the app's address.
+EOF
+    exit 1
   fi
 
   sleep 5

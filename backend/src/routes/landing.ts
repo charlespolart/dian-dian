@@ -40,6 +40,10 @@ router.get('/', (req, res) => {
   if (moved !== null) {
     // Asked again each time: the answer depends on a choice the visitor can make later.
     res.set('Cache-Control', 'no-store');
+    // A browser applies this answer's policy to the request it sends on: under
+    // the site's `no-referrer` the visit would arrive with no origin at all.
+    // The site the visitor comes from is passed on, as a bare origin.
+    res.set('Referrer-Policy', REFERRER_POLICY);
     res.redirect(301, moved);
     return; // not a visit: it is counted where the page is served
   }

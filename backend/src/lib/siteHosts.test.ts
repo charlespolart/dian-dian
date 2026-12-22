@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { APP_HOST, LANDING_HOST, LANDING_ORIGIN, movedLanding } from './siteHosts.js';
+import { APP_HOST, AUDIENCE_HOSTS, LANDING_HOST, LANDING_ORIGIN, movedChoice, movedLanding } from './siteHosts.js';
 
 // Charles, 2026-12-22: the landing page gets an address of its own, « un
 // site qui sert juste de landing pour télécharger l'app » —
@@ -38,4 +38,20 @@ test('a visitor who asked at the app\'s address not to be counted keeps the page
 test('only the question mark and what follows it is carried: never a path, never another site', () => {
   assert.equal(movedLanding('diandian.overridedev.com', '//evil.example/?a=1', false), 'https://diandiantracker.com/?a=1');
   assert.equal(movedLanding('diandian.overridedev.com', '/\\\\evil.example', false), 'https://diandiantracker.com/');
+});
+
+// The choice not to be counted is made where visits are counted: its cookie
+// belongs to one address. Made at the app's (the privacy policy the app and
+// the stores link to is read there), it would say « not counted » to someone
+// whose visits to the landing page still are (review of 2026-12-22).
+test('the opt-out page asked at the app\'s address has moved to the landing page\'s, in the visitor\'s language', () => {
+  assert.equal(movedChoice('diandian.overridedev.com', 'fr'), 'https://diandiantracker.com/privacy/audience?lang=fr');
+  assert.equal(movedChoice('DianDian.OverrideDev.com', 'zh-TW'), 'https://diandiantracker.com/privacy/audience?lang=zh-TW');
+  assert.equal(movedChoice('diandiantracker.com', 'fr'), null);
+  assert.equal(movedChoice('localhost', 'en'), null);
+});
+
+// What the site's counter is started with (lib/siteAudience.ts).
+test('visits are counted under the landing page\'s address, and the app\'s is never an origin', () => {
+  assert.deepEqual(AUDIENCE_HOSTS, { domain: 'diandiantracker.com', otherHosts: ['diandian.overridedev.com'] });
 });

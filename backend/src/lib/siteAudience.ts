@@ -7,12 +7,10 @@ import { startAudience } from '../audience/index.js';
 import { KNOWN_SITES } from '../audience/origin.js';
 import { db } from '../db/index.js';
 import { env } from './env.js';
-import { APP_HOST, LANDING_HOST } from './siteHosts.js';
+import { AUDIENCE_HOSTS } from './siteHosts.js';
 
 export const siteAudience = startAudience({
-  // Counted where the page is served; a link from the app's pages is not an origin.
-  domain: LANDING_HOST,
-  otherHosts: [APP_HOST],
+  ...AUDIENCE_HOSTS,
   knownSites: KNOWN_SITES,
   tagFallback: env.AUDIENCE_TAG_FALLBACK,
   downloads: env.AUDIENCE_DOWNLOADS,

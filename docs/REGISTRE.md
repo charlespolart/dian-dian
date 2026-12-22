@@ -171,7 +171,14 @@ l'hébergeur du serveur (voir « Hébergement, transferts et sauvegardes »).
 - Section « Mesure d'audience du site » de la politique de confidentialité
   (`/privacy`), en quatre langues, et ligne en pied de page du site.
 - Opposition : page `/privacy/audience`, qui dépose le cookie
-  `dd_noaudience` ; le visiteur n'est alors plus compté du tout. Les
+  `dd_noaudience` ; le visiteur n'est alors plus compté du tout. Depuis le
+  2026-12-22 cette page n'est servie qu'à l'adresse où les visites sont
+  comptées (`diandiantracker.com`) : demandée à l'adresse de l'app, elle y
+  renvoie, car le cookie n'appartient qu'à une adresse. Limite connue : un
+  refus exprimé à l'ancienne adresse avant cette date reste respecté pour
+  les visites qui passent par elle (la page y est alors servie sans être
+  comptée), mais il est inconnu à la nouvelle, où le visiteur doit le
+  refaire ; ces cookies s'éteignent au plus tard en janvier 2028. Les
   navigateurs qui envoient « Global Privacy Control » ou « Do Not Track » ne
   sont pas comptés non plus, sans rien avoir à faire. L'opposition est
   vérifiée avant que l'adresse IP ou le `User-Agent` ne soient lus par le

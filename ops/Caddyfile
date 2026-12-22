@@ -1,7 +1,8 @@
 # Two addresses, one server (backend/src/lib/siteHosts.ts): the app's, which
-# the published apps call, and the landing page's own (2026-12-22). Caddy
-# gets a certificate for each: both names must point at this machine before
-# this file is deployed.
+# the published apps call, and the landing page's own (2026-12-22), whose
+# www form is sent to the bare name at the foot of this file. Caddy gets a
+# certificate for each of the three names: all must point at this machine
+# before this file is deployed.
 diandian.overridedev.com, diandiantracker.com {
 	encode gzip
 
