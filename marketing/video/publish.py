@@ -55,7 +55,9 @@ def texts(post, lang):
         raise ValueError(f"{who}: {len(w['tags'])} hashtags, {TAGS} at most")
     tags = ' '.join('#' + t for t in w['tags'])
     out = {
-        'tiktok': f"{w['line']}\n\n{tags}\n",
+        # The app's name, not an address: a caption's address is not a link
+        # there, and the name is what one types in a store.
+        'tiktok': f"{w['line']}\n\n{STORE[lang]}\n\n{tags}\n",
         'instagram': f"{w['line']}\n\n{w['more']}\n\n{STORE[lang]} {BIO[lang]}\n\n{tags}\n",
         'youtube title': w['title'],
         'youtube description': f"{w['line']}\n{w['more']}\n\n{STORE[lang]}\n{link('youtube', lang)}\n",
