@@ -10,6 +10,8 @@ working against the new backend.
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-22
+
 ### Changed
 
 - The contact address is `contact@diandiantracker.com` (Charles, 2026-12-22), the landing page's domain: the privacy policy, the terms, the legal notice, the deletion page and the contact page name it in their four languages (33 links), the contact form delivers there, and so does the page shown when an old address can no longer be restored. One constant, `CONTACT_EMAIL` (`src/lib/siteHosts.ts`). The policy and the terms are dated 2026-12-22, the day their text changed. The address receives since 2026-12-22: Cloudflare Email Routing on `diandiantracker.com` (three MX records, SPF, DKIM) with one rule, `contact`, to the mailbox the older addresses already go to; any other address at the domain is refused. The address of the app's domain keeps being delivered.
