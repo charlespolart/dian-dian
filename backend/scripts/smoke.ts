@@ -1813,6 +1813,12 @@ async function main() {
     assert.ok((await (await site('/?lang=fr')).text()).includes('href="/go/apple?lang=fr"'), 'the button carries the language of the page');
     assert.ok(html.includes(`<link rel="canonical" href="${LANDING_ORIGIN}/" />`), 'the page gives its own address, wherever it is asked');
 
+    // The same pages answer at the landing page's address: Play's listing gives the privacy policy there
+    // since 2026-12-22, and the next App Store listing may give all three (store-listing/README.md).
+    for (const path of ['/privacy', '/terms', '/contact']) {
+      assert.equal((await fetch(`${landingBase}${path}`, { redirect: 'manual', headers: { dnt: '1' } })).status, 200, `${path} answers at the landing page's address`);
+    }
+
     // Asked at the app's address, the landing page has moved to its own,
     // with the campaign the visitor came with. The server is told it is
     // asked there as a proxy would tell it (local), or simply is (production).

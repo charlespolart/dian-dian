@@ -30,7 +30,8 @@ commit 0077fa8. The keywords of the four languages are set with 2.0.0.
 
 ## Addresses and contact shown by the stores
 
-What the public store pages link to, read there on 22 December 2026. On the
+What the store pages link to, read on the public pages on 22 December 2026
+(Play's fields as changed in the console that day). On the
 App Store these fields only change with a version (the support and marketing
 URLs, and the privacy policy's: « any changes to the URLs releases with your
 next app version », Apple's help page on app privacy); Play's change at any
@@ -42,14 +43,16 @@ time.
 | App Store, support URL | `https://diandian.overridedev.com/contact` |
 | App Store, privacy policy URL | `https://mydiandian.app/privacy?lang=en`, `fr`, `zh-CN`, `zh-TW`: **dead** |
 | Both descriptions | `https://diandian.overridedev.com/terms`, and `/privacy` on Play |
-| Play, website and privacy policy | `https://diandian.overridedev.com`, `https://diandian.overridedev.com/privacy` |
-| Play, contact e-mail | `diandian@overridedev.com` |
+| Play, website | `https://diandiantracker.com` (published 2026-12-22; before: `https://diandian.overridedev.com`) |
+| Play, contact e-mail | `contact@diandiantracker.com` (published 2026-12-22; before: `diandian@overridedev.com`) |
+| Play, privacy policy | `https://diandiantracker.com/privacy` (sent for review 2026-12-22; until approved: the same path at `diandian.overridedev.com`) |
 
 - The addresses at `diandian.overridedev.com` keep working whatever the next
   listing says: versions already installed and pages already indexed link to
   them. `/` is sent on to the landing page's own address, the other pages are
   served there; the smoke suite holds `/`, `/privacy`, `/terms` and `/contact`
-  at that address.
+  at that address, and the three pages at the landing page's address too,
+  where Play now sends people.
 - `mydiandian.app` was the app's first domain. The server stopped answering
   for it on 2026-07-06 and its registration was given up on 2026-12-22
   (Charles: no trace of it must remain): the registry releases the name about
@@ -66,7 +69,11 @@ mettre à jour ces url et mail »):**
 - App Store, marketing URL: `https://diandiantracker.com`.
 - App Store, support URL: `https://diandiantracker.com/contact` if one domain
   is to be shown everywhere; today's keeps working either way.
-- Contact e-mail wherever a console shows or asks one (App Review contact,
-  Play's developer contact): `contact@diandiantracker.com`.
+- Contact e-mail wherever App Store Connect shows or asks one (App Review
+  contact): `contact@diandiantracker.com`.
+- The two descriptions' links (`/terms`, and `/privacy` on Play), if the new
+  domain is to be shown there too: a text change in the four language files.
+- Play, the account deletion address of the data safety form: not looked at
+  on 2026-12-22; it answers at `diandian.overridedev.com/delete-account`.
 - Then update the table above.
 
