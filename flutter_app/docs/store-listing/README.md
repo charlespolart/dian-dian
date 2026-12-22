@@ -62,9 +62,11 @@ time.
 - The accounts given to the stores' reviewers (`premium@`, `free@`,
   `review-android@`) had their addresses at that first domain; since
   2026-12-22 they are at `diandiantracker.com`, same names, same passwords.
-  The sign-in details the consoles give the reviewers follow: Play's
-  (Contenu de l'application → Accès aux applications) at once, the App
-  Store's with the next version.
+  The sign-in details the consoles give the reviewers follow. Play's
+  (Contenu de l'application → Informations de connexion, the entry
+  « Reviewer demo account ») give `review-android@diandiantracker.com`
+  since 2026-12-22, sent for review with the privacy policy address; the
+  App Store's change with the next version.
 
 **At the next app version (Charles, 2026-12-22: « pense à me rappeler de
 mettre à jour ces url et mail »):**
