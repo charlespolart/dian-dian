@@ -28,7 +28,8 @@ LANDING = 'https://diandiantracker.com/'
 CAMPAIGN = 'videos'
 TAGS = 5                    # hashtags at most, on every network (Instagram's own advice, 2025-12-18)
 LIMITS = {'tiktok': 2200, 'instagram': 2200, 'youtube title': 100, 'pinterest title': 100, 'pinterest description': 500}
-STORE = {'en': 'Dian Dian is free on iPhone and Android.', 'fr': 'Dian Dian est gratuite sur iPhone et Android.'}
+# « iOS », not « iPhone »: the app runs on the iPad too (Charles, 2026-12-22).
+STORE = {'en': 'Dian Dian is free on iOS and Android.', 'fr': 'Dian Dian est gratuite sur iOS et Android.'}
 BIO = {'en': 'Link in bio.', 'fr': 'Lien dans la bio.'}
 BOARD = {'en': 'Year in Pixels', 'fr': "Suivi d'humeur & habitudes (FR)"}
 TICKS = ('tiktok', 'instagram', 'youtube', 'pinterest', 'pinterest_fr')

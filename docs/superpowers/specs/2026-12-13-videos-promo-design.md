@@ -228,6 +228,12 @@ légende Instagram (5 mots-dièse au plus), titre de Short, titre, description
 et lien d'épingle. Un `index.csv` liste le lot avec la date prévue de chaque
 publication, comme `pins.csv`.
 
+La couverture d'une vidéo est sa première image. Une légende qui s'y arrête
+sur une virgule (« Your 2027 tracker, », que la légende suivante termine) la
+perd sur la couverture seulement, à la même taille : dans la grille d'un
+profil, une couverture se lit seule (Charles, 2026-12-22). Les textes disent
+« iOS », pas « iPhone » : l'app tourne aussi sur iPad (même jour).
+
 Liens : la page du site avec `utm_source` par réseau, ce que le site reporte
 déjà sur les boutons des stores. Un seul nom de campagne par réseau, pas par
 publication : Apple n'affiche une campagne qu'à partir de 5 téléchargements.

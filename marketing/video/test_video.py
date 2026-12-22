@@ -266,6 +266,32 @@ class Framing(unittest.TestCase):
         self.assertAlmostEqual(render.opacity(2.925, 0, 3, 9), 0.5)
         self.assertAlmostEqual(render.opacity(5.075, 5, 8, 9), 0.5)
 
+    def test_on_the_cover_a_caption_loses_the_comma_the_video_goes_on_from(self):
+        # Charles, 2026-12-22: three covers read as cut sentences (« Your 2027
+        # tracker, »): in the video the next caption finishes them, a cover
+        # stands alone on a profile's grid.
+        self.assertEqual(render.standalone('Your 2027\ntracker,'), 'Your 2027\ntracker')
+        self.assertEqual(render.standalone('Votre tracker\n2027,'), 'Votre tracker\n2027')
+        self.assertEqual(render.standalone('2026,\nin pixels.'), '2026,\nin pixels.')    # a comma inside stays
+        self.assertEqual(render.standalone('One dot a day.'), 'One dot a day.')
+
+    def test_on_the_cover_a_caption_keeps_the_size_it_has_in_the_video(self):
+        # Without its comma « Toute une année » fits one size larger, and a
+        # larger sticker left the safe box: the cover is the video's frame
+        # less a comma, not a caption laid out again.
+        for name, spec in specs.VIDEOS.items():
+            for lang in specs.LANGS:
+                for (video, *_), (cover, *_) in zip(render.stickers(spec, lang), render.stickers(spec, lang, cover=True)):
+                    self.assertEqual(cover.info['px'], video.info['px'], (name, lang))
+        self.assertGreater(draw.sticker('Toute une année').info['px'], draw.sticker('Toute une année,').info['px'])
+
+    def test_no_cover_of_the_lot_ends_on_a_comma(self):
+        for name, spec in specs.VIDEOS.items():
+            for lang in specs.LANGS:
+                for c in spec['captions']:
+                    if c['from'] == ('start', 0):
+                        self.assertFalse(render.standalone(c['text'][lang]).rstrip().endswith(','), (name, lang))
+
     def test_a_caption_that_stays_to_the_end_does_not_fade_before_the_end_card(self):
         self.assertEqual(render.opacity(8.99, 7, 9, 9), 1.0)
 
@@ -432,8 +458,16 @@ class Publication(unittest.TestCase):
         # dans la description ? » An address in a TikTok caption is not a link:
         # the caption says the app's name, which is what one types in a store.
         tiktok = publish.texts(a_post(), 'en')['tiktok.txt']
-        self.assertEqual(tiktok, 'One dot a day.\n\nDian Dian is free on iPhone and Android.\n\n#yearinpixels #moodtracker\n')
+        self.assertEqual(tiktok, 'One dot a day.\n\nDian Dian is free on iOS and Android.\n\n#yearinpixels #moodtracker\n')
         self.assertNotIn('http', tiktok)
+
+    def test_every_text_says_ios_not_iphone(self):
+        # Charles, 2026-12-22, about the bios then the posts: « C'est pas que
+        # iphone, ios est plus logique » (the app runs on the iPad too).
+        for lang in specs.LANGS:
+            for name, text in publish.texts(a_post(), lang).items():
+                self.assertNotIn('iPhone', text, (lang, name))
+                self.assertIn('iOS et Android' if lang == 'fr' else 'iOS and Android', text, (lang, name))
 
     def test_a_text_over_its_limit_or_too_many_hashtags_names_the_post(self):
         long = a_post()
@@ -732,6 +766,21 @@ class Render(unittest.TestCase):
         self.assertGreater(self.frame(path, 0.2)[790, 538].min(), 220)                       # paper before the gesture
         self.assertLess(np.abs(self.frame(path, 0.8)[790, 538] - (40, 90, 200)).max(), 30)   # the dot's colour after
         self.assertLess(self.frame(path, 0.8)[500, 540].sum(), 400)                          # the caption's box is over the picture
+
+    def test_the_cover_drops_a_last_comma_and_the_videos_first_frame_keeps_it(self):
+        hook = [{'text': {'en': 'One dot,'}, 'from': ('start', 0), 'to': ('end', 0), 'y': 500}]
+        path, _ = self.made('comma', captions=hook)
+        cover = np.asarray(Image.open(path[:-4] + '.jpg').convert('RGB')).astype(int)
+        first = self.frame(path, 0)
+        # The sticker's dark box along its middle row: narrower on the cover,
+        # which is drawn without the comma.
+        box = lambda picture: int((picture[500].sum(axis=1) < 400).sum())
+        self.assertGreater(box(first), 0)
+        self.assertLess(box(cover), box(first))
+        # Without a comma to drop, the cover is the first frame as before.
+        plain, _ = self.made('nocomma', captions=[dict(hook[0], text={'en': 'One dot.'})])
+        still = np.asarray(Image.open(plain[:-4] + '.jpg').convert('RGB')).astype(int)
+        self.assertEqual(box(still), box(self.frame(plain, 0)))
 
     def test_a_faster_part_then_its_last_picture_held_under_a_moving_frame(self):
         # One frame in two: 29 frames for the same part, then 0.4 s held
