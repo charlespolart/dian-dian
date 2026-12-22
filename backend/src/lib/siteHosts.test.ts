@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { APP_HOST, AUDIENCE_HOSTS, LANDING_HOST, LANDING_ORIGIN, movedChoice, movedLanding } from './siteHosts.js';
+import { APP_HOST, AUDIENCE_HOSTS, CONTACT_EMAIL, LANDING_HOST, LANDING_ORIGIN, MAIL_SENDER, movedChoice, movedLanding } from './siteHosts.js';
 
 // Charles, 2026-12-22: the landing page gets an address of its own, « un
 // site qui sert juste de landing pour télécharger l'app » —
@@ -54,4 +54,20 @@ test('the opt-out page asked at the app\'s address has moved to the landing page
 // What the site's counter is started with (lib/siteAudience.ts).
 test('visits are counted under the landing page\'s address, and the app\'s is never an origin', () => {
   assert.deepEqual(AUDIENCE_HOSTS, { domain: 'diandiantracker.com', otherHosts: ['diandian.overridedev.com'] });
+});
+
+// Charles, 2026-12-22: the contact address is the landing page's,
+// contact@diandiantracker.com — what the pages show and where the contact
+// form delivers.
+test('people are told to write to the contact address of the landing page\'s domain', () => {
+  assert.equal(CONTACT_EMAIL, 'contact@diandiantracker.com');
+});
+
+// E-mails are still sent from the address of the app's domain, and name it:
+// a domain registered less than four weeks ago is scored as one by spam
+// filters (SpamAssassin's FROM_FMBLA_NEWDOM*, Rspamd's SEM_URIBL_FRESH15,
+// which also reads the addresses written in a message), and the sign-in codes
+// travel by these e-mails. The new domain was registered on 2026-12-22.
+test('e-mails still leave from the address of the app\'s domain, the one Resend and Apple know', () => {
+  assert.equal(MAIL_SENDER, 'contact@diandian.overridedev.com');
 });

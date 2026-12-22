@@ -36,7 +36,7 @@ A visual year tracker where you color-code each day of the year on a 12-month ×
 | Auth | JWT (access + refresh rotation), argon2id, Sign in with Apple/Google |
 | Real-time | WebSocket (ws) |
 | In-app purchases | RevenueCat (`purchases_flutter` + webhook → backend) |
-| Email | Resend (transactional, `noreply@diandian.overridedev.com`) |
+| Email | Sent by Resend from `contact@diandian.overridedev.com` (`MAIL_SENDER`); received by Cloudflare Email Routing at `contact@diandiantracker.com` (`CONTACT_EMAIL`, what the pages show) and at the older address — both in `backend/src/lib/siteHosts.ts` |
 | Fonts | Silkscreen, DotGothic16 (bundled) |
 | Container runtime | Docker Compose (postgres + backend + Caddy reverse proxy) |
 | CI / Deploy | GitHub Actions → GHCR image → SSH pull (manual trigger via `gh workflow run`) |

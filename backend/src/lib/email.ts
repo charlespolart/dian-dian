@@ -1,10 +1,11 @@
 import { Resend } from 'resend';
 import { env } from './env.js';
 import { accountDeletedEmail, codeEmail, emailChangedEmail, emailMergedEmail, policyChangedEmail, type MailLang } from './emailTexts.js';
+import { MAIL_SENDER } from './siteHosts.js';
 
 const resend = new Resend(env.RESEND_API_KEY);
 
-const FROM_EMAIL = 'contact@diandian.overridedev.com';
+const FROM_EMAIL = MAIL_SENDER;
 const FROM_NAME = 'Dian Dian';
 
 export interface EmailOptions {
