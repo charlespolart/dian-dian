@@ -87,7 +87,10 @@ def texts(post, lang):
 README = """The lot's posts, one folder a day: <date>-<piece>-<name>.
 
 A video (v…): the .mp4 goes to TikTok, Instagram (Reel), YouTube (Short) and
-Pinterest (video pin); the .jpg beside it is its cover.
+Pinterest (video pin); the .jpg beside it is its cover. Upload that .jpg as
+the cover rather than keep the frame the network picks: on v3, v7 and v9 the
+first frame's caption stops on a comma the video goes on from, the cover's
+does not.
 A slideshow (d…): the numbered .jpg go to TikTok (photo mode); those under
 instagram/ to an Instagram carousel; the .mp4 to YouTube, which has no
 photo mode, and to Pinterest (a video pin: a carousel there holds five
